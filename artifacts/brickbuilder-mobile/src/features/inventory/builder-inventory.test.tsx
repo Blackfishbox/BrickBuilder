@@ -29,7 +29,10 @@ vi.mock("../editor/ldraw-editing", async importOriginal => ({
   ...await importOriginal<typeof import("../editor/ldraw-editing")>(),
   prepareLibraryPart: vi.fn(),
 }));
-vi.mock("@/platform/sound-effects", () => ({ playSoundEffect: vi.fn() }));
+vi.mock("@/platform/sound-effects", () => ({
+  playSoundEffect: vi.fn(),
+  preloadSoundEffect: vi.fn(),
+}));
 let root: ReturnType<typeof createRoot> | undefined;
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());

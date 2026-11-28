@@ -68,7 +68,10 @@ vi.mock("./software-scene", async importOriginal => {
     return observed.scene;
   } };
 });
-vi.mock("@/platform/sound-effects", () => ({ playSoundEffect: vi.fn() }));
+vi.mock("@/platform/sound-effects", () => ({
+  playSoundEffect: vi.fn(),
+  preloadSoundEffect: vi.fn(),
+}));
 let root: Root, element: HTMLDivElement, host: HTMLElement;
 let frames: Map<number, FrameRequestCallback>, nextFrame: number;
 let resizeCallbacks: ResizeObserverCallback[], canvasHeight: number;
