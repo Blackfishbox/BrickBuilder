@@ -34,6 +34,22 @@ it("plays the matching sound file and restarts it when triggered again", () => {
   expect(audioPlayers[0].play).toHaveBeenCalledTimes(2);
 });
 
+it("plays the supplied model-assembly sound when loading starts", () => {
+  const audioPlayers: MockAudio[] = [];
+  vi.stubGlobal("Audio", class extends MockAudio {
+    constructor(public src: string) {
+      super();
+      audioPlayers.push(this);
+    }
+  });
+
+  playSoundEffect("modelLoaded");
+
+  expect(audioPlayers).toHaveLength(1);
+  expect(audioPlayers[0].src).toBe("/audio/model-loaded.wav");
+  expect(audioPlayers[0].play).toHaveBeenCalledOnce();
+});
+
 it("ignores playback failures so they cannot interrupt editor actions", async () => {
   vi.stubGlobal("Audio", class extends MockAudio {
     constructor(public src: string) {
