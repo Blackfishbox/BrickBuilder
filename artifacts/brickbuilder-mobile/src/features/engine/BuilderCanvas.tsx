@@ -1494,6 +1494,8 @@ export function BuilderCanvas({
     buildControllerRef.current = controller;
     setRenderWarning(null);
     setSceneStatus(imported ? translateRef.current("canvas.prepareModel") : null);
+    const reduceMotion = typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const build = async () => {
       if (!imported) {
         if (previous) { scene.remove(previous); disposeImported(previous); }
@@ -1506,6 +1508,7 @@ export function BuilderCanvas({
         refreshConstructionAreaRef.current?.();
         return;
       }
+      if (!sameModel && reduceMotion) playSoundEffect("modelLoaded");
       let lastProgress = 0;
       const progress = (stage: MessageId) => (completed: number, total: number) => {
         if (controller.signal.aborted || performance.now() - lastProgress < 80) return;
@@ -1578,8 +1581,6 @@ export function BuilderCanvas({
       refreshConnections();
       setSceneStatus(null);
       invalidatorRef.current?.();
-      const reduceMotion = typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!sameModel && !reduceMotion) {
         const index = root ? instanceIndex(root) : undefined;
         const animationParts: AssemblyAnimationPart[] = [];
@@ -1751,6 +1752,9 @@ export function BuilderCanvas({
     const shouldAnimateLocal = localAnimationPendingProjectRef.current === projectId;
     const reduceMotion = typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (shouldAnimateLocal && !imported && reduceMotion && bricks.length) {
+      playSoundEffect("modelLoaded");
+    }
     if (shouldAnimateLocal && (imported || reduceMotion || !bricks.length)) {
       localAnimationPendingProjectRef.current = undefined;
     }

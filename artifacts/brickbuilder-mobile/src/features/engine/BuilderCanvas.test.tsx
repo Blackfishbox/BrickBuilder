@@ -283,6 +283,33 @@ it("animates a newly loaded model and restores it before the first canvas gestur
   expect(record.currentMatrix[7]).toBe(instance.matrix[7]);
 });
 
+it("plays the loading sound when system reduced-motion skips the animation", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const model = engineFixture(1, 3);
+  const props = {
+    projectId: "reduced-motion-load-sound", bricks: [], imported: model, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBeGreaterThan(0));
+  });
+
+  expect(observed.scene!.records.get(model.instances[0].id)!.currentMatrix).toEqual(model.instances[0].matrix);
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
+});
+
 it("animates local-only projects and starts their sound with the first falling parts", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,

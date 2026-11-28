@@ -7,20 +7,79 @@ const SOUND_FILES: Record<SoundEffect, string> = {
 };
 
 const audioPlayers = new Map<SoundEffect, HTMLAudioElement>();
+const preloadedEffects = new Set<SoundEffect>();
+const GESTURE_EVENTS = ["pointerdown", "touchend", "keydown"] as const;
+const MODEL_SOUND_GESTURE_WINDOW_MS = 3000;
+let pendingModelSound: HTMLAudioElement | null = null;
+let pendingModelSoundUntil = 0;
+let pendingModelSoundTimeout: number | undefined;
+let gestureListenersInstalled = false;
+
+function getAudioPlayer(effect: SoundEffect): HTMLAudioElement {
+  let player = audioPlayers.get(effect);
+  if (!player) {
+    player = new Audio(`${import.meta.env.BASE_URL}audio/${SOUND_FILES[effect]}`);
+    player.preload = "auto";
+    audioPlayers.set(effect, player);
+  }
+  return player;
+}
+
+function clearPendingModelSound(): void {
+  pendingModelSound = null;
+  pendingModelSoundUntil = 0;
+  if (pendingModelSoundTimeout !== undefined && typeof window !== "undefined") {
+    window.clearTimeout(pendingModelSoundTimeout);
+    pendingModelSoundTimeout = undefined;
+  }
+}
+
+function playPendingModelSoundFromGesture(): void {
+  const player = pendingModelSound;
+  const stillRelevant = player && Date.now() <= pendingModelSoundUntil;
+  clearPendingModelSound();
+  if (!player || !stillRelevant) return;
+  try {
+    player.currentTime = 0;
+    void player.play().catch(() => undefined);
+  } catch {
+    // A blocked or unavailable sound must not interrupt the user's gesture.
+  }
+}
+
+function deferModelSoundUntilGesture(player: HTMLAudioElement): void {
+  pendingModelSound = player;
+  pendingModelSoundUntil = Date.now() + MODEL_SOUND_GESTURE_WINDOW_MS;
+  if (pendingModelSoundTimeout !== undefined) window.clearTimeout(pendingModelSoundTimeout);
+  pendingModelSoundTimeout = window.setTimeout(clearPendingModelSound, MODEL_SOUND_GESTURE_WINDOW_MS);
+  if (gestureListenersInstalled) return;
+  for (const eventName of GESTURE_EVENTS) {
+    window.addEventListener(eventName, playPendingModelSoundFromGesture, { capture: true, passive: true });
+  }
+  gestureListenersInstalled = true;
+}
+
+export function preloadSoundEffect(effect: SoundEffect): void {
+  if (typeof window === "undefined" || typeof Audio === "undefined" || preloadedEffects.has(effect)) return;
+  try {
+    getAudioPlayer(effect).load();
+    preloadedEffects.add(effect);
+  } catch {
+    // Preloading is optional; playback can still try to load the file later.
+  }
+}
 
 export function playSoundEffect(effect: SoundEffect): void {
   if (typeof window === "undefined" || typeof Audio === "undefined") return;
 
   try {
-    let player = audioPlayers.get(effect);
-    if (!player) {
-      player = new Audio(`${import.meta.env.BASE_URL}audio/${SOUND_FILES[effect]}`);
-      player.preload = "auto";
-      audioPlayers.set(effect, player);
-    }
-
+    const player = getAudioPlayer(effect);
     player.currentTime = 0;
-    void player.play().catch(() => undefined);
+    void player.play().catch(error => {
+      if (effect === "modelLoaded" && (error as { name?: string } | null)?.name === "NotAllowedError") {
+        deferModelSoundUntilGesture(player);
+      }
+    });
   } catch {
     // Sound is optional; autoplay restrictions or unavailable audio must not
     // interrupt placing, loading, or spreading parts.

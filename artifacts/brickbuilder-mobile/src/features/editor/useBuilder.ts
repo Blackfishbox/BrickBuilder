@@ -25,7 +25,7 @@ import { selectionColorEvidence } from "../catalog/color-evidence";
 import { getColorEvidenceState } from "../catalog/color-evidence-state";
 import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
-import { playSoundEffect } from "@/platform/sound-effects";
+import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
 import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { inheritStackingBounds, localPartBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
@@ -224,6 +224,7 @@ export function useBuilder() {
   }, [refreshProjects, replaceDocument, setToolMode]);
 
   useEffect(() => {
+    preloadSoundEffect("modelLoaded");
     void restoreLastProject();
   }, [restoreLastProject]);
 

@@ -19,7 +19,7 @@ import { worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections } from "../connections/engine";
 import { installPackage, searchLocalParts } from "../parts/library";
 import type { LibraryPart } from "../parts/types";
-import { playSoundEffect } from "@/platform/sound-effects";
+import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
 
 vi.mock("../catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
@@ -38,7 +38,10 @@ vi.mock("../parts/library", () => ({
   installPackage: vi.fn(),
   searchLocalParts: vi.fn(),
 }));
-vi.mock("@/platform/sound-effects", () => ({ playSoundEffect: vi.fn() }));
+vi.mock("@/platform/sound-effects", () => ({
+  playSoundEffect: vi.fn(),
+  preloadSoundEffect: vi.fn(),
+}));
 const defaultLibraryPart: LibraryPart = {
   id: "ldraw-bricks:3001", packageId: "ldraw-bricks", ldrawId: "3001",
   name: "Brick 2 x 4", category: "Steine", keywords: [], file: "parts/3001.dat",
@@ -84,6 +87,7 @@ it("does not play the loading sound before the canvas animation starts", async (
   root = createRoot(document.createElement("div"));
   await act(async () => { root!.render(<Harness />); });
   await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  expect(preloadSoundEffect).toHaveBeenCalledWith("modelLoaded");
 
   const project = createEmptyDocument("Loaded model");
   project.bricks.push({ id: "loaded-part", type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
