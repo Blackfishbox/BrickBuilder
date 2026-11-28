@@ -224,8 +224,8 @@ function resolveSurfaces(surfaces: Surface[], color: string): Surface[] {
   return surfaces.map(surface => surface.colorCode === "16" ? { ...surface, colorCode: color } : surface);
 }
 /** LDraw: 20 LDU per stud, Y down. Preserve all 12 source coefficients. */
-export function worldMatrix(m: Affine): Matrix4 {
-  return new Matrix4().set(
+export function worldMatrix(m: Affine, target = new Matrix4()): Matrix4 {
+  return target.set(
     m[0] / 20, m[1] / 20, m[2] / 20, m[3] / 20,
     -m[4] / 20, -m[5] / 20, -m[6] / 20, -m[7] / 20,
     m[8] / 20, m[9] / 20, m[10] / 20, m[11] / 20,

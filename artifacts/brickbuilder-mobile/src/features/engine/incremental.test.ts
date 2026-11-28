@@ -3,7 +3,7 @@ import { Color, InstancedMesh, Matrix4, Ray, Raycaster, Vector3 } from "three";
 import { engineFixture } from "./engine-fixtures";
 import { InstanceIndex } from "./instance-index";
 import { createImportedGroup, disposeImportedScene, measureImportedScene, SceneBudgetExceeded } from "./imported-scene";
-import { createSoftwareScene, previewSoftware, restoreSoftware, updateSoftwareScene, SOFTWARE_TRIANGLE_BUDGET } from "./software-scene";
+import { createSoftwareScene, previewSoftware, previewSoftwareTranslation, restoreSoftware, updateSoftwareScene, SOFTWARE_TRIANGLE_BUDGET } from "./software-scene";
 import { importedSelectionBounds, pickSoftwareInstance } from "./imported-selection";
 import { worldMatrix } from "./ldraw-geometry";
 import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
@@ -179,6 +179,17 @@ describe("incremental reduced-detail scene", () => {
     expect(scene.transformedTriangles).toBe(count);
     for (const slot of untouched.slots) expect([...scene.positions.subarray(slot * 9, slot * 9 + 9)]).toEqual([...before.subarray(slot * 9, slot * 9 + 9)]);
     updateSoftwareScene(scene, model);
+    expect([...scene.positions]).toEqual([...before]);
+    const instanceId = model.instances[0].id;
+    const originalBounds = scene.instanceBounds.get(instanceId)!.clone();
+    const elevated = [...model.instances[0].matrix] as Affine;
+    elevated[7] -= 40;
+    previewSoftwareTranslation(scene, instanceId, elevated);
+    for (const slot of scene.records.get(instanceId)!.slots) {
+      expect(scene.positions[slot * 9 + 1]).toBeCloseTo(before[slot * 9 + 1] + 2);
+    }
+    expect(scene.instanceBounds.get(instanceId)).toEqual(originalBounds);
+    previewSoftwareTranslation(scene, instanceId, model.instances[0].matrix);
     expect([...scene.positions]).toEqual([...before]);
     const matrix = [...model.instances[0].matrix] as Affine; matrix[3] = 100;
     previewSoftware(scene, model.instances[0].id, matrix);

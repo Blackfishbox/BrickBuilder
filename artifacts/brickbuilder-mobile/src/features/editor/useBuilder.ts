@@ -25,6 +25,7 @@ import { selectionColorEvidence } from "../catalog/color-evidence";
 import { getColorEvidenceState } from "../catalog/color-evidence-state";
 import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
+import { playSoundEffect } from "@/platform/sound-effects";
 import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { inheritStackingBounds, localPartBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
@@ -46,7 +47,6 @@ import {
   createImportedProject,
 } from "@/storage/database";
 import { useI18n } from "@/i18n/I18nProvider";
-import { playSoundEffect } from "@/platform/sound-effects";
 
 export interface ModelAnalysis {
   count: number;
@@ -1050,9 +1050,6 @@ export function useBuilder() {
       setSavedAt(project.updatedAt);
       setSelectedId(null);
       setToolMode("view");
-      if (refreshed.bricks.length || refreshed.imported?.instances.length) {
-        playSoundEffect("modelLoaded");
-      }
       await refreshProjects();
       return true;
     },
@@ -1075,9 +1072,6 @@ export function useBuilder() {
     replaceDocument(imported, true);
     setSelectedId(null);
     setToolMode("view");
-    if (imported.bricks.length || imported.imported?.instances.length) {
-      playSoundEffect("modelLoaded");
-    }
     setSavedAt(imported.updatedAt);
     setSaveError(null);
     // The import is committed even if refreshing the project list subsequently fails.

@@ -24,19 +24,21 @@ function ids(draw: Draw): string[] { return draw.userData.brickIds as string[]; 
 function capacity(draw: Draw): number {
   return draw instanceof InstancedMesh ? draw.instanceMatrix.count : draw.geometry.getAttribute("instanceRow0").count;
 }
-function markMatrix(draw: Draw, slot: number, matrix: Matrix4): void {
+function markMatrix(draw: Draw, slot: number, matrix: Matrix4, refreshDrawBounds = true): void {
   if (draw instanceof InstancedMesh) {
     draw.setMatrixAt(slot, matrix);
     draw.instanceMatrix.addUpdateRange(slot * 16, 16);
     draw.instanceMatrix.needsUpdate = true;
     // Three also reads this sphere for render sorting even with culling disabled.
     // Nulling it would make the renderer traverse every instance on the next draw.
-    scratchBounds.copy(localBounds(draw)).applyMatrix4(matrix);
-    if (draw.boundingBox) draw.boundingBox.union(scratchBounds);
-    else draw.boundingBox = scratchBounds.clone();
-    scratchBounds.getBoundingSphere(scratchSphere);
-    if (draw.boundingSphere) draw.boundingSphere.union(scratchSphere);
-    else draw.boundingSphere = scratchSphere.clone();
+    if (refreshDrawBounds) {
+      scratchBounds.copy(localBounds(draw)).applyMatrix4(matrix);
+      if (draw.boundingBox) draw.boundingBox.union(scratchBounds);
+      else draw.boundingBox = scratchBounds.clone();
+      scratchBounds.getBoundingSphere(scratchSphere);
+      if (draw.boundingSphere) draw.boundingSphere.union(scratchSphere);
+      else draw.boundingSphere = scratchSphere.clone();
+    }
   } else {
     const e = matrix.elements;
     for (let row = 0; row < 3; row++) {
@@ -99,12 +101,12 @@ export class InstanceIndex {
     this.root.updateMatrixWorld();
     return entry.bounds.clone().applyMatrix4(this.root.matrixWorld);
   }
-  preview(id: string, matrix: Affine): void {
+  preview(id: string, matrix: Affine, refreshBounds = true): void {
     const entry = this.records.get(id);
     if (!entry) return;
-    const transform = worldMatrix(matrix);
-    for (const slot of entry.slots) markMatrix(slot.draw, slot.index, transform);
-    this.refreshBounds(entry, matrix);
+    const transform = worldMatrix(matrix, scratchMatrix);
+    for (const slot of entry.slots) markMatrix(slot.draw, slot.index, transform, refreshBounds);
+    if (refreshBounds) this.refreshBounds(entry, matrix);
     this.counters.transforms++;
   }
   restore(id: string): void {

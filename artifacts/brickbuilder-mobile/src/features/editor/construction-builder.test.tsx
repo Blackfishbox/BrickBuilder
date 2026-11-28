@@ -75,7 +75,7 @@ it("starts new projects in Build with the LDraw 3001 part selected by default", 
   expect(searchLocalParts).toHaveBeenCalledWith("3001");
 });
 
-it("plays the loading sound for a non-empty imported or opened project", async () => {
+it("does not play the loading sound before the canvas animation starts", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
   await builderDatabase.open();
@@ -88,11 +88,11 @@ it("plays the loading sound for a non-empty imported or opened project", async (
   const project = createEmptyDocument("Loaded model");
   project.bricks.push({ id: "loaded-part", type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
   await act(async () => editor.importProject(project));
-  expect(playSoundEffect).toHaveBeenCalledWith("modelLoaded");
+  expect(playSoundEffect).not.toHaveBeenCalled();
 
   vi.mocked(playSoundEffect).mockClear();
   await act(async () => { await editor.openProject(project.id); });
-  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
+  expect(playSoundEffect).not.toHaveBeenCalled();
 });
 
 it("commits inventory snapping once and preserves exact height through manual edits, undo and local save", async () => {

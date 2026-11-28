@@ -26,6 +26,7 @@ import type { ImportedModel } from "../formats/types";
 import { createEmptyDocument, type Brick, type ToolMode } from "../editor/model";
 import type { InstructionCamera } from "../instructions/types";
 import { moveImported, tiltImported, placePreparedPart } from "../editor/ldraw-editing";
+import { brickTransformMatrix } from "../editor/brick-transform";
 import type { PreparedPart } from "../editor/ldraw-editing";
 import { localPartBounds } from "./stacking";
 import { commit, createHistory, redo, undo } from "../editor/history";
@@ -34,6 +35,7 @@ import { connectionFixture, partLine } from "../connections/fixtures";
 import { affine, describeConnections, matrix4, transformConnector } from "../connections/description";
 import { axes, intervals, potentialPair, profileOverlap } from "../connections/profiles";
 import { ConnectionOverlay } from "../connections/overlay";
+import { playSoundEffect } from "@/platform/sound-effects";
 
 const observed = vi.hoisted(() => ({
   scene: undefined as SoftwareScene | undefined,
@@ -66,6 +68,7 @@ vi.mock("./software-scene", async importOriginal => {
     return observed.scene;
   } };
 });
+vi.mock("@/platform/sound-effects", () => ({ playSoundEffect: vi.fn() }));
 let root: Root, element: HTMLDivElement, host: HTMLElement;
 let frames: Map<number, FrameRequestCallback>, nextFrame: number;
 let resizeCallbacks: ResizeObserverCallback[], canvasHeight: number;
@@ -137,6 +140,17 @@ function catalogProjection() {
 }
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(playSoundEffect).mockClear();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
   frames = new Map(); nextFrame = 0; observed.scene = undefined; observed.scene3d = undefined;
   observed.camera = undefined; observed.cameraPose = undefined; observed.webglEnabled = false; observed.preparations = 0;
   resizeCallbacks = []; canvasHeight = 600;
@@ -233,6 +247,82 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   expect(edges()?.userData.legacyEdges).toBe(true);
   expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
   expect(observed.cameraPose).toEqual(initialCamera);
+});
+
+it("animates a newly loaded model and restores it before the first canvas gesture", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const model = engineFixture(1, 3);
+  const props = {
+    projectId: "assembly-animation-test", bricks: [], imported: model, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBeGreaterThan(0));
+  });
+  const instance = model.instances[0];
+  const record = observed.scene!.records.get(instance.id)!;
+  expect(record.currentMatrix[7]).toBeLessThan(instance.matrix[7] - 100_000);
+  expect(playSoundEffect).not.toHaveBeenCalled();
+  flushFrame();
+  expect(record.currentMatrix[7]).toBeLessThan(instance.matrix[7]);
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
+
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  pointer("pointerdown", 300, 300);
+  expect(record.currentMatrix[7]).toBe(instance.matrix[7]);
+});
+
+it("animates local-only projects and starts their sound with the first falling parts", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const brick = { id: "local-loaded-brick", type: "brick-2x4" as const, color: "#B40000",
+    x: 0, y: 0, z: 0, rotation: 0 };
+  const props = {
+    projectId: "local-assembly-animation-test", bricks: [brick], selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d?.getObjectByName("brick-group-brick-2x4")).toBeDefined());
+  });
+  const draw = observed.scene3d!.getObjectByName("brick-group-brick-2x4") as InstancedMesh;
+  const source = brickTransformMatrix(brick);
+  const transform = new Matrix4();
+  draw.getMatrixAt(0, transform);
+  expect(transform.elements[13]).toBeGreaterThan(1000);
+  expect(playSoundEffect).not.toHaveBeenCalled();
+
+  flushFrame();
+  draw.getMatrixAt(0, transform);
+  expect(transform.elements[13]).toBeGreaterThan(source.elements[13]);
+  expect(transform.elements[13]).toBeLessThan(1000);
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
+
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  pointer("pointerdown", 300, 300);
+  draw.getMatrixAt(0, transform);
+  expect(transform.elements[13]).toBeCloseTo(source.elements[13]);
+  transform.elements.forEach((value, index) => expect(value).toBeCloseTo(source.elements[index], 5));
 });
 
 it("hides the previous project's model until the next WebGL scene is ready", async () => {
@@ -600,6 +690,9 @@ it("hides compact large-model edges when off, including after rebuilding and swi
     selectedType: "brick-2x2" as const, selectedColor: "#B40000", toolMode: "view" as const,
     onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
   await act(async () => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+  });
   flushFrame();
   const edges = observed.scene3d!.getObjectByName("ldraw:instanced-edges")!;
   expect(edges.type).toBe("LineSegments");
@@ -617,8 +710,12 @@ it("hides compact large-model edges when off, including after rebuilding and swi
   });
   flushFrame();
   expect(observed.scene3d!.getObjectByName("ldraw:instanced-edges")!.visible).toBe(false);
+  const previousEdges = observed.scene3d!.getObjectByName("ldraw:instanced-edges");
   await act(async () => root.render(<BuilderCanvas {...props} projectId="next-compact-project"
     imported={engineFixture(1, 2)} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d!.getObjectByName("ldraw:instanced-edges")).not.toBe(previousEdges));
+  });
   flushFrame();
   expect(observed.scene3d!.getObjectByName("ldraw:instanced-edges")!.visible).toBe(false);
 });

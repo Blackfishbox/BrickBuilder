@@ -165,6 +165,31 @@ export function previewSoftware(scene: SoftwareScene, id: string, matrix: Affine
   scene.instanceBounds.set(id, record.localBounds.clone().applyMatrix4(transform));
   scene.transformedTriangles += record.slots.length;
 }
+
+/** Translate sampled triangles vertically without recalculating their unchanged lighting. */
+export function previewSoftwareTranslation(scene: SoftwareScene, id: string, matrix: Affine): void {
+  const record = scene.records.get(id);
+  if (!record) return;
+  const source = record.instance.matrix;
+  const offsetY = -(matrix[7] - source[7]) / 20;
+  if (matrix[7] !== record.currentMatrix[7]) {
+    for (let sample = 0; sample < record.slots.length; sample++) {
+      const localOffset = sample * 9;
+      const slotOffset = record.slots[sample] * 9;
+      for (let vertex = 0; vertex < 9; vertex += 3) {
+        const x = record.local[localOffset + vertex];
+        const y = record.local[localOffset + vertex + 1];
+        const z = record.local[localOffset + vertex + 2];
+        const sourceY = (-source[4] / 20) * x + (-source[5] / 20) * y +
+          (-source[6] / 20) * z + (-source[7] / 20);
+        scene.positions[slotOffset + vertex + 1] = sourceY + offsetY;
+      }
+    }
+    scene.transformedTriangles += record.slots.length;
+  }
+  record.currentMatrix[7] = matrix[7];
+}
+
 export function restoreSoftware(scene: SoftwareScene, id: string): void {
   const record = scene.records.get(id);
   if (record) previewSoftware(scene, id, record.instance.matrix);
