@@ -1,3 +1,5 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
 export type SoundEffect = "brickPlacement" | "modelLoaded" | "inventorySpread";
 
 const SOUND_FILES: Record<SoundEffect, string> = {
@@ -14,6 +16,21 @@ let pendingModelSound: HTMLAudioElement | null = null;
 let pendingModelSoundUntil = 0;
 let pendingModelSoundTimeout: number | undefined;
 let gestureListenersInstalled = false;
+
+interface NativeModelSoundPlugin {
+  preload(): Promise<void>;
+  play(): Promise<void>;
+}
+
+const nativeModelSound = registerPlugin<NativeModelSoundPlugin>("ModelSound");
+
+function isNativeAndroid(): boolean {
+  try {
+    return Capacitor.getPlatform() === "android";
+  } catch {
+    return false;
+  }
+}
 
 function getAudioPlayer(effect: SoundEffect): HTMLAudioElement {
   let player = audioPlayers.get(effect);
@@ -59,7 +76,7 @@ function deferModelSoundUntilGesture(player: HTMLAudioElement): void {
   gestureListenersInstalled = true;
 }
 
-export function preloadSoundEffect(effect: SoundEffect): void {
+function preloadBrowserSound(effect: SoundEffect): void {
   if (typeof window === "undefined" || typeof Audio === "undefined" || preloadedEffects.has(effect)) return;
   try {
     getAudioPlayer(effect).load();
@@ -69,9 +86,8 @@ export function preloadSoundEffect(effect: SoundEffect): void {
   }
 }
 
-export function playSoundEffect(effect: SoundEffect): void {
+function playBrowserSound(effect: SoundEffect): void {
   if (typeof window === "undefined" || typeof Audio === "undefined") return;
-
   try {
     const player = getAudioPlayer(effect);
     player.currentTime = 0;
@@ -84,4 +100,20 @@ export function playSoundEffect(effect: SoundEffect): void {
     // Sound is optional; autoplay restrictions or unavailable audio must not
     // interrupt placing, loading, or spreading parts.
   }
+}
+
+export function preloadSoundEffect(effect: SoundEffect): void {
+  if (effect === "modelLoaded" && isNativeAndroid()) {
+    void nativeModelSound.preload().catch(() => preloadBrowserSound(effect));
+    return;
+  }
+  preloadBrowserSound(effect);
+}
+
+export function playSoundEffect(effect: SoundEffect): void {
+  if (effect === "modelLoaded" && isNativeAndroid()) {
+    void nativeModelSound.play().catch(() => playBrowserSound(effect));
+    return;
+  }
+  playBrowserSound(effect);
 }

@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PdfExportPlugin.class);
         registerPlugin(IOFileOpenPlugin.class);
+        registerPlugin(ModelSoundPlugin.class);
         super.onCreate(savedInstanceState);
         insetContent = findViewById(android.R.id.content);
         NativeInsets.install(getWindow(), insetContent);

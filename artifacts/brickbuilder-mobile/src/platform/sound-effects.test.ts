@@ -10,6 +10,7 @@ class MockAudio {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.doUnmock("@capacitor/core");
   vi.resetModules();
 });
 
@@ -88,6 +89,21 @@ it("retries a blocked startup sound from the first user gesture during loading",
   window.dispatchEvent(new Event("pointerdown"));
 
   expect(audioPlayers[0].play).toHaveBeenCalledTimes(2);
+});
+
+it("uses the native Android player to preload and start model audio", async () => {
+  const nativeModelSound = { preload: vi.fn().mockResolvedValue(undefined), play: vi.fn().mockResolvedValue(undefined) };
+  vi.doMock("@capacitor/core", () => ({
+    Capacitor: { getPlatform: () => "android" },
+    registerPlugin: () => nativeModelSound,
+  }));
+  const { preloadSoundEffect, playSoundEffect } = await import("./sound-effects");
+
+  preloadSoundEffect("modelLoaded");
+  playSoundEffect("modelLoaded");
+
+  expect(nativeModelSound.preload).toHaveBeenCalledOnce();
+  expect(nativeModelSound.play).toHaveBeenCalledOnce();
 });
 
 it("ignores playback failures so they cannot interrupt editor actions", async () => {
