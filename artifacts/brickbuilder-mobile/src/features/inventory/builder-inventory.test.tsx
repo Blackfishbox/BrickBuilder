@@ -13,6 +13,7 @@ import { builderDatabase } from "@/storage/database";
 import InventoryPanel from "./InventoryPanel";
 import { brickBounds } from "../editor/brick-transform";
 import { stackingBounds } from "../engine/stacking";
+import { playSoundEffect } from "@/platform/sound-effects";
 
 vi.mock("../catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
@@ -28,6 +29,7 @@ vi.mock("../editor/ldraw-editing", async importOriginal => ({
   ...await importOriginal<typeof import("../editor/ldraw-editing")>(),
   prepareLibraryPart: vi.fn(),
 }));
+vi.mock("@/platform/sound-effects", () => ({ playSoundEffect: vi.fn() }));
 let root: ReturnType<typeof createRoot> | undefined;
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
@@ -61,6 +63,7 @@ it("places a requested LDraw quantity in one editor action and selects the final
   expect(placed).toBe(true);
   expect(editor.document.imported?.instances).toHaveLength(5);
   expect(editor.toolMode).toBe("select");
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("brickPlacement");
   expect(editor.selectedId).toBe(editor.document.imported?.instances.at(-1)?.id);
   expect(editor.document.imported?.instances.map(instance => [instance.matrix[3] / 20, instance.matrix[11] / 20]))
     .toEqual([[0, 0], [2, 0], [4, 0], [0, 2], [2, 2]]);
@@ -263,6 +266,7 @@ it("prepares inventory geometry before one undoable, separated bulk placement", 
   expect(editor.document.imported).toBeUndefined();
   expect(allocatedCounts(editor.document).size).toBe(0);
 
+  vi.mocked(playSoundEffect).mockClear();
   vi.mocked(prepareLibraryPart).mockReset();
   vi.mocked(prepareLibraryPart).mockResolvedValueOnce(prepared).mockRejectedValueOnce(new Error("Geometry failed"));
   let result!: { placed: number; skipped: number; deferred: number; failures: unknown[] };
@@ -271,6 +275,7 @@ it("prepares inventory geometry before one undoable, separated bulk placement", 
     placed: 2, skipped: 3, deferred: 0,
     failures: [{ ldrawId: "test-two", quantity: 3, reason: "Geometry failed" }],
   });
+  expect(playSoundEffect).toHaveBeenCalledWith("inventorySpread");
   expect(prepareLibraryPart).toHaveBeenCalledTimes(2);
   const imported = editor.document.imported!;
   expect(imported.instances).toHaveLength(2);

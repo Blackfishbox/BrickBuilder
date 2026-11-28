@@ -46,6 +46,7 @@ import {
   createImportedProject,
 } from "@/storage/database";
 import { useI18n } from "@/i18n/I18nProvider";
+import { playSoundEffect } from "@/platform/sound-effects";
 
 export interface ModelAnalysis {
   count: number;
@@ -370,6 +371,7 @@ export function useBuilder() {
         colorCode: selectedColorCode,
         projectId,
       };
+      playSoundEffect("brickPlacement");
       setPreparedPart(prepared);
       setSelectedInventory(null);
       setSelectedId(lastId);
@@ -670,6 +672,7 @@ export function useBuilder() {
           }
           return placeInventoryBatch(document, placeable, preparedByPart);
         });
+        playSoundEffect("inventorySpread");
         onProgress({ stage: "placing", completed: placed, total: placed });
       }
       return { placed, skipped, deferred: totalRequested - limit, failures };
@@ -698,6 +701,7 @@ export function useBuilder() {
            next = moveImported(next, id, { x: matrix[3] / 20, y: -matrix[7] / 20, z: matrix[11] / 20 }, false, matrix);
           return next;
         });
+        playSoundEffect("brickPlacement");
         lastPlacedPartRef.current = {
           prepared: selection.prepared,
           inventory: selection.inventory ? { ...selection.inventory } : undefined,
@@ -1046,6 +1050,9 @@ export function useBuilder() {
       setSavedAt(project.updatedAt);
       setSelectedId(null);
       setToolMode("view");
+      if (refreshed.bricks.length || refreshed.imported?.instances.length) {
+        playSoundEffect("modelLoaded");
+      }
       await refreshProjects();
       return true;
     },
@@ -1068,6 +1075,9 @@ export function useBuilder() {
     replaceDocument(imported, true);
     setSelectedId(null);
     setToolMode("view");
+    if (imported.bricks.length || imported.imported?.instances.length) {
+      playSoundEffect("modelLoaded");
+    }
     setSavedAt(imported.updatedAt);
     setSaveError(null);
     // The import is committed even if refreshing the project list subsequently fails.

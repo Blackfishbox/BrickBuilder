@@ -19,6 +19,7 @@ import { worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections } from "../connections/engine";
 import { installPackage, searchLocalParts } from "../parts/library";
 import type { LibraryPart } from "../parts/types";
+import { playSoundEffect } from "@/platform/sound-effects";
 
 vi.mock("../catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
@@ -37,6 +38,7 @@ vi.mock("../parts/library", () => ({
   installPackage: vi.fn(),
   searchLocalParts: vi.fn(),
 }));
+vi.mock("@/platform/sound-effects", () => ({ playSoundEffect: vi.fn() }));
 const defaultLibraryPart: LibraryPart = {
   id: "ldraw-bricks:3001", packageId: "ldraw-bricks", ldrawId: "3001",
   name: "Brick 2 x 4", category: "Steine", keywords: [], file: "parts/3001.dat",
@@ -71,6 +73,26 @@ it("starts new projects in Build with the LDraw 3001 part selected by default", 
   expect(editor.placementPreview?.part).toEqual(defaultLibraryPart);
   expect(installPackage).toHaveBeenCalledWith("ldraw-bricks", expect.any(AbortSignal));
   expect(searchLocalParts).toHaveBeenCalledWith("3001");
+});
+
+it("plays the loading sound for a non-empty imported or opened project", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const project = createEmptyDocument("Loaded model");
+  project.bricks.push({ id: "loaded-part", type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  await act(async () => editor.importProject(project));
+  expect(playSoundEffect).toHaveBeenCalledWith("modelLoaded");
+
+  vi.mocked(playSoundEffect).mockClear();
+  await act(async () => { await editor.openProject(project.id); });
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
 });
 
 it("commits inventory snapping once and preserves exact height through manual edits, undo and local save", async () => {
@@ -112,6 +134,7 @@ it("commits inventory snapping once and preserves exact height through manual ed
   expect(editor.canUndo).toBe(canUndoBeforePreview);
   expect(allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0).toBe(0);
   await act(async () => editor.place({ x: 0.28, y: 1.4, z: 0.2 }));
+  expect(playSoundEffect).toHaveBeenCalledWith("brickPlacement");
   const placed = editor.imported!.instances[1], id = placed.id;
   expect(editor.toolMode).toBe("select");
   expect(editor.selectedId).toBe(id);
