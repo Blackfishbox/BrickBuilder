@@ -72,8 +72,12 @@ it("preloads the model sound and reuses the player for the first animation wave"
 });
 
 it("retries a blocked startup sound from the first user gesture during loading", async () => {
-  const { playSoundEffect } = await import("./sound-effects");
+  const { MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, playSoundEffect } = await import("./sound-effects");
   const audioPlayers: MockAudio[] = [];
+  const blocked = vi.fn();
+  const cleared = vi.fn();
+  window.addEventListener(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, blocked);
+  window.addEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, cleared);
   vi.stubGlobal("Audio", class extends MockAudio {
     constructor(public src: string) {
       super();
@@ -85,10 +89,14 @@ it("retries a blocked startup sound from the first user gesture during loading",
   playSoundEffect("modelLoaded");
   await Promise.resolve();
   expect(audioPlayers[0].play).toHaveBeenCalledOnce();
+  expect(blocked).toHaveBeenCalledOnce();
 
   window.dispatchEvent(new Event("pointerdown"));
 
   expect(audioPlayers[0].play).toHaveBeenCalledTimes(2);
+  expect(cleared).toHaveBeenCalledOnce();
+  window.removeEventListener(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, blocked);
+  window.removeEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, cleared);
 });
 
 it("uses the native Android player to preload and start model audio", async () => {

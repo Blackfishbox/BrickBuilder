@@ -35,7 +35,11 @@ import { connectionFixture, partLine } from "../connections/fixtures";
 import { affine, describeConnections, matrix4, transformConnector } from "../connections/description";
 import { axes, intervals, potentialPair, profileOverlap } from "../connections/profiles";
 import { ConnectionOverlay } from "../connections/overlay";
-import { playSoundEffect } from "@/platform/sound-effects";
+import {
+  MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
+  MODEL_SOUND_AUTOPLAY_CLEARED_EVENT,
+  playSoundEffect,
+} from "@/platform/sound-effects";
 
 const observed = vi.hoisted(() => ({
   scene: undefined as SoftwareScene | undefined,
@@ -71,6 +75,8 @@ vi.mock("./software-scene", async importOriginal => {
 vi.mock("@/platform/sound-effects", () => ({
   playSoundEffect: vi.fn(),
   preloadSoundEffect: vi.fn(),
+  MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT: "brickbuilder:model-sound-autoplay-blocked",
+  MODEL_SOUND_AUTOPLAY_CLEARED_EVENT: "brickbuilder:model-sound-autoplay-cleared",
 }));
 let root: Root, element: HTMLDivElement, host: HTMLElement;
 let frames: Map<number, FrameRequestCallback>, nextFrame: number;
@@ -191,6 +197,22 @@ beforeEach(() => {
   element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
 });
 afterEach(() => { act(() => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("shows the startup sound prompt only while browser autoplay is blocked", () => {
+  const props = {
+    projectId: "sound-prompt", bricks: [], selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  act(() => root.render(<BuilderCanvas {...props} />));
+  act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT)));
+
+  const prompt = element.querySelector('[data-testid="model-sound-prompt"]');
+  expect(prompt?.textContent).toMatch(/Enable sound|Ton aktivieren/);
+
+  act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT)));
+  expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
+});
 
 it.each(["thin", "thick"] as const)("tries historical WebGL before software and rebuilds it (%s edges)", async (edgeMode) => {
   observed.webglEnabled = true;

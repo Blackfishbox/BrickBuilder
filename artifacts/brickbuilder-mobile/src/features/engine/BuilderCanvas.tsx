@@ -88,7 +88,11 @@ import {
 } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
 import { startAssemblyAnimation, type AssemblyAnimationPart } from "./assembly-animation";
-import { playSoundEffect } from "@/platform/sound-effects";
+import {
+  MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
+  MODEL_SOUND_AUTOPLAY_CLEARED_EVENT,
+  playSoundEffect,
+} from "@/platform/sound-effects";
 
 interface BuilderCanvasProps {
   viewExporterRef?: MutableRefObject<ViewExporter | null>;
@@ -637,6 +641,17 @@ export function BuilderCanvas({
   const buildControllerRef = useRef<AbortController | null>(null);
   const assemblyAnimationRef = useRef<(() => void) | null>(null);
   const [sceneStatus, setSceneStatus] = useState<string | null>(null);
+  const [showStartupSoundPrompt, setShowStartupSoundPrompt] = useState(false);
+  useEffect(() => {
+    const showPrompt = () => setShowStartupSoundPrompt(true);
+    const clearPrompt = () => setShowStartupSoundPrompt(false);
+    window.addEventListener(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, showPrompt);
+    window.addEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, clearPrompt);
+    return () => {
+      window.removeEventListener(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, showPrompt);
+      window.removeEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, clearPrompt);
+    };
+  }, []);
   useEffect(() => {
     previousPartTapRef.current = null;
     const pending = pendingTapActionRef.current;
@@ -2703,6 +2718,13 @@ export function BuilderCanvas({
       <span style={{ width: 4, height: 4, borderRadius: "50%", background: "white" }} />
     </div>
     {toggleToast && <div role="status" className="canvas-toggle-toast" data-testid="construction-toggle-toast">{toggleToast}</div>}
+    {showStartupSoundPrompt && <div className="model-sound-prompt" role="status" aria-live="polite" data-testid="model-sound-prompt">
+      <span>{t("sound.startupBlocked")}</span>
+      <button type="button" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+        onClick={() => setShowStartupSoundPrompt(false)} data-testid="button-enable-startup-sound">
+        {t("sound.enable")}
+      </button>
+    </div>}
     {showCollisions && showConstructionControls && toolMode !== "view" && <div role="status" className="canvas-collision-status" data-testid="collision-warning">
       {collisionState.pending ? <>
         {collisionState.progress?.phase === "snapshot" ? t("canvas.collisionPreparingModel")

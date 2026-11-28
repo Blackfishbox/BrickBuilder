@@ -2,6 +2,9 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 
 export type SoundEffect = "brickPlacement" | "modelLoaded" | "inventorySpread";
 
+export const MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT = "brickbuilder:model-sound-autoplay-blocked";
+export const MODEL_SOUND_AUTOPLAY_CLEARED_EVENT = "brickbuilder:model-sound-autoplay-cleared";
+
 const SOUND_FILES: Record<SoundEffect, string> = {
   brickPlacement: "brick-placement.wav",
   modelLoaded: "model-loaded.wav",
@@ -43,11 +46,15 @@ function getAudioPlayer(effect: SoundEffect): HTMLAudioElement {
 }
 
 function clearPendingModelSound(): void {
+  const wasPending = pendingModelSound !== null;
   pendingModelSound = null;
   pendingModelSoundUntil = 0;
   if (pendingModelSoundTimeout !== undefined && typeof window !== "undefined") {
     window.clearTimeout(pendingModelSoundTimeout);
     pendingModelSoundTimeout = undefined;
+  }
+  if (wasPending && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT));
   }
 }
 
@@ -69,6 +76,7 @@ function deferModelSoundUntilGesture(player: HTMLAudioElement): void {
   pendingModelSoundUntil = Date.now() + MODEL_SOUND_GESTURE_WINDOW_MS;
   if (pendingModelSoundTimeout !== undefined) window.clearTimeout(pendingModelSoundTimeout);
   pendingModelSoundTimeout = window.setTimeout(clearPendingModelSound, MODEL_SOUND_GESTURE_WINDOW_MS);
+  window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT));
   if (gestureListenersInstalled) return;
   for (const eventName of GESTURE_EVENTS) {
     window.addEventListener(eventName, playPendingModelSoundFromGesture, { capture: true, passive: true });
