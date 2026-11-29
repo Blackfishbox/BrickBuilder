@@ -6,9 +6,11 @@ class MockAudio {
   preload = "";
   load = vi.fn();
   play = vi.fn(() => Promise.resolve());
+  pause = vi.fn();
 }
 
 afterEach(() => {
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.doUnmock("@capacitor/core");
   vi.resetModules();
@@ -90,6 +92,49 @@ it("preloads the brick placement sound before the first placement", async () => 
   expect(audioPlayers[0].play).toHaveBeenCalledOnce();
 });
 
+it("persists the sound preference, stops active audio, and blocks playback while muted", async () => {
+  const {
+    areSoundEffectsEnabled,
+    playSoundEffect,
+    setSoundEffectsEnabled,
+    SOUND_EFFECTS_ENABLED_STORAGE_KEY,
+  } = await import("./sound-effects");
+  const audioPlayers: MockAudio[] = [];
+  vi.stubGlobal("Audio", class extends MockAudio {
+    constructor(public src: string) {
+      super();
+      audioPlayers.push(this);
+    }
+  });
+
+  playSoundEffect("brickPlacement");
+  const placementAudio = audioPlayers[0];
+  setSoundEffectsEnabled(false);
+
+  expect(areSoundEffectsEnabled()).toBe(false);
+  expect(localStorage.getItem(SOUND_EFFECTS_ENABLED_STORAGE_KEY)).toBe("false");
+  expect(placementAudio.pause).toHaveBeenCalledOnce();
+  expect(placementAudio.currentTime).toBe(0);
+  playSoundEffect("brickPlacement");
+  expect(placementAudio.play).toHaveBeenCalledOnce();
+
+  setSoundEffectsEnabled(true);
+  expect(areSoundEffectsEnabled()).toBe(true);
+  expect(localStorage.getItem(SOUND_EFFECTS_ENABLED_STORAGE_KEY)).toBe("true");
+  playSoundEffect("brickPlacement");
+  expect(placementAudio.play).toHaveBeenCalledTimes(2);
+});
+
+it("restores a saved muted preference when the sound module reloads", async () => {
+  const { setSoundEffectsEnabled, SOUND_EFFECTS_ENABLED_STORAGE_KEY } = await import("./sound-effects");
+  setSoundEffectsEnabled(false);
+  expect(localStorage.getItem(SOUND_EFFECTS_ENABLED_STORAGE_KEY)).toBe("false");
+
+  vi.resetModules();
+  const reloaded = await import("./sound-effects");
+  expect(reloaded.areSoundEffectsEnabled()).toBe(false);
+});
+
 it("retries a blocked startup sound from the first user gesture during loading", async () => {
   const { MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, playSoundEffect } = await import("./sound-effects");
   const audioPlayers: MockAudio[] = [];
@@ -140,7 +185,11 @@ it("cancels a blocked model-load sound before later gestures can play it", async
 });
 
 it("uses the native Android player to preload and start model audio", async () => {
-  const nativeModelSound = { preload: vi.fn().mockResolvedValue(undefined), play: vi.fn().mockResolvedValue(undefined) };
+  const nativeModelSound = {
+    preload: vi.fn().mockResolvedValue(undefined),
+    play: vi.fn().mockResolvedValue(undefined),
+    stop: vi.fn().mockResolvedValue(undefined),
+  };
   vi.doMock("@capacitor/core", () => ({
     Capacitor: { getPlatform: () => "android" },
     registerPlugin: () => nativeModelSound,
@@ -152,6 +201,61 @@ it("uses the native Android player to preload and start model audio", async () =
 
   expect(nativeModelSound.preload).toHaveBeenCalledOnce();
   expect(nativeModelSound.play).toHaveBeenCalledOnce();
+});
+
+it("stops native model audio when sound effects are disabled", async () => {
+  const nativeModelSound = {
+    preload: vi.fn().mockResolvedValue(undefined),
+    play: vi.fn().mockResolvedValue(undefined),
+    stop: vi.fn().mockResolvedValue(undefined),
+  };
+  vi.doMock("@capacitor/core", () => ({
+    Capacitor: { getPlatform: () => "android" },
+    registerPlugin: () => nativeModelSound,
+  }));
+  const { setSoundEffectsEnabled } = await import("./sound-effects");
+
+  setSoundEffectsEnabled(false);
+  expect(nativeModelSound.stop).toHaveBeenCalledOnce();
+});
+
+it("does not fall back to browser playback if native audio fails after muting", async () => {
+  let rejectNativePlay!: (reason: Error) => void;
+  const nativeModelSound = {
+    preload: vi.fn().mockResolvedValue(undefined),
+    play: vi.fn(() => new Promise<void>((_resolve, reject) => { rejectNativePlay = reject; })),
+    stop: vi.fn().mockResolvedValue(undefined),
+  };
+  vi.doMock("@capacitor/core", () => ({
+    Capacitor: { getPlatform: () => "android" },
+    registerPlugin: () => nativeModelSound,
+  }));
+  const audioPlayers: MockAudio[] = [];
+  vi.stubGlobal("Audio", class extends MockAudio {
+    constructor(public src: string) {
+      super();
+      audioPlayers.push(this);
+    }
+  });
+  const { playSoundEffect, setSoundEffectsEnabled } = await import("./sound-effects");
+
+  playSoundEffect("modelLoaded");
+  setSoundEffectsEnabled(false);
+  rejectNativePlay(new Error("Native player failed"));
+  await Promise.resolve();
+
+  expect(audioPlayers).toHaveLength(0);
+});
+
+it("still mutes future sounds when an older Android plugin has no stop method", async () => {
+  vi.doMock("@capacitor/core", () => ({
+    Capacitor: { getPlatform: () => "android" },
+    registerPlugin: () => ({ preload: vi.fn(), play: vi.fn() }),
+  }));
+  const { areSoundEffectsEnabled, setSoundEffectsEnabled } = await import("./sound-effects");
+
+  expect(() => setSoundEffectsEnabled(false)).not.toThrow();
+  expect(areSoundEffectsEnabled()).toBe(false);
 });
 
 it("ignores playback failures so they cannot interrupt editor actions", async () => {

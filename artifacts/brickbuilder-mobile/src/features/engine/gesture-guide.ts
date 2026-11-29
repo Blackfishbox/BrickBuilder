@@ -49,6 +49,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
     buttons: [
       { icon: CONTROL_SYMBOLS.projectMenu, title: "help.button.project", description: "help.button.project.description" },
       { icon: CONTROL_SYMBOLS.theme, title: "help.button.theme", description: "help.button.theme.description" },
+      { icon: CONTROL_SYMBOLS.sound, title: "help.button.sound", description: "help.button.sound.description" },
       { icon: CONTROL_SYMBOLS.language, title: "language", description: "help.button.language.description" },
       { icon: CONTROL_SYMBOLS.gestureHelp, title: "gesture.help", description: "help.button.help.description" },
       { icon: CONTROL_SYMBOLS.save, title: "save.action", description: "help.button.save.description" },

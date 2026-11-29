@@ -12,6 +12,14 @@ import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
 import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
 const premium = vi.hoisted(() => ({ active: false, status: "ready" }));
 vi.mock("@/features/premium/usePremium", () => ({ usePremium: () => premium }));
+const soundPreference = vi.hoisted(() => ({ enabled: true, changed: vi.fn() }));
+vi.mock("@/platform/sound-effects", () => ({
+  areSoundEffectsEnabled: () => soundPreference.enabled,
+  setSoundEffectsEnabled: (enabled: boolean) => {
+    soundPreference.enabled = enabled;
+    soundPreference.changed(enabled);
+  },
+}));
 
 const darkThemeCss = readFileSync("src/dark-theme.css", "utf8");
 const editorCss = readFileSync("src/components/mobile/editor.css", "utf8");
@@ -77,6 +85,8 @@ let oldHeight: number;
 
 afterEach(() => {
   premium.active = false; premium.status = "ready";
+  soundPreference.enabled = true;
+  soundPreference.changed.mockClear();
   if (root) act(() => root!.unmount());
   root = undefined;
   host?.remove();
@@ -198,9 +208,10 @@ function cssRule(css: string, selector: string) {
   }, {});
 }
 
-it.each(["de", "en"] as const)("shows an icon-only language menu beside the theme button in %s", async language => {
+it.each(["de", "en"] as const)("shows the sound and language icons beside the theme button in %s", async language => {
   const container = await mount("light", false, language);
   const theme = container.querySelector<HTMLButtonElement>('[data-testid="button-toggle-theme"]')!;
+  const sound = container.querySelector<HTMLButtonElement>('[data-testid="button-toggle-sound"]')!;
   const languageButton = container.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!;
   const languageControl = container.querySelector<HTMLElement>(".language-menu")!;
   const headerControls = [...container.querySelector<HTMLElement>(".topbar-end")!.children];
@@ -208,7 +219,14 @@ it.each(["de", "en"] as const)("shows an icon-only language menu beside the them
   expect(languageButton.getAttribute("aria-haspopup")).toBe("menu");
   expect(languageButton.textContent?.trim()).toBe("");
   expect(languageButton.querySelector("svg")).not.toBeNull();
-  expect(headerControls.indexOf(languageControl)).toBe(headerControls.indexOf(theme) + 1);
+  expect(headerControls.indexOf(sound)).toBe(headerControls.indexOf(theme) + 1);
+  expect(headerControls.indexOf(languageControl)).toBe(headerControls.indexOf(sound) + 1);
+  expect(sound.getAttribute("aria-pressed")).toBe("true");
+  expect(sound.getAttribute("aria-label")).toBe(language === "de" ? "Töne ausschalten" : "Turn sound effects off");
+  await act(async () => sound.click());
+  expect(sound.getAttribute("aria-pressed")).toBe("false");
+  expect(sound.getAttribute("aria-label")).toBe(language === "de" ? "Töne einschalten" : "Turn sound effects on");
+  expect(soundPreference.changed).toHaveBeenCalledWith(false);
   expect(container.querySelector('[role="menu"]')).toBeNull();
 
   await act(async () => languageButton.click());
@@ -775,6 +793,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   const projectSection = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.projectMenu")!;
   expect(container.querySelector(".topbar-end .language-menu")).not.toBeNull();
   expect(headerSection.buttons.map(item => item.title)).toContain("language");
+  expect(headerSection.buttons.map(item => item.title)).toContain("help.button.sound");
   expect(projectSection.buttons.map(item => item.title)).not.toContain("language");
   const readHelpEntry = (title: string) => {
     const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li, .gesture-guide-modes article")];
@@ -799,6 +818,9 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     .toContain(language === "en" ? "system" : "system");
   expect(themeGuideEntry.querySelector("p")?.textContent?.toLocaleLowerCase())
     .toContain(language === "en" ? "device" : "systemmodus");
+  const soundGuideEntry = readButtonHelpEntry("help.button.sound");
+  expect(soundGuideEntry.querySelector("p")?.textContent?.toLocaleLowerCase())
+    .toContain(language === "en" ? "saved on this device" : "auf diesem gerät gespeichert");
 
   const modeActions = language === "en"
     ? ["without editing it", "tap or drag on the floor", "Select, move, recolor", "Tap parts to remove them"]

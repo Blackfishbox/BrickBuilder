@@ -33,6 +33,23 @@ public final class ModelSoundPlugin extends Plugin {
         getActivity().runOnUiThread(() -> prepareIfNeeded(call, true));
     }
 
+    @PluginMethod
+    public void stop(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            pendingPlay = false;
+            if (player != null && prepared) {
+                try {
+                    if (player.isPlaying()) player.pause();
+                    player.seekTo(0);
+                } catch (IllegalStateException error) {
+                    fail(call, error);
+                    return;
+                }
+            }
+            call.resolve();
+        });
+    }
+
     private void prepareIfNeeded(PluginCall call, boolean playWhenReady) {
         if (playWhenReady) pendingPlay = true;
         if (prepared && player != null) {

@@ -4,6 +4,7 @@ export type SoundEffect = "brickPlacement" | "modelLoaded" | "inventorySpread";
 
 export const MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT = "brickbuilder:model-sound-autoplay-blocked";
 export const MODEL_SOUND_AUTOPLAY_CLEARED_EVENT = "brickbuilder:model-sound-autoplay-cleared";
+export const SOUND_EFFECTS_ENABLED_STORAGE_KEY = "brickbuilder-sound-effects-enabled";
 
 const SOUND_FILES: Record<SoundEffect, string> = {
   brickPlacement: "brick-placement.wav",
@@ -11,10 +12,12 @@ const SOUND_FILES: Record<SoundEffect, string> = {
   inventorySpread: "inventory-spread.wav",
 };
 
+const SOUND_EFFECTS: readonly SoundEffect[] = ["brickPlacement", "modelLoaded", "inventorySpread"];
 const audioPlayers = new Map<SoundEffect, HTMLAudioElement>();
 const preloadedEffects = new Set<SoundEffect>();
 const GESTURE_EVENTS = ["pointerdown", "touchend", "keydown"] as const;
 const MODEL_SOUND_GESTURE_WINDOW_MS = 3000;
+let soundEffectsEnabled = readStoredSoundEffectsPreference();
 let pendingModelSound: HTMLAudioElement | null = null;
 let pendingModelSoundUntil = 0;
 let pendingModelSoundTimeout: number | undefined;
@@ -23,9 +26,54 @@ let gestureListenersInstalled = false;
 interface NativeModelSoundPlugin {
   preload(): Promise<void>;
   play(): Promise<void>;
+  stop?(): Promise<void>;
 }
 
 const nativeModelSound = registerPlugin<NativeModelSoundPlugin>("ModelSound");
+
+function readStoredSoundEffectsPreference(): boolean {
+  try {
+    return typeof localStorage === "undefined" ||
+      localStorage.getItem(SOUND_EFFECTS_ENABLED_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function areSoundEffectsEnabled(): boolean {
+  return soundEffectsEnabled;
+}
+
+export function setSoundEffectsEnabled(enabled: boolean): void {
+  soundEffectsEnabled = enabled;
+  try {
+    localStorage.setItem(SOUND_EFFECTS_ENABLED_STORAGE_KEY, String(enabled));
+  } catch {
+    // The preference still applies for this session if browser storage is unavailable.
+  }
+
+  if (!enabled) {
+    clearPendingModelSound();
+    for (const player of audioPlayers.values()) {
+      try {
+        player.pause();
+        player.currentTime = 0;
+      } catch {
+        // A broken or unavailable player must not interrupt muting.
+      }
+    }
+    if (isNativeAndroid()) {
+      try {
+        void nativeModelSound.stop?.().catch(() => undefined);
+      } catch {
+        // Older Android app versions may not yet provide the native stop method.
+      }
+    }
+    return;
+  }
+
+  for (const effect of SOUND_EFFECTS) preloadSoundEffect(effect);
+}
 
 function isNativeAndroid(): boolean {
   try {
@@ -60,7 +108,7 @@ function clearPendingModelSound(): void {
 
 function playPendingModelSoundFromGesture(): void {
   const player = pendingModelSound;
-  const stillRelevant = player && Date.now() <= pendingModelSoundUntil;
+  const stillRelevant = soundEffectsEnabled && player && Date.now() <= pendingModelSoundUntil;
   clearPendingModelSound();
   if (!player || !stillRelevant) return;
   try {
@@ -100,7 +148,7 @@ function preloadBrowserSound(effect: SoundEffect): void {
 }
 
 function playBrowserSound(effect: SoundEffect): void {
-  if (typeof window === "undefined" || typeof Audio === "undefined") return;
+  if (!soundEffectsEnabled || typeof window === "undefined" || typeof Audio === "undefined") return;
   try {
     const player = getAudioPlayer(effect);
     player.currentTime = 0;
@@ -116,6 +164,7 @@ function playBrowserSound(effect: SoundEffect): void {
 }
 
 export function preloadSoundEffect(effect: SoundEffect): void {
+  if (!soundEffectsEnabled) return;
   if (effect === "modelLoaded" && isNativeAndroid()) {
     void nativeModelSound.preload().catch(() => preloadBrowserSound(effect));
     return;
@@ -124,6 +173,7 @@ export function preloadSoundEffect(effect: SoundEffect): void {
 }
 
 export function playSoundEffect(effect: SoundEffect): void {
+  if (!soundEffectsEnabled) return;
   if (effect === "modelLoaded" && isNativeAndroid()) {
     void nativeModelSound.play().catch(() => playBrowserSound(effect));
     return;

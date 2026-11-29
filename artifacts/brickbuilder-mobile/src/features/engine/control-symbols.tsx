@@ -28,6 +28,7 @@ import {
   TriangleAlert,
   Undo2,
   Redo2,
+  Volume2,
 } from "lucide-react";
 
 export type ControlSymbol = ComponentType<{ size?: number }>;
@@ -57,6 +58,7 @@ export const CONTROL_SYMBOLS = {
   deleteMode: Trash2,
   projectMenu: Menu,
   theme: Sun,
+  sound: Volume2,
   gestureHelp: CircleHelp,
   save: Save,
   edges: EdgeSample,

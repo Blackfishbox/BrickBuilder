@@ -22,6 +22,8 @@ import {
   Settings2,
   Star,
   Moon,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import '@/components/mobile/editor.css';
@@ -33,6 +35,7 @@ import StorageManager from '@/features/storage/StorageManager';
 import InventoryPanel from '@/features/inventory/InventoryPanel';
 import PrivacyDialog from '@/features/privacy/PrivacyDialog';
 import GestureHelpDialog from '@/features/engine/GestureHelpDialog';
+import { areSoundEffectsEnabled, setSoundEffectsEnabled } from '@/platform/sound-effects';
 import EvidencedColorPicker from '@/features/catalog/EvidencedColorPicker';
 import { resolveColor } from '@/features/formats/colors';
 import {
@@ -89,6 +92,7 @@ function App() {
   const [themePreference, setThemePreference] = useState<ColorThemePreference>(readColorTheme);
   const [systemTheme, setSystemTheme] = useState<ColorTheme>(readSystemColorTheme);
   const theme = themePreference === "system" ? systemTheme : themePreference;
+  const [soundEnabled, setSoundEnabled] = useState(areSoundEffectsEnabled);
   const [edgeMode, setEdgeMode] = useState(readEdgesPreference);
   const [partsOpen, setPartsOpen] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
@@ -682,6 +686,21 @@ function App() {
           >
             {themePreference === "system" ? <Monitor size={17} /> :
               themePreference === "dark" ? <Moon size={17} /> : <CONTROL_SYMBOLS.theme size={17} />}
+          </button>
+          <button
+            type="button"
+            className="theme-toggle sound-toggle"
+            onClick={() => {
+              const nextEnabled = !soundEnabled;
+              setSoundEffectsEnabled(nextEnabled);
+              setSoundEnabled(nextEnabled);
+            }}
+            aria-label={t(soundEnabled ? "sound.effects.turnOff" : "sound.effects.turnOn")}
+            title={t(soundEnabled ? "sound.effects.turnOff" : "sound.effects.turnOn")}
+            aria-pressed={soundEnabled}
+            data-testid="button-toggle-sound"
+          >
+            {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
           </button>
           <div className="language-menu">
             <button
