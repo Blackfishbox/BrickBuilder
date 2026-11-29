@@ -71,6 +71,25 @@ it("preloads the model sound and reuses the player for the first animation wave"
   expect(audioPlayers[0].play).toHaveBeenCalledOnce();
 });
 
+it("preloads the brick placement sound before the first placement", async () => {
+  const { playSoundEffect, preloadSoundEffect } = await import("./sound-effects");
+  const audioPlayers: MockAudio[] = [];
+  vi.stubGlobal("Audio", class extends MockAudio {
+    constructor(public src: string) {
+      super();
+      audioPlayers.push(this);
+    }
+  });
+
+  preloadSoundEffect("brickPlacement");
+  playSoundEffect("brickPlacement");
+
+  expect(audioPlayers).toHaveLength(1);
+  expect(audioPlayers[0].src).toBe("/audio/brick-placement.wav");
+  expect(audioPlayers[0].load).toHaveBeenCalledOnce();
+  expect(audioPlayers[0].play).toHaveBeenCalledOnce();
+});
+
 it("retries a blocked startup sound from the first user gesture during loading", async () => {
   const { MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, playSoundEffect } = await import("./sound-effects");
   const audioPlayers: MockAudio[] = [];

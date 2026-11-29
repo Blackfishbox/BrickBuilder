@@ -224,6 +224,7 @@ export function useBuilder() {
   }, [refreshProjects, replaceDocument, setToolMode]);
 
   useEffect(() => {
+    preloadSoundEffect("brickPlacement");
     preloadSoundEffect("modelLoaded");
     void restoreLastProject();
   }, [restoreLastProject]);
@@ -356,6 +357,7 @@ export function useBuilder() {
       const prepared = await prepareLibraryPart(part, controller.signal);
       if (partControllerRef.current !== controller || controller.signal.aborted) return false;
       if (documentRef.current.id !== projectId) throw new Error(t("project.changed"));
+      playSoundEffect("brickPlacement");
       let lastId = "";
       updateDocument(document => {
         if (document.id !== projectId) throw new Error(t("project.changed"));
@@ -372,7 +374,6 @@ export function useBuilder() {
         colorCode: selectedColorCode,
         projectId,
       };
-      playSoundEffect("brickPlacement");
       setPreparedPart(prepared);
       setSelectedInventory(null);
       setSelectedId(lastId);
@@ -687,8 +688,9 @@ export function useBuilder() {
     (position: Position3, previewTransform?: Affine, options?: { stayInBuildMode?: boolean; floorSnap?: boolean }) => {
       if (toolMode === "delete" || partLoading) return;
       const selection = placementRef.current;
-       if (!selection) { setPartError(t("inventory.chooseFirst")); return; }
+      if (!selection) { setPartError(t("inventory.chooseFirst")); return; }
       try {
+        playSoundEffect("brickPlacement");
         let id: string | null = null;
         updateDocument(document => {
           let next = selection.inventory
@@ -702,7 +704,6 @@ export function useBuilder() {
            next = moveImported(next, id, { x: matrix[3] / 20, y: -matrix[7] / 20, z: matrix[11] / 20 }, false, matrix);
           return next;
         });
-        playSoundEffect("brickPlacement");
         lastPlacedPartRef.current = {
           prepared: selection.prepared,
           inventory: selection.inventory ? { ...selection.inventory } : undefined,
@@ -724,7 +725,15 @@ export function useBuilder() {
 
   const move = useCallback(
     (id: string, position: Position3, transform?: Affine) => {
-      if (historyRef.current.document.imported?.instances.some(instance => instance.id === id)) {
+      const currentDocument = historyRef.current.document;
+      const importedPart = currentDocument.imported?.instances.find(instance => instance.id === id);
+      if (importedPart) {
+        const changed = transform
+          ? transform.some((value, index) => Math.abs(value - importedPart.matrix[index]) > 1e-10)
+          : Math.abs(importedPart.matrix[3] / 20 - position.x) > 1e-10 ||
+            Math.abs(-importedPart.matrix[7] / 20 - position.y) > 1e-10 ||
+            Math.abs(importedPart.matrix[11] / 20 - position.z) > 1e-10;
+        if (changed) playSoundEffect("brickPlacement");
         try { updateDocument(document => {
           const model = document.imported!;
           const matrix = groundedTransform(model, id, position, constructionGround(model), transform);
@@ -734,12 +743,17 @@ export function useBuilder() {
         }); } catch (error) { setPartError(error instanceof Error ? error.message : String(error)); }
         return;
       }
+      const existing = currentDocument.bricks.find(brick => brick.id === id);
+      if (!existing) return;
+      if (Math.abs(existing.x - position.x) > 1e-10 ||
+        Math.abs(existing.y - position.y) > 1e-10 ||
+        Math.abs(existing.z - position.z) > 1e-10) playSoundEffect("brickPlacement");
       updateDocument(document => {
-        const existing = document.bricks.find(brick => brick.id === id);
-        if (!existing) return document;
+        const current = document.bricks.find(brick => brick.id === id);
+        if (!current) return document;
         const snapped = snapPosition(position);
-        const next = clampBrickToGround({ ...existing, ...snapped });
-        if (next.x === existing.x && next.y === existing.y && next.z === existing.z) return document;
+        const next = clampBrickToGround({ ...current, ...snapped });
+        if (next.x === current.x && next.y === current.y && next.z === current.z) return document;
         return {
           ...document, updatedAt: new Date().toISOString(),
           bricks: document.bricks.map(brick => brick.id === id ? next : brick),
@@ -750,9 +764,11 @@ export function useBuilder() {
   );
 
   const moveGroup = useCallback((ids: readonly string[], delta: Position3) => {
-    if (![delta.x, delta.y, delta.z].every(Number.isFinite)) return;
+    if (![delta.x, delta.y, delta.z].every(Number.isFinite) ||
+      Math.abs(delta.x) + Math.abs(delta.y) + Math.abs(delta.z) < 1e-10) return;
     const requested = new Set(ids);
     if (requested.size < 2) return;
+    playSoundEffect("brickPlacement");
     updateDocument(document => {
       const bricks = document.bricks.filter(brick => requested.has(brick.id));
       const instances = document.imported?.instances.filter(instance => requested.has(instance.id)) ?? [];

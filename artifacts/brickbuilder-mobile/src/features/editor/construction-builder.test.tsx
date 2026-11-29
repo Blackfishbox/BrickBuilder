@@ -88,6 +88,7 @@ it("does not play the loading sound before the canvas animation starts", async (
   await act(async () => { root!.render(<Harness />); });
   await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
   expect(preloadSoundEffect).toHaveBeenCalledWith("modelLoaded");
+  expect(preloadSoundEffect).toHaveBeenCalledWith("brickPlacement");
 
   const project = createEmptyDocument("Loaded model");
   project.bricks.push({ id: "loaded-part", type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
@@ -704,7 +705,9 @@ it("moves a mixed selected group together as one saveable undo step", async () =
   await act(async () => { await editor.importProject(before); });
 
   const originalMatrix = [...editor.imported!.instances[0].matrix];
+  vi.mocked(playSoundEffect).mockClear();
   await act(async () => editor.moveGroup([first.id, second.id, importedId], { x: 2.5, y: 0.4, z: -1.5 }));
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("brickPlacement");
   expect(editor.bricks.map(brick => [brick.x, brick.y, brick.z, brick.rotation])).toEqual([
     [2.5, 0.4, -1.5, 37], [12.5, 0.4, -1.5, 90],
   ]);
