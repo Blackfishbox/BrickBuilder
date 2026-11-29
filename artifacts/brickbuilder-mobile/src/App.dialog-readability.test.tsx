@@ -442,6 +442,20 @@ it("shows the menu icon instead of the colored dot in the main menu button", asy
   expect(menuButton.querySelector("svg")).not.toBeNull();
 });
 
+it("closes the main menu when tapping outside while keeping inside taps open", async () => {
+  const container = await mount("light");
+  const opener = container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
+  await act(async () => opener.click());
+  const menu = container.querySelector<HTMLElement>("#project-menu")!;
+  const nameInput = menu.querySelector<HTMLInputElement>("#project-name")!;
+  await act(async () => nameInput.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  expect(container.querySelector("#project-menu")).not.toBeNull();
+
+  const outside = container.querySelector<HTMLElement>('[data-testid="mock-canvas"]')!;
+  await act(async () => outside.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  expect(container.querySelector("#project-menu")).toBeNull();
+});
+
 it("keeps keyboard focus visible in the parts drawer and restores its opener on Escape", async () => {
   const container = await mount("light", false, "en", { viewport: { width: 320, height: 280 } });
   textScaleStyle = documentRef.createElement("style");
@@ -1161,7 +1175,7 @@ it("hides the canvas status controls for every open mobile selection menu", asyn
   }
 });
 
-it("disables canvas empty-space zoom when the project menu opens between taps", async () => {
+it("closes the project menu when a canvas tap lands outside it", async () => {
   const container = await mount("light");
   const canvas = container.querySelector<HTMLElement>('[data-testid="mock-canvas"]')!;
   const tap = () => {
@@ -1175,7 +1189,8 @@ it("disables canvas empty-space zoom when the project menu opens between taps", 
   expect(container.querySelector(".project-popover")).not.toBeNull();
   expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
   act(tap);
-  expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
+  expect(container.querySelector(".project-popover")).toBeNull();
+  expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(true);
 });
 
 it("disables canvas actions while the language menu is open", async () => {

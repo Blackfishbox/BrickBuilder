@@ -98,6 +98,7 @@ function App() {
   const [colorsOpen, setColorsOpen] = useState(false);
   const [projectMenu, setProjectMenu] = useState(false);
   const projectMenuOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const projectMenuRef = useRef<HTMLDivElement | null>(null);
   const colorDrawerOpenerRef = useRef<HTMLElement | null>(null);
   const colorDrawerRef = useRef<HTMLElement | null>(null);
   const partsDrawerOpenerRef = useRef<HTMLElement | null>(null);
@@ -518,6 +519,16 @@ function App() {
   useEffect(() => {
     if (projectMenu) void editor.refreshProjects().catch(() => undefined);
   }, [editor.refreshProjects, projectMenu]);
+  useEffect(() => {
+    if (!projectMenu) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !projectMenuRef.current?.contains(event.target)) {
+        setProjectMenu(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [projectMenu]);
 
   const saveProject = async () => {
     setSaveMessage('');
@@ -578,7 +589,7 @@ function App() {
   return (
     <main className="editor-shell workbench-grain" data-testid="editor-workspace">
       <header className="topbar">
-        <div className="project-wrap">
+        <div className="project-wrap" ref={projectMenuRef}>
           <button
             type="button"
             className="project-title-button"
