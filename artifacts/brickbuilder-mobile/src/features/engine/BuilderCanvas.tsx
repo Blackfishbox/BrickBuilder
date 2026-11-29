@@ -53,7 +53,7 @@ import { ConnectionOverlay } from "../connections/overlay";
 import type { InstructionCamera } from "../instructions/types";
 import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlightOccurrences, instructionGroupBounds } from "../instructions/outlines";
 import { floatingParts, legacyBrickBounds } from "./floating";
-import { stackingBounds } from "./stacking";
+import { liftOverlaps, stackingBounds } from "./stacking";
 import type { ConnectionTransform } from "../connections/types";
 import { createBuilderLighting, SOFTWARE_LIGHTING, softwareLightIntensity } from "./lighting";
 import type { Affine, ImportedModel } from "../formats/types";
@@ -1983,6 +1983,11 @@ export function BuilderCanvas({
         const instance = propsRef.current.imported.instances.find(item => item.id === drag.id);
         const bounds = stackingBounds(propsRef.current.imported).get(drag.id);
         const originY = instance ? -instance.matrix[7] / 20 + offset : drag.origin.y;
+        // Recompute from the visible floor, not the height where this drag
+        // began. Otherwise a previously stacked part stays suspended on release.
+        if (instance && bounds && !instance.tiltX && !instance.tiltZ) {
+          drag.destination.y = originY - bounds.min.y - offset;
+        }
         const onConstructionFloor = !!bounds &&
           Math.abs(bounds.min.y + offset + drag.destination.y - originY) < 0.05;
         const requested = { ...drag.destination, y: drag.destination.y - offset };
@@ -2012,6 +2017,14 @@ export function BuilderCanvas({
         } else {
           drag.destination.x = Math.round(drag.destination.x * 2) / 2;
           drag.destination.z = Math.round(drag.destination.z * 2) / 2;
+        }
+        if (brick && originalBounds && !brick.tiltX && !brick.tiltZ) {
+          drag.destination.y = brick.y - originalBounds.min.y;
+          const moving = originalBounds.clone().translate(new Vector3(
+            drag.destination.x - brick.x, drag.destination.y - brick.y, drag.destination.z - brick.z,
+          ));
+          drag.destination.y += liftOverlaps(moving,
+            propsRef.current.bricks.filter(other => other.id !== brick.id).map(brickConstructionBounds));
         }
       }
       drag.needsSnap = false;

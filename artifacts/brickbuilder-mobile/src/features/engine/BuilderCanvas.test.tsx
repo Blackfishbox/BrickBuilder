@@ -28,7 +28,7 @@ import type { InstructionCamera } from "../instructions/types";
 import { moveImported, tiltImported, placePreparedPart } from "../editor/ldraw-editing";
 import { brickTransformMatrix } from "../editor/brick-transform";
 import type { PreparedPart } from "../editor/ldraw-editing";
-import { localPartBounds } from "./stacking";
+import { localPartBounds, stackingBounds } from "./stacking";
 import { commit, createHistory, redo, undo } from "../editor/history";
 import type { Affine } from "../formats/types";
 import { connectionFixture, partLine } from "../connections/fixtures";
@@ -984,6 +984,47 @@ it("outlines every selected local part in the compatibility renderer", () => {
 });
 
 describe("frame-coalesced drag transactions", () => {
+  it("settles a local brick onto a lower support and then the floor before committing", () => {
+    observed.webglEnabled = true;
+    const brick: Brick = { id: "moving", type: "brick-2x4", color: "#B40000",
+      x: 0, y: 4.8, z: 0, rotation: 0 };
+    const support = { ...brick, id: "support", x: 8, y: 0 };
+    const onMove = vi.fn();
+    act(() => root.render(<BuilderCanvas projectId="local-settling" bricks={[brick, support]}
+      selectedId={brick.id} selectedType="brick-2x4" selectedColor="#B40000" toolMode="select"
+      onMove={onMove} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+    const project = (x: number, y: number, z = 0) => {
+      const point = new Vector3(x, y, z).project(observed.camera!);
+      return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+    };
+    const start = project(0, brick.y + 1.11);
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(start.x / 300 - 1, 1 - start.y / 300), observed.camera!);
+    const anchor = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -brick.y), new Vector3())!;
+    const lower = project(anchor.x + 8, brick.y, anchor.z);
+    const empty = project(anchor.x + 20, brick.y, anchor.z);
+    const renderedY = () => {
+      const draw = observed.scene3d!.getObjectByName("brick-group-brick-2x4") as InstancedMesh;
+      const matrix = new Matrix4();
+      draw.getMatrixAt(0, matrix);
+      return matrix.elements[13];
+    };
+    pointer("pointerdown", start.x, start.y);
+    pointer("pointermove", lower.x, lower.y);
+    flushFrame();
+    expect(renderedY()).toBeCloseTo(brickConstructionBounds(support).max.y);
+    expect(onMove).not.toHaveBeenCalled();
+    pointer("pointermove", empty.x, empty.y);
+    flushFrame();
+    expect(renderedY()).toBeCloseTo(0);
+    pointer("pointerup", empty.x, empty.y);
+    expect(onMove).toHaveBeenCalledOnce();
+    expect(onMove.mock.calls[0][1].y).toBeCloseTo(0);
+    expect(brick.y).toBe(4.8);
+  });
   for (const webgl of [true, false]) {
     const rendererName = webgl ? "WebGL" : "Kompatibilitätsansicht";
     it(`keeps the ground and camera current for directly built parts in ${rendererName}`, () => {
@@ -2818,6 +2859,41 @@ describe("frame-coalesced drag transactions", () => {
     expect(onMove.mock.calls[0][1].y).toBeCloseTo(2.4);
     expect(onMove.mock.calls[0][1].z).toBeCloseTo(0.17);
     expect(onMove.mock.calls[0][2]).toEqual(snap.mock.results[0].value.transform.matrix);
+  });
+  it("drops a previously elevated imported part onto a lower part and then the floor during the same drag", async () => {
+    const model = engineFixture(2, 2);
+    model.instances[0].matrix[7] = -120;
+    const onMove = vi.fn();
+    const props = { projectId: "settling-drag", bricks: [], imported: model,
+      selectedId: model.instances[0].id, selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000", toolMode: "select" as const,
+      onMove, onSelect: vi.fn(), onPlace: vi.fn() };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene?.records.size).toBe(2));
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const project = catalogProjection();
+    const start = project(0.25, 5.75, 0);
+    const lower = project(2.25, 5.75, 0);
+    const empty = project(10.25, 5.75, 0);
+    const search = vi.spyOn(snapping, "magneticConstructionTransform");
+    pointer("pointerdown", start.x, start.y);
+    pointer("pointermove", lower.x, lower.y);
+    flushFrame();
+    expect(search).toHaveBeenCalled();
+    const lowerResult = search.mock.results.at(-1)!.value.transform.matrix;
+    expect(-lowerResult[7] / 20).toBeCloseTo(1);
+    pointer("pointermove", empty.x, empty.y);
+    flushFrame();
+    const floorResult = search.mock.results.at(-1)!.value.transform.matrix;
+    expect(-floorResult[7] / 20).toBeCloseTo(0);
+    pointer("pointerup", empty.x, empty.y);
+    expect(onMove).toHaveBeenCalledOnce();
+    expect(onMove.mock.calls[0][2]).toEqual(floorResult);
+    expect(model.instances[0].matrix[7]).toBe(-120);
+    expect(stackingBounds(model).get(model.instances[0].id)!.min.y).toBeCloseTo(5);
   });
   it("resolves a pending connection on release even before the next frame", async () => {
     const { onMove, point } = await mount();
