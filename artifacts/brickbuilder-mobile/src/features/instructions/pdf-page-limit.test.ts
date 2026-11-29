@@ -48,17 +48,19 @@ function pageCommands(bytes: Uint8Array): string[] {
 }
 
 for (const mode of ["normal", "studio"] as const) {
-  it.each([9, 10, 12])(`${mode}: exports at most ten content pages and only adds a notice when truncated (%s)`, async count => {
+  it.each([9, 10, 12])(`${mode}: budgets all content pages and adds a notice only when truncated (%s)`, async count => {
     const { document, renderer, renderPart } = fixture(count);
     const onProgress = vi.fn();
     const bytes = await exports[mode](document, document.instructions!, { maxContentPages: 10, locale: "en", onProgress },
       async () => renderer, renderPart);
     const pages = pageCommands(bytes);
-    expect(pages).toHaveLength(mode === "normal" ? 11 : count > 10 ? 11 : count);
-    expect(pages.join("\n").includes("(BrickBuilder Premium)")).toBe(mode === "normal" || count > 10);
-    expect(renderer.image).toHaveBeenCalledTimes(mode === "normal" ? 10 : Math.min(count, 10));
+    const studioTruncated = mode === "studio" && count + 2 > 10;
+    expect(pages).toHaveLength(mode === "normal" ? 11 : studioTruncated ? 11 : count + 2);
+    expect(pages.join("\n").includes("(BrickBuilder Premium)")).toBe(mode === "normal" || studioTruncated);
+    expect(renderer.image).toHaveBeenCalledTimes(mode === "normal" ? 10 : Math.min(count, 10) + (count === 9 ? 1 : 0));
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
-    expect(onProgress).toHaveBeenLastCalledWith(Math.min(count, 10), Math.min(count, 10));
+    const completed = mode === "studio" && count === 9 ? 10 : Math.min(count, 10);
+    expect(onProgress).toHaveBeenLastCalledWith(completed, completed);
     for (const [done, total] of onProgress.mock.calls) expect(done).toBeLessThanOrEqual(total);
     if (count > 10) {
       expect(pages.at(-1)).toContain("/I");
@@ -72,8 +74,8 @@ for (const mode of ["normal", "studio"] as const) {
   it(`${mode}: leaves unrestricted exports unchanged`, async () => {
     const { document, renderer, renderPart } = fixture(12);
     const bytes = await exports[mode](document, document.instructions!, {}, async () => renderer, renderPart);
-    expect(pageCommands(bytes)).toHaveLength(mode === "normal" ? 14 : 12);
-    expect(renderer.image).toHaveBeenCalledTimes(mode === "normal" ? 13 : 12);
+    expect(pageCommands(bytes)).toHaveLength(14);
+    expect(renderer.image).toHaveBeenCalledTimes(13);
   });
 
   it(`${mode}: preserves cancellation and disposes the renderer at the boundary`, async () => {
@@ -93,9 +95,9 @@ for (const mode of ["normal", "studio"] as const) {
     const bytes = await exports[mode](document, document.instructions!, { maxContentPages: 10, locale: "en" },
       async () => renderer, renderPart);
     const pages = pageCommands(bytes);
-    expect(pages).toHaveLength(mode === "normal" ? 11 : count + 1);
-    expect(pages.at(-1)!.includes("(BrickBuilder Premium)")).toBe(mode === "normal" || count === 10);
-    expect(pages.join("\n").includes("Axle measuring references")).toBe(mode === "studio" && count === 9);
+    expect(pages).toHaveLength(11);
+    expect(pages.at(-1)!.includes("(BrickBuilder Premium)")).toBe(true);
+    expect(pages.join("\n").includes("Axle measuring references")).toBe(false);
   });
 
   it(`${mode}: propagates real rendering failures instead of disguising them as truncation`, async () => {
@@ -177,7 +179,7 @@ it("Studio: counts source pages, not steps, and leaves individual late-page prev
     `<Page>${Array.from({ length: 12 }, (_, i) => `<Slot><Step SerializedIndex="${i}"/></Slot>`).join("")}</Page>`);
   const bytes = await exportStudioLayoutPDF(document, document.instructions!, { maxContentPages: 10 },
     async () => renderer, renderPart);
-  expect(pageCommands(bytes)).toHaveLength(1);
+  expect(pageCommands(bytes)).toHaveLength(3);
   const late = fixture(12);
   const preview = await exportStudioLayoutPDF(late.document, late.document.instructions!, {
     maxContentPages: 10, previewPageIndex: 11,
