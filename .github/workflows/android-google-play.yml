@@ -138,7 +138,19 @@ jobs:
         run: pnpm --filter @workspace/brickbuilder-mobile android:prepare
       - name: Install Android build tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Set OWASP database cache key
+        id: dependency-check-cache-key
+        run: echo "key=owasp-${RUNNER_OS}-v13-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore OWASP vulnerability database
+        id: dependency-check-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.gradle/dependency-check-data
+          key: ${{ steps.dependency-check-cache-key.outputs.key }}
+          restore-keys: |
+            owasp-${{ runner.os }}-v13-
       - name: Check resolved Android dependencies for advisories
+        timeout-minutes: 32
         working-directory: artifacts/brickbuilder-mobile/android
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
@@ -147,20 +159,20 @@ jobs:
             echo "::error::Missing GitHub Actions secret NVD_API_KEY. Add a free key from https://nvd.nist.gov/developers/request-an-api-key in the repository Actions secrets."
             exit 1
           fi
-          for attempt in 1 2 3; do
-            echo "OWASP dependency scan attempt ${attempt}/3"
-            if timeout --signal=TERM --kill-after=30s 720s \
-              bash gradlew --no-daemon --max-workers=2 dependencyCheckAggregate; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              delay=$((attempt * 90))
-              echo "The advisory scan did not complete; retrying after ${delay}s without bypassing the CVE gate."
-              sleep "$delay"
-            fi
-          done
-          echo "::error::OWASP dependency scan failed after three attempts. The release remains blocked."
-          exit 1
+          if timeout --signal=TERM --kill-after=30s 1800s \
+            bash gradlew --no-daemon --max-workers=2 dependencyCheckAggregate; then
+            echo "OWASP dependency scan completed; the CVE gate passed."
+          else
+            status=$?
+            echo "::error::OWASP dependency scan failed or exceeded its 30-minute limit (exit ${status}). The release remains blocked."
+            exit "$status"
+          fi
+      - name: Save updated OWASP vulnerability database
+        if: success() && steps.dependency-check-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.gradle/dependency-check-data
+          key: ${{ steps.dependency-check-cache-key.outputs.key }}
       - name: Upload Android dependency security reports
         if: always()
         uses: actions/upload-artifact@v4
