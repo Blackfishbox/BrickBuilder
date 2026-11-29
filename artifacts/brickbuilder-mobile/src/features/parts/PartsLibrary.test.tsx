@@ -28,13 +28,18 @@ it("automatically shows offline parts, bounds rendered results, filters categori
     await vi.waitFor(async () => {
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
       expect(host.querySelectorAll(".plib-part")).toHaveLength(40);
+    }, { timeout: 15_000 });
+    const firstPart = host.querySelector<HTMLElement>(".plib-part-entry")!;
+    expect(firstPart.querySelector(".plib-part-number")?.textContent).toMatch(/\d/);
+    expect(firstPart.querySelector(".plib-part-number")?.textContent).not.toContain("LDraw");
+    expect(firstPart.textContent).not.toContain("LDraw");
+    expect(firstPart.querySelector(".drawer-piece-copy small")?.textContent).not.toContain("Geometrie wird");
     const searchInput = host.querySelector('[data-testid="input-search-library"]')!;
     const detailsHeading = host.querySelector("#plib-title")!;
     const catalogResults = host.querySelector('[aria-label="Gesamtkatalog-Treffer"]') ??
       host.querySelector(".plib-catalog-note")!;
     expect(Boolean(searchInput.compareDocumentPosition(detailsHeading) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(Boolean(catalogResults.compareDocumentPosition(detailsHeading) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    }, { timeout: 15_000 });
     const more = Array.from(host.querySelectorAll("button")).find(button => button.textContent?.includes("Weitere Teile"))!;
     await act(async () => more.click());
     expect(host.querySelectorAll(".plib-part")).toHaveLength(80);

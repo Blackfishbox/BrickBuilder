@@ -289,8 +289,8 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
                 color={selectedColor} colorCode={selectedColorCode} paletteRevision={paletteRevision} />
               <span className="drawer-piece-copy">
                 <strong>{part.name}</strong>
-                <span className="plib-part-number">LDraw {part.ldrawId}</span>
-                <small>{t('parts.geometryCheck', { category: categoryLabel(part.category, t) })}</small>
+                <span className="plib-part-number">{part.ldrawId}</span>
+                <small>{categoryLabel(part.category, t)}</small>
               </span>
             </>
           );
