@@ -14,6 +14,7 @@ let root: Root | undefined, host: HTMLElement;
 afterEach(() => {
   act(() => root?.unmount()); host?.remove(); vi.clearAllMocks(); vi.unstubAllGlobals();
   localStorage.clear();
+  mocks.state.active = false;
 });
 async function mount(locale: "en" | "de") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -41,4 +42,15 @@ it("reports that an account has no purchase after restoration", async () => {
   await mount("en");
   await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')!.click());
   expect(document.querySelector('[role=status]')?.textContent).toContain("No Premium purchase");
+});
+it("shows the Premium success message only once after purchase", async () => {
+  await mount("en");
+  mocks.buy.mockImplementation(async () => {
+    mocks.state.active = true;
+    return "purchased";
+  });
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-premium-purchase"]')!.click());
+  const statuses = [...document.querySelectorAll('[role=status]')];
+  expect(statuses).toHaveLength(1);
+  expect(statuses[0].textContent).toContain("Premium is unlocked");
 });

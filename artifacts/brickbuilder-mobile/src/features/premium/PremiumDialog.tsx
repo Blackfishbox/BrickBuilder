@@ -21,10 +21,10 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
     setBusy(true); setMessage(""); setFailed(false);
     try {
       if (restore) {
-        setMessage(t(await restorePremium() ? "premium.success" : "premium.notOwned"));
+        if (!await restorePremium()) setMessage(t("premium.notOwned"));
       } else {
         const result = await purchasePremium();
-        if (result !== "cancelled") setMessage(t(result === "purchased" ? "premium.success" : "premium.pending"));
+        if (result === "pending") setMessage(t("premium.pending"));
       }
     } catch { setFailed(true); setMessage(t("premium.purchaseFailed")); }
     finally { setBusy(false); }
