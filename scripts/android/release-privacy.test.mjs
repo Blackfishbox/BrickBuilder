@@ -8,14 +8,18 @@ const pwaPolicy = await readFile(new URL("../../artifacts/brickbuilder-mobile/pu
 const websitePolicy = await readFile(new URL("../../landing-page/privacy.html", import.meta.url), "utf8");
 const fixture = {
   PRIVACY_CONTROLLER_NAME: 'Example & <script>"Name"</script>',
+  PRIVACY_CONTROLLER_CO: "c/o Example & Co.",
   PRIVACY_CONTROLLER_STREET: "Example street 1",
   PRIVACY_CONTROLLER_POSTAL_CITY: "12345 Example City",
   PRIVACY_CONTROLLER_COUNTRY: "Example Country",
 };
-test("renders all four fields as escaped text without altering source or unrelated content", () => {
+test("renders all five fields as escaped text without altering source or unrelated content", () => {
   const result = renderReleasePrivacy(template, fixture);
   assert.ok(result.includes("Example &amp; &lt;script&gt;&quot;Name&quot;&lt;/script&gt;"));
+  assert.ok(result.includes("c/o Example &amp; Co."));
   assert.ok(result.includes("Example street 1"));
+  assert.ok(result.indexOf("c/o Example &amp; Co.") > result.indexOf("Example &amp; &lt;script&gt;"));
+  assert.ok(result.indexOf("c/o Example &amp; Co.") < result.indexOf("Example street 1"));
   assert.ok(result.includes("12345 Example City"));
   assert.ok(result.includes("Example Country"));
   assert.ok(result.includes("support@blackfishbox.de"));
@@ -25,9 +29,22 @@ test("renders all four fields as escaped text without altering source or unrelat
   assert.doesNotMatch(result, /\bpwa\b|progressive web app/i);
 });
 test("fails closed for every missing release field", () => {
-  for (const key of Object.keys(fixture)) {
+  for (const key of Object.keys(fixture).filter(key => key !== "PRIVACY_CONTROLLER_CO")) {
     assert.throws(() => renderReleasePrivacy(template, { ...fixture, [key]: "" }),
       error => error.message === `Missing or invalid release secret: ${key}`);
+  }
+});
+test("omits the optional c/o line when its secret is blank", () => {
+  const result = renderReleasePrivacy(template, { ...fixture, PRIVACY_CONTROLLER_CO: "" });
+  assert.ok(!result.includes("[c/o Zeile]"));
+  assert.ok(!result.includes("data-privacy-controller-co"));
+  assert.ok(!result.includes("<br>\n        <br>"));
+  assert.ok(result.includes("Example street 1"));
+});
+test("rejects invalid optional c/o values", () => {
+  for (const value of ["[c/o Zeile]", "Invalid\nValue", "x".repeat(301)]) {
+    assert.throws(() => renderReleasePrivacy(template, { ...fixture, PRIVACY_CONTROLLER_CO: value }),
+      error => error.message === "Missing or invalid release secret: PRIVACY_CONTROLLER_CO");
   }
 });
 test("rejects placeholders, control characters and oversized values without logging them", () => {

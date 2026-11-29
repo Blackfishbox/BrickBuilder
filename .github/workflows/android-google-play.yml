@@ -47,6 +47,7 @@ jobs:
           ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
           PRIVACY_CONTROLLER_NAME: ${{ secrets.PRIVACY_CONTROLLER_NAME }}
+          PRIVACY_CONTROLLER_CO: ${{ secrets.PRIVACY_CONTROLLER_CO }}
           PRIVACY_CONTROLLER_STREET: ${{ secrets.PRIVACY_CONTROLLER_STREET }}
           PRIVACY_CONTROLLER_POSTAL_CITY: ${{ secrets.PRIVACY_CONTROLLER_POSTAL_CITY }}
           PRIVACY_CONTROLLER_COUNTRY: ${{ secrets.PRIVACY_CONTROLLER_COUNTRY }}
@@ -132,6 +133,7 @@ jobs:
         env:
           ANDROID_RELEASE_BUILD: "true"
           PRIVACY_CONTROLLER_NAME: ${{ secrets.PRIVACY_CONTROLLER_NAME }}
+          PRIVACY_CONTROLLER_CO: ${{ secrets.PRIVACY_CONTROLLER_CO }}
           PRIVACY_CONTROLLER_STREET: ${{ secrets.PRIVACY_CONTROLLER_STREET }}
           PRIVACY_CONTROLLER_POSTAL_CITY: ${{ secrets.PRIVACY_CONTROLLER_POSTAL_CITY }}
           PRIVACY_CONTROLLER_COUNTRY: ${{ secrets.PRIVACY_CONTROLLER_COUNTRY }}
@@ -239,7 +241,7 @@ jobs:
                   raise SystemExit("Release AAB does not contain the system-bar-safe Android viewport.")
               policy = archive.read("base/assets/public/privacy.html").decode("utf-8")
               if any(value in policy for value in (
-                  "[Name des Verantwortlichen]", "[Straße und Hausnummer]",
+                  "[Name des Verantwortlichen]", "[c/o Zeile]", "[Straße und Hausnummer]",
                   "[Postleitzahl und Ort]", "[Land]",
               )):
                   raise SystemExit("Release AAB still contains privacy placeholders.")
