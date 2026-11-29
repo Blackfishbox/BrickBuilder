@@ -368,7 +368,7 @@ it.each([false, true])("keeps model loading silent in the instruction canvas wit
   expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
 });
 
-it("animates local-only projects and starts their sound with the first falling parts", async () => {
+it("keeps new local projects silent when the first brick is placed", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -382,11 +382,15 @@ it("animates local-only projects and starts their sound with the first falling p
   const brick = { id: "local-loaded-brick", type: "brick-2x4" as const, color: "#B40000",
     x: 0, y: 0, z: 0, rotation: 0 };
   const props = {
-    projectId: "local-assembly-animation-test", bricks: [brick], selectedId: null,
+    projectId: "new-local-project", bricks: [], selectedId: null,
     selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
     onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
   };
   act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d).toBeDefined());
+  });
+  act(() => root.render(<BuilderCanvas {...props} bricks={[brick]} />));
   await act(async () => {
     await vi.waitFor(() => expect(observed.scene3d?.getObjectByName("brick-group-brick-2x4")).toBeDefined());
   });
@@ -394,20 +398,11 @@ it("animates local-only projects and starts their sound with the first falling p
   const source = brickTransformMatrix(brick);
   const transform = new Matrix4();
   draw.getMatrixAt(0, transform);
-  expect(transform.elements[13]).toBeGreaterThan(1000);
   expect(playSoundEffect).not.toHaveBeenCalled();
-
   flushFrame();
   draw.getMatrixAt(0, transform);
-  expect(transform.elements[13]).toBeGreaterThan(source.elements[13]);
-  expect(transform.elements[13]).toBeLessThan(1000);
-  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
-
-  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
-  pointer("pointerdown", 300, 300);
-  draw.getMatrixAt(0, transform);
-  expect(transform.elements[13]).toBeCloseTo(source.elements[13]);
   transform.elements.forEach((value, index) => expect(value).toBeCloseTo(source.elements[index], 5));
+  expect(playSoundEffect).not.toHaveBeenCalled();
 });
 
 it("hides the previous project's model until the next WebGL scene is ready", async () => {

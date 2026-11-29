@@ -10,7 +10,6 @@ import {
   EdgesGeometry,
   Group,
   InstancedMesh,
-  InstancedBufferAttribute,
   Matrix4,
   LineBasicMaterial,
   LineSegments,
@@ -216,7 +215,6 @@ export class FallbackRenderer {
     placementBrick?: Brick | null,
     edgeMode = "off",
     selectedIds?: readonly string[],
-    brickYOffsets?: ReadonlyMap<string, number>,
   ): void {
     const context = this.context;
     if (!context) return;
@@ -413,21 +411,16 @@ export class FallbackRenderer {
       }
     }
 
-    const orderedBricks = [...bricks, ...(placementBrick ? [placementBrick] : [])].sort((first, second) => {
-      const firstY = first.y + (brickYOffsets?.get(first.id) ?? 0);
-      const secondY = second.y + (brickYOffsets?.get(second.id) ?? 0);
-      return camera.position.distanceTo(new Vector3(second.x, secondY, second.z)) -
-        camera.position.distanceTo(new Vector3(first.x, firstY, first.z));
-    });
+    const orderedBricks = [...bricks, ...(placementBrick ? [placementBrick] : [])].sort((first, second) =>
+      camera.position.distanceTo(new Vector3(second.x, second.y, second.z)) -
+      camera.position.distanceTo(new Vector3(first.x, first.y, first.z)));
     let visibleBricks = 0;
     for (const brick of orderedBricks) {
-      const brickYOffset = brickYOffsets?.get(brick.id) ?? 0;
-      const center = project(brick.x, brick.y + brickYOffset, brick.z);
+      const center = project(brick.x, brick.y, brick.z);
       if (center.depth < 0.1 || center.x < -96 || center.x > this.width + 96 || center.y < -96 || center.y > this.height + 96) continue;
       if (visibleBricks++ >= (interactive ? 300 : 1200) && brick.id !== selectedId) continue;
       const definition = BRICK_DEFINITIONS[brick.type];
       const transform = brickTransformMatrix(brick);
-      transform.elements[13] += brickYOffset;
       const color = new Color(brick.color);
       if (instructionFocusIds !== undefined) instructionDisplayColor(color, instructionFocusIds.has(brick.id));
       // Project the same body and cylindrical studs as WebGL/PDF. Screen-space
@@ -491,15 +484,6 @@ export class FallbackRenderer {
 const geometryCache = new Map<BrickType, BufferGeometry>();
 const VIEW_TAP_MAX_DURATION_MS = 400;
 const PART_TAP_ACTION_DELAY_MS = 520;
-
-function localBrickAffine(matrix: Matrix4): Affine {
-  const e = matrix.elements;
-  return [
-    e[0] * 20, e[4] * 20, e[8] * 20, e[12] * 20,
-    -e[1] * 20, -e[5] * 20, -e[9] * 20, -e[13] * 20,
-    e[2] * 20, e[6] * 20, e[10] * 20, e[14] * 20,
-  ];
-}
 
 function polygonPath(context: CanvasRenderingContext2D, points: ProjectedPoint[]): void {
   if (!points.length) return;
@@ -627,10 +611,6 @@ export function BuilderCanvas({
   const placementSourceMatrixRef = useRef<Affine | null>(null);
   const sceneModelRef = useRef<ImportedModel | undefined>(undefined);
   const sceneProjectRef = useRef<string | undefined>(undefined);
-  const localSceneProjectRef = useRef<string | undefined>(undefined);
-  const localAnimationPendingProjectRef = useRef<string | undefined>(undefined);
-  const localAssemblyCancelRef = useRef<(() => void) | null>(null);
-  const localBrickAnimationOffsetsRef = useRef(new Map<string, number>());
   const selectionOutlineRef = useRef<Box3Helper[]>([]);
   const importedBoundsRef = useRef<Box3 | null>(null);
   const constructionAreaRef = useRef<ConstructionArea>(constructionArea(new Box3()));
@@ -1208,7 +1188,6 @@ export function BuilderCanvas({
             placementPreviewBrickRef.current,
             propsRef.current.edgeMode,
             propsRef.current.selectedIds,
-            localBrickAnimationOffsetsRef.current,
           );
         }
         const marker = rotationAnchorMarkerRef.current;
@@ -1696,13 +1675,6 @@ export function BuilderCanvas({
     const scene = sceneRef.current;
     const previousRoot = brickRootRef.current;
     if (!scene || !previousRoot) return;
-    const isNewProject = localSceneProjectRef.current !== projectId;
-    if (isNewProject) localAnimationPendingProjectRef.current = projectId;
-    localSceneProjectRef.current = projectId;
-    localAssemblyCancelRef.current?.();
-    localAssemblyCancelRef.current = null;
-    localBrickAnimationOffsetsRef.current.clear();
-    if (imported) localAnimationPendingProjectRef.current = undefined;
     scene.remove(previousRoot);
     previousRoot.traverse((object) => {
       if (object instanceof InstancedMesh) object.dispose();
@@ -1778,114 +1750,6 @@ export function BuilderCanvas({
 
     scene.add(nextRoot);
     brickRootRef.current = nextRoot;
-    const shouldAnimateLocal = localAnimationPendingProjectRef.current === projectId;
-    const reduceMotion = typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (shouldAnimateLocal && !imported && reduceMotion && bricks.length) {
-      playModelLoadedSound();
-    }
-    if (shouldAnimateLocal && (imported || reduceMotion || !bricks.length)) {
-      localAnimationPendingProjectRef.current = undefined;
-    }
-    if (shouldAnimateLocal && !imported && !reduceMotion && bricks.length) {
-      const localSlots = new Map<string, Array<{ draw: InstancedMesh | Mesh; slot: number }>>();
-      for (const child of nextRoot.children) {
-        if (!(child instanceof InstancedMesh || child instanceof Mesh)) continue;
-        const ids = child.userData.brickIds as string[] | undefined;
-        ids?.forEach((id, slot) => {
-          const slots = localSlots.get(id) ?? [];
-          slots.push({ draw: child, slot });
-          localSlots.set(id, slots);
-        });
-      }
-      const animationParts: AssemblyAnimationPart[] = [];
-      const sourceTranslationById = new Map<string, number>();
-      for (const brick of bricks) {
-        if (!localSlots.has(brick.id)) continue;
-        const matrix = localBrickAffine(brickTransformMatrix(brick));
-        sourceTranslationById.set(brick.id, matrix[7]);
-        animationParts.push({
-          id: `local:${brick.id}`,
-          bottom: brickConstructionBounds(brick).min.y,
-          matrix,
-        });
-      }
-      if (animationParts.length) {
-        const cullingState = new Map<InstancedMesh | Mesh, boolean>();
-        for (const slots of localSlots.values()) {
-          for (const { draw } of slots) {
-            if (!cullingState.has(draw)) {
-              cullingState.set(draw, draw.frustumCulled);
-              draw.frustumCulled = false;
-            }
-          }
-        }
-        const scratch = new Matrix4();
-        const renderAffine = (id: string, affine: Affine) => {
-          const brickId = id.slice("local:".length);
-          const slots = localSlots.get(brickId);
-          if (!slots) return;
-          const sourceTranslation = sourceTranslationById.get(brickId);
-          if (sourceTranslation !== undefined) {
-            const offset = -(affine[7] - sourceTranslation) / 20;
-            if (offset === 0) localBrickAnimationOffsetsRef.current.delete(brickId);
-            else localBrickAnimationOffsetsRef.current.set(brickId, offset);
-          }
-          const transform = worldMatrix(affine, scratch);
-          for (const { draw, slot } of slots) {
-            if (draw instanceof InstancedMesh) {
-              draw.setMatrixAt(slot, transform);
-              draw.instanceMatrix.addUpdateRange(slot * 16, 16);
-              draw.instanceMatrix.needsUpdate = true;
-              continue;
-            }
-            const elements = transform.elements;
-            for (let row = 0; row < 3; row++) {
-              const attribute = draw.geometry.getAttribute(`instanceRow${row}`) as InstancedBufferAttribute | undefined;
-              if (!attribute) continue;
-              attribute.setXYZW(slot, elements[row], elements[4 + row], elements[8 + row], elements[12 + row]);
-              attribute.addUpdateRange(slot * 4, 4);
-              attribute.needsUpdate = true;
-            }
-          }
-        };
-        const restoreCulling = () => {
-          for (const [draw, wasCulled] of cullingState) draw.frustumCulled = wasCulled;
-          invalidatorRef.current?.();
-        };
-        let cancelAnimation = () => {};
-        let didCancel = false;
-        const stopAnimation = () => {
-          if (didCancel) return;
-          didCancel = true;
-          cancelAnimation();
-          restoreCulling();
-          if (assemblyAnimationRef.current === stopAnimation) assemblyAnimationRef.current = null;
-          if (localAssemblyCancelRef.current === stopAnimation) localAssemblyCancelRef.current = null;
-        };
-        const bounds = new Box3();
-        for (const brick of bricks) bounds.union(brickConstructionBounds(brick));
-        cancelAnimation = startAssemblyAnimation(animationParts, {
-          onTransform: renderAffine,
-          requestFrame: callback => window.requestAnimationFrame(callback),
-          cancelFrame: frame => window.cancelAnimationFrame(frame),
-          dropDistance: Math.max(2, Math.min(8, (bounds.max.y - bounds.min.y) * 0.12)),
-          onStart: () => {
-            if (localAnimationPendingProjectRef.current === projectId) localAnimationPendingProjectRef.current = undefined;
-            playModelLoadedSound();
-          },
-          onComplete: () => {
-            didCancel = true;
-            if (localAnimationPendingProjectRef.current === projectId) localAnimationPendingProjectRef.current = undefined;
-            restoreCulling();
-            if (assemblyAnimationRef.current === stopAnimation) assemblyAnimationRef.current = null;
-            if (localAssemblyCancelRef.current === stopAnimation) localAssemblyCancelRef.current = null;
-          },
-        });
-        assemblyAnimationRef.current = stopAnimation;
-        localAssemblyCancelRef.current = stopAnimation;
-      }
-    }
     refreshConstructionAreaRef.current?.();
     refreshInstructionFocus();
     invalidatorRef.current?.();
@@ -2289,7 +2153,6 @@ export function BuilderCanvas({
       // Overlay form controls (especially the range slider) must keep their
       // pointer gestures instead of starting a camera drag on the canvas host.
       if (event.target instanceof Element && event.target.closest("button, input, select, textarea")) return;
-      localAnimationPendingProjectRef.current = undefined;
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
       event.preventDefault();
@@ -2672,7 +2535,6 @@ export function BuilderCanvas({
     host.addEventListener("lostpointercapture", onPointerCancel);
     host.addEventListener("wheel", onWheel, { passive: false });
     const onBlur = () => {
-      localAnimationPendingProjectRef.current = undefined;
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
       rollback(); pointersRef.current.clear(); pointerLastRef.current.clear();
