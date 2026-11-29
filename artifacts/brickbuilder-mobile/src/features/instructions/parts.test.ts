@@ -23,6 +23,7 @@ vi.mock("jspdf", () => ({
     };
     setProperties() {} setDrawColor() {} setFillColor() {} setFont() {} setFontSize() {}
     setTextColor() {} roundedRect() {} addImage() {} setPage() {}
+    saveGraphicsState() {} restoreGraphicsState() {} rect() {} triangle() {} line() {} setLineWidth() {}
     addPage() { this.pages++; }
     text(value: unknown) { pdfTexts.push(value); }
     splitTextToSize(value: string) { return [value]; }
@@ -224,7 +225,7 @@ it("omits the parts box and empty-step message when a step adds no parts", async
     }), render);
     const strings = pdfTexts.flatMap(value => Array.isArray(value) ? value : [value])
       .filter((value): value is string => typeof value === "string");
-    expect(render).toHaveBeenCalledTimes(55);
+    expect(render).toHaveBeenCalledTimes(110);
     expect(order.slice(0, 13)).toEqual([...Array(12).fill("part"), "model"]);
     expect(new TextDecoder().decode(bytes)).toContain("%PDF-1.");
     expect(strings).toContain("Teile in diesem Schritt");
@@ -297,7 +298,7 @@ it("omits empty parts-box labels and zero-new-parts text from the normal PDF", a
     await exportInstructionPDF(doc, plan, { highlight: true }, async () => ({
       image: renderModel, dispose: vi.fn(),
     }));
-    expect(focusSets).toEqual([undefined, new Set(["new"])]);
+    expect(focusSets).toEqual([undefined, new Set(["new"]), undefined]);
     expect(pdfTexts.some(text => typeof text === "string" && /Türkis|Hellgrau/.test(text))).toBe(false);
   });
 

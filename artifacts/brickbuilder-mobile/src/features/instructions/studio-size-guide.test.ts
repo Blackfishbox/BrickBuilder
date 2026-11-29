@@ -175,7 +175,8 @@ describe("physical source-geometry size guides", () => {
       expect(commands.includes("5.5L")).toBe(true);
       expect(commands.includes("with Stop")).toBe(true);
       expect(commands.includes("1:1")).toBe(true);
-      const paths = triangles(commands);
+      const paths = triangles(commands).filter(t =>
+        Math.max(t[0], t[2], t[4]) - Math.min(t[0], t[2], t[4]) < 140);
       expect(paths).toHaveLength(20);
       const widths = paths.map(t => (Math.max(t[0], t[2], t[4]) - Math.min(t[0], t[2], t[4])) * 25.4 / 72);
       for (const width of [44, 32.8, 24, 20, 1.6]) {

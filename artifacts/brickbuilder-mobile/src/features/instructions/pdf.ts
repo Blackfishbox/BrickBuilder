@@ -17,6 +17,9 @@ import { drawInstructionPdfFooter } from "./pdf-footer";
 import { PdfPageBudget } from "./pdf-page-budget";
 import { drawInstructionOverviewBackground, drawInstructionOverviewModel } from "./pdf-overview";
 
+const A4_PAGE_WIDTH_MM = 210;
+const A4_PAGE_HEIGHT_MM = 297;
+
 export interface InstructionPdfOptions {
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
@@ -136,7 +139,7 @@ export async function exportInstructionPdfChunks(
     if (instructionsComplete && totalPartIds.length) {
       budget.beforeNextPage(pdf);
       pdf.addPage();
-      drawInstructionOverviewBackground(pdf, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight());
+      drawInstructionOverviewBackground(pdf, A4_PAGE_WIDTH_MM, A4_PAGE_HEIGHT_MM);
       await drawInstructionOverviewModel(pdf, renderer, new Set(totalPartIds), [15, 15, 180, 260], options.signal);
 
       const groups = instructionPartGroups(document, totalPartIds);
