@@ -6,7 +6,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { createEmptyDocument, type BuilderDocument } from "../editor/model";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { studioNodes } from "./studio-layout";
-import { drawStudioBom, planStudioBom, studioBomParts, studioBomRasterSize } from "./studio-bom";
+import { drawStudioBom, planStudioBom, planStudioTotalInventory, studioBomParts, studioBomRasterSize } from "./studio-bom";
 import { exportStudioLayoutPDF } from "./studio-pdf";
 import { sourceInstructionPlan } from "./model";
 import { readStudioInstructions } from "./studio";
@@ -61,6 +61,14 @@ it.each(["True", "False"])("flows all groups across pages without overlap or tru
       expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
     }
   }
+});
+
+it("automatically paginates the full model inventory using proportional Studio part sizing", () => {
+  const { doc } = fixture(150);
+  const pages = planStudioTotalInventory(new jsPDF(), doc, [10, 20, 277, 180], "en");
+
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pages.flatMap(page => page.cells)).toHaveLength(150);
 });
 
 it("combines matching occurrences even when one lacks geometry and separates colors", () => {

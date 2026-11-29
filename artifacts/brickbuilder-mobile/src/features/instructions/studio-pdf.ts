@@ -27,7 +27,7 @@ import { translate, type Locale } from "../../i18n/messages";
 import { drawStudioArrow } from "./studio-pdf-arrow";
 import { studioCalloutStep, studioFrameHeight, studioPdfStep, studioResizeSlots, type NativeSlotRect } from "./studio-native-layout";
 import { studioPageArrowPoints, studioTextRect } from "./studio-objects";
-import { drawStudioBom, planStudioBom, type StudioBomPage } from "./studio-bom";
+import { drawStudioBom, planStudioBom, planStudioTotalInventory, studioBomParts, type StudioBomPage } from "./studio-bom";
 import { drawInstructionPdfFooter } from "./pdf-footer";
 import { studioCalloutArrowPoints, studioCalloutArrowRoute, studioCalloutCell, studioCalloutTarget } from "./studio-callout-layout";
 import type { ProjectedPartBounds } from "./part-projection";
@@ -864,6 +864,7 @@ export async function exportStudioLayoutPdfChunks(
     type ExportPage = StudioPdfPage & {
       boms: { node: StudioNode; page: StudioBomPage }[];
       finalModelOverview?: boolean;
+      automaticInventoryPage?: StudioBomPage;
     };
     const pages: ExportPage[] = [];
     const seenBomIds = new Set<string>();
@@ -933,17 +934,19 @@ export async function exportStudioLayoutPdfChunks(
           instructionPages.push({ ...page, boms: [] });
         }
       }
-      if (inventoryPages.length) {
-        if (inventoryPages.some(page => page.boms.some(entry => entry.page.cells.length))) {
-          const overviewSource = instructionPages.at(-1) ?? inventoryPages[0];
-          const overview: ExportPage = {
-            ...overviewSource, steps: [], images: [], boms: [], finalModelOverview: true,
-          };
-          pages.splice(0, pages.length, ...instructionPages, overview, ...inventoryPages);
-        } else {
-          pages.splice(0, pages.length, ...instructionPages, ...inventoryPages);
-        }
-      }
+      const hasSourceInventory = inventoryPages.some(page => page.boms.some(entry => entry.page.cells.length));
+      const hasModelParts = studioBomParts(document).length > 0;
+      const overviewSource = instructionPages.at(-1) ?? inventoryPages[0] ?? pages.at(-1) ?? sourcePages.at(-1);
+      const overview: ExportPage | undefined = hasModelParts && overviewSource
+        ? { ...overviewSource, steps: [], images: [], boms: [], finalModelOverview: true }
+        : undefined;
+      const generatedInventoryPages: ExportPage[] = hasModelParts && !hasSourceInventory && overviewSource
+        ? planStudioTotalInventory(pdf, document,
+          [contentX, top + 12, contentWidth, Math.max(12, contentHeight - 12)], locale, options.signal)
+          .map(page => ({ ...overviewSource, steps: [], images: [], boms: [], automaticInventoryPage: page }))
+        : [];
+      pages.splice(0, pages.length, ...instructionPages, ...(overview ? [overview] : []),
+        ...generatedInventoryPages, ...inventoryPages);
     }
     const progressTotal = Math.min(pages.length, budget.limit);
     options.onProgress?.(0, progressTotal);
@@ -957,6 +960,16 @@ export async function exportStudioLayoutPdfChunks(
           new Set([...document.bricks.map(part => part.id), ...(document.imported?.instances.map(part => part.id) ?? [])]),
           [left + 5, top + 5, Math.max(10, contentWidth - 10), Math.max(10, contentHeight - 10)],
           options.signal);
+        options.onProgress?.(pageIndex + 1, progressTotal);
+        await yieldPdfExecution();
+        continue;
+      }
+      if (sourcePage.automaticInventoryPage) {
+        drawStyledBox(pdf, 0, 0, pageWidth, pageHeight, styles.page, scale);
+        pdf.setFont("helvetica", "bold"); pdf.setFontSize(13); pdf.setTextColor(35, 55, 46);
+        pdf.text(translate(locale, "instruction.pdf.totalParts"), contentX, top + 7);
+        await drawStudioBom(pdf, document, sourcePage.automaticInventoryPage, locale, options.signal, renderPart);
+        pdf.setTextColor(0);
         options.onProgress?.(pageIndex + 1, progressTotal);
         await yieldPdfExecution();
         continue;

@@ -164,6 +164,16 @@ export function planStudioBom(
   return pages;
 }
 
+/** Plan an automatically generated, full-model parts list using the Studio BOM sizing rules. */
+export function planStudioTotalInventory(
+  pdf: jsPDF, document: BuilderDocument, contentRect: StudioRect, locale: Locale, signal?: AbortSignal,
+): StudioBomPage[] {
+  const automaticBom: StudioNode = {
+    id: -1, name: "BOM", attributes: { OrderBy: "Color_Size_Ascending" }, start: 0, end: 0,
+  };
+  return planStudioBom(pdf, document, automaticBom, [], contentRect, 1, locale, signal);
+}
+
 export async function drawStudioBom(
   pdf: jsPDF, document: BuilderDocument, page: StudioBomPage, locale: Locale,
   signal?: AbortSignal, renderPart = studioPartImage,

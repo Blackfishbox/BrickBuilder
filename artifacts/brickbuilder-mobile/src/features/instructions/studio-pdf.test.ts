@@ -65,7 +65,7 @@ it("collects new axles from native callout steps even when the parent step adds 
   expect(commands).toContain("4L");
   expect(commands).toContain("Page 1, step 1; Page 1, step 2");
   expect(commands).toContain("measuring geometry unavailable");
-  expect(Buffer.from(bytes).toString("latin1")).toContain("/Count 2");
+  expect(Buffer.from(bytes).toString("latin1")).toContain("/Count 4");
   expect(JSON.stringify(document.instructions)).not.toContain("Axle measuring references");
 });
 
@@ -97,7 +97,7 @@ it.each(["normal", "studio"])("omits misleading axle lengths and references for 
   expect(commands).not.toContain("Axle measuring references");
   expect(commands).not.toContain("1:1");
   expect(commands).not.toContain(" mm");
-  expect(Buffer.from(bytes).toString("latin1")).toContain(`/Count ${mode === "normal" ? 4 : 1}`);
+  expect(Buffer.from(bytes).toString("latin1")).toContain(`/Count ${mode === "normal" ? 4 : 3}`);
 });
 
 it("omits empty trailing Studio slots but retains an intentional blank separator and content pages", async () => {
@@ -106,7 +106,7 @@ it("omits empty trailing Studio slots but retains an intentional blank separator
   layout.sourceXml = layout.sourceXml.replace("<Pages>", "<Pages><Page><Slot/></Page>")
     .replace("</Pages>", '<Page><BrickBuilderTitle>Inventory notes</BrickBuilderTitle><Slot/></Page><Page><Slot/></Page><Page><Slot/></Page></Pages>');
   const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
-  expect(Buffer.from(bytes).toString("latin1")).toContain("/Count 3");
+  expect(Buffer.from(bytes).toString("latin1")).toContain("/Count 5");
   const preview = await exportStudioLayoutPDF(document, document.instructions!, { previewPageIndex: 4 }, async () => renderer);
   expect(Buffer.from(preview).toString("latin1")).toContain("/Count 1");
 });
@@ -153,7 +153,7 @@ it("renders only the active Studio subassembly, then mounts every reused occurre
   ).join("")}</Page></Pages></Instruction>`;
   document.instructions = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
   await exportStudioLayoutPDF(document, document.instructions, { highlight: true }, async () => renderer);
-  const calls = renderer.image.mock.calls;
+  const calls = renderer.image.mock.calls.filter(call => call[1].id !== "completed-model-overview");
   const [main, a1, a2, b1, b2] = document.imported.instances.map(part => part.id);
   expect(calls.map(call => [...call[0]])).toEqual([
     [main], [a1], [a1, a2], [main, a1, a2], [main, a1, a2, b1, b2],
@@ -185,6 +185,28 @@ function pdfPageCommands(bytes: Uint8Array): string[] {
   });
 }
 
+it("adds a reset-angle starburst model and a total parts list after Studio steps", async () => {
+  const { document, renderer } = nativeFixture();
+  const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
+  const pages = pdfPageCommands(bytes);
+
+  expect(pages).toHaveLength(3);
+  expect(pages[0]).not.toContain("Gesamtteileliste");
+  expect(pages[1]).toMatch(/\/I\d+ Do/);
+  expect(pages[2]).toContain("Gesamtteileliste");
+  const overview = renderer.image.mock.calls.find(call => call[1].id === "completed-model-overview");
+  expect(overview?.[1].rotation).toEqual([0, 0, 0]);
+});
+
+it("does not duplicate an existing Studio total inventory page", async () => {
+  const inventory = `<BOM id="inventory" OrderBy="Color_Size_Ascending"><PartSize Scale="1"/>
+    <Label FontSize="9"/><Padding LRBT="2 2 2 2"/><Colors IsUseBgColor="False"/></BOM>`;
+  const { document, renderer } = nativeFixture("", "", inventory);
+  const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
+
+  expect(pdfPageCommands(bytes)).toHaveLength(3);
+});
+
 it("exports the right cumulative models after mixed source steps and expanded custom parts", async () => {
   const { document, renderer } = nativeFixture();
   const original = [
@@ -209,7 +231,7 @@ it("exports the right cumulative models after mixed source steps and expanded cu
   document.instructions = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
   await exportStudioLayoutPDF(document, document.instructions, { highlight: true }, async () => renderer);
   const ids = document.imported.instances.map(part => part.id);
-  expect(renderer.image.mock.calls.map(call => call[0])).toEqual([
+  expect(renderer.image.mock.calls.filter(call => call[1].id !== "completed-model-overview").map(call => call[0])).toEqual([
     new Set([ids[1]]), new Set(ids.slice(0, 2)), new Set(ids.slice(0, 4)), new Set(ids),
   ]);
   expect(renderer.image.mock.calls[3][2]).toEqual(new Set([ids[4]]));
@@ -310,12 +332,13 @@ it("draws native callout steps, borders, opacity, typography, dividers, multipli
   try {
     const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
     const commands = pdfCommands(bytes);
-    expect(renderer.image).toHaveBeenCalledTimes(4);
+    expect(renderer.image).toHaveBeenCalledTimes(5);
     expect(renderer.image.mock.calls[1][1].rotation).toEqual([0, 90, 0]);
     expect(renderer.image.mock.calls[1][1].camera).toBeUndefined();
     expect(renderer.image.mock.calls[1][0].size).toBe(1);
     expect(renderer.image.mock.calls[2][0].size).toBe(2);
-    expect(renderer.image.mock.calls.every(call => call[3]! > 0)).toBe(true);
+    expect(renderer.image.mock.calls.filter(call => call[1].id !== "completed-model-overview")
+      .every(call => call[3]! > 0)).toBe(true);
     const calloutImage = spy.mock.calls[1];
     expect(calloutImage[2]).toBeGreaterThanOrEqual(20);
     expect(calloutImage[3]).toBeGreaterThanOrEqual(10);
@@ -338,7 +361,7 @@ it("draws native callout steps, borders, opacity, typography, dividers, multipli
 it.each([true, false])("uses the normal PDF's fading and original-color highlight contract in main views and callouts (%s)", async highlight => {
   const { document, renderer } = nativeFixture();
   await exportStudioLayoutPDF(document, document.instructions!, { highlight }, async () => renderer);
-  const calls = renderer.image.mock.calls;
+  const calls = renderer.image.mock.calls.filter(call => call[1].id !== "completed-model-overview");
   expect(calls).toHaveLength(4);
   expect(calls.every(call => !call[6]?.preserveColors)).toBe(true);
   expect(calls[2][2]).toEqual(highlight ? new Set(document.instructions!.steps[1].partIds) : undefined);
@@ -362,7 +385,7 @@ it.each([
 ])("respects native callout visibility without changing the plan", async (attributes, arrowAttributes, globalAttributes) => {
   const { document, renderer } = nativeFixture(attributes, arrowAttributes, "", globalAttributes);
   const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
-  expect(renderer.image).toHaveBeenCalledTimes(2);
+  expect(renderer.image.mock.calls.filter(call => call[1].id !== "completed-model-overview")).toHaveLength(2);
   expect(pdfCommands(bytes)).not.toContain("1. 0. 0. RG");
 });
 
@@ -509,7 +532,7 @@ it("honors local callout styling and hidden multipliers while arranging steps in
   const spy = vi.spyOn(jsPDF.API, "addImage");
   try {
     const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
-    const commands = pdfCommands(bytes);
+    const commands = pdfPageCommands(bytes)[0];
     expect(commands).toContain("0. 1. 1. RG");
     expect(commands).not.toContain("(3");
     expect(commands).not.toContain("0. 0. 1. RG");
@@ -556,7 +579,7 @@ it("produces a viewable native-callout PDF with real source geometry through the
     const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, createSoftwareInstructionRenderer);
     const raw = new TextDecoder().decode(bytes);
     expect(raw.match(/\/Subtype \/Image/g)?.length).toBeGreaterThanOrEqual(4);
-    expect(raw).toMatch(/\/Count\s+1\b/);
+    expect(raw).toMatch(/\/Count\s+3\b/);
     const directory = new URL("../../../generated-artifacts/", import.meta.url);
     mkdirSync(directory, { recursive: true });
     writeFileSync(new URL("studio-native-callouts.pdf", directory), bytes);
@@ -616,22 +639,24 @@ it("exports one PDF page per imported Studio page with the source format and ste
   });
   const pdfText = new TextDecoder().decode(bytes);
 
-  expect(pdfText).toMatch(/\/Count\s+2\b/);
-  // Two page images plus the transparent brand mark and its alpha mask.
+  expect(pdfText).toMatch(/\/Count\s+4\b/);
+  // jsPDF reuses identical instruction, overview and inventory image resources.
   expect(pdfText.match(/\/Subtype \/Image/g)).toHaveLength(4);
   const pageCommands = pdfPageCommands(bytes);
-  expect(pageCommands).toHaveLength(2);
-  expect(pageCommands[0]).toContain("Anleitung erzeugt mit BrickBuilder");
-  expect(pageCommands[1]).toContain("Anleitung erzeugt mit BrickBuilder");
+  expect(pageCommands).toHaveLength(4);
+  pageCommands.forEach(commands => expect(commands).toContain("Anleitung erzeugt mit BrickBuilder"));
+  expect(pageCommands[2]).toMatch(/\/I\d+ Do/);
+  expect(pageCommands[3]).toContain("Gesamtteileliste");
   const mediaBox = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdfText);
   expect(mediaBox).not.toBeNull();
   expect(Number(mediaBox![1])).toBeCloseTo(841.89, 1);
   expect(Number(mediaBox![2])).toBeCloseTo(595.28, 1);
   expect(pdfText).toMatch(/\/Times-Italic\b/);
   expect(pdfText).toMatch(/\/ca 0\.5\b/);
-  expect(imageCalls).toEqual(document.instructions.steps.map(step => step.id));
-  expect(partImageCalls).toEqual(["LDraw 3004", "LDraw 3003"]);
-  expect(progress).toEqual([[0, 2], [1, 2], [2, 2]]);
+  expect(imageCalls.filter(id => id !== "completed-model-overview"))
+    .toEqual(document.instructions.steps.map(step => step.id));
+  expect(partImageCalls).toEqual(["LDraw 3004", "LDraw 3003", "LDraw 3003", "LDraw 3004"]);
+  expect(progress).toEqual([[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]]);
   expect(renderer.dispose).toHaveBeenCalledOnce();
 
   const originalLayoutXml = document.instructions.studioLayout!.sourceXml;
@@ -641,7 +666,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
   const unbrandedBytes = await exportStudioLayoutPDF(document, document.instructions, {
     omitBranding: true,
   }, async () => unbrandedRenderer, async () => image);
-  expect(pdfPageCommands(unbrandedBytes)).toHaveLength(2);
+  expect(pdfPageCommands(unbrandedBytes)).toHaveLength(4);
   expect(pdfCommands(unbrandedBytes, true)).not.toContain("Anleitung erzeugt mit BrickBuilder");
   expect(new TextDecoder().decode(unbrandedBytes).match(/\/Subtype \/Image/g)).toHaveLength(2);
   expect(unbrandedRenderer.dispose).toHaveBeenCalledOnce();
@@ -740,7 +765,7 @@ it("exports nested Studio slots, source camera framing, and separately numbered 
   const bytes = await exportStudioLayoutPDF(document, document.instructions, {}, async () => renderer,
     async (_doc, part) => { parts.push(part.number); return png; });
   const commands = pdfCommands(bytes);
-  expect(parts).toEqual(["LDraw 3004", "LDraw 3003", "LDraw 3004"]);
+  expect(parts).toEqual(["LDraw 3004", "LDraw 3003", "LDraw 3004", "LDraw 3004", "LDraw 3003", "LDraw 3004"]);
   expect(commands).toContain("(2) Tj");
   expect(commands).not.toContain("(3) Tj");
   expect(commands).not.toContain("Teile in diesem Schritt");
