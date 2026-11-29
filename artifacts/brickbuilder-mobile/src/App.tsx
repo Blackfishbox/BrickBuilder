@@ -389,6 +389,10 @@ function App() {
   }, [editor.selectedId, editor.document.id]);
   const selectedPartNumber = editor.selectedInstance?.part.ldrawId
     ?? (selectedLegacy ? BRICK_DEFINITIONS[selectedLegacy.type].ldrawId : editor.selectedPart?.ldrawId);
+  const selectedPartPreviewModel = useMemo(() => {
+    if (!editor.selectedInstance || !editor.imported) return null;
+    return { ...editor.imported, instances: [editor.selectedInstance] };
+  }, [editor.imported, editor.selectedInstance]);
   const colorReferences = [
     ...colorInstances.map(instance => instance.part.ldrawId),
     ...colorBricks.map(brick => BRICK_DEFINITIONS[brick.type].ldrawId),
@@ -937,26 +941,39 @@ function App() {
             {editor.selectedId && editor.toolMode !== 'view' ? (
               <>
                 <div className="selection-detail" role="status" data-testid="status-selected-brick">
-                  <span className="selection-mark"><Box size={16} /></span>
+                  {selectedPartPreviewModel && editor.selectedInstance
+                    ? <span className="selection-thumbnail-landscape" data-testid="selected-part-preview">
+                        <PreparedPartThumbnail
+                          model={selectedPartPreviewModel}
+                          partId={editor.selectedInstance.part.ldrawId}
+                          color={editor.selectedInstance.color?.hex ?? resolveColor(editor.selectedInstance.colorCode)?.hex ?? "#888888"}
+                          colorCode={editor.selectedInstance.colorCode}
+                        />
+                      </span>
+                    : <span className="selection-mark selection-part-placeholder" aria-hidden="true">
+                        <i /><i /><i /><i />
+                      </span>}
                   <span><strong>{editor.selectedInstance ? editor.selectedInstance.part.ldrawId : `${selectedBrick.dimensions} ${t("editor.stone")}`}</strong><small>{t("editor.editable")}</small></span>
                 </div>
-                <div className="selection-actions">
-                  <button type="button" className="selection-action" onClick={() => editor.changeHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
-                  <button type="button" className="selection-action" onClick={() => editor.changeHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
-                  <button type="button" className="selection-action danger-action" onClick={editor.deleteSelected} data-testid="button-delete-selected">
-                    <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
-                  </button>
+                <div className="selection-control-row">
+                  <div className="selection-actions">
+                    <button type="button" className="selection-action" onClick={() => editor.changeHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
+                    <button type="button" className="selection-action" onClick={() => editor.changeHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
+                    <button type="button" className="selection-action danger-action" onClick={editor.deleteSelected} data-testid="button-delete-selected">
+                      <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
+                    </button>
+                  </div>
+                  {rotationSelection()}
+                  <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
+                    tiltZ={tiltZControlValue}
+                    rotationY={rotationControlValue}
+                    onRotate={applyRotationControl} onTilt={applyTiltControl}
+                    onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
+                    open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
+                    anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
+                  <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={editor.nudgeSelected}
+                    onOpenChange={setFinePositionOpen} open={finePositionOpen} />
                 </div>
-                {rotationSelection()}
-                <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
-                  tiltZ={tiltZControlValue}
-                  rotationY={rotationControlValue}
-                  onRotate={applyRotationControl} onTilt={applyTiltControl}
-                  onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
-                  open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
-                  anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
-                <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={editor.nudgeSelected}
-                  onOpenChange={setFinePositionOpen} open={finePositionOpen} />
               </>
             ) : (
               <div className="selection-empty" data-testid="status-no-selection">

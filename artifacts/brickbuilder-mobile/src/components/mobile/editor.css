@@ -306,10 +306,25 @@
 .selection-section { gap: 10px; }
 .selection-detail { display: flex; align-items: center; gap: 10px; padding: 9px 0 2px; }
 .selection-mark { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: #e8ede4; color: #587567; }
+.selection-part-placeholder {
+  grid-template-columns: repeat(2, 6px);
+  grid-auto-rows: 6px;
+  align-content: center;
+  justify-content: center;
+  gap: 3px;
+  width: 44px;
+  height: 34px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #e1785b, #b94c35);
+  box-shadow: inset 0 -3px rgba(0,0,0,.12), 0 2px 0 #a94430;
+}
+.selection-part-placeholder i { border-radius: 2px; background: rgba(255,239,220,.8); box-shadow: 0 1px 1px rgba(0,0,0,.14); }
+.selection-thumbnail-landscape { display: none; }
 .selection-detail > span:last-child { display: flex; flex-direction: column; gap: 3px; }
 .selection-detail strong { font-size: 11px; color: #394e43; }
 .selection-detail small { color: #899189; font-size: 10px; }
 .selection-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.selection-control-row { display: contents; }
 .selection-action { min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #dcded3; border-radius: 9px; background: #f8f7ef; color: #536c5f; cursor: pointer; font-size: 10px; font-weight: 800; }
 .selection-action:hover { background: #e9eee6; }
 .selection-action.danger-action { color: #a84f3a; }
@@ -636,6 +651,41 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
     gap: 12px;
     overflow-x: hidden;
     padding: 12px 12px 8px;
+  }
+  .selection-control-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .selection-control-row > .selection-actions { display: contents; }
+  .selection-control-row > :is(.rotation-selection, .tilt-controls, .fine-position) {
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+  }
+  .selection-control-row .selection-action {
+    min-width: 0;
+    padding: 0 3px;
+    gap: 4px;
+    white-space: nowrap;
+    font-size: 9px;
+  }
+  .selection-control-row .rotation-selection-toggle,
+  .selection-control-row .fine-position-toggle,
+  .selection-control-row .tilt-controls-toggle {
+    width: 40px;
+    min-width: 40px;
+    min-height: 36px;
+  }
+  .selection-thumbnail-landscape {
+    display: block;
+    flex: none;
+  }
+  .selection-thumbnail-landscape .prepared-part-thumbnail {
+    width: 52px;
+    height: 42px;
   }
   .canvas-stage {
     min-width: 0;

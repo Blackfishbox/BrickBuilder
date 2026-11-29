@@ -67,7 +67,8 @@ vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
 }));
 vi.mock("@/features/inventory/InventoryThumbnail", () => ({ default: () => <div aria-hidden="true" /> }));
 vi.mock("@/features/parts/PreparedPartThumbnail", () => ({
-  default: (props: { partId: string }) => <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} />,
+  default: (props: { model: { instances: unknown[] }; partId: string }) =>
+    <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} data-instance-count={props.model.instances.length} />,
 }));
 vi.mock("@/storage/management", () => ({
   getStorageOverview,
@@ -989,6 +990,9 @@ it("cleans the selected color name and fits color controls in short landscape vi
   expect(landscape).toContain(".rail-bottom .more-controls { display: none; }");
   expect(landscape).toContain(".piece-number-default,.piece-empty-default { display: none; }");
   expect(landscape).toContain(".piece-number-landscape,.piece-empty-landscape { display: block; }");
+  expect(landscape).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+  expect(landscape).toContain(".selection-control-row > .selection-actions { display: contents; }");
+  expect(landscape).toContain(".selection-thumbnail-landscape {");
   expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
 });
 
@@ -1002,6 +1006,29 @@ it("shows the landscape part label, number, and prepared preview", async () => {
   expect(container.querySelector(".piece-number-landscape")?.textContent).toBe("3001");
   expect(container.querySelector(".piece-copy small")?.textContent).toBe("Stein 2 × 4");
   expect(container.querySelector('[data-testid="prepared-part-thumbnail"]')?.getAttribute("data-part-id")).toBe("3001");
+});
+
+it("shows a single-part preview for the selected imported part", async () => {
+  const container = await mount("dark", true, "de", { viewport: { width: 1024, height: 480 } });
+  const selectedInstance = {
+    id: "selected-import",
+    reference: "3001.dat",
+    colorCode: "4",
+    matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+    sourcePath: [],
+    part: { ldrawId: "3001", status: "resolved" },
+  };
+  editor.imported = {
+    resources: {},
+    instances: [selectedInstance, { ...selectedInstance, id: "other-import", reference: "3002.dat" }],
+  };
+  editor.selectedInstance = selectedInstance;
+  editor.selectedId = selectedInstance.id;
+  act(() => root!.render(<I18nProvider><App /></I18nProvider>));
+
+  const preview = container.querySelector('[data-testid="selected-part-preview"] [data-testid="prepared-part-thumbnail"]');
+  expect(preview?.getAttribute("data-part-id")).toBe("3001");
+  expect(preview?.getAttribute("data-instance-count")).toBe("1");
 });
 
 it("opens the existing rotation controls when the canvas reports a part double tap", async () => {
