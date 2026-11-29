@@ -56,14 +56,26 @@ function imageDimensions(document: BuilderDocument, part: InstructionPart, scale
   return [20 * scale, 16 * scale];
 }
 
-const STUDIO_BOM_IMAGE_DPI = 180;
-const STUDIO_BOM_MAX_IMAGE_EDGE = 768;
+const STUDIO_BOM_IMAGE_DPI = 300;
+const STUDIO_BOM_MAX_IMAGE_EDGE = 1536;
+const STUDIO_BOM_MAX_IMAGE_PIXELS = 2_000_000;
 
 export function studioBomRasterSize(widthMm: number, heightMm: number): InstructionPartImageSize {
-  const scale = Math.min(STUDIO_BOM_IMAGE_DPI / 25.4, STUDIO_BOM_MAX_IMAGE_EDGE / Math.max(widthMm, heightMm));
+  const scale = Math.min(
+    STUDIO_BOM_IMAGE_DPI / 25.4,
+    STUDIO_BOM_MAX_IMAGE_EDGE / Math.max(widthMm, heightMm),
+    Math.sqrt(STUDIO_BOM_MAX_IMAGE_PIXELS / (widthMm * heightMm)),
+  );
+  let width = Math.max(1, Math.ceil(widthMm * scale));
+  let height = Math.max(1, Math.ceil(heightMm * scale));
+  if (width * height > STUDIO_BOM_MAX_IMAGE_PIXELS) {
+    const correction = Math.sqrt(STUDIO_BOM_MAX_IMAGE_PIXELS / (width * height));
+    width = Math.max(1, Math.floor(width * correction));
+    height = Math.max(1, Math.floor(height * correction));
+  }
   return {
-    width: Math.max(1, Math.ceil(widthMm * scale)),
-    height: Math.max(1, Math.ceil(heightMm * scale)),
+    width,
+    height,
   };
 }
 

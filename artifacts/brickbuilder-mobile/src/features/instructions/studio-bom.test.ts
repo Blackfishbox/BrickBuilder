@@ -132,9 +132,16 @@ it("measures local inventory parts in their canonical pose instead of assigning 
   }
 });
 
-it("renders parts-list images at print resolution with a bounded maximum", () => {
-  expect(studioBomRasterSize(50, 25)).toEqual({ width: 355, height: 178 });
-  expect(studioBomRasterSize(1000, 500)).toEqual({ width: 768, height: 384 });
+it("renders parts-list images at 300 dpi with per-edge and total-pixel limits", () => {
+  expect(studioBomRasterSize(50, 25)).toEqual({ width: 591, height: 296 });
+  expect(studioBomRasterSize(1000, 500)).toEqual({ width: 1536, height: 768 });
+  expect(studioBomRasterSize(1000, 1000)).toEqual({ width: 1414, height: 1414 });
+  expect(studioBomRasterSize(10, 10)).toEqual({ width: 119, height: 119 });
+  for (const size of [50, 1000, 10_000]) {
+    const raster = studioBomRasterSize(size, size / 2);
+    expect(raster.width * raster.height).toBeLessThanOrEqual(2_000_000);
+    expect(Math.max(raster.width, raster.height)).toBeLessThanOrEqual(1536);
+  }
 });
 
 it("passes the print-sized raster dimensions to Studio inventory thumbnails", async () => {
