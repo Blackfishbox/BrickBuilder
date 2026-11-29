@@ -56,6 +56,7 @@
 .sm-overlay { position: fixed; inset: 0; z-index: 80; background: rgba(28,42,36,.4); backdrop-filter: blur(3px); }
 .sm-confirm { box-sizing: border-box; position: fixed; z-index: 81; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(calc(100vw - 32px), 400px); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .sm-confirm .confirm-actions { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; padding-top: 8px; background: #faf8f0; }
+.dark .sm-confirm .confirm-actions { background: hsl(var(--card)); }
 .sm-confirm .confirm-actions button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .sm-confirm-copy { min-width: 0; }
 .sm-confirm-copy p { max-width: none; margin: 0 0 8px; overflow-wrap: anywhere; }

@@ -1409,13 +1409,16 @@ it("keeps dark inventory errors and storage details on readable theme tokens", (
   expect(darkThemeCss).toMatch(/\.dark \.fmt-drawer :is\(input, select, textarea\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
 });
 
-it("uses dark surfaces for sticky format and storage headers without changing light mode", () => {
+it("uses dark surfaces for sticky format and storage areas without changing light mode", () => {
   expect(cssRule(formatDialogCss, ".fmt-drawer .drawer-heading").background).toBe("#faf8f0");
   expect(cssRule(formatDialogCss, ".dark .fmt-drawer .drawer-heading").background).toBe("hsl(var(--card))");
   expect(cssRule(storageManagerCss, ".sm-drawer .drawer-heading").background).toBe("#faf8f0");
   expect(cssRule(storageManagerCss, ".dark .sm-drawer .drawer-heading").background).toBe("hsl(var(--card))");
+  expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").background).toBe("#faf8f0");
+  expect(cssRule(storageManagerCss, ".dark .sm-confirm .confirm-actions").background).toBe("hsl(var(--card))");
   expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
   expect(storageManagerCss).toMatch(/\.sm-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
+  expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").position).toBe("sticky");
 });
 
 it("outlines color circles in dark mode", () => {
