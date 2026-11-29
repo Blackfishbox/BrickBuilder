@@ -13,6 +13,8 @@ export async function drawInstructionPartBox(
   signal?: AbortSignal, renderImage = instructionPartImage,
   callouts: InstructionCallout[] = [], renderCallout = instructionCalloutImage,
   locale: Locale = "de",
+  heading: "instruction.pdf.partsInStep" | "instruction.pdf.partsAndAssembliesInStep" | "instruction.pdf.totalParts" = callouts.length
+    ? "instruction.pdf.partsAndAssembliesInStep" : "instruction.pdf.partsInStep",
 ): Promise<number> {
   if (!entries.length && !callouts.length) return 0;
 
@@ -31,9 +33,7 @@ export async function drawInstructionPartBox(
   pdf.setDrawColor(183, 194, 181); pdf.setFillColor(253, 253, 249);
   pdf.roundedRect(15, y, 180, height, 2, 2, "FD");
   pdf.setTextColor(35, 55, 46); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
-  pdf.text(translate(locale, callouts.length
-    ? "instruction.pdf.partsAndAssembliesInStep"
-    : "instruction.pdf.partsInStep"), 19, y + 5);
+  pdf.text(translate(locale, heading), 19, y + 5);
   if (callouts.length) {
     pdf.setFontSize(7);
     pdf.text(translate(locale, "instruction.pdf.insertSubassemblies"), 19, y + 11);

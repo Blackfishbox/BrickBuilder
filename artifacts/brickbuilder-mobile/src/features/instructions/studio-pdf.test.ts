@@ -97,7 +97,7 @@ it.each(["normal", "studio"])("omits misleading axle lengths and references for 
   expect(commands).not.toContain("Axle measuring references");
   expect(commands).not.toContain("1:1");
   expect(commands).not.toContain(" mm");
-  expect(Buffer.from(bytes).toString("latin1")).toContain(`/Count ${mode === "normal" ? 2 : 1}`);
+  expect(Buffer.from(bytes).toString("latin1")).toContain(`/Count ${mode === "normal" ? 4 : 1}`);
 });
 
 it("omits empty trailing Studio slots but retains an intentional blank separator and content pages", async () => {
@@ -617,7 +617,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
   expect(pdfText.match(/\/Subtype \/Image/g)).toHaveLength(4);
   const pageCommands = pdfPageCommands(bytes);
   expect(pageCommands).toHaveLength(2);
-  expect(pageCommands[0]).not.toContain("Anleitung erzeugt mit BrickBuilder");
+  expect(pageCommands[0]).toContain("Anleitung erzeugt mit BrickBuilder");
   expect(pageCommands[1]).toContain("Anleitung erzeugt mit BrickBuilder");
   const mediaBox = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdfText);
   expect(mediaBox).not.toBeNull();

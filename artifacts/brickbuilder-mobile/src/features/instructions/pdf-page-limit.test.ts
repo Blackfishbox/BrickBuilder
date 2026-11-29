@@ -54,9 +54,9 @@ for (const mode of ["normal", "studio"] as const) {
     const bytes = await exports[mode](document, document.instructions!, { maxContentPages: 10, locale: "en", onProgress },
       async () => renderer, renderPart);
     const pages = pageCommands(bytes);
-    expect(pages).toHaveLength(count > 10 ? 11 : count);
-    expect(pages.join("\n").includes("(BrickBuilder Premium)")).toBe(count > 10);
-    expect(renderer.image).toHaveBeenCalledTimes(Math.min(count, 10));
+    expect(pages).toHaveLength(mode === "normal" ? 11 : count > 10 ? 11 : count);
+    expect(pages.join("\n").includes("(BrickBuilder Premium)")).toBe(mode === "normal" || count > 10);
+    expect(renderer.image).toHaveBeenCalledTimes(mode === "normal" ? 10 : Math.min(count, 10));
     expect(renderer.dispose).toHaveBeenCalledTimes(1);
     expect(onProgress).toHaveBeenLastCalledWith(Math.min(count, 10), Math.min(count, 10));
     for (const [done, total] of onProgress.mock.calls) expect(done).toBeLessThanOrEqual(total);
@@ -72,8 +72,8 @@ for (const mode of ["normal", "studio"] as const) {
   it(`${mode}: leaves unrestricted exports unchanged`, async () => {
     const { document, renderer, renderPart } = fixture(12);
     const bytes = await exports[mode](document, document.instructions!, {}, async () => renderer, renderPart);
-    expect(pageCommands(bytes)).toHaveLength(12);
-    expect(renderer.image).toHaveBeenCalledTimes(12);
+    expect(pageCommands(bytes)).toHaveLength(mode === "normal" ? 14 : 12);
+    expect(renderer.image).toHaveBeenCalledTimes(mode === "normal" ? 13 : 12);
   });
 
   it(`${mode}: preserves cancellation and disposes the renderer at the boundary`, async () => {
@@ -93,9 +93,9 @@ for (const mode of ["normal", "studio"] as const) {
     const bytes = await exports[mode](document, document.instructions!, { maxContentPages: 10, locale: "en" },
       async () => renderer, renderPart);
     const pages = pageCommands(bytes);
-    expect(pages).toHaveLength(count + 1);
-    expect(pages.at(-1)!.includes("(BrickBuilder Premium)")).toBe(count === 10);
-    expect(pages.join("\n").includes("Axle measuring references")).toBe(count === 9);
+    expect(pages).toHaveLength(mode === "normal" ? 11 : count + 1);
+    expect(pages.at(-1)!.includes("(BrickBuilder Premium)")).toBe(mode === "normal" || count === 10);
+    expect(pages.join("\n").includes("Axle measuring references")).toBe(mode === "studio" && count === 9);
   });
 
   it(`${mode}: propagates real rendering failures instead of disguising them as truncation`, async () => {
@@ -161,9 +161,9 @@ it("Studio: shares the total budget with multi-page inventories and skips exclud
   const limited = await exportStudioLayoutPDF(document, document.instructions!, { maxContentPages: 10 },
     async () => renderer, renderPart);
   expect(pageCommands(limited)).toHaveLength(11);
-  expect(renderer.image).toHaveBeenCalledTimes(9);
+  expect(renderer.image).toHaveBeenCalledTimes(10);
   const limitedThumbnails = renderPart.mock.calls.length;
-  expect(limitedThumbnails).toBeGreaterThan(0);
+  expect(limitedThumbnails).toBe(0);
   renderPart.mockClear();
   const unlimited = await exportStudioLayoutPDF(document, document.instructions!, {},
     async () => renderer, renderPart);

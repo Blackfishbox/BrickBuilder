@@ -190,9 +190,16 @@ it("expands the source BOM into complete PDF pages, previews only the BOM, and d
     locale: "en", onProgress: (done, total) => progress.push([done, total]),
   }, async () => renderer, partImages);
   const count = Number(/\/Count\s+(\d+)\b/.exec(Buffer.from(bytes).toString("latin1"))![1]);
-  expect(count).toBe(expectedInventoryPages + 1);
+  expect(count).toBe(expectedInventoryPages + 2);
   expect(partImages).toHaveBeenCalledTimes(36);
-  expect(renderer.image).toHaveBeenCalledOnce();
+  expect(renderer.image).toHaveBeenCalledTimes(2);
+  const overviewCall = renderer.image.mock.calls[1];
+  expect([...overviewCall[0]]).toEqual([
+    ...doc.bricks.map(part => part.id), ...doc.imported.instances.map(part => part.id),
+  ]);
+  expect(overviewCall[1].rotation).toEqual([0, 0, 0]);
+  expect(overviewCall[6]).toEqual({ transparentBackground: true, studioEdges: true });
+  expect(renderer.image.mock.invocationCallOrder[1]).toBeLessThan(partImages.mock.invocationCallOrder[0]);
   expect(progress.at(-1)).toEqual([count, count]);
   expect(doc.instructions.studioLayout!.sourceXml).toBe(xml);
   partImages.mockClear();

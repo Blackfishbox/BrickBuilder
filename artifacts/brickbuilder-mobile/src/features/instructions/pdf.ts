@@ -3,7 +3,7 @@ import { collectByteSource } from "../../types/byte-source";
 import { instructionPdfChunks } from "./pdf-output";
 import { yieldPdfExecution } from "../../platform/pdf-background";
 import type { BuilderDocument } from "../editor/model";
-import { effectiveInstructions } from "./model";
+import { effectiveInstructions, instructionPartIds } from "./model";
 import type { InstructionPlan } from "./types";
 import { renderInstructionImage, type InstructionImageRenderer } from "./render";
 import { createExportInstructionRenderer } from "./export-renderer";
@@ -15,6 +15,7 @@ import { translate, translatePlural, type Locale } from "../../i18n/messages";
 import { appendAxleGuidePages, collectAxleGuides, type AxleGuideCollection } from "./axle-guides";
 import { drawInstructionPdfFooter } from "./pdf-footer";
 import { PdfPageBudget } from "./pdf-page-budget";
+import { drawInstructionOverviewBackground, drawInstructionOverviewModel } from "./pdf-overview";
 
 export interface InstructionPdfOptions {
   signal?: AbortSignal;
@@ -58,7 +59,6 @@ export async function exportInstructionPdfChunks(
     });
     const visible = new Set<string>();
     const axleGuides: AxleGuideCollection = new Map();
-    let lastInstructionPage = 1;
     let completedSteps = 0;
     let instructionsComplete = false;
     await budget.render(async () => {
@@ -131,20 +131,35 @@ export async function exportInstructionPdfChunks(
       // Give Android a chance to repaint progress and deliver cancellation.
       await yieldPdfExecution();
     }
-    lastInstructionPage = pdf.getNumberOfPages();
     instructionsComplete = true;
+    const totalPartIds = instructionPartIds(document);
+    if (instructionsComplete && totalPartIds.length) {
+      budget.beforeNextPage(pdf);
+      pdf.addPage();
+      drawInstructionOverviewBackground(pdf, pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight());
+      await drawInstructionOverviewModel(pdf, renderer, new Set(totalPartIds), [15, 15, 180, 260], options.signal);
+
+      const groups = instructionPartGroups(document, totalPartIds);
+      for (let offset = 0; offset < groups.length; offset += 36) {
+        options.signal?.throwIfAborted();
+        budget.beforeNextPage(pdf);
+        pdf.addPage();
+        await drawInstructionPartBox(pdf, document, groups.slice(offset, offset + 36), 24,
+          options.signal, renderPart, [], calloutImage, locale, "instruction.pdf.totalParts");
+        await yieldPdfExecution();
+      }
+    }
     await appendAxleGuidePages(pdf, document, axleGuides, locale, options.signal, () => budget.beforeNextPage(pdf));
     });
-    if (!instructionsComplete) lastInstructionPage = pdf.getNumberOfPages();
     pdf.setPage(pdf.getNumberOfPages());
     budget.appendNotice(pdf, locale, options.signal);
     const count = pdf.getNumberOfPages();
     for (let page = 1; page <= count; page++) {
       pdf.setPage(page); pdf.setFontSize(8); pdf.setTextColor(95);
-      if (page === lastInstructionPage && !options.omitBranding) {
+      if (!options.omitBranding) {
         await drawInstructionPdfFooter(pdf, translate(locale, "instruction.pdf.generatedWithBrickBuilder"));
       } else {
-        pdf.text(options.omitBranding ? document.name : `BrickBuilder · ${document.name}`, 16, 290, { maxWidth: 150 });
+        pdf.text(document.name, 16, 290, { maxWidth: 150 });
       }
       pdf.text(`${page} / ${count}`, 194, 290, { align: "right" });
     }

@@ -33,6 +33,7 @@ import { studioCalloutArrowPoints, studioCalloutArrowRoute, studioCalloutCell, s
 import type { ProjectedPartBounds } from "./part-projection";
 import { drawStudioSizeGuide } from "./studio-size-guide";
 import { PdfPageBudget } from "./pdf-page-budget";
+import { drawInstructionOverviewBackground, drawInstructionOverviewModel } from "./pdf-overview";
 
 type XmlRecord = Record<string, unknown>;
 type ComponentPlacement = "LeftTop" | "LeftBottom" | "RightTop" | "RightBottom" | "None";
@@ -860,7 +861,10 @@ export async function exportStudioLayoutPdfChunks(
     const pageHeight = pdf.internal.pageSize.getHeight();
     const contentX = left, contentWidth = Math.max(20, pageWidth - left - right);
     const contentHeight = Math.max(30, pageHeight - top - bottom);
-    type ExportPage = StudioPdfPage & { boms: { node: StudioNode; page: StudioBomPage }[] };
+    type ExportPage = StudioPdfPage & {
+      boms: { node: StudioNode; page: StudioBomPage }[];
+      finalModelOverview?: boolean;
+    };
     const pages: ExportPage[] = [];
     const seenBomIds = new Set<string>();
     const hasPageContent = (page: StudioPdfPage) => {
@@ -873,7 +877,6 @@ export async function exportStudioLayoutPdfChunks(
     };
     const lastContentIndex = sourcePages.reduce((last, page, index) => hasPageContent(page) ? index : last, -1);
     for (const [sourceIndex, sourcePage] of sourcePages.entries()) {
-      if (pages.length > budget.limit) break;
       options.signal?.throwIfAborted();
       const nativePage = pageNodes[sourcePage.sourceIndex];
       const slots = studioChildren(nativePage, nodes, "Slot");
@@ -909,12 +912,55 @@ export async function exportStudioLayoutPdfChunks(
         pages.splice(pages.indexOf(firstPage), 1);
       }
     }
+    if (options.previewPageIndex === undefined) {
+      const inventoryPages: ExportPage[] = [];
+      const instructionPages: ExportPage[] = [];
+      const hasNonBomPageContent = (page: ExportPage) => {
+        if (page.steps.length || page.images.length || text(page.source.BrickBuilderTitle)) return true;
+        const native = pageNodes[page.sourceIndex];
+        const parents = new Set([native?.id, ...studioChildren(native, nodes, "Slot").map(slot => slot.id)]);
+        return nodes.some(node => node.parent !== undefined && parents.has(node.parent) &&
+          ["Text", "Arrow", "SizeGuide"].includes(node.name) &&
+          node.attributes.IsVisible?.toLowerCase() !== "false");
+      };
+      for (const page of pages) {
+        if (page.boms.length) {
+          for (const bom of page.boms) {
+            inventoryPages.push({ ...page, steps: [], images: [], boms: [bom] });
+          }
+        }
+        if (!page.boms.length || hasNonBomPageContent(page)) {
+          instructionPages.push({ ...page, boms: [] });
+        }
+      }
+      if (inventoryPages.length) {
+        if (inventoryPages.some(page => page.boms.some(entry => entry.page.cells.length))) {
+          const overviewSource = instructionPages.at(-1) ?? inventoryPages[0];
+          const overview: ExportPage = {
+            ...overviewSource, steps: [], images: [], boms: [], finalModelOverview: true,
+          };
+          pages.splice(0, pages.length, ...instructionPages, overview, ...inventoryPages);
+        } else {
+          pages.splice(0, pages.length, ...instructionPages, ...inventoryPages);
+        }
+      }
+    }
     const progressTotal = Math.min(pages.length, budget.limit);
     options.onProgress?.(0, progressTotal);
     await budget.render(async () => {
     for (const [pageIndex, sourcePage] of pages.entries()) {
       options.signal?.throwIfAborted();
       if (pageIndex) { budget.beforeNextPage(pdf); pdf.addPage(size, size[0] > size[1] ? "landscape" : "portrait"); }
+      if (sourcePage.finalModelOverview) {
+        drawInstructionOverviewBackground(pdf, pageWidth, pageHeight);
+        await drawInstructionOverviewModel(pdf, renderer,
+          new Set([...document.bricks.map(part => part.id), ...(document.imported?.instances.map(part => part.id) ?? [])]),
+          [left + 5, top + 5, Math.max(10, contentWidth - 10), Math.max(10, contentHeight - 10)],
+          options.signal);
+        options.onProgress?.(pageIndex + 1, progressTotal);
+        await yieldPdfExecution();
+        continue;
+      }
       const imageData = loadImages(sourcePage);
       drawStyledBox(pdf, 0, 0, pageWidth, pageHeight, styles.page, scale);
       const entries = sourcePage.steps;
@@ -1161,19 +1207,18 @@ export async function exportStudioLayoutPdfChunks(
       await yieldPdfExecution();
     }
     });
-    if (options.previewPageIndex === undefined && pages.length && !options.omitBranding) {
-      let lastInstructionPage = 0;
-      for (const [index, page] of pages.entries()) {
-        if (page.steps.length || page.images.length) lastInstructionPage = index + 1;
-      }
-      pdf.setPage(Math.min(lastInstructionPage || pages.length, pdf.getNumberOfPages()));
-      await drawInstructionPdfFooter(pdf, translate(locale, "instruction.pdf.generatedWithBrickBuilder"), bottom);
-    }
     pdf.setPage(pdf.getNumberOfPages());
     if (!budget.truncated) await budget.render(async () => {
       await appendAxleGuidePages(pdf, document, axleGuides, locale, options.signal, () => budget.beforeNextPage(pdf));
     });
     budget.appendNotice(pdf, locale, options.signal);
+    if (options.previewPageIndex === undefined && !options.omitBranding) {
+      const count = pdf.getNumberOfPages();
+      for (let page = 1; page <= count; page++) {
+        pdf.setPage(page);
+        await drawInstructionPdfFooter(pdf, translate(locale, "instruction.pdf.generatedWithBrickBuilder"), bottom);
+      }
+    }
     options.signal?.throwIfAborted();
     return instructionPdfChunks(pdf, options.signal);
   } finally {

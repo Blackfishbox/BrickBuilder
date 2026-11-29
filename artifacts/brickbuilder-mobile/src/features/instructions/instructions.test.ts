@@ -9,6 +9,7 @@ import { exportInternal, importInternal } from "../formats/internal/adapter";
 import { effectiveInstructions, instructionView, sourceInstructionPlan, updateInstructions } from "./model";
 import { readStudioInstructions, writeStudioInstructions } from "./studio";
 import { exportInstructionPDF } from "./pdf";
+import type { InstructionImageRenderer } from "./render";
 import { exportMPD } from "../formats/mpd/export";
 import { instructionPlanSchema } from "./types";
 import { createSoftwareInstructionRenderer } from "./software-render";
@@ -94,6 +95,7 @@ function rasterCanvas(width: number, height: number) {
         for (let px = Math.max(0, Math.floor(x)); px < Math.min(width, Math.ceil(x + w)); px++) paint(px, py, rgba);
       }
     },
+    clearRect() { pixels.fill(0); },
     beginPath() { path.length = 0; },
     moveTo(x: number, y: number) { path.push([x, y]); },
     lineTo(x: number, y: number) { path.push([x, y]); },
@@ -337,16 +339,20 @@ describe("local construction instructions", () => {
     const doc = fixture(), dispose = vi.fn();
     const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
     const counts: number[] = [];
-    const image = vi.fn((visible: Set<string>) => { counts.push(visible.size); return png; }), progress = vi.fn();
+    const image = vi.fn<InstructionImageRenderer["image"]>((visible) => {
+      counts.push(visible.size); return png;
+    }), progress = vi.fn();
     const bytes = await exportInstructionPDF(doc, doc.instructions!, { onProgress: progress }, async () => ({ image, dispose }));
     expect(decode(bytes.slice(0, 8))).toContain("%PDF-1.");
-    expect(decode(bytes)).toContain("/Count 2");
+    expect(decode(bytes)).toContain("/Count 4");
     const pageStreams = pdfPageTextStreams(bytes);
-    expect(pageStreams).toHaveLength(2);
-    expect(pageStreams[0]).not.toContain("Anleitung erzeugt mit BrickBuilder");
-    expect(pageStreams[1]).toContain("Anleitung erzeugt mit BrickBuilder");
-    expect(image).toHaveBeenCalledTimes(2);
-    expect(counts).toEqual([1, 2]);
+    expect(pageStreams).toHaveLength(4);
+    pageStreams.forEach(stream => expect(stream).toContain("Anleitung erzeugt mit BrickBuilder"));
+    expect(pageStreams[3]).toContain("Gesamtteileliste");
+    expect(image).toHaveBeenCalledTimes(3);
+    expect(counts).toEqual([1, 2, 2]);
+    expect(image.mock.calls[2][1].rotation).toEqual([0, 0, 0]);
+    expect(image.mock.calls[2][6]).toEqual({ transparentBackground: true, studioEdges: true });
     expect(dispose).toHaveBeenCalledOnce();
     expect(progress).toHaveBeenLastCalledWith(2, 2);
   });
@@ -357,7 +363,7 @@ describe("local construction instructions", () => {
     const bytes = await exportInstructionPDF(doc, doc.instructions!, { omitBranding: true },
       async () => ({ image: () => png, dispose: vi.fn() }));
     const streams = pdfPageTextStreams(bytes);
-    expect(streams).toHaveLength(2);
+    expect(streams).toHaveLength(4);
     streams.forEach(stream => expect(stream).not.toContain("BrickBuilder"));
   });
 
@@ -401,8 +407,8 @@ describe("local construction instructions", () => {
       return Number(block!.match(/[\d.]+\s+([\d.]+)\s+Td/)?.[1]);
     };
     expect(decode(bytes.slice(0, 8))).toContain("%PDF-1.");
-    expect(output).toContain("/Count 6");
-    expect(pageTexts).toHaveLength(6);
+    expect(output).toContain("/Count 9");
+    expect(pageTexts).toHaveLength(9);
     expect(pageTexts.join("\n")).not.toContain("MaxTitle");
     expect(pageTexts.join("\n")).not.toContain("(1.");
     const contentMarkers = [
@@ -552,9 +558,10 @@ describe("local construction instructions", () => {
       };
       expect(decode(pdf.slice(0, 8))).toContain("%PDF-1.");
       expect(doc.imported!.resources["parts/3004.dat"].content).toContain("0 !LDRAW_ORG Part");
-      expect(frames).toHaveLength(2);
+      expect(frames).toHaveLength(3);
       expect(frames.map(frame => frame.ids)).toEqual([
         doc.imported!.instances.slice(0, 2).map(part => part.id),
+        doc.imported!.instances.map(part => part.id),
         doc.imported!.instances.map(part => part.id),
       ]);
       expect(frames.every(frame => frame.triangles > 0)).toBe(true);
@@ -617,12 +624,12 @@ describe("local construction instructions", () => {
       expect(glass.content).toContain("0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt");
       expect(decode(pdf.slice(0, 8))).toContain("%PDF-1.");
       expect(output).toContain("/Subtype /Image");
-      expect(output).toContain("/Count 2");
+      expect(output).toContain("/Count 4");
       expect(canvases.length).toBeGreaterThanOrEqual(2);
       expect(canvases[0].filledTriangles).toBeGreaterThan(0);
       expect(canvases[0].triangleAlphas).toContain(128 / 255);
       expect(canvases[0].pixels.some((value, index) => index % 4 !== 3 && value < 250)).toBe(true);
-      expect(highlightSets).toEqual([undefined, new Set([glassId])]);
+      expect(highlightSets).toEqual([undefined, new Set([glassId]), undefined]);
     } finally { vi.unstubAllGlobals(); }
   });
 
