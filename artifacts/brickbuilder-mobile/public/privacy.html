@@ -7,15 +7,17 @@
   <meta name="description" content="Datenschutzerklärung für BrickBuilder.">
   <title>Datenschutzerklärung – BrickBuilder</title>
   <style>
-    :root{color-scheme:light dark;font-family:system-ui,sans-serif;line-height:1.65;color:#243d37;background:#faf9f4}
+    :root{color-scheme:light dark;font-family:system-ui,sans-serif;line-height:1.65;color:hsl(var(--foreground,222 42% 18%));background:hsl(var(--card,0 0% 100%))}
     *{box-sizing:border-box}body{margin:0}main{max-width:820px;margin:auto;padding:28px 22px 64px;overflow-wrap:anywhere}
     main:not([data-locale]){padding-bottom:0}main[data-locale]{padding-top:0}
     h1{font-size:clamp(1.8rem,6vw,2.5rem);line-height:1.2;margin-bottom:12px}h2{font-size:1.2rem;line-height:1.4;margin-top:30px}
-    a{color:#246b59;text-underline-offset:3px}address{font-style:normal}.date{color:#52675f}
+    a{color:hsl(var(--primary,164 35% 32%));text-underline-offset:3px}address{font-style:normal}.date{color:hsl(var(--muted-foreground,162 11% 38%))}
     .toolbar{max-width:820px;margin:auto;padding:16px 22px 0;display:flex;justify-content:flex-end}
-    button{min-height:40px;padding:0 12px;border:1px solid #82958a;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:700}
+    button{min-height:40px;padding:0 12px;border:1px solid hsl(var(--border,150 10% 65%));border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:700}
     [data-locale][hidden]{display:none!important}
-    @media(prefers-color-scheme:dark){:root{color:#e9eee8;background:#15261f}a{color:#a3d5be}.date{color:#bdcbbf}}
+    :root{scrollbar-width:thin;scrollbar-color:hsl(var(--muted-foreground,162 11% 38%)) transparent}
+    ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-thumb{border:1px solid transparent;border-radius:999px;background:hsl(var(--muted-foreground,162 11% 38%) / .7);background-clip:padding-box}
+    @media(prefers-color-scheme:dark){:root{--foreground:210 35% 93%;--card:224 34% 11%;--primary:24 90% 62%;--muted-foreground:215 18% 68%;--border:218 24% 25%}}
     @media print{.toolbar{display:none}main{max-width:none;padding:0}}
   </style>
 </head>

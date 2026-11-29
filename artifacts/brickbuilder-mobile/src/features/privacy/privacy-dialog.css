@@ -30,6 +30,17 @@
   overscroll-behavior: contain;
   padding: 8px 10px;
   line-height: 1.35;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground)) transparent;
+}
+.privacy-geometry-consent::-webkit-scrollbar {
+  width: 6px;
+}
+.privacy-geometry-consent::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground) / .7);
+  background-clip: padding-box;
 }
 .privacy-geometry-consent-toggle {
   min-height: 36px;

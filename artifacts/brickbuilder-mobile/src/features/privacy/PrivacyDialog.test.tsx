@@ -31,6 +31,37 @@ it("keeps the title clear of a large, fixed close target", () => {
   expect(css).toMatch(/\.privacy-dialog-header\s*\{[^}]*padding: 12px 52px 20px 4px/s);
   expect(css).toMatch(/\.privacy-dialog > button\s*\{[^}]*width: 48px;[^}]*height: 48px/s);
   expect(css).toMatch(/\.privacy-geometry-consent\s*\{[^}]*max-height: min\(21dvh, 184px\);[^}]*overflow-y: auto/s);
+  expect(css).toMatch(/\.privacy-geometry-consent\s*\{[^}]*scrollbar-width: thin;[^}]*scrollbar-color:/s);
+});
+
+it("uses the dialog theme for the policy and keeps both sections visibly scrollable", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  document.documentElement.classList.add("dark");
+  document.documentElement.style.setProperty("--card", "224 34% 11%");
+  document.documentElement.style.setProperty("--foreground", "210 35% 93%");
+  const host = document.createElement("div"); document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    act(() => root.render(<PrivacyDialog onClose={() => {}} />));
+    const frame = document.querySelector<HTMLIFrameElement>("iframe")!;
+    const frameDocument = document.implementation.createHTMLDocument("privacy");
+    Object.defineProperty(frame, "contentDocument", { configurable: true, value: frameDocument });
+    act(() => frame.dispatchEvent(new Event("load")));
+    expect(frameDocument.documentElement.style.getPropertyValue("--card")).toBe("224 34% 11%");
+    expect(frameDocument.documentElement.style.getPropertyValue("--foreground")).toBe("210 35% 93%");
+    expect(frameDocument.documentElement.classList.contains("dark")).toBe(true);
+    const policy = readFileSync("public/privacy.html", "utf8");
+    expect(policy).toContain("background:hsl(var(--card,0 0% 100%))");
+    expect(policy).toContain("scrollbar-width:thin");
+    expect(policy).toContain("::-webkit-scrollbar{width:6px}");
+    expect(document.querySelector(".privacy-policy-frame")?.className).toContain("mt-3");
+  } finally {
+    act(() => root.unmount()); host.remove();
+    document.documentElement.classList.remove("dark");
+    document.documentElement.style.removeProperty("--card");
+    document.documentElement.style.removeProperty("--foreground");
+    vi.unstubAllGlobals();
+  }
 });
 
 it("persists Android opt-in and allows withdrawal after reopening", () => {

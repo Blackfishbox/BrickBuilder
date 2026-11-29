@@ -1,17 +1,39 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GEOMETRY_API, isAndroidBuild, remoteGeometryEnabled, setRemoteGeometryEnabled } from "./geometry-consent";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePremium } from "../premium/usePremium";
 import "./privacy-dialog.css";
+
+function syncPolicyTheme(frame: HTMLIFrameElement | null) {
+  const frameDocument = frame?.contentDocument;
+  if (!frameDocument?.documentElement) return;
+  const root = document.documentElement;
+  const styles = getComputedStyle(root);
+  const frameRoot = frameDocument.documentElement;
+  frameRoot.classList.toggle("dark", root.classList.contains("dark"));
+  for (const token of ["--card", "--foreground", "--muted-foreground", "--border", "--primary"]) {
+    const value = styles.getPropertyValue(token).trim();
+    if (value) frameRoot.style.setProperty(token, value);
+  }
+}
 
 export default function PrivacyDialog({ onClose }: { onClose(): void }) {
   const { t } = useI18n();
   const premium = usePremium();
   const [enabled, setEnabled] = useState(remoteGeometryEnabled);
   const [error, setError] = useState("");
+  const policyFrame = useRef<HTMLIFrameElement>(null);
   const geometryInfo = t("privacy.geometryInfo", { api: GEOMETRY_API });
   const apiStart = geometryInfo.indexOf(GEOMETRY_API);
+  useEffect(() => {
+    const refreshTheme = () => syncPolicyTheme(policyFrame.current);
+    refreshTheme();
+    const observer = new MutationObserver(refreshTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="privacy-dialog max-w-3xl w-[calc(100%-24px)] p-3 sm:p-5" aria-describedby={undefined}>
       <DialogHeader className="privacy-dialog-header"><DialogTitle>{t(isAndroidBuild() ? "privacy.title" : "privacy.policyTitle")}</DialogTitle></DialogHeader>
@@ -35,9 +57,10 @@ export default function PrivacyDialog({ onClose }: { onClose(): void }) {
         <p className="mt-2">{t("privacy.geometryInfo2")}</p>
         {error && <p role="alert">{error}</p>}
       </section>}
-      <iframe title={t("privacy.frameTitle")}
+      <iframe ref={policyFrame} onLoad={() => syncPolicyTheme(policyFrame.current)}
+        title={t("privacy.frameTitle")}
         src={`${import.meta.env.BASE_URL}privacy.html`}
-        className="w-full rounded-md border-0 bg-white"
+        className="privacy-policy-frame mt-3 w-full rounded-md border-0"
         style={{ height: isAndroidBuild() ? "min(55dvh, 620px)" : "min(72dvh, 800px)" }} />
     </DialogContent>
   </Dialog>;
