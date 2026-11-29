@@ -212,6 +212,28 @@ test("skips only unannotated release-pipeline changes, not app changes", () => {
   }), /must contain exactly one/);
 });
 
+test("skips unannotated internal memory updates but still requires app change notes", () => {
+  const metadataCommit = "e".repeat(40);
+  const appCommit = "f".repeat(40);
+  const messages = [
+    [metadataCommit, "Update privacy scope documentation\n\nReplit-Commit-Author: Agent"],
+    [appCommit, "Compact Android privacy dialog\n\nRelease-Notes-DE: Android-Datenschutzeinstellungen zeigen mehr von der Erklärung.\nRelease-Notes-EN: Android privacy settings show more of the policy."],
+  ];
+  const git = (...args) => {
+    if (args[0] === "log") return messages.map(([sha, message]) => `${sha}\0${message}\0`).join("");
+    if (args[0] === "diff-tree" && args[5] === metadataCommit) return ".agents/memory/privacy-scope.md\n";
+    return "artifacts/brickbuilder-mobile/src/features/privacy/PrivacyDialog.tsx\n";
+  };
+  assert.equal(releaseNotesSince("a".repeat(40), git),
+    "• Android-Datenschutzeinstellungen zeigen mehr von der Erklärung.");
+
+  const brokenAppHistory = (...args) => {
+    if (args[0] === "log") return `${appCommit}\0Compact Android privacy dialog\0`;
+    return "artifacts/brickbuilder-mobile/src/features/privacy/PrivacyDialog.tsx\n";
+  };
+  assert.throws(() => releaseNotesSince("a".repeat(40), brokenAppHistory), /must contain exactly one/);
+});
+
 test("uses only the latest commit as baseline for an initial manual release", () => {
   const calls = [];
   const notes = releaseNotesSince(null, (...args) => {

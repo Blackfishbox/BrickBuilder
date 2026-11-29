@@ -172,9 +172,10 @@ export function releaseNotesSince(base, git = (...args) => execFileSync("git", a
     if (!hasReleaseNote) {
       const files = git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha, "--")
         .split(/\r?\n/).map(file => file.trim()).filter(Boolean);
-      // Build, dependency-scan and release-note maintenance does not belong in
-      // Play's user-facing changelog. Keep requiring trailers for app changes.
-      if (files.length > 0 && files.every(file => RELEASE_AUTOMATION_FILES.has(file))) continue;
+      // Internal agent memory and release-pipeline maintenance do not belong
+      // in Play's user-facing changelog. Keep requiring trailers for app changes.
+      if (files.length > 0 && files.every(file =>
+        RELEASE_AUTOMATION_FILES.has(file) || file.startsWith(".agents/memory/"))) continue;
     }
     messages.push(message);
   }
