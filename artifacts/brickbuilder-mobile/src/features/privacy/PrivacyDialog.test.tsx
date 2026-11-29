@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import PrivacyDialog from "./PrivacyDialog";
 const premium = vi.hoisted(() => ({ active: true }));
 vi.mock("../premium/usePremium", () => ({ usePremium: () => premium }));
@@ -13,6 +14,8 @@ it("opens the bundled policy without leaving the editor and allows closing", () 
   try {
     act(() => root.render(<PrivacyDialog onClose={onClose} />));
     const dialog = document.querySelector("[role='dialog']")!;
+    expect(dialog.classList.contains("privacy-dialog")).toBe(true);
+    expect(dialog.querySelector(".privacy-dialog-header h2")).not.toBeNull();
     expect(dialog.querySelector("h2")?.textContent).toMatch(/^(Datenschutz|Privacy)$/);
     expect(dialog.textContent).not.toMatch(/Datenschutzeinstellungen|Privacy settings/);
     expect(dialog.querySelector("iframe")?.getAttribute("src")).toBe(`${import.meta.env.BASE_URL}privacy.html`);
@@ -21,6 +24,12 @@ it("opens the bundled policy without leaving the editor and allows closing", () 
   } finally {
     act(() => root.unmount()); host.remove(); vi.unstubAllGlobals();
   }
+});
+
+it("keeps the title clear of a large, fixed close target", () => {
+  const css = readFileSync("src/features/privacy/privacy-dialog.css", "utf8");
+  expect(css).toMatch(/\.privacy-dialog-header\s*\{[^}]*padding: 12px 52px 20px 4px/s);
+  expect(css).toMatch(/\.privacy-dialog > button\s*\{[^}]*width: 48px;[^}]*height: 48px/s);
 });
 
 it("persists Android opt-in and allows withdrawal after reopening", () => {

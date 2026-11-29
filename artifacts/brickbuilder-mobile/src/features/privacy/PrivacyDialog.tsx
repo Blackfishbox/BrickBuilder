@@ -3,6 +3,7 @@ import { useState } from "react";
 import { GEOMETRY_API, isAndroidBuild, remoteGeometryEnabled, setRemoteGeometryEnabled } from "./geometry-consent";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePremium } from "../premium/usePremium";
+import "./privacy-dialog.css";
 
 export default function PrivacyDialog({ onClose }: { onClose(): void }) {
   const { t } = useI18n();
@@ -12,8 +13,8 @@ export default function PrivacyDialog({ onClose }: { onClose(): void }) {
   const geometryInfo = t("privacy.geometryInfo", { api: GEOMETRY_API });
   const apiStart = geometryInfo.indexOf(GEOMETRY_API);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="max-w-3xl w-[calc(100%-24px)] p-3 sm:p-5" aria-describedby={undefined}>
-      <DialogHeader><DialogTitle>{t(isAndroidBuild() ? "privacy.title" : "privacy.policyTitle")}</DialogTitle></DialogHeader>
+    <DialogContent className="privacy-dialog max-w-3xl w-[calc(100%-24px)] p-3 sm:p-5" aria-describedby={undefined}>
+      <DialogHeader className="privacy-dialog-header"><DialogTitle>{t(isAndroidBuild() ? "privacy.title" : "privacy.policyTitle")}</DialogTitle></DialogHeader>
       {isAndroidBuild() && <section className="rounded-md border p-3 text-sm">
         <label className="flex min-h-12 items-center gap-3 font-medium">
           <input type="checkbox" className="h-6 w-6 shrink-0" checked={enabled}

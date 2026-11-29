@@ -1,0 +1,26 @@
+.privacy-dialog-header {
+  padding: 12px 52px 20px 4px;
+  text-align: left;
+}
+.privacy-dialog-header h2 {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.privacy-dialog > button {
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  opacity: 1;
+  touch-action: manipulation;
+}
+.privacy-dialog > button svg {
+  width: 24px;
+  height: 24px;
+}

@@ -55,3 +55,12 @@
 .import-part-notification li > strong,
 .import-part-notification li > span { display: block; }
 .import-part-notification small { font-size: 11px; }
+
+.dark .import-part-notification {
+  color: #f3dfb3;
+  background: #3a3020;
+  border-color: #946b34;
+}
+.dark .import-part-notification li { border-top-color: #946b3480; }
+.dark .import-part-notification button:focus-visible,
+.dark .import-part-notification ul:focus-visible { outline-color: #f0b759; }
