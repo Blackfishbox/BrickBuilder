@@ -116,6 +116,12 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
   try {
     const { document } = dom.window;
     expect(document.querySelector('meta[name="description"]')?.content).toBe("Datenschutzerklärung für BrickBuilder.");
+    const address = document.querySelector("address")?.innerHTML ?? "";
+    const nameIndex = address.indexOf("[Name des Verantwortlichen]");
+    const careOfIndex = address.indexOf("[c/o Zeile]");
+    const streetIndex = address.indexOf("[Straße und Hausnummer]");
+    expect(careOfIndex).toBeGreaterThan(nameIndex);
+    expect(careOfIndex).toBeLessThan(streetIndex);
     const api = [...document.querySelectorAll("strong")].find(node =>
       node.textContent === "https://brickbuilder.blackfishbox.de/api");
     expect(api).toBeDefined();
