@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertTriangle, Database, Download, HardDrive, LoaderCircle, Lock, Package, RefreshCw, Shapes, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lock, Package, RefreshCw, Shapes, Trash2, X } from 'lucide-react';
 import {
   getStorageOverview,
+  clearRemovableStorage,
   removeGeometrySnapshot,
   removeInstalledPackage,
   removeStoredProject,
@@ -16,7 +17,7 @@ import './storage-manager.css';
 import { exportFile } from '@/platform/export-file';
 import { useI18n } from '@/i18n/I18nProvider';
 import { isGeneratedProjectName } from '@/i18n/project-name';
-import { translate, type Locale } from '@/i18n/messages';
+import { translate, translatePlural, type Locale } from '@/i18n/messages';
 
 interface Props {
   currentProjectId: string;
@@ -24,7 +25,7 @@ interface Props {
   onProjectsChanged: () => Promise<unknown>;
 }
 
-type Pending = { kind: 'project' | 'package'; entry: StorageEntry } | null;
+type Pending = { kind: 'project' | 'package'; entry: StorageEntry } | { kind: 'all' } | null;
 
 export function formatBytes(bytes: number, locale: Locale = 'en'): string {
   if (!Number.isFinite(bytes) || bytes < 0) return translate(locale, 'storage.unknown');
@@ -42,6 +43,12 @@ const message = (error: unknown, fallback: string) => (error instanceof Error &&
 export default function StorageManager({ currentProjectId, onClose, onProjectsChanged }: Props) {
   const { locale, t } = useI18n();
   const displayEntryName = (name: string) => isGeneratedProjectName(name) ? t('project.new') : name;
+  const localizeBulkCounts = (counts: { projects: number; packages: number; snapshots: number; catalogSnapshots: number }) => ({
+    projects: translatePlural(locale, 'storage.clearCount.projects', counts.projects),
+    packages: translatePlural(locale, 'storage.clearCount.packages', counts.packages),
+    snapshots: translatePlural(locale, 'storage.clearCount.snapshots', counts.snapshots),
+    catalogSnapshots: translatePlural(locale, 'storage.clearCount.catalogs', counts.catalogSnapshots),
+  });
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -92,15 +99,20 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
     }
   };
 
-  const run = async (id: string, task: () => Promise<void>, done: string, inDialog: boolean) => {
+  const run = async (
+    id: string,
+    task: () => Promise<unknown>,
+    done: string | ((result: unknown) => string),
+    inDialog: boolean,
+  ) => {
     if (lock.current) return;
     lock.current = true;
     setBusyId(id); setActionError(''); setConfirmError(''); setNotice('');
     try {
-      await task();
+      const result = await task();
       if (!alive.current) return;
       setPending(null);
-      setNotice(done);
+      setNotice(typeof done === 'function' ? done(result) : done);
       await refresh();
     } catch (error) {
       const text = message(error, t('storage.actionError'));
@@ -113,6 +125,17 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
 
   const confirmPending = () => {
     if (!pending) return;
+    if (pending.kind === 'all') {
+      void run('all', async () => {
+        const removed = await clearRemovableStorage(currentProjectId);
+        if (removed.projects > 0) await onProjectsChanged().catch(() => undefined);
+        return removed;
+      }, (result) => {
+        const removed = result as { projects: number; packages: number; snapshots: number; catalogSnapshots: number };
+        return t('storage.allRemoved', localizeBulkCounts(removed));
+      }, true);
+      return;
+    }
     const { kind, entry } = pending;
     if (kind === 'project') {
       void run(entry.id, async () => {
@@ -129,6 +152,12 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
 
   const busy = busyId !== null || exportingId !== null;
   const browser = overview?.browser;
+  const removableProjects = overview?.projects.filter(entry => entry.id !== currentProjectId) ?? [];
+  const removablePackages = overview?.packages ?? [];
+  const removableSnapshots = overview?.snapshots ?? [];
+  const removableCatalogSnapshots = overview?.catalogSnapshots ?? [];
+  const removableCount = removableProjects.length + removablePackages.length + removableSnapshots.length + removableCatalogSnapshots.length;
+  const removableBytes = sum(removableProjects) + sum(removablePackages) + sum(removableSnapshots) + sum(removableCatalogSnapshots);
   const hasUsage = typeof browser?.usage === 'number' && Number.isFinite(browser.usage);
   const hasQuota = typeof browser?.quota === 'number' && Number.isFinite(browser.quota) && browser.quota > 0;
   const ratio = hasUsage && hasQuota ? Math.min(1, browser!.usage! / browser!.quota!) : null;
@@ -169,6 +198,18 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
           <AlertTriangle size={16} />
           <p>{t('storage.backupWarning')}</p>
         </div>
+
+        {overview && removableCount > 0 && (
+          <div className="sm-clear-all">
+            <div>
+              <strong>{t('storage.clearAllTitle')}</strong>
+              <span>{t('storage.clearAllInfo', { count: removableCount, size: formatBytes(removableBytes, locale) })}</span>
+            </div>
+            <button type="button" className="sm-btn sm-danger" onClick={() => { setConfirmError(''); setPending({ kind: 'all' }); }} disabled={busy} data-testid="button-clear-removable-storage">
+              <Trash2 size={14} /> {t('storage.clearAll')}
+            </button>
+          </div>
+        )}
 
         {notice && <div className="sm-notice" role="status" data-testid="status-storage-notice">{notice}</div>}
         {actionError && <div className="fmt-error sm-error" role="alert" data-testid="status-storage-error">{actionError}</div>}
@@ -218,6 +259,9 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
                 </button>
               )}
             </Group>
+            <Group index="04" icon={<Archive size={15} />} title={t('storage.catalogSnapshots')} entries={overview.catalogSnapshots} empty={t('storage.noCatalogSnapshots')} note={t('storage.catalogCacheInfo')} locale={locale}>
+              {() => <span className="sm-cached-note">{t('storage.clearAllOnly')}</span>}
+            </Group>
           </>
         )}
       </section>
@@ -229,10 +273,26 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
           <AlertDialog.Content className="confirm-card sm-confirm" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} data-testid="dialog-confirm-storage">
             <div className="confirm-icon"><Trash2 size={20} /></div>
             <AlertDialog.Title asChild>
-              <h2>{pending?.kind === 'project' ? t('storage.deleteProjectTitle') : t('storage.removePackageTitle')}</h2>
+              <h2>
+                {pending?.kind === 'all' ? t('storage.clearAllConfirmTitle')
+                  : pending?.kind === 'project' ? t('storage.deleteProjectTitle') : t('storage.removePackageTitle')}
+              </h2>
             </AlertDialog.Title>
             <AlertDialog.Description asChild>
-              {pending?.kind === 'project' ? (
+              {pending?.kind === 'all' ? (
+                <div className="sm-confirm-copy">
+                  <p>{t('storage.clearAllWarning', {
+                    ...localizeBulkCounts({
+                      projects: removableProjects.length,
+                      packages: removablePackages.length,
+                      snapshots: removableSnapshots.length,
+                      catalogSnapshots: removableCatalogSnapshots.length,
+                    }),
+                    size: formatBytes(removableBytes, locale),
+                  })}</p>
+                  <p>{t('storage.clearAllProtected')}</p>
+                </div>
+              ) : pending?.kind === 'project' ? (
                 <div className="sm-confirm-copy">
                   <p>{t('storage.deleteProjectWarning', { name: displayEntryName(pending.entry.name), size: formatBytes(pending.entry.bytes, locale) })}</p>
                   <p>{t('storage.backupFirst')}</p>
@@ -255,7 +315,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
                 <button type="button" className="cancel-button" disabled={busy} data-testid="button-cancel-storage-action">{t('storage.cancel')}</button>
               </AlertDialog.Cancel>
               <button type="button" className="confirm-button sm-confirm-go" onClick={confirmPending} disabled={busy} data-testid="button-confirm-storage-action">
-                {busy ? <><LoaderCircle className="spin" size={14} /> {t('storage.running')}</> : pending?.kind === 'project' ? t('storage.deleteForever') : t('storage.remove')}
+                {busy ? <><LoaderCircle className="spin" size={14} /> {t('storage.running')}</> : pending?.kind === 'all' ? t('storage.clearAll') : pending?.kind === 'project' ? t('storage.deleteForever') : t('storage.remove')}
               </button>
             </div>
           </AlertDialog.Content>

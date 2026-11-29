@@ -28,9 +28,10 @@ const themeCss = readFileSync("src/index.css", "utf8");
 const formatDialogCss = readFileSync("src/features/formats/format-dialog.css", "utf8");
 const storageManagerCss = readFileSync("src/features/storage/storage-manager.css", "utf8");
 
-const { editor, getStorageOverview, canvasProps } = vi.hoisted(() => ({
+const { editor, getStorageOverview, clearRemovableStorage, canvasProps } = vi.hoisted(() => ({
   editor: {} as Record<string, any>,
   getStorageOverview: vi.fn(),
+  clearRemovableStorage: vi.fn(),
   canvasProps: { current: {} as Record<string, any> },
 }));
 
@@ -72,6 +73,7 @@ vi.mock("@/features/parts/PreparedPartThumbnail", () => ({
 }));
 vi.mock("@/storage/management", () => ({
   getStorageOverview,
+  clearRemovableStorage,
   removeGeometrySnapshot: vi.fn(),
   removeInstalledPackage: vi.fn(),
   removeStoredProject: vi.fn(),
@@ -179,11 +181,12 @@ async function mount(
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
     projects: [
-      { id: "current-project", name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
+      { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
       { id: "older-project", name: "Früheres Modell", bytes: 2048, detail: "2 Steine" },
     ],
     packages: [{ id: "parts-package", name: "Teilepaket", bytes: 512, detail: "1 Teil · 1 Datei" }],
     snapshots: [{ id: "snapshot", name: "3001.dat", bytes: 128, detail: "1 Datei" }],
+    catalogSnapshots: [],
   });
 
   host = documentRef.createElement("div");
@@ -704,12 +707,14 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
     projects: [
-      { id: "current-project", name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
+      { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
       { id: "older-project", name: longProjectName, bytes: 2048, detail: "2 Steine" },
     ],
     packages: [{ id: "parts-package", name: "Teilepaket", bytes: 512, detail: "1 Teil · 1 Datei" }],
     snapshots: [{ id: "snapshot", name: "3001.dat", bytes: 128, detail: "1 Datei" }],
+    catalogSnapshots: [{ id: "catalog", name: "Katalogdaten", bytes: 256, detail: "Gespeicherter Katalog-Snapshot 1" }],
   });
+  clearRemovableStorage.mockResolvedValue({ projects: 1, packages: 1, snapshots: 1, catalogSnapshots: 1 });
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-storage"]')!.click());
   await act(async () => { await Promise.resolve(); });
   const storage = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-storage"]')!;
@@ -724,6 +729,17 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   expect(cssRule(storageManagerCss, ".sm-confirm-copy p")["overflow-wrap"]).toBe("anywhere");
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions button")["white-space"]).toBe("normal");
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions button")["overflow-wrap"]).toBe("anywhere");
+  const clearAll = storage.querySelector<HTMLButtonElement>('[data-testid="button-clear-removable-storage"]')!;
+  expect(clearAll.textContent).toContain("Delete all removable");
+  await act(async () => clearAll.click());
+  const clearConfirmation = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-confirm-storage"]')!;
+  expect(clearConfirmation.textContent).toContain("1 other project");
+  expect(clearConfirmation.textContent).toContain("1 offline catalog cache");
+  expect(clearConfirmation.textContent).toContain("open project");
+  await act(async () => clearConfirmation.querySelector<HTMLButtonElement>('[data-testid="button-confirm-storage-action"]')!.click());
+  expect(clearRemovableStorage).toHaveBeenCalledWith(editor.document.id);
+  expect(storage.querySelector('[data-testid="status-storage-notice"]')?.textContent).toContain("1 other project");
+
   await act(async () => storage.querySelector<HTMLButtonElement>('[data-testid="button-delete-project-older-project"]')!.click());
   const confirmation = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-confirm-storage"]')!;
   expect(confirmation.querySelector(".sm-confirm-copy")?.textContent).toContain(longProjectName);

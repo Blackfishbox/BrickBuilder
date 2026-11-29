@@ -8,7 +8,7 @@ import type { RetrievalSnapshot } from "@/features/formats/types";
 import type { LibraryFile } from "@/features/parts/types";
 import { builderDatabase, loadCurrentProject, loadProject, saveProject } from "./database";
 import {
-  estimateRecordBytes, getStorageOverview, removeGeometrySnapshot,
+  clearRemovableStorage, estimateRecordBytes, getStorageOverview, removeGeometrySnapshot,
   removeInstalledPackage, removeStoredProject,
 } from "./management";
 
@@ -142,5 +142,31 @@ describe("user-controlled offline storage", () => {
     expect((await loadCurrentProject())!.id).toBe(active.id);
     expect(await builderDatabase.geometrySnapshots.count()).toBe(1);
     expect(await builderDatabase.partPackages.count()).toBe(1);
+  });
+
+  it("clears all removable records in one operation but protects open projects and their embedded resources", async () => {
+    const current = await seed();
+    const persistedActive = createEmptyDocument("Active in another tab");
+    const oldProject = createEmptyDocument("Old project");
+    await builderDatabase.projects.add(persistedActive);
+    await builderDatabase.projects.add(oldProject);
+    await builderDatabase.metadata.put({ key: "activeProjectId", value: persistedActive.id });
+    await builderDatabase.metadata.put({ key: `project-summary:${oldProject.id}`, value: "stale summary" });
+    await builderDatabase.catalogSnapshots.add({ id: "cached-catalog", bytes: new Uint8Array([1, 2, 3]) });
+
+    const removed = await clearRemovableStorage(current.id);
+
+    expect(removed).toEqual({ projects: 1, packages: 1, snapshots: 1, catalogSnapshots: 1 });
+    expect(await loadProject(current.id)).toEqual(current);
+    expect(await loadProject(persistedActive.id)).toEqual(persistedActive);
+    expect(await loadProject(oldProject.id)).toBeNull();
+    expect(await builderDatabase.metadata.get(`project-summary:${oldProject.id}`)).toBeUndefined();
+    expect((await builderDatabase.metadata.get("activeProjectId"))?.value).toBe(persistedActive.id);
+    expect(await builderDatabase.partPackages.count()).toBe(0);
+    expect(await builderDatabase.libraryParts.count()).toBe(0);
+    expect(await builderDatabase.libraryFiles.count()).toBe(0);
+    expect(await builderDatabase.geometrySnapshots.count()).toBe(0);
+    expect(await builderDatabase.catalogSnapshots.count()).toBe(0);
+    expect(current.imported?.resources[file.path]).toEqual(file);
   });
 });
