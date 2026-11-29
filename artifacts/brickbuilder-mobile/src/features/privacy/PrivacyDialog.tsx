@@ -12,7 +12,7 @@ function syncPolicyTheme(frame: HTMLIFrameElement | null) {
   const styles = getComputedStyle(root);
   const frameRoot = frameDocument.documentElement;
   frameRoot.classList.toggle("dark", root.classList.contains("dark"));
-  for (const token of ["--card", "--foreground", "--muted-foreground", "--border", "--primary"]) {
+  for (const token of ["--background", "--card", "--foreground", "--muted-foreground", "--border", "--primary"]) {
     const value = styles.getPropertyValue(token).trim();
     if (value) frameRoot.style.setProperty(token, value);
   }

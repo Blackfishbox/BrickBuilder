@@ -37,6 +37,7 @@ it("keeps the title clear of a large, fixed close target", () => {
 it("uses the dialog theme for the policy and keeps both sections visibly scrollable", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   document.documentElement.classList.add("dark");
+  document.documentElement.style.setProperty("--background", "224 34% 11%");
   document.documentElement.style.setProperty("--card", "224 34% 11%");
   document.documentElement.style.setProperty("--foreground", "210 35% 93%");
   const host = document.createElement("div"); document.body.appendChild(host);
@@ -47,17 +48,19 @@ it("uses the dialog theme for the policy and keeps both sections visibly scrolla
     const frameDocument = document.implementation.createHTMLDocument("privacy");
     Object.defineProperty(frame, "contentDocument", { configurable: true, value: frameDocument });
     act(() => frame.dispatchEvent(new Event("load")));
+    expect(frameDocument.documentElement.style.getPropertyValue("--background")).toBe("224 34% 11%");
     expect(frameDocument.documentElement.style.getPropertyValue("--card")).toBe("224 34% 11%");
     expect(frameDocument.documentElement.style.getPropertyValue("--foreground")).toBe("210 35% 93%");
     expect(frameDocument.documentElement.classList.contains("dark")).toBe(true);
     const policy = readFileSync("public/privacy.html", "utf8");
-    expect(policy).toContain("background:hsl(var(--card,48 33% 97%))");
+    expect(policy).toContain("background:hsl(var(--background,210 38% 96%))");
     expect(policy).toContain("scrollbar-width:thin");
     expect(policy).toContain("::-webkit-scrollbar{width:6px}");
     expect(document.querySelector(".privacy-policy-frame")?.className).toContain("mt-3");
   } finally {
     act(() => root.unmount()); host.remove();
     document.documentElement.classList.remove("dark");
+    document.documentElement.style.removeProperty("--background");
     document.documentElement.style.removeProperty("--card");
     document.documentElement.style.removeProperty("--foreground");
     vi.unstubAllGlobals();
