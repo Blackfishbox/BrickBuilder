@@ -891,7 +891,7 @@ function App() {
               <span className="piece-copy"><strong>{editor.selectedPart ? `LDraw ${editor.selectedPart.ldrawId}` : t("editor.choosePart")}</strong><small>{editor.selectedPart?.name ?? t("editor.openOfflineLibrary")}</small></span>
               <ChevronDown size={16} className="piece-chevron" />
             </button>
-            <div className="color-heading"><span>{t("editor.color")}</span><span className="color-name">{selectedColor.name}</span></div>
+            <div className="color-heading"><span>{t("editor.color")}</span><span className="color-name">{displayColorName(selectedColor.name)}</span></div>
             {colorPicker()}
             {rotationTargetIds.length > 1 && editor.toolMode !== "view" && <button type="button" className="selection-action"
               onClick={event => openColorDrawer(event.currentTarget)}>{t("editor.moreColors")}</button>}

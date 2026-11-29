@@ -637,9 +637,9 @@ it.each([
   const descriptionSizing = cssRule(editorCss, ".gesture-guide-sections li p");
   const expectedSectionCount = 1 + HELP_BUTTON_SECTIONS.length + GESTURE_GUIDE_SECTIONS.length;
   const expectedGestureCount = GESTURE_GUIDE_SECTIONS.reduce((count, section) => count + section.gestures.length, 0);
-  const shortLandscapeRule = editorCss.match(
-    /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/,
-  )?.[1] ?? "";
+  const shortLandscapeRule = [...editorCss.matchAll(
+    /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/g,
+  )].map(match => match[1]).find(rule => rule.includes(".gesture-guide-modes")) ?? "";
 
   expect(textScaleStyle.textContent).toContain("text-size-adjust: 200%");
   expect(dialogSizing["max-height"]).toBe("calc(100dvh - 24px)");
@@ -943,6 +943,26 @@ it("cycles the edge control through off, thin, and thick, then persists off", as
   const reopened = await mount("dark");
   expect(reopened.querySelector<HTMLButtonElement>('[data-testid="button-thick-edges"]')?.hidden).toBe(false);
   expect(canvasProps.current.edgeMode).toBe("off");
+});
+
+it("cleans the selected color name and fits color controls in short landscape views", async () => {
+  const container = await mount("light", false, "de", { viewport: { width: 1000, height: 380 } });
+  editor.selectedColor = "#582a12";
+  editor.selectedColorCode = "70";
+  act(() => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(container.querySelector(".color-name")?.textContent).toBe("Reddish Brown");
+  const landscape = editorCss.match(
+    /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/,
+  )?.[1] ?? "";
+  expect(landscape).toContain("grid-template-rows: 60px minmax(0,1fr)");
+  expect(landscape).toContain("top: -4px");
+  expect(landscape).toContain("max-width: 100vw");
+  expect(landscape).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+  expect(landscape).toContain(".color-family-filters {");
+  expect(landscape).toContain("flex-wrap: wrap");
+  expect(landscape).toContain("overflow-x: hidden");
+  expect(landscape).toContain(".rail-bottom .more-controls { display: none; }");
+  expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
 });
 
 it("opens the existing rotation controls when the canvas reports a part double tap", async () => {

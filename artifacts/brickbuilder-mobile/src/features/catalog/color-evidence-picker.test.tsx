@@ -81,6 +81,13 @@ it("sorts palette colors by their display names and replaces underscores", async
   expect(names).toEqual(["Blue", "Dark Green", "Warm Tan"]);
 });
 
+it("includes cleaned color names in the landscape-capable desktop swatches", async () => {
+  const namedColors = [{ name: "Reddish_Brown", value: "#582a12", ldrawCode: "70" }];
+  await act(async () => root.render(<EvidencedColorPicker palette={namedColors} references={["unknown"]}
+    locked={false} current={[]} onChange={() => {}} />));
+  expect(container.querySelector(".swatch-label")?.textContent).toBe("Reddish Brown");
+});
+
 it("filters color families and sorts by name or numeric LDraw code", () => {
   const palette = [
     { name: "Metallic_Silver", value: "#aaa", ldrawCode: "80" },

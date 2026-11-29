@@ -70,7 +70,9 @@ export default function EvidencedColorPicker({ palette, current, references, loc
         aria-label={t("color.selectName", { name: displayColorName(color.name) })} aria-pressed={selected(color.ldrawCode)}
         disabled={locked} onClick={() => onChange(color)}
         data-testid={`${mobile ? "mobile" : "button"}-color-${color.name.toLowerCase()}`}>
-        {mobile && <><span style={{ "--swatch-color": color.value } as CSSProperties} /><span>{displayColorName(color.name)}</span></>}
+        {mobile
+          ? <><span style={{ "--swatch-color": color.value } as CSSProperties} /><span>{displayColorName(color.name)}</span></>
+          : <span className="swatch-label">{displayColorName(color.name)}</span>}
         {selected(color.ldrawCode) && <Check size={mobile ? 16 : 13} />}
       </button>)}
       {!filteredVisible.length && <p className="color-picker-empty">{t("color.noFilterMatches")}</p>}
