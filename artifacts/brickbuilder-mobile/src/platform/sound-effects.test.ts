@@ -99,6 +99,27 @@ it("retries a blocked startup sound from the first user gesture during loading",
   window.removeEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, cleared);
 });
 
+it("cancels a blocked model-load sound before later gestures can play it", async () => {
+  const { cancelPendingModelSound, playSoundEffect } = await import("./sound-effects");
+  const audioPlayers: MockAudio[] = [];
+  vi.stubGlobal("Audio", class extends MockAudio {
+    constructor(public src: string) {
+      super();
+      this.play.mockRejectedValueOnce(Object.assign(new Error("Autoplay blocked"), { name: "NotAllowedError" }));
+      audioPlayers.push(this);
+    }
+  });
+
+  playSoundEffect("modelLoaded");
+  await Promise.resolve();
+  expect(audioPlayers[0].play).toHaveBeenCalledOnce();
+
+  cancelPendingModelSound();
+  window.dispatchEvent(new Event("pointerdown"));
+
+  expect(audioPlayers[0].play).toHaveBeenCalledOnce();
+});
+
 it("uses the native Android player to preload and start model audio", async () => {
   const nativeModelSound = { preload: vi.fn().mockResolvedValue(undefined), play: vi.fn().mockResolvedValue(undefined) };
   vi.doMock("@capacitor/core", () => ({

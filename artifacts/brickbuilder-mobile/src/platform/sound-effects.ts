@@ -84,6 +84,11 @@ function deferModelSoundUntilGesture(player: HTMLAudioElement): void {
   gestureListenersInstalled = true;
 }
 
+/** Cancel a blocked model-load sound when leaving the loading/presentation context. */
+export function cancelPendingModelSound(): void {
+  clearPendingModelSound();
+}
+
 function preloadBrowserSound(effect: SoundEffect): void {
   if (typeof window === "undefined" || typeof Audio === "undefined" || preloadedEffects.has(effect)) return;
   try {

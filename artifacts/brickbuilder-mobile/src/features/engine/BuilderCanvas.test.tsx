@@ -38,6 +38,7 @@ import { ConnectionOverlay } from "../connections/overlay";
 import {
   MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
   MODEL_SOUND_AUTOPLAY_CLEARED_EVENT,
+  cancelPendingModelSound,
   playSoundEffect,
 } from "@/platform/sound-effects";
 
@@ -75,6 +76,7 @@ vi.mock("./software-scene", async importOriginal => {
 vi.mock("@/platform/sound-effects", () => ({
   playSoundEffect: vi.fn(),
   preloadSoundEffect: vi.fn(),
+  cancelPendingModelSound: vi.fn(),
   MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT: "brickbuilder:model-sound-autoplay-blocked",
   MODEL_SOUND_AUTOPLAY_CLEARED_EVENT: "brickbuilder:model-sound-autoplay-cleared",
 }));
@@ -333,6 +335,37 @@ it("plays the loading sound when system reduced-motion skips the animation", asy
 
   expect(observed.scene!.records.get(model.instances[0].id)!.currentMatrix).toEqual(model.instances[0].matrix);
   expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
+});
+
+it.each([false, true])("keeps model loading silent in the instruction canvas with reduced motion=%s", async reduceMotion => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)" && reduceMotion,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const model = engineFixture(1, 3);
+  const props = {
+    projectId: "silent-instruction-canvas", bricks: [], imported: model, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    muteModelLoadSound: true,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBeGreaterThan(0));
+  });
+  if (!reduceMotion) flushFrame();
+
+  act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT)));
+  expect(playSoundEffect).not.toHaveBeenCalled();
+  expect(cancelPendingModelSound).toHaveBeenCalled();
+  expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
 });
 
 it("animates local-only projects and starts their sound with the first falling parts", async () => {

@@ -91,6 +91,7 @@ import { startAssemblyAnimation, type AssemblyAnimationPart } from "./assembly-a
 import {
   MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
   MODEL_SOUND_AUTOPLAY_CLEARED_EVENT,
+  cancelPendingModelSound,
   playSoundEffect,
 } from "@/platform/sound-effects";
 
@@ -103,6 +104,8 @@ interface BuilderCanvasProps {
   edgeMode?: EdgeMode;
   /** Presentation only: never changes project part transforms. */
   viewRotation?: readonly [number, number, number];
+  /** Suppresses model-load audio and autoplay prompts in presentation-only canvases. */
+  muteModelLoadSound?: boolean;
   viewCamera?: InstructionCamera;
   viewStepId?: string;
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
@@ -574,6 +577,7 @@ export function BuilderCanvas({
   showConstructionControls = true,
   emptyDoubleTapZoomEnabled = true,
   darkMode = false,
+  muteModelLoadSound = false,
   viewRotation,
   viewCamera,
   viewStepId,
@@ -643,6 +647,11 @@ export function BuilderCanvas({
   const [sceneStatus, setSceneStatus] = useState<string | null>(null);
   const [showStartupSoundPrompt, setShowStartupSoundPrompt] = useState(false);
   useEffect(() => {
+    if (muteModelLoadSound) {
+      cancelPendingModelSound();
+      setShowStartupSoundPrompt(false);
+      return;
+    }
     const showPrompt = () => setShowStartupSoundPrompt(true);
     const clearPrompt = () => setShowStartupSoundPrompt(false);
     window.addEventListener(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, showPrompt);
@@ -651,7 +660,7 @@ export function BuilderCanvas({
       window.removeEventListener(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT, showPrompt);
       window.removeEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, clearPrompt);
     };
-  }, []);
+  }, [muteModelLoadSound]);
   useEffect(() => {
     previousPartTapRef.current = null;
     const pending = pendingTapActionRef.current;
@@ -793,6 +802,7 @@ export function BuilderCanvas({
   const raycasterRef = useRef(new Raycaster());
   const propsRef = useRef({
     darkMode,
+    muteModelLoadSound,
     emptyDoubleTapZoomEnabled,
     viewRotation,
     viewCamera, onViewCameraChange,
@@ -919,6 +929,7 @@ export function BuilderCanvas({
 
   propsRef.current = {
     darkMode,
+    muteModelLoadSound,
     emptyDoubleTapZoomEnabled,
     viewRotation,
     viewCamera, onViewCameraChange,
@@ -944,6 +955,9 @@ export function BuilderCanvas({
     moveConnectedAbove,
     multiSelectOnTap,
     onToggleSelection,
+  };
+  const playModelLoadedSound = () => {
+    if (!propsRef.current.muteModelLoadSound) playSoundEffect("modelLoaded");
   };
 
   const fitCurrentModel = () => {
@@ -1523,7 +1537,7 @@ export function BuilderCanvas({
         refreshConstructionAreaRef.current?.();
         return;
       }
-      if (!sameModel && reduceMotion) playSoundEffect("modelLoaded");
+      if (!sameModel && reduceMotion) playModelLoadedSound();
       let lastProgress = 0;
       const progress = (stage: MessageId) => (completed: number, total: number) => {
         if (controller.signal.aborted || performance.now() - lastProgress < 80) return;
@@ -1616,7 +1630,7 @@ export function BuilderCanvas({
           requestFrame: callback => window.requestAnimationFrame(callback),
           cancelFrame: frame => window.cancelAnimationFrame(frame),
           dropDistance: Math.max(2, Math.min(8, modelHeight * 0.12)),
-          onStart: () => playSoundEffect("modelLoaded"),
+          onStart: playModelLoadedSound,
           onComplete: () => {
             if (assemblyAnimationRef.current === cancelAnimation) assemblyAnimationRef.current = null;
           },
@@ -1768,7 +1782,7 @@ export function BuilderCanvas({
     const reduceMotion = typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (shouldAnimateLocal && !imported && reduceMotion && bricks.length) {
-      playSoundEffect("modelLoaded");
+      playModelLoadedSound();
     }
     if (shouldAnimateLocal && (imported || reduceMotion || !bricks.length)) {
       localAnimationPendingProjectRef.current = undefined;
@@ -1858,7 +1872,7 @@ export function BuilderCanvas({
           dropDistance: Math.max(2, Math.min(8, (bounds.max.y - bounds.min.y) * 0.12)),
           onStart: () => {
             if (localAnimationPendingProjectRef.current === projectId) localAnimationPendingProjectRef.current = undefined;
-            playSoundEffect("modelLoaded");
+            playModelLoadedSound();
           },
           onComplete: () => {
             didCancel = true;
@@ -2718,7 +2732,7 @@ export function BuilderCanvas({
       <span style={{ width: 4, height: 4, borderRadius: "50%", background: "white" }} />
     </div>
     {toggleToast && <div role="status" className="canvas-toggle-toast" data-testid="construction-toggle-toast">{toggleToast}</div>}
-    {showStartupSoundPrompt && <div className="model-sound-prompt" role="status" aria-live="polite" data-testid="model-sound-prompt">
+    {!muteModelLoadSound && showStartupSoundPrompt && <div className="model-sound-prompt" role="status" aria-live="polite" data-testid="model-sound-prompt">
       <span>{t("sound.startupBlocked")}</span>
       <button type="button" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
         onClick={() => setShowStartupSoundPrompt(false)} data-testid="button-enable-startup-sound">

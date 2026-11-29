@@ -420,6 +420,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
           ) : (
             <BuilderCanvas
               showConstructionControls={false}
+              muteModelLoadSound
               darkMode={darkMode}
               viewRotation={step.rotation}
               viewStepId={step.id}

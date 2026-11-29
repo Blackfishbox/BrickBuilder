@@ -44,6 +44,7 @@ it("hides editable step names and keeps the singular instruction summary", () =>
   expect(host.querySelector('[data-testid="input-instructions-step-title"]')).toBeNull();
   expect(host.querySelector(".ins-card")?.textContent).not.toContain("Custom step name");
   expect(host.querySelector('[data-testid="text-instructions-summary"]')!.textContent).toBe("1 step · 1 part");
+  expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({ muteModelLoadSound: true });
 });
 
 it("does not show the Android background-export note inside the instruction view", () => {
