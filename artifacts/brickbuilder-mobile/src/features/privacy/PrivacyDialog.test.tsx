@@ -51,7 +51,7 @@ it("uses the dialog theme for the policy and keeps both sections visibly scrolla
     expect(frameDocument.documentElement.style.getPropertyValue("--foreground")).toBe("210 35% 93%");
     expect(frameDocument.documentElement.classList.contains("dark")).toBe(true);
     const policy = readFileSync("public/privacy.html", "utf8");
-    expect(policy).toContain("background:hsl(var(--card,0 0% 100%))");
+    expect(policy).toContain("background:hsl(var(--card,48 33% 97%))");
     expect(policy).toContain("scrollbar-width:thin");
     expect(policy).toContain("::-webkit-scrollbar{width:6px}");
     expect(document.querySelector(".privacy-policy-frame")?.className).toContain("mt-3");
