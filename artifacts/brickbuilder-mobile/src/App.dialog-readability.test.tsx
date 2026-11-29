@@ -1311,6 +1311,15 @@ it("keeps dark inventory errors and storage details on readable theme tokens", (
   expect(darkThemeCss).toMatch(/\.dark \.fmt-drawer :is\(input, select, textarea\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
 });
 
+it("uses dark surfaces for sticky format and storage headers without changing light mode", () => {
+  expect(cssRule(formatDialogCss, ".fmt-drawer .drawer-heading").background).toBe("#faf8f0");
+  expect(cssRule(formatDialogCss, ".dark .fmt-drawer .drawer-heading").background).toBe("hsl(var(--card))");
+  expect(cssRule(storageManagerCss, ".sm-drawer .drawer-heading").background).toBe("#faf8f0");
+  expect(cssRule(storageManagerCss, ".dark .sm-drawer .drawer-heading").background).toBe("hsl(var(--card))");
+  expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
+  expect(storageManagerCss).toMatch(/\.sm-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
+});
+
 it("outlines color circles in dark mode", () => {
   expect(darkThemeCss).toMatch(/\.dark \.swatch\s*\{\s*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/);
   expect(darkThemeCss).toMatch(/\.dark \.mobile-color-option > span:first-child,\s*\.dark \.dock-color-dot\s*\{[\s\S]*?border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/);

@@ -8,6 +8,7 @@
   padding: 9px 0 8px;
   background: #faf8f0;
 }
+.dark .sm-drawer .drawer-heading { background: hsl(var(--card)); }
 .sm-head-actions { display: flex; gap: 6px; }
 .sm-gauge { padding: 14px; border: 1px solid #e2ddcf; border-radius: 14px; background: #f3f1e7; }
 .sm-gauge-top { display: flex; gap: 10px; align-items: flex-start; color: #3a5246; }
