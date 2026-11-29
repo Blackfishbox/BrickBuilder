@@ -249,10 +249,10 @@ it("orders equal-depth page objects by their source order, then keeps insertion 
   ]);
 });
 
-it("layers transparent Studio images behind and in front of callouts and arrows by depth", async () => {
+it("preserves Studio image positions and layers transparent images by depth", async () => {
   const backPath = "ImageResource/back.png", frontPath = "ImageResource/front.png";
   const backImage = `<Image depth="-5" rect="20 10 60 60" opacity="0.5" imagePath="${backPath}"/>`;
-  const frontImage = `<Image depth="15" rect="20 10 60 60" opacity="0.4" imagePath="${frontPath}"/>`;
+  const frontImage = `<Image depth="15" rect="90 20 40 30" opacity="0.4" imagePath="${frontPath}"/>`;
   const pageArrow = '<Arrow Depth="20" PointList="20 10 80 70" EndStyle="TriangleFilled" Color="0 1 0"/>';
   const { document, renderer } = nativeFixture("", "", `${backImage}${frontImage}${pageArrow}`);
   const layout = document.instructions!.studioLayout!;
@@ -273,7 +273,8 @@ it("layers transparent Studio images behind and in front of callouts and arrows 
   try {
     const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
     const sourceImageIndices = imageSpy.mock.calls.flatMap((call, index) =>
-      Number(call[2]) === 20 && Number(call[3]) === 10 && Number(call[4]) === 60 && Number(call[5]) === 60
+      ([[20, 10, 60, 60], [90, 20, 40, 30]] as const).some(([x, y, width, height]) =>
+        Number(call[2]) === x && Number(call[3]) === y && Number(call[4]) === width && Number(call[5]) === height)
         ? [index] : []);
     const calloutPreviewIndex = imageSpy.mock.calls.findIndex(call =>
       Number(call[2]) > 20 && Number(call[2]) < 50 && Number(call[3]) > 10 && Number(call[3]) < 40 &&
@@ -284,6 +285,9 @@ it("layers transparent Studio images behind and in front of callouts and arrows 
     const pageArrowPosition = commands.indexOf("0. 1. 0. RG");
 
     expect(sourceImageIndices).toHaveLength(2);
+    expect(sourceImageIndices.map(index => imageSpy.mock.calls[index].slice(2, 6))).toEqual([
+      [20, 10, 60, 60], [90, 20, 40, 30],
+    ]);
     expect(calloutPreviewIndex).toBeGreaterThanOrEqual(0);
     expect(drawPositions).toHaveLength(imageSpy.mock.calls.length);
     expect(drawPositions[sourceImageIndices[0]]).toBeLessThan(drawPositions[calloutPreviewIndex]);

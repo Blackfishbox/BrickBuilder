@@ -1229,7 +1229,10 @@ export async function exportStudioLayoutPdfChunks(
 export function hasStudioPdfLayout(document: BuilderDocument, plan: InstructionPlan): boolean {
   if (document.imported?.format !== "io" || !plan.studioLayout) return false;
   try {
-    return inspectStudioLayout(plan.studioLayout).pages.some(page => new Set(page.steps).size > 1);
+    const mappedSteps = new Set(plan.steps.map((step, index) => step.sourceIndex ?? index));
+    return inspectStudioLayout(plan.studioLayout).pages.some(page =>
+      page.steps.some(stepIndex => mappedSteps.has(stepIndex)),
+    );
   } catch {
     return false;
   }

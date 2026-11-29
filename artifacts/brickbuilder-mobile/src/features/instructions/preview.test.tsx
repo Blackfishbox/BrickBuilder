@@ -623,7 +623,7 @@ it("rebuilds the PDF on retry only when no prepared share file exists", async ()
   expect(host.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull();
 });
 
-it("shows the Studio-layout PDF export only when a page groups multiple steps", () => {
+it("shows the Studio-layout PDF export for one-step and grouped-step pages", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument();
   source.bricks = [{ id: "local", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
@@ -635,11 +635,17 @@ it("shows the Studio-layout PDF export only when a page groups multiple steps", 
   const singleStepText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat\n0 STEP\n";
   const singleImported = { version: 1 as const, format: "io" as const, sourceName: "single.io", originalBytes: [],
     sourceText: singleStepText, ...parseLDraw(singleStepText), resources: {}, legalDocuments: [] };
+  const emptyXml = "<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType></PageSetup></GlobalSetting><Pages><Page template='OneByOne'><Slot /></Page></Pages></Instruction>";
+  const noStepsLayout = { ...source, imported: singleImported,
+    instructions: readStudioInstructions(emptyXml, sourceInstructionPlan(singleImported)) };
+  act(() => root!.render(<InstructionsPanel document={noStepsLayout} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} onExportStudioPDF={onExportStudioPDF} />));
+  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).toBeNull();
+
   const singleXml = "<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType></PageSetup></GlobalSetting><Pages><Page template='OneByOne'><Slot><Step SerializedIndex='0'/></Slot></Page></Pages></Instruction>";
   const singleStepLayout = { ...source, imported: singleImported,
     instructions: readStudioInstructions(singleXml, sourceInstructionPlan(singleImported)) };
   act(() => root!.render(<InstructionsPanel document={singleStepLayout} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} onExportStudioPDF={onExportStudioPDF} />));
-  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).not.toBeNull();
 
   const multiStepText = [
     "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat", "0 STEP",
