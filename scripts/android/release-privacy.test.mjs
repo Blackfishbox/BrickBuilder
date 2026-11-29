@@ -5,6 +5,7 @@ import { renderReleasePrivacy } from "./release-privacy.mjs";
 
 const template = await readFile(new URL("./privacy.html", import.meta.url), "utf8");
 const pwaPolicy = await readFile(new URL("../../artifacts/brickbuilder-mobile/public/privacy.html", import.meta.url), "utf8");
+const websitePolicy = await readFile(new URL("../../landing-page/privacy.html", import.meta.url), "utf8");
 const fixture = {
   PRIVACY_CONTROLLER_NAME: 'Example & <script>"Name"</script>',
   PRIVACY_CONTROLLER_STREET: "Example street 1",
@@ -46,4 +47,18 @@ test("keeps the Android and PWA privacy notices platform-specific", () => {
   assert.match(template, /Google Play Billing/);
   assert.match(template, /RevenueCat/);
   assert.doesNotMatch(template, /\bPWA\b|progressive web app/i);
+});
+
+test("uses the BrickBuilder perspective consistently in German and English", () => {
+  for (const policy of [template, pwaPolicy, websitePolicy]) {
+    assert.doesNotMatch(policy, /\b(?:ich|mich|mir|mein(?:e|er|es|en|em)?|wir|uns|unser(?:e|er|es|en|em)?|I|me|my|we|our)\b/i);
+    assert.match(policy, /erreichst du BrickBuilder unter/);
+    assert.doesNotMatch(policy, /vom Verantwortlichen des Servers|not undertaken by the server operator/);
+  }
+  for (const policy of [template, pwaPolicy]) {
+    assert.match(policy, /who is the controller under data protection law/);
+    assert.match(policy, /Diese ist datenschutzrechtlich verantwortlich/);
+    assert.match(policy, /\[Name des Verantwortlichen\]/);
+    assert.match(policy, /data-copy="controllerText"/);
+  }
 });

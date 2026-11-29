@@ -122,10 +122,10 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
     expect(document.querySelector('[data-copy="app-name"]')).toBeNull();
     expect(document.querySelector('[data-copy="title"]')?.textContent).toBe("Privacy Policy");
     expect(document.querySelector('main[data-locale="en"]')?.textContent).toContain(
-      "considerable effort not undertaken by the server operator",
+      "BrickBuilder does not perform such analysis.",
     );
     expect(document.querySelector('main[data-locale="de"]')?.textContent).toContain(
-      "welcher vom Verantwortlichen des Servers nicht betrieben wird",
+      "BrickBuilder führt solche Auswertungen nicht durch.",
     );
   } finally {
     dom.window.close();
