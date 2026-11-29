@@ -24,3 +24,24 @@
   width: 24px;
   height: 24px;
 }
+.privacy-geometry-consent {
+  max-height: min(21dvh, 184px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+  line-height: 1.35;
+}
+.privacy-geometry-consent-toggle {
+  min-height: 36px;
+  gap: 8px;
+}
+.privacy-geometry-consent-toggle input {
+  width: 20px;
+  height: 20px;
+}
+.privacy-geometry-consent p {
+  margin: 4px 0 0;
+}
+.privacy-geometry-consent [role="alert"] {
+  color: hsl(var(--destructive));
+}
