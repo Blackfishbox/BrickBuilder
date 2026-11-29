@@ -276,9 +276,14 @@
 .active-piece { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px; border: 1px solid #e0ded2; border-radius: 12px; background: #faf8f0; cursor: pointer; text-align: left; color: #30463d; }
 .active-piece:hover { border-color: #b9c6b8; }
 .piece-copy,.drawer-piece-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.piece-number-landscape,.piece-empty-landscape { display: none; }
 .piece-copy strong { font: 500 12px var(--app-font-mono); }
 .piece-copy small { font-size: 10px; color: #828c83; }
 .piece-chevron { margin-left: auto; color: #87958a; }
+.active-piece-visual,.prepared-part-thumbnail { display: grid; place-items: center; width: 44px; height: 38px; flex: none; overflow: hidden; border-radius: 8px; }
+.prepared-part-thumbnail { background: rgba(220,222,211,.42); color: #718076; }
+.prepared-part-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.prepared-part-thumbnail.is-ready { background: transparent; }
 .brick-glyph {
   --brick-color: #d75b3f;
   display: grid; grid-template-columns: repeat(4, 7px); gap: 3px; align-content: center; justify-content: center;
@@ -635,11 +640,11 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .canvas-stage {
     min-width: 0;
     padding: 0 12px;
-    grid-template-rows: 60px minmax(0,1fr);
+    grid-template-rows: 44px minmax(0,1fr);
   }
-  .canvas-stage.has-selection { grid-template-rows: 60px minmax(0,1fr) auto; }
+  .canvas-stage.has-selection { grid-template-rows: 44px minmax(0,1fr) auto; }
   .canvas-topline { min-width: 0; align-items: center; }
-  .thick-edges-toggle { position: relative; top: -4px; align-self: center; margin-bottom: 0; }
+  .thick-edges-toggle { position: relative; top: -4px; align-self: center; margin: 0; }
   .rail-section, .color-heading { min-width: 0; }
   .color-heading { gap: 8px; }
   .color-name { max-width: 58%; overflow-wrap: anywhere; text-align: right; }
@@ -687,6 +692,11 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .piece-number-default,.piece-empty-default { display: none; }
+  .piece-number-landscape,.piece-empty-landscape { display: block; }
+  .active-piece-visual,.prepared-part-thumbnail { width: 52px; height: 42px; }
+  .piece-copy { overflow: hidden; }
+  .piece-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-dock { display: none; }
   .tool-option { min-height: 48px; }
   .tool-rail { overflow-y: auto; }

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import '@/components/mobile/editor.css';
 import PartsLibrary from '@/features/parts/PartsLibrary';
+import PreparedPartThumbnail from '@/features/parts/PreparedPartThumbnail';
 import FormatDialog from '@/features/formats/FormatDialog';
 import ImportPartNotification from '@/features/formats/ImportPartNotification';
 import StorageManager from '@/features/storage/StorageManager';
@@ -887,8 +888,23 @@ function App() {
           <div className="rail-section parts-section">
             <div className="section-heading"><span>02</span><h2>{t("editor.part")}</h2></div>
             <button type="button" className="active-piece" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="button-selected-piece">
-              <span aria-hidden="true"><Box size={28} /></span>
-              <span className="piece-copy"><strong>{editor.selectedPart ? `LDraw ${editor.selectedPart.ldrawId}` : t("editor.choosePart")}</strong><small>{editor.selectedPart?.name ?? t("editor.openOfflineLibrary")}</small></span>
+              {editor.selectedPart && editor.placementPreview?.model
+                ? <PreparedPartThumbnail model={editor.placementPreview.model} partId={editor.selectedPart.ldrawId}
+                    color={editor.selectedColor} colorCode={editor.selectedColorCode} />
+                : !editor.selectedPart && <span className="active-piece-visual" aria-hidden="true"><Box size={28} /></span>}
+              <span className="piece-copy">
+                {editor.selectedPart ? <>
+                  <strong className="piece-number">
+                    <span className="piece-number-default">LDraw {editor.selectedPart.ldrawId}</span>
+                    <span className="piece-number-landscape">{editor.selectedPart.ldrawId}</span>
+                  </strong>
+                  <small>{editor.selectedPart.name}</small>
+                </> : <>
+                  <strong className="piece-empty-default">{t("editor.choosePart")}</strong>
+                  <strong className="piece-empty-landscape">{t("editor.chooseBrick")}</strong>
+                  <small>{t("editor.openOfflineLibrary")}</small>
+                </>}
+              </span>
               <ChevronDown size={16} className="piece-chevron" />
             </button>
             <div className="color-heading"><span>{t("editor.color")}</span><span className="color-name">{displayColorName(selectedColor.name)}</span></div>

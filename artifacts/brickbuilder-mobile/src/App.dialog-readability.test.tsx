@@ -58,6 +58,9 @@ vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
   </>,
 }));
 vi.mock("@/features/inventory/InventoryThumbnail", () => ({ default: () => <div aria-hidden="true" /> }));
+vi.mock("@/features/parts/PreparedPartThumbnail", () => ({
+  default: (props: { partId: string }) => <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} />,
+}));
 vi.mock("@/storage/management", () => ({
   getStorageOverview,
   removeGeometrySnapshot: vi.fn(),
@@ -954,15 +957,29 @@ it("cleans the selected color name and fits color controls in short landscape vi
   const landscape = editorCss.match(
     /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/,
   )?.[1] ?? "";
-  expect(landscape).toContain("grid-template-rows: 60px minmax(0,1fr)");
-  expect(landscape).toContain("top: -4px");
+  expect(landscape).toContain("grid-template-rows: 44px minmax(0,1fr)");
+  expect(landscape).toContain(".thick-edges-toggle { position: relative; top: -4px; align-self: center; margin: 0; }");
   expect(landscape).toContain("max-width: 100vw");
   expect(landscape).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
   expect(landscape).toContain(".color-family-filters {");
   expect(landscape).toContain("flex-wrap: wrap");
   expect(landscape).toContain("overflow-x: hidden");
   expect(landscape).toContain(".rail-bottom .more-controls { display: none; }");
+  expect(landscape).toContain(".piece-number-default,.piece-empty-default { display: none; }");
+  expect(landscape).toContain(".piece-number-landscape,.piece-empty-landscape { display: block; }");
   expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
+});
+
+it("shows the landscape part label, number, and prepared preview", async () => {
+  const container = await mount("light", false, "de", { viewport: { width: 1000, height: 380 } });
+  expect(container.querySelector(".piece-empty-landscape")?.textContent).toBe("Stein auswählen");
+  editor.selectedPart = { ldrawId: "3001", name: "Stein 2 × 4" };
+  editor.placementPreview = { model: { instances: [] } };
+  act(() => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(container.querySelector(".piece-number-default")?.textContent).toBe("LDraw 3001");
+  expect(container.querySelector(".piece-number-landscape")?.textContent).toBe("3001");
+  expect(container.querySelector(".piece-copy small")?.textContent).toBe("Stein 2 × 4");
+  expect(container.querySelector('[data-testid="prepared-part-thumbnail"]')?.getAttribute("data-part-id")).toBe("3001");
 });
 
 it("opens the existing rotation controls when the canvas reports a part double tap", async () => {
