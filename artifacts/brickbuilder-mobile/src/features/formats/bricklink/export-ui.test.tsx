@@ -53,19 +53,22 @@ it("shows blocked part numbers, colors and quantities without downloading a part
   expect(click).not.toHaveBeenCalled();
 });
 
-it("opens on the requested import or export action and switches between separate views", () => {
-  open();
-  const importTab = host.querySelector<HTMLButtonElement>('[data-testid="tab-format-import"]')!;
-  const exportTab = host.querySelector<HTMLButtonElement>('[data-testid="tab-format-export"]')!;
-  expect(importTab.getAttribute("aria-selected")).toBe("true");
+it("opens directly on the requested import or export action without redundant tabs", () => {
+  const document = createEmptyDocument();
+  open("import", document);
   expect(host.querySelector('[data-testid="input-import-file"]')).not.toBeNull();
   expect(host.querySelector('[data-testid="button-export-io"]')).toBeNull();
-  act(() => exportTab.click());
-  expect(exportTab.getAttribute("aria-selected")).toBe("true");
+  expect(host.querySelector('[data-testid^="tab-format-"]')).toBeNull();
+  expect(host.textContent).not.toMatch(/\b0[12]\s+(?:Importieren|Exportieren)\b/);
+  expect(host.querySelector(".fmt-section h3")).toBeNull();
+  act(() => root!.unmount()); root = undefined; host.remove();
+
+  open("export", document);
   expect(host.querySelector('[data-testid="input-import-file"]')).toBeNull();
   expect(host.querySelector('[data-testid="button-export-io"]')).not.toBeNull();
-  act(() => importTab.click());
-  expect(host.querySelector('[data-testid="input-import-file"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid^="tab-format-"]')).toBeNull();
+  expect(host.textContent).not.toMatch(/\b0[12]\s+(?:Importieren|Exportieren)\b/);
+  expect(host.querySelector(".fmt-section h3")?.textContent).not.toMatch(/^(Importieren|Exportieren)$/);
 });
 
 it("places project creation before the preview and omits the geometry retry button", async () => {

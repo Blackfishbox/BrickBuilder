@@ -100,7 +100,7 @@ describe("image export from the file export dialog", () => {
       await act(async () => options?.onProgress?.({ phase: "sort", completed: 500, total: 1000 }));
       expect(host.querySelector('[data-testid="status-svg-progress"]')?.textContent).toContain("500");
       expect(host.querySelector("progress")?.value).toBe(500);
-      expect((host.querySelector('[data-testid="tab-format-import"]') as HTMLButtonElement).disabled).toBe(true);
+      expect(host.querySelector('[data-testid="tab-format-import"]')).toBeNull();
       await act(async () => (host.querySelector('[data-testid="button-cancel-view-export"]') as HTMLButtonElement).click());
       expect(options?.signal?.aborted).toBe(true);
       expect(save).not.toHaveBeenCalled();

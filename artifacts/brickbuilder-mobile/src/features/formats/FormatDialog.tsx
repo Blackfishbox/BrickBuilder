@@ -157,7 +157,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   const handledInitialFile = useRef<File | null>(null);
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<GeometryProgress | null>(null);
-  const [mode, setMode] = useState<'import' | 'export'>(initialMode);
+  const mode = initialMode;
   const showOfflineImportWarning = isAndroidBuild() && !remoteGeometryEnabled();
   useEffect(() => () => {
     controller.current?.abort(); viewController.current?.abort(); viewController.current = null; token.current++;
@@ -276,18 +276,10 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         <div className="drawer-handle" />
         <div className="drawer-heading">
           <div><p className="popover-eyebrow">{t('format.files')}</p><h2 id="fmt-title">{mode === 'import' ? t('format.import') : t('format.export')}</h2></div>
-          <button type="button" className="icon-button" onClick={close} disabled={creating} aria-label={t('format.close')} data-testid="button-close-formats"><X size={18} /></button>
-        </div>
-
-        <div className="fmt-mode-tabs" role="tablist" aria-label={t('format.fileAction')}>
-          <button type="button" role="tab" aria-selected={mode === 'import'} className={mode === 'import' ? 'is-active' : ''}
-            disabled={exporting !== null} onClick={() => setMode('import')} data-testid="tab-format-import"><FileUp size={16} /> {t('format.importTab')}</button>
-          <button type="button" role="tab" aria-selected={mode === 'export'} className={mode === 'export' ? 'is-active' : ''}
-            onClick={() => setMode('export')} data-testid="tab-format-export"><Download size={16} /> {t('format.exportTab')}</button>
+          <button type="button" className="icon-button fmt-close-button" onClick={close} disabled={creating} aria-label={t('format.close')} data-testid="button-close-formats"><X size={18} /></button>
         </div>
 
         {mode === 'import' && <div className="fmt-section">
-          <h3><span>01</span> {t('format.importSection')}</h3>
           {showOfflineImportWarning && <div className="fmt-offline-warning" role="alert" data-testid="warning-offline-import-incomplete">
             <AlertTriangle size={20} aria-hidden="true" />
             <div>
@@ -322,7 +314,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         </div>}
 
         {mode === 'export' && <div className="fmt-section">
-          <h3><span>02</span> {t('format.exportSection')}</h3>
           <div className="fmt-exports">
             {EXPORTS.map((x) => (
               <button key={x.format} type="button" className="fmt-export" onClick={() => void doExport(x.format)} disabled={exporting !== null} data-testid={`button-export-${x.format}`}>

@@ -614,6 +614,9 @@ it("opens the English gesture guide from the header after theme and language", a
   expect(dialog.textContent).toContain("Import file");
   expect(dialog.textContent).toContain("Android: the export can continue in the background or with the screen off for up to two hours.");
   expect(dialog.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThan(20);
+  const close = dialog.querySelector<HTMLButtonElement>(":scope > button")!;
+  expect(close.textContent).toContain("Close");
+  expect(editorCss).toMatch(/\.gesture-guide-dialog > button\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px/s);
   expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
 });
 
@@ -1235,8 +1238,19 @@ it.each(["light", "dark"] as const)(
     expect(dialog.textContent).toContain("Datei exportieren");
     expect(dialog.querySelector('[data-testid="button-export-json"]')).not.toBeNull();
     expect(dialog.querySelector('[data-testid="button-export-bricklink"]')).not.toBeNull();
-    act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="tab-format-import"]')!.click());
+    expect(dialog.querySelector('[data-testid^="tab-format-"]')).toBeNull();
+    expect([...dialog.querySelectorAll(".fmt-section h3")].some(heading => /^(Importieren|Exportieren)$/.test(heading.textContent?.trim() ?? ""))).toBe(false);
+    const closeButton = dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!;
+    expect(closeButton.className).toContain("fmt-close-button");
+    expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading > \.fmt-close-button\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px/s);
+    act(() => closeButton.click());
+
+    openProjectMenu(container);
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
+    dialog = container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
     expect(dialog.querySelector<HTMLInputElement>('[data-testid="input-import-file"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-testid^="tab-format-"]')).toBeNull();
+    expect([...dialog.querySelectorAll(".fmt-section h3")].some(heading => /^(Importieren|Exportieren)$/.test(heading.textContent?.trim() ?? ""))).toBe(false);
     expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')?.textContent)
       .toContain("Import kann unvollständig sein");
     act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!.click());
@@ -1284,9 +1298,8 @@ it("hides the Android import completeness warning when online geometry is enable
   expect(setRemoteGeometryEnabled(true)).toBe(true);
 
   openProjectMenu(container);
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-export"]')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
   const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
-  act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="tab-format-import"]')!.click());
 
   expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')).toBeNull();
 });
@@ -1295,9 +1308,8 @@ it("shows the Android import warning in English too", async () => {
   const container = await mount("light", false, "en");
 
   openProjectMenu(container);
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-export"]')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
   const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
-  act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="tab-format-import"]')!.click());
 
   expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')?.textContent)
     .toContain("The import may be incomplete");

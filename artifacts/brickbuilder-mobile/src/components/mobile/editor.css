@@ -514,6 +514,21 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   color: #28352e;
   box-shadow: 0 24px 80px rgba(20, 30, 24, .28);
 }
+.gesture-guide-dialog > button {
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  opacity: 1;
+  touch-action: manipulation;
+}
+.gesture-guide-dialog > button svg { width: 24px; height: 24px; }
 .gesture-guide-scroll-area {
   min-height: 0;
   flex: 1 1 auto;
@@ -521,7 +536,7 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
-.gesture-guide-header { min-width: 0; gap: 8px; padding-right: 25px; overflow-wrap: anywhere; }
+.gesture-guide-header { min-width: 0; gap: 8px; padding-right: 56px; overflow-wrap: anywhere; }
 .gesture-guide-title { font-size: 1.25rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
 .gesture-guide-intro { font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 .gesture-guide-sections { display: grid; gap: 16px; margin-top: 18px; }
