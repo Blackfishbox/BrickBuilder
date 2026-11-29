@@ -1627,11 +1627,13 @@ describe("frame-coalesced drag transactions", () => {
       };
       if (webgl) {
         expect(visiblePosition()[0]).toBeCloseTo(1);
-        expect(visiblePosition()[2]).toBeCloseTo(1);
       } else {
         expect(visiblePosition()[0]).toBeCloseTo(20);
-        expect(visiblePosition()[2]).toBeCloseTo(20);
       }
+      // The one-stud footprint is centred on a half stud, so its edges,
+      // rather than its source origin, must coincide with the grid.
+      const previewZ = visiblePosition()[2] / (webgl ? 1 : 20);
+      expect(previewZ - 0.5).toBeCloseTo(Math.round(previewZ - 0.5));
       const positionBeforeColorChange = visiblePosition();
 
       const assertPreviewAppearance = (code: string, alpha: number, hex: string) => {

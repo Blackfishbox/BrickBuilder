@@ -97,6 +97,13 @@ describe("genuine source profile families", () => {
 });
 
 describe("oriented connection transactions", () => {
+  it("aligns an odd-width part's footprint with floor lines, not its centre", () => {
+    const model = connectionFixture(partLine("3700"));
+    const id = model.instances[0].id;
+    const onFloor = constructionTransform(model, id, { x: 0.28, y: 0, z: 0.72 }, true);
+    expect(onFloor.matrix[3] / 20).toBe(0);
+    expect(onFloor.matrix[11] / 20).toBe(0.5);
+  });
   it("snaps the part anchor to floor-grid intersections, keeping half steps above it", () => {
     const model = connectionFixture(partLine("3001"));
     const id = model.instances[0].id;

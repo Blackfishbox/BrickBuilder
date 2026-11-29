@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { snapFloorCoordinate } from "../engine/floor-snapping";
 
 import {
   BRICK_DEFINITIONS,
@@ -752,6 +753,11 @@ export function useBuilder() {
         const current = document.bricks.find(brick => brick.id === id);
         if (!current) return document;
         const snapped = snapPosition(position);
+        const bounds = brickBounds(current);
+        if (Math.abs(bounds.min.y + position.y - current.y) < 0.05 && !current.tiltX && !current.tiltZ) {
+          snapped.x = snapFloorCoordinate(position.x, bounds.min.x, current.x);
+          snapped.z = snapFloorCoordinate(position.z, bounds.min.z, current.z);
+        }
         const next = clampBrickToGround({ ...current, ...snapped });
         if (next.x === current.x && next.y === current.y && next.z === current.z) return document;
         return {
@@ -855,8 +861,9 @@ export function useBuilder() {
   );
 
   // Explicit adjustments bypass snapping/stacking, but never the construction floor.
-  const nudgeSelected = useCallback((delta: Position3) => {
+  const nudgeSelected = useCallback((delta: Position3, ids: readonly string[] = selectedId ? [selectedId] : []) => {
     if (!selectedId || ![delta.x, delta.y, delta.z].every(Number.isFinite)) return;
+    if (ids.length > 1) { moveGroup(ids, delta); return; }
     const document = historyRef.current.document;
     const instance = document.imported?.instances.find(value => value.id === selectedId);
     const brick = document.bricks.find(value => value.id === selectedId);
@@ -878,8 +885,8 @@ export function useBuilder() {
         bricks: current.bricks.map(value => value.id === selectedId ? grounded : value),
       }));
     }
-  }, [selectedId, move, updateDocument]);
-  const changeHeight = useCallback((delta: number) => nudgeSelected({ x: 0, y: delta, z: 0 }), [nudgeSelected]);
+  }, [selectedId, move, moveGroup, updateDocument]);
+  const changeHeight = useCallback((delta: number, ids?: readonly string[]) => nudgeSelected({ x: 0, y: delta, z: 0 }, ids), [nudgeSelected]);
 
   const select = useCallback(
     (id: string | null) => {
@@ -936,40 +943,50 @@ export function useBuilder() {
     }));
   }, [selectedId, updateDocument]);
 
-  const setSelectedTilt = useCallback((axis: "x" | "z", angle: number) => {
+  const setSelectedTilt = useCallback((axis: "x" | "z", angle: number, ids: readonly string[] = selectedId ? [selectedId] : []) => {
     if (!selectedId || !Number.isFinite(angle)) return;
     const normalized = normalizeTiltAngle(angle);
     updateDocument(document => {
-      const imported = document.imported?.instances.find(instance => instance.id === selectedId);
-      if (imported && document.imported) {
-        const tiltX = axis === "x" ? normalized : imported.tiltX ?? 0;
-        const tiltZ = axis === "z" ? normalized : imported.tiltZ ?? 0;
-        if (tiltX === (imported.tiltX ?? 0) && tiltZ === (imported.tiltZ ?? 0)) return document;
-        const tilted = tiltImported(document, selectedId, tiltX, tiltZ);
-        const model = tilted.imported!;
-        const changed = model.instances.find(instance => instance.id === selectedId)!;
-        try {
-          const floor = constructionGround(document.imported);
-          const grounded = groundedTransform(model, selectedId,
-            { x: changed.matrix[3] / 20, y: -changed.matrix[7] / 20, z: changed.matrix[11] / 20 },
-            floor, changed.matrix);
-          return moveImported(tilted, selectedId,
-            { x: grounded[3] / 20, y: -grounded[7] / 20, z: grounded[11] / 20 }, false, grounded);
-        } catch {
-          return tilted;
-        }
+      const primary = document.imported?.instances.find(instance => instance.id === selectedId)
+        ?? document.bricks.find(brick => brick.id === selectedId);
+      const delta = normalized - (axis === "x" ? primary?.tiltX ?? 0 : primary?.tiltZ ?? 0);
+      let next = document;
+      for (const id of new Set(ids)) {
+        next = applyTilt(next, id);
       }
-      const brick = document.bricks.find(value => value.id === selectedId);
-      if (!brick) return document;
-      const tiltX = axis === "x" ? normalized : brick.tiltX ?? 0;
-      const tiltZ = axis === "z" ? normalized : brick.tiltZ ?? 0;
-      if (tiltX === (brick.tiltX ?? 0) && tiltZ === (brick.tiltZ ?? 0)) return document;
-      const changed = clampBrickToGround({ ...brick, tiltX: tiltX || undefined, tiltZ: tiltZ || undefined });
-      return {
-        ...document,
-        updatedAt: new Date().toISOString(),
-        bricks: document.bricks.map(value => value.id === selectedId ? changed : value),
-      };
+      return next;
+      function applyTilt(document: BuilderDocument, id: string): BuilderDocument {
+        const imported = document.imported?.instances.find(instance => instance.id === id);
+        if (imported && document.imported) {
+          const tiltX = axis === "x" ? normalizeTiltAngle((imported.tiltX ?? 0) + delta) : imported.tiltX ?? 0;
+          const tiltZ = axis === "z" ? normalizeTiltAngle((imported.tiltZ ?? 0) + delta) : imported.tiltZ ?? 0;
+          if (tiltX === (imported.tiltX ?? 0) && tiltZ === (imported.tiltZ ?? 0)) return document;
+          const tilted = tiltImported(document, id, tiltX, tiltZ);
+          const model = tilted.imported!;
+          const changed = model.instances.find(instance => instance.id === id)!;
+          try {
+            const floor = constructionGround(document.imported);
+            const grounded = groundedTransform(model, id,
+              { x: changed.matrix[3] / 20, y: -changed.matrix[7] / 20, z: changed.matrix[11] / 20 },
+              floor, changed.matrix);
+            return moveImported(tilted, id,
+              { x: grounded[3] / 20, y: -grounded[7] / 20, z: grounded[11] / 20 }, false, grounded);
+          } catch {
+            return tilted;
+          }
+        }
+        const brick = document.bricks.find(value => value.id === id);
+        if (!brick) return document;
+        const tiltX = axis === "x" ? normalizeTiltAngle((brick.tiltX ?? 0) + delta) : brick.tiltX ?? 0;
+        const tiltZ = axis === "z" ? normalizeTiltAngle((brick.tiltZ ?? 0) + delta) : brick.tiltZ ?? 0;
+        if (tiltX === (brick.tiltX ?? 0) && tiltZ === (brick.tiltZ ?? 0)) return document;
+        const changed = clampBrickToGround({ ...brick, tiltX: tiltX || undefined, tiltZ: tiltZ || undefined });
+        return {
+          ...document,
+          updatedAt: new Date().toISOString(),
+          bricks: document.bricks.map(value => value.id === id ? changed : value),
+        };
+      }
     });
   }, [constructionGround, selectedId, updateDocument]);
 
@@ -1012,9 +1029,18 @@ export function useBuilder() {
     ));
   }, [constructionGround, selectedId, updateDocument]);
 
-  const deleteSelected = useCallback(() => {
-    if (selectedId) remove(selectedId);
-  }, [remove, selectedId]);
+  const deleteSelected = useCallback((ids: readonly string[] = selectedId ? [selectedId] : []) => {
+    const requested = new Set(ids);
+    if (!requested.size) return;
+    updateDocument(document => {
+      return { ...document, updatedAt: new Date().toISOString(),
+        bricks: document.bricks.filter(brick => !requested.has(brick.id)),
+        ...(document.imported ? { imported: { ...document.imported, edited: true,
+          instances: document.imported.instances.filter(instance => !requested.has(instance.id)) } } : {}),
+      };
+    });
+    setSelectedId(current => current && requested.has(current) ? null : current);
+  }, [selectedId, updateDocument]);
 
   const undoChange = useCallback(() => {
     const next = undo(historyRef.current);

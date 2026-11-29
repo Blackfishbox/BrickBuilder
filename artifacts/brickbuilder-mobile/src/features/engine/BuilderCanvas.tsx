@@ -69,7 +69,6 @@ import {
 import {
   BRICK_DEFINITIONS,
   BRICK_HEIGHT,
-  snapPosition,
   type Brick,
   type BrickType,
   type Position3,
@@ -77,6 +76,7 @@ import {
 } from "@/features/editor/model";
 import { brickTransformMatrix } from "@/features/editor/brick-transform";
 import { brickConstructionBounds, constructionArea, createStudGridGeometry, type ConstructionArea } from "./construction-floor";
+import { snapFloorCoordinate } from "./floor-snapping";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageId } from "@/i18n/messages";
 import {
@@ -2008,18 +2008,19 @@ export function BuilderCanvas({
       } else {
         const brick = drag.members.find(member => member.id === drag.id)?.brick;
         const originalBounds = brick ? brickConstructionBounds(brick) : null;
+        if (brick && originalBounds && !brick.tiltX && !brick.tiltZ) {
+          drag.destination.y = brick.y - originalBounds.min.y;
+        }
         const onConstructionFloor = !!originalBounds &&
           Math.abs(originalBounds.min.y + drag.destination.y - drag.origin.y) < 0.05;
         if (brick && onConstructionFloor) {
-          const snapped = snapPosition(drag.destination);
-          drag.destination.x = snapped.x;
-          drag.destination.z = snapped.z;
+          drag.destination.x = snapFloorCoordinate(drag.destination.x, originalBounds!.min.x, brick.x);
+          drag.destination.z = snapFloorCoordinate(drag.destination.z, originalBounds!.min.z, brick.z);
         } else {
           drag.destination.x = Math.round(drag.destination.x * 2) / 2;
           drag.destination.z = Math.round(drag.destination.z * 2) / 2;
         }
         if (brick && originalBounds && !brick.tiltX && !brick.tiltZ) {
-          drag.destination.y = brick.y - originalBounds.min.y;
           const moving = originalBounds.clone().translate(new Vector3(
             drag.destination.x - brick.x, drag.destination.y - brick.y, drag.destination.z - brick.z,
           ));

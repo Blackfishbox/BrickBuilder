@@ -731,4 +731,26 @@ it("moves a mixed selected group together as one saveable undo step", async () =
     [2.5, 0.4, -1.5], [12.5, 0.4, -1.5],
   ]);
   expect(editor.imported!.instances[0]).toEqual(moved);
+
+  const ids = [first.id, second.id, importedId];
+  await act(async () => editor.select(first.id));
+  await act(async () => editor.changeHeight(0.4, ids));
+  expect(editor.bricks.map(brick => brick.y)).toEqual([0.8, 0.8]);
+  expect(editor.imported!.instances[0].matrix[7]).toBeCloseTo(moved.matrix[7] - 8);
+  await act(async () => editor.undo());
+  expect(editor.imported!.instances[0]).toEqual(moved);
+
+  await act(async () => editor.setSelectedTilt("x", 25, ids));
+  expect(editor.bricks.map(brick => brick.tiltX)).toEqual([25, 25]);
+  expect(editor.imported!.instances[0].tiltX).toBe(25);
+  await act(async () => editor.undo());
+  expect(editor.bricks.map(brick => brick.tiltX ?? 0)).toEqual([0, 0]);
+  expect(editor.imported!.instances[0]).toEqual(moved);
+
+  await act(async () => editor.deleteSelected(ids));
+  expect(editor.bricks).toHaveLength(0);
+  expect(editor.imported!.instances).toHaveLength(0);
+  await act(async () => editor.undo());
+  expect(editor.bricks).toHaveLength(2);
+  expect(editor.imported!.instances[0]).toEqual(moved);
 });

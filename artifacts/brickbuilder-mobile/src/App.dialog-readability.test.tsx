@@ -173,6 +173,8 @@ async function mount(
     setInstructionPlan: vi.fn(),
     setProjectName: vi.fn(),
     setSelectedColor: vi.fn(),
+    setSelectedRotation: vi.fn(),
+    setSelectedTilt: vi.fn(),
     setToolMode: vi.fn(),
     startNewProject: vi.fn(),
     undo: vi.fn(),
@@ -1246,6 +1248,25 @@ it("syncs direct viewport multi-selection into the opened multi-selection menu",
   await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
   expect(container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!.checked).toBe(true);
   expect(container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-second-brick"] input')!.checked).toBe(true);
+});
+
+it("passes the direct multi-selection to delete, height and rotation controls", async () => {
+  const container = await mount("light", true);
+  await act(async () => canvasProps.current.onToggleSelection("second-brick"));
+  const ids = ["selected-brick", "second-brick"];
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-delete-selected"]')!.click());
+  expect(editor.deleteSelected).toHaveBeenCalledWith(ids);
+  const heightButton = container.querySelector<HTMLButtonElement>(".mobile-selection-actions button");
+  await act(async () => heightButton!.click());
+  expect(editor.changeHeight).toHaveBeenCalledWith(0.4, ids);
+  await act(async () => container.querySelector<HTMLButtonElement>('.mobile-selection-actions [data-testid="button-tilt-controls"]')!.click());
+  const slider = document.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "90");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(editor.setSelectedRotation).toHaveBeenCalledWith(90, ids, null);
 });
 
 it("preserves part selection on the tap that closes a menu and allows selection on the next tap", async () => {

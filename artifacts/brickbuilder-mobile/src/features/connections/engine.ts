@@ -8,6 +8,7 @@ import { affine, describeConnections, matrix4, transformConnector } from "./desc
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import type { Connector, Contact, ConnectionTransform } from "./types";
 import { matingVolume, surfacesObstruct } from "./obstruction";
+import { snapFloorCoordinate } from "../engine/floor-snapping";
 
 /** A stud pitch is 20 LDU. Cover the diagonal halfway point between studs,
  * rather than leaving dead zones around each grid intersection. */
@@ -404,13 +405,18 @@ export function constructionTransform(
   const snap = snapConnection(model, id, desired);
   if (snap) return snap;
   const instance = indexFor(model).entries.get(id)!.instance;
+  const bounds = snapToWholeStudFloor ? stackingBounds(model).get(id) : undefined;
   // A missed connection must not replace deliberate tilted placement with
   // axis-aligned grid rounding or whole-box automatic lifting.
   const position = instance.tiltX || instance.tiltZ ? desired :
     localStackedPosition(model, id, {
       ...desired,
-      x: snapToWholeStudFloor ? Math.round(desired.x) : Math.round(desired.x * 2) / 2,
-      z: snapToWholeStudFloor ? Math.round(desired.z) : Math.round(desired.z * 2) / 2,
+      x: snapToWholeStudFloor
+        ? snapFloorCoordinate(desired.x, bounds?.min.x ?? instance.matrix[3] / 20, instance.matrix[3] / 20)
+        : Math.round(desired.x * 2) / 2,
+      z: snapToWholeStudFloor
+        ? snapFloorCoordinate(desired.z, bounds?.min.z ?? instance.matrix[11] / 20, instance.matrix[11] / 20)
+        : Math.round(desired.z * 2) / 2,
     });
   const matrix = [...instance.matrix] as Affine;
   matrix[3] = position.x * 20; matrix[7] = -position.y * 20; matrix[11] = position.z * 20;

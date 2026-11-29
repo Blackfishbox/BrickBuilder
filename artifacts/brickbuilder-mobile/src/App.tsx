@@ -377,7 +377,11 @@ function App() {
   const applyTiltControl = (axis: "x" | "z", angle: number) => editor.setSelectedTilt(
     axis,
     importedAngles ? importedTiltOffset(angle, axis === "x" ? importedAngles.baseTiltX : importedAngles.baseTiltZ) : angle,
+    rotationTargetIds,
   );
+  const deleteSelection = () => editor.deleteSelected(rotationTargetIds);
+  const changeSelectionHeight = (delta: number) => editor.changeHeight(delta, rotationTargetIds);
+  const nudgeSelection = (delta: { x: number; y: number; z: number }) => editor.nudgeSelected(delta, rotationTargetIds);
   const availableRotationAnchors = useMemo(() => editor.selectedInstance && editor.imported
     ? rotationAnchors(editor.selectedInstance.reference, editor.imported) : [],
   [editor.selectedInstance?.reference, editor.imported]);
@@ -866,9 +870,9 @@ function App() {
           {editor.selectedId && editor.toolMode !== 'view' && (
             <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
               <span className="mobile-selection-label"><Box size={14} />{selectedPartNumber ?? t("editor.stone")}</span>
-              <button type="button" onClick={() => editor.changeHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /></button>
-              <button type="button" onClick={() => editor.changeHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
-              <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={editor.nudgeSelected}
+              <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /></button>
+              <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
+              <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
                 onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile />
               {rotationSelection(true)}
               <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
@@ -879,7 +883,7 @@ function App() {
                 open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                  portalOnMobile
                 anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
-              <button type="button" onClick={editor.deleteSelected} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
+              <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
             </div>
           )}
         </div>
@@ -957,9 +961,9 @@ function App() {
                 </div>
                 <div className="selection-control-row">
                   <div className="selection-actions">
-                    <button type="button" className="selection-action" onClick={() => editor.changeHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
-                    <button type="button" className="selection-action" onClick={() => editor.changeHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
-                    <button type="button" className="selection-action danger-action" onClick={editor.deleteSelected} data-testid="button-delete-selected">
+                    <button type="button" className="selection-action" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
+                    <button type="button" className="selection-action" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
+                    <button type="button" className="selection-action danger-action" onClick={deleteSelection} data-testid="button-delete-selected">
                       <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
                     </button>
                   </div>
@@ -971,7 +975,7 @@ function App() {
                     onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
                     open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                     anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
-                  <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={editor.nudgeSelected}
+                  <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
                     onOpenChange={setFinePositionOpen} open={finePositionOpen} />
                 </div>
               </>
