@@ -12,6 +12,12 @@ function syncPolicyTheme(frame: HTMLIFrameElement | null) {
   const styles = getComputedStyle(root);
   const frameRoot = frameDocument.documentElement;
   frameRoot.classList.toggle("dark", root.classList.contains("dark"));
+  const background = styles.getPropertyValue("--background").trim();
+  if (background) {
+    const backgroundColor = `hsl(${background})`;
+    frameRoot.style.setProperty("background-color", backgroundColor);
+    if (frameDocument.body) frameDocument.body.style.setProperty("background-color", backgroundColor);
+  }
   for (const token of ["--background", "--card", "--foreground", "--muted-foreground", "--border", "--primary"]) {
     const value = styles.getPropertyValue(token).trim();
     if (value) frameRoot.style.setProperty(token, value);

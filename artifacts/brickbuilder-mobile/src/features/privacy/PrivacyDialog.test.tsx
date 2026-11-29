@@ -49,6 +49,8 @@ it("uses the dialog theme for the policy and keeps both sections visibly scrolla
     Object.defineProperty(frame, "contentDocument", { configurable: true, value: frameDocument });
     act(() => frame.dispatchEvent(new Event("load")));
     expect(frameDocument.documentElement.style.getPropertyValue("--background")).toBe("224 34% 11%");
+    expect(frameDocument.documentElement.style.getPropertyValue("background-color")).toBe("rgb(19, 24, 38)");
+    expect(frameDocument.body.style.getPropertyValue("background-color")).toBe("rgb(19, 24, 38)");
     expect(frameDocument.documentElement.style.getPropertyValue("--card")).toBe("224 34% 11%");
     expect(frameDocument.documentElement.style.getPropertyValue("--foreground")).toBe("210 35% 93%");
     expect(frameDocument.documentElement.classList.contains("dark")).toBe(true);
