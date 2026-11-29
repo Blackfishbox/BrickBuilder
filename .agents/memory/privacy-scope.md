@@ -31,3 +31,13 @@ log retention for their API hosting.
 **How to apply:** Keep privacy disclosures consistent with those facts unless
 the operator changes them. Editing the policy does not configure server-side
 log deletion or establish the provider's subprocessor/transfer arrangements.
+
+Write privacy notices consistently from the BrickBuilder perspective in German
+and English, not in the first person or alternating with “the controller.”
+Keep the named person's legal role explicit in the contact section.
+
+**Why:** The user requested a uniform BrickBuilder perspective.
+
+**How to apply:** Use BrickBuilder for statements about the service, support,
+and processing. Retain legally necessary controller identification without
+presenting the product name as a separate legal entity.
