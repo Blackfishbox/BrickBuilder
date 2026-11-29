@@ -231,6 +231,10 @@ jobs:
                   "[Postleitzahl und Ort]", "[Land]",
               )):
                   raise SystemExit("Release AAB still contains privacy placeholders.")
+          if "pwa" in policy.lower() or "progressive web app" in policy.lower():
+              raise SystemExit("Android privacy policy must not mention the PWA.")
+          if "Google Play Billing" not in policy or "RevenueCat" not in policy:
+              raise SystemExit("Release AAB does not contain the Android-specific privacy policy.")
           print("Signed AAB, R8 mapping and completed bundled privacy policy verified.")
           PY
       - name: Upload the Google Play release bundle

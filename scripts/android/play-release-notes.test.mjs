@@ -83,6 +83,15 @@ test("custom notes are bounded, trimmed and reject controls", () => {
   assert.throws(() => validateNotes("a\u0000b"), /control/);
 });
 
+test("rejects PWA references from Android release notes in both languages", () => {
+  for (const [note, language] of [
+    ["Die PWA wurde verbessert.", "de"],
+    ["Progressive Web App changes.", "en"],
+  ]) {
+    assert.throws(() => validateNotes(note, language), /must not mention the PWA/);
+  }
+});
+
 const env = {
   GH_TOKEN: "test-only", GITHUB_REPOSITORY: "example/app",
   GITHUB_RUN_NUMBER: "20", GITHUB_RUN_ID: "200",

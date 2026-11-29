@@ -69,7 +69,7 @@ it("keeps the privacy contact email visible after switching languages", () => {
   }
 });
 
-it("distinguishes automatic PWA geometry requests from optional Android downloads", () => {
+it("keeps the PWA privacy notice limited to PWA data flows", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
@@ -80,15 +80,13 @@ it("distinguishes automatic PWA geometry requests from optional Android download
 
     expect(english).toContain("the PWA automatically requests them");
     expect(english).toContain("There is no setting in the PWA to turn off these requests");
-    expect(english).toContain("available only while Premium is unlocked");
-    expect(english).toContain("disabled by default even for Premium users");
-    expect(english).not.toContain("This Android version");
+    expect(english).toContain("The PWA does not impose a page limit");
+    expect(english).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
 
     expect(german).toContain("fordert die PWA sie automatisch");
     expect(german).toContain("In der PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren");
-    expect(german).toContain("nur mit freigeschaltetem Premium verfügbar");
-    expect(german).toContain("Auch für Premium-Nutzer ist es standardmäßig ausgeschaltet");
-    expect(german).not.toContain("Die hier beschriebene Android-Fassung");
+    expect(german).toContain("Die PWA begrenzt den Export von Bauanleitungs-PDFs nicht");
+    expect(german).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
   } finally {
     dom.window.close();
   }
@@ -134,7 +132,7 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
   }
 });
 
-it("clearly separates Android Premium, parts-download consent, RevenueCat and Google Play Billing", () => {
+it("describes the PWA's automatic missing-geometry requests", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
@@ -142,10 +140,8 @@ it("clearly separates Android Premium, parts-download consent, RevenueCat and Go
     const english = dom.window.document.querySelector('main[data-locale="en"]')!.textContent!;
     const german = dom.window.document.querySelector('main[data-locale="de"]')!.textContent!;
     for (const [policy, terms] of [
-      [english, ["only while Premium is unlocked", "separately enable", "Google Play Billing",
-        "RevenueCat", "buying Premium alone does not grant", "PWA does not use Google Play Billing"]],
-      [german, ["nur mit freigeschaltetem Premium", "gesondert einschalten", "Google Play Billing",
-        "RevenueCat", "Premium-Kauf allein erteilt diese Erlaubnis nicht", "PWA verwendet weder Google Play Billing"]],
+      [english, ["automatically requests them", "There is no setting in the PWA", "30 days"]],
+      [german, ["fordert die PWA sie automatisch", "keine Einstellung, um diese Anfragen zu deaktivieren", "30 Tage"]],
     ] as const) {
       for (const term of terms) expect(policy).toContain(term);
     }

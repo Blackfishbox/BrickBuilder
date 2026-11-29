@@ -27,11 +27,12 @@ await verifyDefaultParts(app);
 // Apply to generated assets only; browser/PWA safe-area behavior stays unchanged.
 const index = resolve(app, "dist/public/index.html");
 await writeFile(index, renderAndroidViewport(await readFile(index, "utf8")));
-if (process.env.ANDROID_RELEASE_BUILD === "true") {
-  const privacy = resolve(app, "dist/public/privacy.html");
-  const template = await readFile(privacy, "utf8");
-  await writeFile(privacy, renderReleasePrivacy(template, process.env));
-}
+const privacy = resolve(app, "dist/public/privacy.html");
+const template = await readFile(resolve(root, "scripts/android/privacy.html"), "utf8");
+await writeFile(
+  privacy,
+  process.env.ANDROID_RELEASE_BUILD === "true" ? renderReleasePrivacy(template, process.env) : template,
+);
 const output = resolve(app, "dist/public", manifest.url);
 await mkdir(dirname(output), { recursive: true });
 await writeFile(output, bytes);

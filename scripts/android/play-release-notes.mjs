@@ -84,6 +84,9 @@ export function validateNotes(text, language = "de") {
   if (!trimmed || [...trimmed].length > 500) {
     throw new Error(`${locale.label} release notes must contain 1–500 characters.`);
   }
+  if (/\bpwa\b|progressive web app/i.test(trimmed)) {
+    throw new Error("Google Play release notes must not mention the PWA.");
+  }
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(trimmed)) {
     throw new Error("Release notes contain unsupported control characters.");
   }

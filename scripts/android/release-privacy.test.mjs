@@ -3,7 +3,8 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { renderReleasePrivacy } from "./release-privacy.mjs";
 
-const template = await readFile(new URL("../../artifacts/brickbuilder-mobile/public/privacy.html", import.meta.url), "utf8");
+const template = await readFile(new URL("./privacy.html", import.meta.url), "utf8");
+const pwaPolicy = await readFile(new URL("../../artifacts/brickbuilder-mobile/public/privacy.html", import.meta.url), "utf8");
 const fixture = {
   PRIVACY_CONTROLLER_NAME: 'Example & <script>"Name"</script>',
   PRIVACY_CONTROLLER_STREET: "Example street 1",
@@ -20,6 +21,7 @@ test("renders all four fields as escaped text without altering source or unrelat
   assert.ok(template.includes("[Name des Verantwortlichen]"));
   assert.ok(!result.includes("[Name des Verantwortlichen]"));
   assert.ok(!result.includes('Example & <script>"Name"</script>'));
+  assert.doesNotMatch(result, /\bpwa\b|progressive web app/i);
 });
 test("fails closed for every missing release field", () => {
   for (const key of Object.keys(fixture)) {
@@ -36,4 +38,12 @@ test("rejects placeholders, control characters and oversized values without logg
 test("rejects missing or duplicate source placeholders", () => {
   assert.throws(() => renderReleasePrivacy(template.replace("[Land]", ""), fixture), /exactly one/);
   assert.throws(() => renderReleasePrivacy(template + "[Land]", fixture), /exactly one/);
+});
+
+test("keeps the Android and PWA privacy notices platform-specific", () => {
+  assert.match(pwaPolicy, /\bPWA\b/);
+  assert.doesNotMatch(pwaPolicy, /Android|Google Play|RevenueCat|Premium/i);
+  assert.match(template, /Google Play Billing/);
+  assert.match(template, /RevenueCat/);
+  assert.doesNotMatch(template, /\bPWA\b|progressive web app/i);
 });
