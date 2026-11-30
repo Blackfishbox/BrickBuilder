@@ -9,12 +9,14 @@ type Props = {
   partId: string;
   color: string;
   colorCode?: string;
+  renderAlways?: boolean;
 };
 
-export default function PreparedPartThumbnail({ model, partId, color, colorCode }: Props) {
+export default function PreparedPartThumbnail({ model, partId, color, colorCode, renderAlways = false }: Props) {
   const [compactLandscape, setCompactLandscape] = useState(false);
   const [image, setImage] = useState<{ key: string; src?: string; failed?: boolean }>();
   const key = JSON.stringify([partId, color, colorCode]);
+  const shouldRender = renderAlways || compactLandscape;
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -26,24 +28,25 @@ export default function PreparedPartThumbnail({ model, partId, color, colorCode 
   }, []);
 
   useEffect(() => {
-    if (!compactLandscape) return;
+    if (!shouldRender) return;
     let active = true;
     setImage(undefined);
     void import("./thumbnails/render").then(({ renderThumbnail }) => {
       if (!active) return undefined;
-      return renderThumbnail(model, appearanceCode(color, colorCode), undefined, { width: 112, height: 84 });
+      const size = renderAlways ? { width: 80, height: 60 } : { width: 112, height: 84 };
+      return renderThumbnail(model, appearanceCode(color, colorCode), undefined, size);
     }).then(src => {
       if (active && src) setImage({ key, src });
     }).catch(() => {
       if (active) setImage({ key, failed: true });
     });
     return () => { active = false; };
-  }, [compactLandscape, key, model, color, colorCode]);
+  }, [shouldRender, renderAlways, key, model, color, colorCode]);
 
-  const current = compactLandscape && image?.key === key ? image : undefined;
+  const current = shouldRender && image?.key === key ? image : undefined;
   return <span className={`prepared-part-thumbnail${current ? " is-ready" : ""}`} aria-hidden="true">
     {current?.src ? <img src={current.src} alt="" draggable={false} />
-      : compactLandscape && !current?.failed ? <LoaderCircle size={19} className="spin" />
+      : shouldRender && !current?.failed ? <LoaderCircle size={19} className="spin" />
         : current?.failed ? <ImageOff size={19} />
         : <Box size={26} />}
   </span>;

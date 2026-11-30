@@ -879,7 +879,27 @@ function App() {
           </div>
           {editor.selectedId && editor.toolMode !== 'view' && (
             <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
-              <span className="mobile-selection-label"><Box size={14} />{selectedPartNumber ?? t("editor.stone")}</span>
+              <button type="button" className="mobile-selection-label" onClick={event => openColorDrawer(event.currentTarget)}
+                aria-label={t("editor.partColor")} data-testid="mobile-selected-part-color">
+                {selectedPartPreviewModel && editor.selectedInstance
+                  ? <span className="mobile-selection-thumbnail" data-testid="mobile-selected-part-preview">
+                      <PreparedPartThumbnail
+                        model={selectedPartPreviewModel}
+                        partId={editor.selectedInstance.part.ldrawId}
+                        color={editor.selectedInstance.color?.hex ?? resolveColor(editor.selectedInstance.colorCode)?.hex ?? "#888888"}
+                        colorCode={editor.selectedInstance.colorCode}
+                        renderAlways
+                      />
+                    </span>
+                  : selectedLegacy
+                    ? <span className={`mobile-selected-brick-preview ${selectedLegacy.type}`}
+                        style={{ "--brick-color": selectedLegacy.color } as CSSProperties} aria-hidden="true">
+                        {Array.from({ length: BRICK_DEFINITIONS[selectedLegacy.type].studsX * BRICK_DEFINITIONS[selectedLegacy.type].studsZ },
+                          (_, index) => <i key={index} />)}
+                      </span>
+                    : <Box size={14} aria-hidden="true" />}
+                <span className="mobile-selection-number">{selectedPartNumber ?? t("editor.stone")}</span>
+              </button>
               <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /></button>
               <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
               <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}

@@ -68,8 +68,9 @@ vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
 }));
 vi.mock("@/features/inventory/InventoryThumbnail", () => ({ default: () => <div aria-hidden="true" /> }));
 vi.mock("@/features/parts/PreparedPartThumbnail", () => ({
-  default: (props: { model: { instances: unknown[] }; partId: string }) =>
-    <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} data-instance-count={props.model.instances.length} />,
+  default: (props: { model: { instances: unknown[] }; partId: string; renderAlways?: boolean }) =>
+    <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} data-instance-count={props.model.instances.length}
+      data-render-always={String(Boolean(props.renderAlways))} />,
 }));
 vi.mock("@/storage/management", () => ({
   getStorageOverview,
@@ -577,7 +578,7 @@ it.each(["light", "dark"] as const)("also verifies help examples in %s mode", as
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   const edgeExample = dialog.querySelector(".thick-edges-sample")!;
   expect(edgeExample.outerHTML).toBe(container.querySelector('[data-testid="button-thick-edges"] .thick-edges-sample')!.outerHTML);
-  const heightButtons = container.querySelectorAll<HTMLElement>(".mobile-selection-actions > button");
+  const heightButtons = container.querySelectorAll<HTMLElement>(".mobile-selection-actions > button:not(.mobile-selection-label)");
   expect(dialog.querySelector(".height-arrows")?.textContent).toBe(
     `${heightButtons[0]?.textContent} ${heightButtons[1]?.textContent}`,
   );
@@ -913,7 +914,9 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(entry.querySelector("p")?.textContent?.toLocaleLowerCase()).toContain(actionPhrase.toLocaleLowerCase());
   }
 
-  const heightButtons = [...container.querySelectorAll<HTMLButtonElement>(".mobile-selection-actions > button")].slice(0, 2);
+  const heightButtons = [...container.querySelectorAll<HTMLButtonElement>(
+    ".mobile-selection-actions > button:not(.mobile-selection-label)",
+  )].slice(0, 2);
   expect(heightButtons.map(button => button.getAttribute("aria-label"))).toEqual(language === "en"
     ? ["Move part up by one plate", "Move part down by one plate"]
     : ["Stein eine Plattenhöhe höher", "Stein eine Plattenhöhe tiefer"]);
@@ -1063,6 +1066,30 @@ it("shows a single-part preview for the selected imported part", async () => {
   const preview = container.querySelector('[data-testid="selected-part-preview"] [data-testid="prepared-part-thumbnail"]');
   expect(preview?.getAttribute("data-part-id")).toBe("3001");
   expect(preview?.getAttribute("data-instance-count")).toBe("1");
+});
+
+it("opens colors from the selected-part preview and number", async () => {
+  const container = await mount("light", true, "de", { viewport: { width: 390, height: 844 } });
+  const button = container.querySelector<HTMLButtonElement>('[data-testid="mobile-selected-part-color"]')!;
+  expect(button.textContent).toContain("3003");
+  expect(button.querySelector(".mobile-selected-brick-preview")).not.toBeNull();
+  await act(async () => button.click());
+  expect(container.querySelector('[data-testid="drawer-colors"]')).not.toBeNull();
+
+  editor.imported = {
+    resources: {},
+    instances: [{
+      id: "selected-import", reference: "3001.dat", colorCode: "4",
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], sourcePath: [],
+      part: { ldrawId: "3001", status: "resolved" },
+    }],
+  };
+  editor.selectedInstance = editor.imported.instances[0];
+  editor.selectedId = editor.selectedInstance.id;
+  act(() => root!.render(<I18nProvider><App /></I18nProvider>));
+  const preview = container.querySelector('[data-testid="mobile-selected-part-preview"] [data-testid="prepared-part-thumbnail"]');
+  expect(preview?.getAttribute("data-part-id")).toBe("3001");
+  expect(preview?.getAttribute("data-render-always")).toBe("true");
 });
 
 it("opens the existing rotation controls when the canvas reports a part double tap", async () => {
@@ -1273,7 +1300,7 @@ it("passes the direct multi-selection to delete, height and rotation controls", 
   const ids = ["selected-brick", "second-brick"];
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-delete-selected"]')!.click());
   expect(editor.deleteSelected).toHaveBeenCalledWith(ids);
-  const heightButton = container.querySelector<HTMLButtonElement>(".mobile-selection-actions button");
+  const heightButton = container.querySelector<HTMLButtonElement>(".mobile-selection-actions > button:not(.mobile-selection-label)");
   await act(async () => heightButton!.click());
   expect(editor.changeHeight).toHaveBeenCalledWith(0.4, ids);
   await act(async () => container.querySelector<HTMLButtonElement>('.mobile-selection-actions [data-testid="button-tilt-controls"]')!.click());
