@@ -2801,7 +2801,7 @@ export function BuilderCanvas({
           style={{ pointerEvents: "auto" }}
           onPointerDown={event => event.stopPropagation()}
           onClick={() => {
-            setGraphicsProfile("legacy");
+            setGraphicsProfile("standard");
             setBuildAttempt(value => value + 1);
           }}>{t("canvas.retryRender")}</button>}
     </div>}

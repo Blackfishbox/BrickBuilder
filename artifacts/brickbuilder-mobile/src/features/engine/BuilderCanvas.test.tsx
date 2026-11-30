@@ -270,8 +270,8 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   act(() => retry.click());
   await waitForModel();
   expect(gpuCanvas()).not.toBe(third);
-  expect(gpuCanvas().dataset.webglProfile).toBe("legacy");
-  expect(edges()?.userData.legacyEdges).toBe(true);
+  expect(gpuCanvas().dataset.webglProfile).toBe("standard");
+  expect(edges()?.userData.legacyEdges).toBeFalsy();
   expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
   expect(observed.cameraPose).toEqual(initialCamera);
 });
