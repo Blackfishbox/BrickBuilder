@@ -150,6 +150,9 @@ interface DragCandidate {
   connection?: ConnectionTransform;
   magneticLatch?: MagneticLatch;
   planeStart: Position3 | null;
+  pointer?: PointerPoint;
+  grabOffset?: { x: number; z: number };
+  supportId?: string;
   members: DragMember[];
 }
 
@@ -1797,7 +1800,7 @@ export function BuilderCanvas({
       return raycaster;
     };
 
-    const findBrick = (point: PointerPoint): BrickHit | null => {
+    const findBrick = (point: PointerPoint, excluded?: ReadonlySet<string>): BrickHit | null => {
       const raycaster = makeRay(point);
       const root = brickRootRef.current;
       if (!raycaster || !root) return null;
@@ -1808,13 +1811,17 @@ export function BuilderCanvas({
           (typeof child.userData.brickId === "string" ||
             Array.isArray(child.userData.brickIds)),
       );
-      const intersections = raycaster.intersectObjects(brickMeshes, false);
+      const intersections = raycaster.intersectObjects(brickMeshes, false).filter(hit => {
+        const id = hit.object.userData.brickId ?? (hit.instanceId !== undefined
+          ? hit.object.userData.brickIds?.[hit.instanceId] : undefined);
+        return !excluded?.has(id);
+      });
       const hit = intersections[0];
       const sceneMatches = sceneModelRef.current === propsRef.current.imported && sceneProjectRef.current === propsRef.current.projectId;
       const importedRoot = sceneMatches ? importedRootRef.current : null;
-      const importedHit = importedRoot ? instanceIndex(importedRoot)?.pick(raycaster) : null;
+      const importedHit = importedRoot ? instanceIndex(importedRoot)?.pick(raycaster, excluded) : null;
       const software = sceneMatches ? softwareSceneRef.current : undefined;
-      const softwareHit = software ? pickSoftwareInstance(raycaster.ray, software, importedOffsetRef.current) : null;
+      const softwareHit = software ? pickSoftwareInstance(raycaster.ray, software, importedOffsetRef.current, excluded) : null;
       const sourceHit = importedHit ?? softwareHit;
       if (sourceHit && (!hit || sourceHit.point.distanceTo(raycaster.ray.origin) < hit.distance)) return sourceHit;
       if (!hit) return null;
@@ -1989,10 +1996,21 @@ export function BuilderCanvas({
         if (instance && bounds && !instance.tiltX && !instance.tiltZ) {
           const modelOriginY = originY - offset;
           const floorPosition = modelOriginY - bounds.min.y;
+          // The surface under the pointer chooses the storey. Original drag
+          // height alone makes either the lowest opening or upper shelves
+          // unreachable. Exclude the dragged preview from this hit test.
+          const support = drag.pointer ? findBrick(drag.pointer, new Set(drag.members.map(member => member.id))) : null;
+          const supportBounds = support ? stackingBounds(propsRef.current.imported).get(support.id) : undefined;
+          if (drag.supportId !== support?.id) drag.magneticLatch = undefined;
+          drag.supportId = support?.id;
+          const targetY = supportBounds ? supportBounds.max.y + floorPosition : modelOriginY;
+          const target = supportBounds && support && drag.grabOffset
+            ? { x: support.point.x + drag.grabOffset.x, z: support.point.z + drag.grabOffset.z }
+            : drag.destination;
           drag.destination = settledDragPosition(propsRef.current.imported, drag.id, {
-            ...drag.destination,
+            ...target,
             y: floorPosition,
-          }, modelOriginY);
+          }, modelOriginY, targetY);
           drag.destination.y += offset;
           onConstructionFloor = true;
         } else {
@@ -2229,6 +2247,7 @@ export function BuilderCanvas({
               destination: null,
               matrix: instance?.matrix,
               planeStart: projectToPlane(point, origin.y),
+              grabOffset: { x: origin.x - hit.point.x, z: origin.z - hit.point.z },
               members,
             };
           }
@@ -2295,6 +2314,7 @@ export function BuilderCanvas({
             start.origin.y,
           );
           if (destination) {
+            start.pointer = currentPoint;
             start.destination = {
               x: start.origin.x + destination.x - (start.planeStart?.x ?? start.origin.x),
               y: start.origin.y,

@@ -137,6 +137,7 @@ describe("persistent imported drawing batches", () => {
     const raycaster = new Raycaster(new Vector3(0.2, -0.2, 1), new Vector3(0, 0, -1));
     const hit = index.pick(raycaster);
     expect(hit?.id).toBe(model.instances[0].id);
+    expect(index.pick(raycaster, new Set([model.instances[0].id]))?.id).not.toBe(model.instances[0].id);
     expect(index.counters.triangleTests).toBeLessThan(10);
     const matrix = [...model.instances[0].matrix] as Affine; matrix[3] = 50000;
     index.preview(model.instances[0].id, matrix);
@@ -197,6 +198,7 @@ describe("incremental reduced-detail scene", () => {
     expect([...scene.positions]).toEqual([...before]);
     const ray = new Ray(new Vector3(0.2, -0.2, 1), new Vector3(0, 0, -1));
     expect(pickSoftwareInstance(ray, scene, 0)?.id).toBe(model.instances[0].id);
+    expect(pickSoftwareInstance(ray, scene, 0, new Set([model.instances[0].id]))?.id).not.toBe(model.instances[0].id);
     const removed = { ...model, instances: model.instances.slice(1) };
     updateSoftwareScene(scene, removed);
     expect(pickSoftwareInstance(ray, scene, 0)?.id).not.toBe(model.instances[0].id);

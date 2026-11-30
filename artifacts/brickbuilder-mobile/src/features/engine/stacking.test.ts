@@ -31,6 +31,21 @@ describe("conservative automatic stacking", () => {
     expect(settledDragPosition(model, id, desired, 0).y).toBeCloseTo(1.2);
     expect(JSON.stringify(model)).toBe(original);
   });
+  it("allows every storey according to the targeted surface height", () => {
+    const model = connectionFixture([
+      partLine("3003"), partLine("3003", 0, -48), partLine("3003", 0, -96), partLine("3003", 200),
+    ].join("\n"));
+    const id = model.instances[3].id;
+    const floor = { x: 0, y: 0, z: 0 };
+    for (const targetY of [1.2, 3.6, 6, 3.6, 1.2, 6]) {
+      const settled = settledDragPosition(model, id, floor, 0, targetY);
+      expect(settled.y).toBeCloseTo(targetY);
+      const result = magneticConstructionTransform(model, id, settled, undefined, true);
+      expect(-result.transform.matrix[7] / 20).toBeCloseTo(targetY);
+      expect(-constructionTransform(model, id, settled, true).matrix[7] / 20).toBeCloseTo(targetY);
+    }
+    expect(settledDragPosition(model, id, { ...floor, x: 8 }, 0).y).toBeCloseTo(0);
+  });
   it("rejects an intermediate opening that is too short for the dragged brick", () => {
     const model = connectionFixture([
       partLine("3003"), partLine("3003", 0, -40), partLine("3003", 200),

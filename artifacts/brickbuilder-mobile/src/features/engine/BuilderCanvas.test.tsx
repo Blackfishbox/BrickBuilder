@@ -1818,6 +1818,35 @@ describe("frame-coalesced drag transactions", () => {
       expect(channel).toBeLessThanOrEqual(244);
     }
   });
+  it("switches between lower and upper support surfaces during one drag", async () => {
+    const model = connectionFixture([
+      partLine("3003"), partLine("3003", 0, -48), partLine("3003", 0, -96), partLine("3003", 200),
+    ].join("\n"));
+    const id = model.instances[3].id, onMove = vi.fn();
+    act(() => root.render(<BuilderCanvas projectId="support-heights" bricks={[]} imported={model}
+      selectedId={id} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+      onMove={onMove} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    await act(async () => { await vi.waitFor(() => expect(observed.scene).toBeDefined()); });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const project = catalogProjection();
+    const start = project(10, 0.1, 0);
+    const lower = project(0, -0.1, 1);
+    const middle = project(0, 2.3, 1);
+    const upper = project(0, 4.9, 0);
+    const search = vi.spyOn(snapping, "magneticConstructionTransform");
+    pointer("pointerdown", start.x, start.y);
+    for (const [point, y] of [[lower, 1.2], [middle, 3.6], [upper, 6], [middle, 3.6], [lower, 1.2], [upper, 6]] as const) {
+      pointer("pointermove", point.x, point.y);
+      flushFrame();
+      const result = search.mock.results.at(-1)?.value.transform;
+      expect(result, `missing drag transform at height ${y}`).toBeDefined();
+      expect(-result.matrix[7] / 20).toBeCloseTo(y);
+    }
+    pointer("pointerup", upper.x, upper.y);
+    expect(onMove).toHaveBeenCalledOnce();
+    expect(-onMove.mock.calls[0][2][7] / 20).toBeCloseTo(6);
+  });
   it("drags real catalog plate geometry onto both rows with live contacts and identical committed rendering", async () => {
     const snapshot = JSON.parse(new TextDecoder().decode(gunzipSync(readFileSync(resolve("public/parts/import-geometry-2026-10-31.bin")))));
     const sourceText = "1 4 0 -8 0 1 0 0 0 1 0 0 0 1 3795.dat\n1 7 80 -8 0 1 0 0 0 1 0 0 0 1 3023b.dat";
