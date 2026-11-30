@@ -318,11 +318,16 @@
 }
 .dark .plib :is(.drawer-tabs, .plib-pkg, .plib-pkg.is-installed, .plib-doc,
   .plib-doc pre, .plib-thumbnail, .plib-thumbnail.is-ready, .plib-catalog-row,
-  .plib-catalog-row button, .plib-catalog-row select, .plib-alert button,
+  .plib-part, .plib-catalog-row button, .plib-catalog-row select, .plib-alert button,
   .plib-filter button, .plib-part.is-catalog:hover) {
   background: hsl(var(--card));
   border-color: hsl(var(--border));
   color: hsl(var(--foreground));
+}
+.dark .plib .plib-part:is(:hover, .chosen) { background: hsl(var(--muted)); }
+.dark .plib :is(.plib-skel, .plib-row-skel) {
+  background: linear-gradient(90deg, hsl(var(--muted)), hsl(var(--card)), hsl(var(--muted)));
+  background-size: 200% 100%;
 }
 .dark .plib .drawer-tabs button[aria-selected="true"],
 .dark .plib .plib-filter button.active { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }

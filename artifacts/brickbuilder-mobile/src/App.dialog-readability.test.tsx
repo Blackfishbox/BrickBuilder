@@ -1093,6 +1093,12 @@ it("opens colors from the selected-part preview and number", async () => {
   expect(preview?.getAttribute("data-render-always")).toBe("true");
 });
 
+it("uses dark surfaces for part search results and loading placeholders", () => {
+  expect(darkThemeCss).toMatch(/\.dark \.plib :is\([^}]*\.plib-part[^}]*\)\s*\{[^}]*background:\s*hsl\(var\(--card\)\)/s);
+  expect(darkThemeCss).toMatch(/\.dark \.plib \.plib-part:is\(:hover,\s*\.chosen\)\s*\{[^}]*background:\s*hsl\(var\(--muted\)\)/s);
+  expect(darkThemeCss).toMatch(/\.dark \.plib :is\(\.plib-skel,\s*\.plib-row-skel\)\s*\{[^}]*background:\s*linear-gradient\(90deg,\s*hsl\(var\(--muted\)\),\s*hsl\(var\(--card\)\),\s*hsl\(var\(--muted\)\)\)/s);
+});
+
 it("opens the existing rotation controls when the canvas reports a part double tap", async () => {
   const host = await mount("light", true);
   const openControls = canvasProps.current.onOpenRotationControls as (id: string) => void;
