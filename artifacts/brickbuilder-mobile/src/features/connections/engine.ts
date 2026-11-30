@@ -210,7 +210,18 @@ function localStackedPosition(model: ImportedModel, id: string, desired: Positio
 
 /** Settle a dragged part through its original height using the cached X/Z index. */
 export function settledDragPosition(model: ImportedModel, id: string, desired: Position3, fromY: number): Position3 {
-  return localStackedPosition(model, id, desired, fromY);
+  const raised = localStackedPosition(model, id, desired, fromY);
+  if (raised.y <= desired.y + EPS) return raised;
+  // Stud tips make the broad-phase landing higher than the actual mating
+  // plane. In a close-fitting opening that small lift can hit the ceiling
+  // and skip a valid intermediate storey altogether. Try verified connector
+  // positions from the floor before accepting the conservative full lift.
+  const snap = snapConnection(model, id, desired, fromY);
+  if (!snap || -snap.matrix[7] / 20 > raised.y + EPS) return raised;
+  const instance = indexFor(model).entries.get(id)?.instance;
+  // This helper returns a translation only; never discard a required rotation.
+  if (!instance || [0, 1, 2, 4, 5, 6, 8, 9, 10].some(i => Math.abs(snap.matrix[i] - instance.matrix[i]) > EPS)) return raised;
+  return { x: snap.matrix[3] / 20, y: -snap.matrix[7] / 20, z: snap.matrix[11] / 20 };
 }
 function allContacts(moving: Connector[], nearby: Entry[], id: string, state: Contact["state"]): Contact[] {
   const result: Contact[] = [];
@@ -300,7 +311,7 @@ export function previewConnections(
   return result;
 }
 
-export function snapConnection(model: ImportedModel, id: string, desired: Position3): ConnectionTransform | null {
+export function snapConnection(model: ImportedModel, id: string, desired: Position3, preferredY?: number): ConnectionTransform | null {
   const index = indexFor(model), original = index.entries.get(id), instance = original?.instance;
   if (!instance) return null;
   if (!original?.connectors.length) return null;
@@ -395,7 +406,9 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
           const source = transformed.find(v => v.id === c.movingConnectorId)!;
           return occupied(index, target, c.targetId, id, source);
         }) || hasMovingGeometry && obstructed(model, id, matrix, contacts, transformed, near, floor)) continue;
-        const cost = horizontal + Math.abs(matrix[7] + raised.y * 20) * 0.05 +
+        // Lifting expands the search range, not the preferred landing plane:
+        // a valid intermediate mating position must not lose to the top shelf.
+        const cost = horizontal + Math.abs(matrix[7] + (preferredY ?? desired.y) * 20) * 0.05 +
           (1 - Math.abs(aa.y.dot(bb.y))) * 0.5 - contacts.length * 0.002;
         if (cost < score) { score = cost; best = { matrix, contacts, status: "candidate" }; }
       }

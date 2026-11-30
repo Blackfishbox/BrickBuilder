@@ -7,12 +7,38 @@ import { Matrix4 } from "three";
 import { importedCollisionQuery, importedPartsOverlap } from "./imported-collision";
 import { compilePart, installCompiledPart, reuseGeometryCache } from "./ldraw-geometry";
 import { collisionFixture, hollowCup, identity, solidBox } from "./stacking-fixtures";
-import { constructionTransform, settledDragPosition } from "../connections/engine";
+import { constructionTransform, magneticConstructionTransform, settledDragPosition } from "../connections/engine";
+import { connectionFixture, partLine } from "../connections/fixtures";
 
 const box = (x: number, y: number, z: number, height = 1.2) =>
   new Box3(new Vector3(x, y, z), new Vector3(x + 1, y + height, z + 1));
 
 describe("conservative automatic stacking", () => {
+  it("keeps a valid intermediate mating plane beneath an overhead brick through both drag passes", () => {
+    const model = connectionFixture([
+      partLine("3003"), partLine("3003", 0, -48), partLine("3003", 200),
+    ].join("\n"));
+    const id = model.instances[2].id;
+    const original = JSON.stringify(model);
+    const desired = { x: 0, y: 0, z: 0 };
+    const settled = settledDragPosition(model, id, desired, 0);
+    expect(settled.y).toBeCloseTo(1.2);
+    const magnetic = magneticConstructionTransform(model, id, settled, undefined, true);
+    expect(-magnetic.transform.matrix[7] / 20).toBeCloseTo(1.2);
+    expect(magnetic.transform.contacts.length).toBeGreaterThan(0);
+    expect(-constructionTransform(model, id, settled, true).matrix[7] / 20).toBeCloseTo(1.2);
+    expect(settledDragPosition(model, id, { ...desired, x: 8 }, 0).y).toBeCloseTo(0);
+    expect(settledDragPosition(model, id, desired, 0).y).toBeCloseTo(1.2);
+    expect(JSON.stringify(model)).toBe(original);
+  });
+  it("rejects an intermediate opening that is too short for the dragged brick", () => {
+    const model = connectionFixture([
+      partLine("3003"), partLine("3003", 0, -40), partLine("3003", 200),
+    ].join("\n"));
+    const id = model.instances[2].id;
+    const settled = settledDragPosition(model, id, { x: 0, y: 0, z: 0 }, 0);
+    expect(-constructionTransform(model, id, settled, true).matrix[7] / 20).toBeGreaterThan(2);
+  });
   it("returns a thin dragged tile to a raised roof after crossing empty space", () => {
     const model = collisionFixture({
       "roof.dat": solidBox([-2, -0.4, -2], [2, 0, 2]),
