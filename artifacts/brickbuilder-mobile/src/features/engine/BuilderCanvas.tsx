@@ -153,6 +153,7 @@ interface DragCandidate {
   pointer?: PointerPoint;
   grabOffset?: { x: number; z: number };
   supportId?: string;
+  supportFace?: "top" | "bottom";
   members: DragMember[];
 }
 
@@ -2001,9 +2002,19 @@ export function BuilderCanvas({
           // unreachable. Exclude the dragged preview from this hit test.
           const support = drag.pointer ? findBrick(drag.pointer, new Set(drag.members.map(member => member.id))) : null;
           const supportBounds = support ? stackingBounds(propsRef.current.imported).get(support.id) : undefined;
-          if (drag.supportId !== support?.id) drag.magneticLatch = undefined;
+          const undersideY = supportBounds ? supportBounds.min.y - (bounds.max.y - modelOriginY) : -Infinity;
+          // A lower face (or the lower half of a side) targets the underside.
+          // Do not offer an underside that would push the moving part through
+          // the construction floor. Bounds provide only a hint; connectors and
+          // the collision check still decide whether this attachment is valid.
+          const face = supportBounds && support && undersideY >= floorPosition &&
+            support.point.y - offset < (supportBounds.min.y + supportBounds.max.y) / 2 ? "bottom" : "top";
+          if (drag.supportId !== support?.id || drag.supportFace !== face) drag.magneticLatch = undefined;
           drag.supportId = support?.id;
-          const targetY = supportBounds ? supportBounds.max.y + floorPosition : modelOriginY;
+          drag.supportFace = face;
+          const targetY = supportBounds
+            ? face === "bottom" ? undersideY : supportBounds.max.y + floorPosition
+            : undefined;
           const target = supportBounds && support && drag.grabOffset
             ? { x: support.point.x + drag.grabOffset.x, z: support.point.z + drag.grabOffset.z }
             : drag.destination;

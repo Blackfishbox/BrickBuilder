@@ -54,6 +54,20 @@ describe("conservative automatic stacking", () => {
     const settled = settledDragPosition(model, id, { x: 0, y: 0, z: 0 }, 0);
     expect(-constructionTransform(model, id, settled, true).matrix[7] / 20).toBeGreaterThan(2);
   });
+  it("attaches to an elevated underside without a supporting stack below it", () => {
+    const model = connectionFixture([partLine("3003", 0, -80), partLine("3003", 200)].join("\n"));
+    const id = model.instances[1].id;
+    const original = JSON.stringify(model);
+    for (const [hint, expected] of [[2.6, 2.8], [5.4, 5.2], [2.6, 2.8]]) {
+      const settled = settledDragPosition(model, id, { x: 0, y: 0, z: 0 }, 0, hint);
+      expect(settled.y).toBeCloseTo(expected);
+      const snapped = magneticConstructionTransform(model, id, settled, undefined, true).transform;
+      expect(-snapped.matrix[7] / 20).toBeCloseTo(expected);
+      expect(snapped.contacts.length).toBeGreaterThan(0);
+      expect(-constructionTransform(model, id, settled, true).matrix[7] / 20).toBeCloseTo(expected);
+    }
+    expect(JSON.stringify(model)).toBe(original);
+  });
   it("returns a thin dragged tile to a raised roof after crossing empty space", () => {
     const model = collisionFixture({
       "roof.dat": solidBox([-2, -0.4, -2], [2, 0, 2]),

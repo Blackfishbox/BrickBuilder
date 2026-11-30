@@ -1847,6 +1847,31 @@ describe("frame-coalesced drag transactions", () => {
     expect(onMove).toHaveBeenCalledOnce();
     expect(-onMove.mock.calls[0][2][7] / 20).toBeCloseTo(6);
   });
+  it("switches between the underside and top of the same elevated part", async () => {
+    const model = connectionFixture([partLine("3003", 0, -80), partLine("3003", 200)].join("\n"));
+    const id = model.instances[1].id, onMove = vi.fn();
+    act(() => root.render(<BuilderCanvas projectId="attachment-faces" bricks={[]} imported={model}
+      selectedId={id} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+      onMove={onMove} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    await act(async () => { await vi.waitFor(() => expect(observed.scene).toBeDefined()); });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const project = catalogProjection(), start = project(10, 0.1, 0);
+    const underside = project(0, 2.9, 1), top = project(0, 4.1, 0);
+    const search = vi.spyOn(snapping, "magneticConstructionTransform");
+    pointer("pointerdown", start.x, start.y);
+    for (const [point, y] of [[underside, 2.8], [top, 5.2], [underside, 2.8]] as const) {
+      pointer("pointermove", point.x, point.y);
+      flushFrame();
+      const result = search.mock.results.at(-1)?.value.transform;
+      expect(result).toBeDefined();
+      expect(-result.matrix[7] / 20).toBeCloseTo(y);
+      expect(result.contacts.length).toBeGreaterThan(0);
+    }
+    pointer("pointerup", underside.x, underside.y);
+    expect(onMove).toHaveBeenCalledOnce();
+    expect(-onMove.mock.calls[0][2][7] / 20).toBeCloseTo(2.8);
+  });
   it("drags real catalog plate geometry onto both rows with live contacts and identical committed rendering", async () => {
     const snapshot = JSON.parse(new TextDecoder().decode(gunzipSync(readFileSync(resolve("public/parts/import-geometry-2026-10-31.bin")))));
     const sourceText = "1 4 0 -8 0 1 0 0 0 1 0 0 0 1 3795.dat\n1 7 80 -8 0 1 0 0 0 1 0 0 0 1 3023b.dat";

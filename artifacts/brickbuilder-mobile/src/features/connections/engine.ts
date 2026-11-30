@@ -209,15 +209,19 @@ function localStackedPosition(model: ImportedModel, id: string, desired: Positio
 }
 
 /** Settle a dragged part through its original height using the cached X/Z index. */
-export function settledDragPosition(model: ImportedModel, id: string, desired: Position3, fromY: number, targetY = fromY): Position3 {
-  const raised = localStackedPosition(model, id, desired, Math.max(fromY, targetY));
-  if (raised.y <= desired.y + EPS) return raised;
+export function settledDragPosition(model: ImportedModel, id: string, desired: Position3, fromY: number, targetY?: number): Position3 {
+  const preferredY = targetY ?? fromY;
+  const raised = localStackedPosition(model, id, desired, Math.max(fromY, preferredY));
+  if (targetY === undefined && raised.y <= desired.y + EPS) return raised;
   // Stud tips make the broad-phase landing higher than the actual mating
   // plane. In a close-fitting opening that small lift can hit the ceiling
   // and skip a valid intermediate storey altogether. Try verified connector
   // positions from the floor before accepting the conservative full lift.
-  const snap = snapConnection(model, id, desired, targetY);
-  if (!snap || -snap.matrix[7] / 20 > raised.y + EPS) return raised;
+  // A targeted underside can hang over empty space with no support below.
+  // Search at the actual target height too, rather than requiring a floor
+  // collision to lift the search into its neighbourhood.
+  const snap = snapConnection(model, id, targetY === undefined ? desired : { ...desired, y: preferredY }, preferredY);
+  if (!snap || (targetY === undefined && -snap.matrix[7] / 20 > raised.y + EPS)) return raised;
   const instance = indexFor(model).entries.get(id)?.instance;
   // This helper returns a translation only; never discard a required rotation.
   if (!instance || [0, 1, 2, 4, 5, 6, 8, 9, 10].some(i => Math.abs(snap.matrix[i] - instance.matrix[i]) > EPS)) return raised;
