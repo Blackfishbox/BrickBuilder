@@ -1310,7 +1310,7 @@ describe("frame-coalesced drag transactions", () => {
       expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent).toBe(`${name} ${initial ? "aktiv" : "inaktiv"}`);
     }
   });
-  it("defaults connected upper-part movement on and shows its state when toggled", () => {
+  it("defaults connected upper-part movement off and shows its state when toggled", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
       toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
     act(() => root.render(<BuilderCanvas {...props} />));
@@ -1318,13 +1318,17 @@ describe("frame-coalesced drag transactions", () => {
     const toggle = element.querySelector<HTMLButtonElement>("[data-testid='button-move-connected-above']")!;
     expect(toggle).not.toBeNull();
     expect(toggle.getAttribute("aria-label")).toBe("Verbundene obere Teile mitbewegen");
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(toggle.querySelector("svg")).not.toBeNull();
+    expect(toggle.title).toBe("Verbundene obere Teile bleiben stehen");
+
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent)
+      .toBe("Verbundene obere Teile bewegen sich mit");
 
     act(() => toggle.click());
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent)
-      .toBe("Verbundene obere Teile bleiben stehen");
 
     act(() => root.render(<BuilderCanvas {...props} toolMode="build" />));
     expect(element.querySelector("[data-testid='button-move-connected-above']")).toBeNull();
@@ -1893,7 +1897,7 @@ describe("frame-coalesced drag transactions", () => {
     pointer("pointermove", end.x, end.y);
     flushFrame();
     expect(search).toHaveBeenCalledOnce();
-    expect(search.mock.calls[0]).toEqual([model, id, expect.any(Object), undefined, true]);
+    expect(search.mock.calls[0]).toEqual([model, id, expect.any(Object), undefined, true, true]);
     const transform = search.mock.results[0].value.transform;
     expect(transform.contacts).toHaveLength(2);
     expect(transform.matrix).toEqual([1, 0, 0, 0, 0, 1, 0, -16, 0, 0, 1, 10]);

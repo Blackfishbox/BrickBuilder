@@ -14,6 +14,41 @@ const box = (x: number, y: number, z: number, height = 1.2) =>
   new Box3(new Vector3(x, y, z), new Vector3(x + 1, y + height, z + 1));
 
 describe("conservative automatic stacking", () => {
+  it("restores only the exact drag source when open neighbouring meshes cannot prove clearance", () => {
+    const model = collisionFixture({
+      "open-frame.dat": [
+        solidBox([-2, -4, -2], [-1, 0, 2]),
+        solidBox([1, -4, -2], [2, 0, 2]),
+      ].join("\n"),
+      "moving.dat": solidBox([-0.2, -0.4, -0.2], [0.2, 0, 0.2]).split("\n").slice(1).join("\n"),
+    }, ["open-frame.dat", "moving.dat"]);
+    const moving = model.instances[1];
+    moving.matrix[3] = 1.234;
+    moving.matrix[7] = -48.00004;
+    moving.matrix[11] = 2.345;
+    const original = [...moving.matrix];
+    const source = { x: moving.matrix[3] / 20, y: -moving.matrix[7] / 20, z: moving.matrix[11] / 20 };
+    const floor = { ...source, y: 0.4 };
+    const settle = (position = floor, hint = source.y) =>
+      settledDragPosition(model, moving.id, position, source.y, hint);
+    const restore = (position: typeof source) =>
+      magneticConstructionTransform(model, moving.id, position, undefined, true, true).transform;
+
+    // Leaving the opening still settles down to the floor.
+    expect(settle({ ...floor, x: 8 }).y).toBeCloseTo(0.4);
+    const returned = settle({ ...floor, x: source.x + 0.12, z: source.z - 0.1 });
+    expect(returned).toEqual(source);
+    expect(restore(returned).matrix).toEqual(original);
+    expect(restore(returned).contacts).toEqual([]);
+    expect(restore(returned).status).toBe("no-data");
+    // Ordinary insertion retains conservative collision handling. A return
+    // exemption must not become clearance for a new or merely nearby pose.
+    expect(-constructionTransform(model, moving.id, source, true).matrix[7] / 20).toBeGreaterThan(source.y);
+    expect(-restore({ ...source, x: source.x + 0.1 }).matrix[7] / 20).toBeGreaterThan(source.y);
+    expect(settle(floor, source.y + 2).y).toBeGreaterThan(source.y);
+    expect(moving.matrix).toEqual(original);
+  });
+
   it("keeps a valid intermediate mating plane beneath an overhead brick through both drag passes", () => {
     const model = connectionFixture([
       partLine("3003"), partLine("3003", 0, -48), partLine("3003", 200),

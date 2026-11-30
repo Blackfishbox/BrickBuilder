@@ -211,6 +211,16 @@ function localStackedPosition(model: ImportedModel, id: string, desired: Positio
 /** Settle a dragged part through its original height using the cached X/Z index. */
 export function settledDragPosition(model: ImportedModel, id: string, desired: Position3, fromY: number, targetY?: number): Position3 {
   const preferredY = targetY ?? fromY;
+  const instance = indexFor(model).entries.get(id)?.instance;
+  if (instance) {
+    const source = { x: instance.matrix[3] / 20, y: -instance.matrix[7] / 20, z: instance.matrix[11] / 20 };
+    // An existing imported pose is a valid return destination even when open
+    // meshes cannot prove geometric clearance there. Restore only that exact
+    // pose, not arbitrary nearby intersections or another targeted storey.
+    if (Math.abs(fromY - source.y) <= EPS &&
+      Math.hypot(desired.x - source.x, desired.z - source.z) <= MAGNET_CAPTURE_STUDS &&
+      Math.abs(preferredY - source.y) <= MAGNET_CAPTURE_STUDS) return source;
+  }
   const raised = localStackedPosition(model, id, desired, Math.max(fromY, preferredY));
   if (targetY === undefined && raised.y <= desired.y + EPS) return raised;
   // Stud tips make the broad-phase landing higher than the actual mating
@@ -222,7 +232,6 @@ export function settledDragPosition(model: ImportedModel, id: string, desired: P
   // collision to lift the search into its neighbourhood.
   const snap = snapConnection(model, id, targetY === undefined ? desired : { ...desired, y: preferredY }, preferredY);
   if (!snap || (targetY === undefined && -snap.matrix[7] / 20 > raised.y + EPS)) return raised;
-  const instance = indexFor(model).entries.get(id)?.instance;
   // This helper returns a translation only; never discard a required rotation.
   if (!instance || [0, 1, 2, 4, 5, 6, 8, 9, 10].some(i => Math.abs(snap.matrix[i] - instance.matrix[i]) > EPS)) return raised;
   return { x: snap.matrix[3] / 20, y: -snap.matrix[7] / 20, z: snap.matrix[11] / 20 };
@@ -456,7 +465,22 @@ export interface MagneticLatch {
 }
 export function magneticConstructionTransform(
   model: ImportedModel, id: string, desired: Position3, latch?: MagneticLatch, snapToWholeStudFloor = false,
+  restoreDragSource = false,
 ): { transform: ConnectionTransform; latch?: MagneticLatch } {
+  const instance = restoreDragSource ? indexFor(model).entries.get(id)?.instance : undefined;
+  if (instance && Math.abs(desired.x - instance.matrix[3] / 20) <= EPS &&
+    Math.abs(desired.y + instance.matrix[7] / 20) <= EPS &&
+    Math.abs(desired.z - instance.matrix[11] / 20) <= EPS) {
+    // Settling deliberately chose the exact pre-drag pose. Do not feed it back
+    // through automatic lifting, grid rounding, or a latch on a different part.
+    // This exemption is drag-only; newly inserted parts must still be checked.
+    const contacts = activeConnections(model, id);
+    const transform: ConnectionTransform = {
+      matrix: [...instance.matrix], contacts,
+      status: contacts.length ? "candidate" : hasUsableConnections(model, id) ? "unconnected" : "no-data",
+    };
+    return { transform };
+  }
   if (latch?.model === model && latch.id === id) {
     const matrix = latch.transform.matrix;
     const distance = Math.hypot(desired.x - matrix[3] / 20, desired.z - matrix[11] / 20);

@@ -698,7 +698,7 @@ export function BuilderCanvas({
   const [autoSelectAfterPlacement, setAutoSelectAfterPlacement] = useState(false);
   const autoSelectAfterPlacementRef = useRef(false);
   autoSelectAfterPlacementRef.current = autoSelectAfterPlacement;
-  const [moveConnectedAbove, setMoveConnectedAbove] = useState(true);
+  const [moveConnectedAbove, setMoveConnectedAbove] = useState(false);
   const [multiSelectOnTap, setMultiSelectOnTap] = useState(false);
   useEffect(() => {
     if (!toggleToast) return;
@@ -2061,8 +2061,8 @@ export function BuilderCanvas({
         }
         const requested = { ...drag.destination, y: drag.destination.y - offset };
         const magnetic = onConstructionFloor
-          ? magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, true)
-          : magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch);
+          ? magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, true, true)
+          : magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, false, true);
         drag.magneticLatch = magnetic.latch;
         const result = magnetic.transform;
         drag.connection = result;
