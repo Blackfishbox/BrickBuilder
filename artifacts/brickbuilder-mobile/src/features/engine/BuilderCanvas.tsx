@@ -44,7 +44,7 @@ import { importedSelectionBounds, pickSoftwareInstance } from "./imported-select
 import { createSoftwareScene, updateSoftwareScene, previewSoftware, previewSoftwareTranslation, restoreSoftware, applySoftwareInstructionFocus, INTERACTIVE_TRIANGLE_BUDGET, type SoftwareScene } from "./software-scene";
 import { InstanceIndex, instanceIndex } from "./instance-index";
 import {
-  activeConnections, magneticConstructionTransform, hasUsableConnections,
+  activeConnections, magneticConstructionTransform, hasUsableConnections, settledDragPosition,
 } from "../connections/engine";
 import { connectedPartsAbove } from "../connections/connected-move";
 import type { MagneticLatch } from "../connections/engine";
@@ -1978,18 +1978,27 @@ export function BuilderCanvas({
     };
     const resolveDrag = (drag: DragCandidate) => {
       if (!drag.destination || !drag.needsSnap) return;
+      let onConstructionFloor = false;
       if (drag.matrix && propsRef.current.imported) {
         const offset = importedOffsetRef.current;
         const instance = propsRef.current.imported.instances.find(item => item.id === drag.id);
         const bounds = stackingBounds(propsRef.current.imported).get(drag.id);
         const originY = instance ? -instance.matrix[7] / 20 + offset : drag.origin.y;
-        // Recompute from the visible floor, not the height where this drag
-        // began. Otherwise a previously stacked part stays suspended on release.
+        // Settle toward the floor from the original height, including raised
+        // supports with empty space underneath (for example a vehicle roof).
         if (instance && bounds && !instance.tiltX && !instance.tiltZ) {
-          drag.destination.y = originY - bounds.min.y - offset;
+          const modelOriginY = originY - offset;
+          const floorPosition = modelOriginY - bounds.min.y;
+          drag.destination = settledDragPosition(propsRef.current.imported, drag.id, {
+            ...drag.destination,
+            y: floorPosition,
+          }, modelOriginY);
+          drag.destination.y += offset;
+          onConstructionFloor = true;
+        } else {
+          onConstructionFloor = !!bounds &&
+            Math.abs(bounds.min.y + offset + drag.destination.y - originY) < 0.05;
         }
-        const onConstructionFloor = !!bounds &&
-          Math.abs(bounds.min.y + offset + drag.destination.y - originY) < 0.05;
         const requested = { ...drag.destination, y: drag.destination.y - offset };
         const magnetic = onConstructionFloor
           ? magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, true)
@@ -2011,7 +2020,7 @@ export function BuilderCanvas({
         if (brick && originalBounds && !brick.tiltX && !brick.tiltZ) {
           drag.destination.y = brick.y - originalBounds.min.y;
         }
-        const onConstructionFloor = !!originalBounds &&
+        onConstructionFloor = !!originalBounds &&
           Math.abs(originalBounds.min.y + drag.destination.y - drag.origin.y) < 0.05;
         if (brick && onConstructionFloor) {
           drag.destination.x = snapFloorCoordinate(drag.destination.x, originalBounds!.min.x, brick.x);

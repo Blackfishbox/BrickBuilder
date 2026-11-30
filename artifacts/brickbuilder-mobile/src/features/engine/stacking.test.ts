@@ -7,12 +7,41 @@ import { Matrix4 } from "three";
 import { importedCollisionQuery, importedPartsOverlap } from "./imported-collision";
 import { compilePart, installCompiledPart, reuseGeometryCache } from "./ldraw-geometry";
 import { collisionFixture, hollowCup, identity, solidBox } from "./stacking-fixtures";
-import { constructionTransform } from "../connections/engine";
+import { constructionTransform, settledDragPosition } from "../connections/engine";
 
 const box = (x: number, y: number, z: number, height = 1.2) =>
   new Box3(new Vector3(x, y, z), new Vector3(x + 1, y + height, z + 1));
 
 describe("conservative automatic stacking", () => {
+  it("returns a thin dragged tile to a raised roof after crossing empty space", () => {
+    const model = collisionFixture({
+      "roof.dat": solidBox([-2, -0.4, -2], [2, 0, 2]),
+      "tile.dat": solidBox([-0.5, -0.4, -2], [0.5, 0, 2]),
+    }, ["roof.dat", "tile.dat"]);
+    model.instances[0].matrix[7] = -56;
+    model.instances[1].matrix[7] = -64;
+    const id = model.instances[1].id;
+    const source = JSON.stringify(model);
+    const floor = { x: 0, y: 0.4, z: 0 };
+    expect(settledDragPosition(model, id, floor, 3.2).y).toBeCloseTo(3.2);
+    expect(settledDragPosition(model, id, { ...floor, x: 8 }, 3.2).y).toBeCloseTo(0.4);
+    const returned = settledDragPosition(model, id, floor, 3.2);
+    expect(-constructionTransform(model, id, returned).matrix[7] / 20).toBeCloseTo(3.2);
+    expect(JSON.stringify(model)).toBe(source);
+  });
+  it("does not land on a bounding-box-only shelf or an unrelated overhead roof", () => {
+    const model = collisionFixture({
+      "cup.dat": solidBox([-2, -3, -2], [-1, 0, 2]) + "\n" + solidBox([1, -3, -2], [2, 0, 2]),
+      "tile.dat": solidBox([-0.2, -0.4, -0.2], [0.2, 0, 0.2]),
+    }, ["cup.dat", "tile.dat"]);
+    // The space between two walls must not become a solid shelf.
+    const id = model.instances[1].id;
+    expect(settledDragPosition(model, id, { x: 0, y: 0.4, z: 0 }, 3.4).y).toBeCloseTo(0.4);
+    model.instances[0].matrix[7] = -120;
+    // A new immutable model invalidates the bounds/index caches.
+    const elevated = { ...model, instances: model.instances.map(instance => ({ ...instance, matrix: [...instance.matrix] as typeof instance.matrix })) };
+    expect(settledDragPosition(elevated, id, { x: 0, y: 0.4, z: 0 }, 3.4).y).toBeCloseTo(0.4);
+  });
   it("raises overlapping parts above a stack", () => {
     expect(liftOverlaps(box(0, 0, 0), [box(0, 1.2, 0), box(0, 0, 0)])).toBeCloseTo(2.4);
   });

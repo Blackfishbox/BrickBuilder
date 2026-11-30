@@ -192,7 +192,7 @@ function boundsIndex(model: ImportedModel) {
   }
   boundsCaches.set(model, index); return index;
 }
-function localStackedPosition(model: ImportedModel, id: string, desired: Position3): Position3 {
+function localStackedPosition(model: ImportedModel, id: string, desired: Position3, settleFromY?: number): Position3 {
   const entry = indexFor(model).entries.get(id);
   const source = stackingBounds(model).get(id);
   const instance = entry?.instance;
@@ -205,7 +205,12 @@ function localStackedPosition(model: ImportedModel, id: string, desired: Positio
   for (let x = loX; x <= hiX; x++) for (let z = loZ; z <= hiZ; z++)
     for (const otherId of bounds.columns.get(`${x}:${z}`) ?? []) if (otherId !== id) ids.add(otherId);
   ids.delete(id);
-  return stackedPosition(model, id, desired, ids);
+  return stackedPosition(model, id, desired, ids, settleFromY);
+}
+
+/** Settle a dragged part through its original height using the cached X/Z index. */
+export function settledDragPosition(model: ImportedModel, id: string, desired: Position3, fromY: number): Position3 {
+  return localStackedPosition(model, id, desired, fromY);
 }
 function allContacts(moving: Connector[], nearby: Entry[], id: string, state: Contact["state"]): Contact[] {
   const result: Contact[] = [];

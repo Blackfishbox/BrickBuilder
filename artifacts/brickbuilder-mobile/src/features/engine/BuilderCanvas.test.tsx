@@ -2840,7 +2840,7 @@ describe("frame-coalesced drag transactions", () => {
     const destination = onMove.mock.calls[0][1];
     expect(destination.x * 2).toBe(Math.round(destination.x * 2));
     expect(destination.z * 2).toBe(Math.round(destination.z * 2));
-    expect(destination.y).toBeCloseTo(0);
+    expect(destination.y).toBeCloseTo(1);
     expect(observed.scene!.positions).toEqual(original);
     expect(observed.preparations).toBe(1);
   });
@@ -2890,7 +2890,7 @@ describe("frame-coalesced drag transactions", () => {
     pointer("pointermove", empty.x, empty.y);
     flushFrame();
     const floorResult = search.mock.results.at(-1)!.value.transform.matrix;
-    expect(-floorResult[7] / 20).toBeCloseTo(0);
+    expect(-floorResult[7] / 20).toBeCloseTo(1);
     pointer("pointerup", empty.x, empty.y);
     expect(onMove).toHaveBeenCalledOnce();
     expect(onMove.mock.calls[0][2]).toEqual(floorResult);

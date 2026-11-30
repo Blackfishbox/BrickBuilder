@@ -73,7 +73,7 @@ export function liftOverlaps(moving: Box3, obstacles: Iterable<Box3>): number {
   return lift;
 }
 
-export function stackedPosition(model: ImportedModel, id: string, position: Position3, candidateIds?: Iterable<string>): Position3 {
+export function stackedPosition(model: ImportedModel, id: string, position: Position3, candidateIds?: Iterable<string>, settleFromY?: number): Position3 {
   const instance = stackingInstances(model).get(id);
   const boxes = stackingBounds(model), source = boxes.get(id);
   if (!instance || !source) return position;
@@ -93,6 +93,32 @@ export function stackedPosition(model: ImportedModel, id: string, position: Posi
   const proposed = [...instance.matrix] as Affine;
   proposed[3] = position.x * 20; proposed[11] = position.z * 20;
   const overlaps = importedCollisionQuery(model);
+  let foundSettlingSupport = false;
+  if (settleFromY !== undefined && settleFromY > position.y + 0.0001) {
+    // Descend from the original drag height, rather than checking only the
+    // floor volume. A car roof may have nothing solid directly beneath it.
+    // Include the part's full original height: studs can project into the
+    // underside without exceeding the original top of the dragged tile.
+    const ceiling = moved.max.y + Math.max(0, settleFromY - position.y);
+    const supports = candidates.filter(({ box }) =>
+      box.max.y > moved.min.y + 0.0001 && box.max.y <= ceiling + 0.0001,
+    ).sort((a, b) => b.box.max.y - a.box.max.y);
+    for (const obstacle of supports) {
+      const height = obstacle.box.max.y - moved.min.y;
+      // Test just inside the surface: an AABB alone would turn holes and
+      // hollow interiors into solid shelves.
+      const penetration = Math.min(0.01, (obstacle.box.max.y - obstacle.box.min.y) / 2);
+      proposed[7] = -(position.y + height - penetration) * 20;
+      if (overlaps(instance.reference, proposed, obstacle.instance.reference, obstacle.instance.matrix) !== "clear") {
+        lift = height;
+        foundSettlingSupport = true;
+        break;
+      }
+    }
+    // No real support along the descent path: preserve the existing
+    // collision/snapping resolution rather than inventing a shelf from bounds.
+    if (!foundSettlingSupport) return position;
+  }
   for (let i = 0; i < candidates.length; i++) {
     const obstacle = candidates[i];
     if (moved.min.y + lift >= obstacle.box.max.y - 0.0001 || moved.max.y + lift <= obstacle.box.min.y + 0.0001) continue;
