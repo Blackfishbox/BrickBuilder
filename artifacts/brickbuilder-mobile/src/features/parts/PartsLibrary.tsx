@@ -7,6 +7,8 @@ import CatalogPanel from "../catalog/CatalogPanel";
 import PartThumbnail from "./PartThumbnail";
 import CatalogPartSearch from "./CatalogPartSearch";
 import PartPlacementControl from "./PartPlacementControl";
+import InventoryThumbnail from "../inventory/InventoryThumbnail";
+import { readRecentParts, rememberRecentPart } from "./recent-parts";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { Locale } from "@/i18n/messages";
 
@@ -55,6 +57,33 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
   const [searchError, setSearchError] = useState('');
   const [searchNonce, setSearchNonce] = useState(0);
   const [installedIds, setInstalledIds] = useState<ReadonlySet<string>>(new Set());
+  const [recentParts, setRecentParts] = useState(readRecentParts);
+  const [selectionPending, setSelectionPending] = useState(false);
+  const [localSelectionError, setLocalSelectionError] = useState("");
+  const remember = (part: LibraryPart) => {
+    const recent = rememberRecentPart(part);
+    if (mountedRef.current) setRecentParts(recent);
+  };
+  const selectPart = async (part: LibraryPart) => {
+    const result = await onSelect(part);
+    if (result !== false) remember(part);
+    return result;
+  };
+  const choosePart = async (part: LibraryPart) => {
+    setSelectionPending(true);
+    setLocalSelectionError("");
+    try { await selectPart(part); }
+    catch (error) {
+      if (mountedRef.current) setLocalSelectionError(errorText(error, t("catalog.prepareGeometryFailed")));
+    } finally {
+      if (mountedRef.current) setSelectionPending(false);
+    }
+  };
+  const placeParts = onPlaceQuantity ? async (part: LibraryPart, quantity: number) => {
+    const result = await onPlaceQuantity(part, quantity);
+    if (result !== false) remember(part);
+    return result;
+  } : undefined;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -239,6 +268,21 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
   );
   return (
     <section className="plib" aria-labelledby="plib-title" data-testid="parts-library">
+      {recentParts.length > 0 && <section className="plib-recent" aria-labelledby="plib-recent-title">
+        <h4 id="plib-recent-title">{t("parts.recent")}</h4>
+        <ul className="plib-recent-list">
+          {recentParts.map(part => <li key={part.ldrawId}>
+            <button type="button" className="plib-recent-part" disabled={loading || selectionPending}
+              aria-label={t("parts.selectPart", { name: part.name, id: part.ldrawId })}
+              title={`${part.ldrawId} · ${part.name}`} onClick={() => void choosePart(part)}
+              aria-pressed={selectedPartId === part.ldrawId} data-testid={`button-recent-part-${part.ldrawId}`}>
+              <InventoryThumbnail ldrawId={part.ldrawId} color={selectedColor} colorCode={selectedColorCode} />
+              <span>{part.ldrawId}</span>
+            </button>
+          </li>)}
+        </ul>
+      </section>}
+      {localSelectionError && <p className="plib-error" role="alert">{localSelectionError}</p>}
       <div className="plib-search-row">
         <label className="search-field plib-search">
           <Search size={16} />
@@ -299,15 +343,15 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
             <button
               type="button"
               className={`drawer-piece plib-part ${selectedPartId === part.ldrawId ? 'chosen' : ''}`}
-              disabled={loading}
-              onClick={() => onSelect(part)}
+              disabled={loading || selectionPending}
+              onClick={() => void choosePart(part)}
               aria-label={t('parts.selectPart', { name: part.name, id: part.ldrawId })}
               data-testid={`button-library-part-${part.ldrawId}`}
             >
               {body}
               {selectedPartId === part.ldrawId ? <Check size={17} className="chosen-check" /> : <Plus size={17} className="add-glyph" />}
             </button>
-            {onPlaceQuantity && <PartPlacementControl part={part} disabled={loading} onPlace={onPlaceQuantity} />}
+            {placeParts && <PartPlacementControl part={part} disabled={loading} onPlace={placeParts} />}
             </div>
           );
         })}
@@ -319,7 +363,7 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
       )}
       <CatalogPartSearch query={query} category={category} installedIds={installedIds}
         color={selectedColor} colorCode={selectedColorCode} loading={loading} selectionError={selectionError}
-        onSelect={onSelect} onPlaceQuantity={onPlaceQuantity} />
+        onSelect={selectPart} onPlaceQuantity={placeParts} />
       {libraryDetails}
     </section>
   );

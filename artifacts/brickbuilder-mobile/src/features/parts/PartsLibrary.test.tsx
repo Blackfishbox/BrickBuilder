@@ -6,11 +6,13 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { builderDatabase } from "@/storage/database";
 import PartsLibrary from "./PartsLibrary";
+import { readRecentParts } from "./recent-parts";
 
 vi.mock("../catalog/CatalogPanel", () => ({ default: () => null }));
 
 afterEach(async () => {
   vi.unstubAllGlobals();
+  localStorage.clear();
   await builderDatabase.delete();
 });
 
@@ -50,8 +52,22 @@ it("automatically shows offline parts, bounds rendered results, filters categori
     });
     await act(async () => host.querySelector<HTMLButtonElement>(".plib-part")!.click());
     expect(select).toHaveBeenCalledWith(expect.objectContaining({ category: "Fliesen", packageId: "ldraw-default-tiles" }));
+    const chosen = readRecentParts()[0];
+    const recent = host.querySelector<HTMLButtonElement>(`[data-testid="button-recent-part-${chosen.ldrawId}"]`)!;
+    expect(recent).not.toBeNull();
+    expect(Boolean(recent.compareDocumentPosition(searchInput) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    await act(async () => recent.click());
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(readRecentParts()).toHaveLength(1);
+    select.mockReturnValueOnce(false);
+    const second = host.querySelectorAll<HTMLButtonElement>(".plib-part")[1];
+    await act(async () => second.click());
+    expect(readRecentParts()).toHaveLength(1);
     expect(host.textContent).toContain("Offline");
     expect(host.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => root.render(null));
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={select} />));
+    expect(host.querySelector(`[data-testid="button-recent-part-${chosen.ldrawId}"]`)).not.toBeNull();
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -91,6 +107,7 @@ it("lets the user choose a quantity and place that many local parts", async () =
     });
     await act(async () => button.click());
     expect(place).toHaveBeenCalledWith(expect.objectContaining({ ldrawId: "3001" }), 6);
+    expect(readRecentParts()[0].ldrawId).toBe("3001");
   } finally {
     await act(async () => root.unmount());
     host.remove();
