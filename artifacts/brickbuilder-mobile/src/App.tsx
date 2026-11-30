@@ -494,9 +494,8 @@ function App() {
   useLayoutEffect(() => {
     if (!colorsOpen) return;
     const drawer = colorDrawerRef.current;
-    const search = drawer?.querySelector<HTMLElement>('input[type="search"]');
     const closeButton = drawer?.querySelector<HTMLElement>('.drawer-heading .icon-button');
-    (search ?? closeButton)?.focus();
+    closeButton?.focus();
   }, [colorsOpen]);
 
   useLayoutEffect(() => {

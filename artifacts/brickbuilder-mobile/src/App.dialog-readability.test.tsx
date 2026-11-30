@@ -514,7 +514,7 @@ it("keeps keyboard focus visible in the parts drawer and restores its opener on 
   expect(documentRef.activeElement).toBe(opener);
 });
 
-it("focuses the color search and restores its opener after Escape", async () => {
+it("keeps the color search unfocused on open and restores its opener after Escape", async () => {
   const container = await mount("light", false, "en", { viewport: { width: 320, height: 280 } });
   const opener = container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-colors"]')!;
   opener.focus();
@@ -522,11 +522,13 @@ it("focuses the color search and restores its opener after Escape", async () => 
 
   const drawer = container.querySelector<HTMLElement>('[data-testid="drawer-colors"]')!;
   const search = drawer.querySelector<HTMLInputElement>('[data-testid="color-search"]')!;
+  const closeButton = drawer.querySelector<HTMLButtonElement>('[data-testid="button-close-colors"]')!;
   const colorOption = drawer.querySelector<HTMLButtonElement>('[data-testid="mobile-color-option"]')!;
   const scrollIntoView = vi.fn();
   colorOption.scrollIntoView = scrollIntoView;
 
-  expect(documentRef.activeElement).toBe(search);
+  expect(documentRef.activeElement).toBe(closeButton);
+  expect(documentRef.activeElement).not.toBe(search);
   colorOption.focus();
   expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   expect(editorCss).toMatch(/\.color-drawer\s*\{[^}]*overflow-y:\s*auto/);
