@@ -310,7 +310,10 @@
   border-color: hsl(var(--border));
   color: hsl(var(--foreground));
 }
-.dark .fmt-drawer .fmt-warn { background: hsl(44 42% 20%); color: hsl(44 80% 78%); }
+.dark .fmt-drawer .fmt-warn {
+  background: hsl(222 40% 13%); border: 1px solid hsl(216 35% 30%);
+  color: hsl(204 48% 88%);
+}
 .dark .fmt-drawer .fmt-error { background: hsl(8 38% 22%); color: hsl(8 80% 82%); }
 .dark .plib :is(.plib-head h3, .plib-pkg-copy strong, .plib-doc summary,
   .plib-catalog-row small, .plib-catalog-row label, .plib-details summary) {
@@ -395,7 +398,9 @@
 .dark .sm-drawer .sm-danger { background: hsl(8 38% 22%); color: hsl(8 80% 82%); border-color: hsl(8 35% 34%); }
 .dark .canvas-part-error { background: hsl(var(--card)); color: hsl(var(--destructive)); }
 .dark .inventory-mode-banner { background: hsl(164 35% 23%); color: hsl(40 28% 91%); }
-.dark .ins-shell .ins-note { background: hsl(44 35% 19%); color: hsl(44 65% 78%); border-color: hsl(44 30% 34%); }
+.dark .ins-shell .ins-note {
+  background: hsl(222 40% 13%); color: hsl(204 48% 88%); border-color: hsl(216 35% 30%);
+}
 .dark .ins-shell .ins-banner.is-error,
 .dark .ins-shell .sle-status { background: hsl(8 38% 22%); color: hsl(8 80% 82%); }
 .dark .ins-strip button.is-active small { color: hsl(var(--primary-foreground)); }

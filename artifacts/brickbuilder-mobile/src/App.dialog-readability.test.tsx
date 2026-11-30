@@ -1497,6 +1497,14 @@ it("keeps dark inventory errors and storage details on readable theme tokens", (
   expect(darkThemeCss).toMatch(/\.dark \.fmt-drawer :is\(input, select, textarea\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
 });
 
+it("uses deep brand navy for dark import and instruction notices", () => {
+  expect(darkThemeCss).toMatch(/\.dark \.fmt-drawer \.fmt-warn\s*\{[^}]*background:\s*hsl\(222 40% 13%\)/s);
+  expect(formatDialogCss).toMatch(/\.dark \.fmt-offline-warning\s*\{[^}]*background:\s*hsl\(222 40% 13%\)/s);
+  expect(formatDialogCss).toMatch(/\.dark \.fmt-offline-warning svg\s*\{[^}]*color:\s*hsl\(var\(--primary\)\)/s);
+  expect(darkThemeCss).toMatch(/\.dark \.ins-shell \.ins-note\s*\{[^}]*background:\s*hsl\(222 40% 13%\)/s);
+  expect(darkThemeCss).not.toMatch(/\.dark \.(fmt-warn|ins-note)[^{]*\{[^}]*background:\s*hsl\(44/);
+});
+
 it("uses dark surfaces for sticky format and storage areas without changing light mode", () => {
   expect(cssRule(formatDialogCss, ".fmt-drawer .drawer-heading").background).toBe("#faf8f0");
   expect(cssRule(formatDialogCss, ".dark .fmt-drawer .drawer-heading").background).toBe("hsl(var(--card))");
