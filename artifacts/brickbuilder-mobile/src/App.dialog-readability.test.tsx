@@ -7,6 +7,7 @@ import App from "./App";
 import { I18nProvider, LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
 import { createEmptyDocument } from "@/features/editor/model";
 import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "@/features/engine/gesture-guide";
+import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { parseInventory } from "@/features/inventory/import";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
 import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
@@ -1386,7 +1387,10 @@ it("places the Premium purchase directly below privacy only for non-premium Andr
   const privacy = container.querySelector('[data-testid="button-open-privacy"]')!;
   const purchase = container.querySelector('[data-testid="button-open-premium"]')!;
   expect(privacy.nextElementSibling).toBe(purchase);
-  expect(privacy.querySelector("svg")?.classList.contains("lucide-scale")).toBe(true);
+  expect(privacy.querySelector("svg")?.classList.contains("lucide-shield-check")).toBe(true);
+  const privacyHelpItem = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons)
+    .find(item => item.title === "project.privacy");
+  expect(privacyHelpItem?.icon).toBe(CONTROL_SYMBOLS.privacy);
   expect(purchase.querySelector("svg")?.classList.contains("lucide-star")).toBe(true);
   expect(purchase.textContent).toContain("Premium kaufen");
   premium.active = true;

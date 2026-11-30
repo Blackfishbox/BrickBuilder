@@ -22,7 +22,7 @@ import {
   Plus,
   Rotate3d,
   Save,
-  Scale,
+  ShieldCheck,
   Sun,
   Trash2,
   TriangleAlert,
@@ -86,6 +86,6 @@ export const CONTROL_SYMBOLS = {
   exportProject: FileDown,
   instructions: PackageOpen,
   storage: HardDrive,
-  privacy: Scale,
+  privacy: ShieldCheck,
   language: Languages,
 } satisfies Record<string, ControlSymbol>;
