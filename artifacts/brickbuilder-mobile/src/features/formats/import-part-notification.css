@@ -57,10 +57,11 @@
 .import-part-notification small { font-size: 11px; }
 
 .dark .import-part-notification {
-  color: #f3dfb3;
-  background: #3a3020;
-  border-color: #946b34;
+  color: hsl(204 48% 88%);
+  background: hsl(222 40% 13%);
+  border-color: hsl(216 35% 30%);
 }
-.dark .import-part-notification li { border-top-color: #946b3480; }
+.dark .import-part-notification-heading > svg { color: hsl(var(--primary)); }
+.dark .import-part-notification li { border-top-color: hsl(216 35% 30% / .65); }
 .dark .import-part-notification button:focus-visible,
-.dark .import-part-notification ul:focus-visible { outline-color: #f0b759; }
+.dark .import-part-notification ul:focus-visible { outline-color: hsl(var(--primary)); }
