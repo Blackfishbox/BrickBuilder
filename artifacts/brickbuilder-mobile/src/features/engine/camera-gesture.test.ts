@@ -25,8 +25,19 @@ describe("camera fitting help", () => {
     });
     expect(catalogs.en["canvas.fitModel"]).toBe("Fit model in view");
     expect(catalogs.en["help.button.fitModel.description"]).toContain("whole model");
+    expect(catalogs.en["help.button.fitModel.description"]).toContain("selected part");
     expect(catalogs.de["canvas.fitModel"]).toBe("Modell einpassen");
-    expect(catalogs.de["help.button.fitModel.description"]).toContain("gesamte Modell");
+    expect(catalogs.de["help.button.fitModel.description"]).toContain("ausgewählten Teilen");
+    expect(catalogs.de["help.button.fitModel.description"]).toContain("Ohne Auswahl");
+  });
+
+  it("lists workspace controls in their visual interface order", () => {
+    const workspace = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.workspace")!;
+    expect(workspace.buttons.map(button => button.title)).toEqual([
+      "canvas.thickEdges", "history.undo", "history.redo",
+      "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
+      "canvas.fitModel", "editor.colorMode", "editor.partsTool",
+    ]);
   });
 });
 

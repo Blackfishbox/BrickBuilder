@@ -58,15 +58,15 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
   {
     title: "help.section.workspace",
     buttons: [
-      { icon: CONTROL_SYMBOLS.fitModel, title: "canvas.fitModel", description: "help.button.fitModel.description" },
       { icon: CONTROL_SYMBOLS.edges, title: "canvas.thickEdges", description: "help.button.edges.description" },
       { icon: CONTROL_SYMBOLS.undo, title: "history.undo", description: "help.button.undo.description" },
       { icon: CONTROL_SYMBOLS.redo, title: "history.redo", description: "help.button.redo.description" },
-      { icon: CONTROL_SYMBOLS.colorMode, title: "editor.colorMode", description: "help.button.color.description" },
-      { icon: CONTROL_SYMBOLS.partsTool, title: "editor.partsTool", description: "help.button.parts.description" },
       { icon: CONTROL_SYMBOLS.connections, title: "canvas.showConnections", description: "help.button.connections.description" },
       { icon: CONTROL_SYMBOLS.collisions, title: "canvas.showCollisionWarning", description: "help.button.collision.description" },
       { icon: CONTROL_SYMBOLS.floatingParts, title: "canvas.showFloatingWarning", description: "help.button.floating.description" },
+      { icon: CONTROL_SYMBOLS.fitModel, title: "canvas.fitModel", description: "help.button.fitModel.description" },
+      { icon: CONTROL_SYMBOLS.colorMode, title: "editor.colorMode", description: "help.button.color.description" },
+      { icon: CONTROL_SYMBOLS.partsTool, title: "editor.partsTool", description: "help.button.parts.description" },
     ],
   },
   {

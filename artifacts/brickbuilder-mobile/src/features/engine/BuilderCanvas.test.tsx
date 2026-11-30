@@ -3038,7 +3038,7 @@ describe("frame-coalesced drag transactions", () => {
     const brick: Brick = {
       id: "distant-local-part", type: "brick-2x4", color: "#B40000", x: 60, y: 0, z: -20, rotation: 0,
     };
-    await act(async () => root.render(<BuilderCanvas {...props} bricks={[brick]} onViewCameraChange={onViewCameraChange} />));
+    await act(async () => root.render(<BuilderCanvas {...props} bricks={[brick]} selectedId={null} selectedIds={[]} onViewCameraChange={onViewCameraChange} />));
 
     const button = element.querySelector<HTMLButtonElement>("[data-testid='button-fit-model']")!;
     expect(button).toBeDefined();
@@ -3153,5 +3153,56 @@ describe("fitBoundsToView", () => {
     expect(state.distance).toBeCloseTo(radius / Math.sin(halfHorizontal) * 1.08);
     expect(camera.far).toBeGreaterThan(state.distance);
     expect(camera.position.distanceTo(state.target)).toBeCloseTo(state.distance);
+  });
+
+  it("fits the selected brick, multiple selected bricks, or the full model without a selection", async () => {
+    const bricks: Brick[] = [
+      { id: "left", type: "brick-2x4", color: "#B40000", x: -20, y: 0, z: 0, rotation: 0 },
+      { id: "selected", type: "brick-2x2", color: "#0033aa", x: 10, y: 0, z: 0, rotation: 0 },
+      { id: "right", type: "brick-2x4", color: "#B40000", x: 50, y: 0, z: 0, rotation: 0 },
+    ];
+    const props = {
+      projectId: "fit-selection-test", bricks, selectedId: "selected", selectedIds: ["selected"],
+      selectedType: "brick-2x2" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    await act(async () => { await vi.waitFor(() => expect(host.querySelector('[data-testid="button-fit-model"]')).toBeDefined()); });
+    const fit = () => act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-fit-model"]')!.click());
+
+    fit();
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(10);
+    expect(observed.cameraPose!.target[1]).toBeCloseTo(0.6);
+
+    act(() => root.render(<BuilderCanvas {...props} selectedIds={["left", "right"]} />));
+    fit();
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(15);
+
+    act(() => root.render(<BuilderCanvas {...props} selectedId={null} selectedIds={[]} />));
+    fit();
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(15);
+  });
+
+  it("fits selected imported parts in scene coordinates", async () => {
+    const model = connectionFixture([partLine("3003"), partLine("3003", 400)].join("\n"));
+    const id = model.instances[1].id;
+    act(() => root.render(<BuilderCanvas projectId="fit-imported-selection" bricks={[]} imported={model}
+      selectedId={id} selectedIds={[model.instances[0].id, id]} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+      onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    await act(async () => { await vi.waitFor(() => expect(observed.scene?.instanceBounds.has(id)).toBe(true)); });
+    const fit = host.querySelector<HTMLButtonElement>('[data-testid="button-fit-model"]')!;
+    act(() => fit.click());
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(10);
+    const groupDistance = observed.cameraPose!.distance;
+
+    act(() => root.render(<BuilderCanvas projectId="fit-imported-selection" bricks={[]} imported={model}
+      selectedId={id} selectedIds={[id]} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+      onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    act(() => fit.click());
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(20);
+    expect(observed.cameraPose!.target[1]).toBeCloseTo(0.7);
+    expect(groupDistance).toBeGreaterThan(observed.cameraPose!.distance);
   });
 });

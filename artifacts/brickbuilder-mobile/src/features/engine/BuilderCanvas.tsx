@@ -948,12 +948,43 @@ export function BuilderCanvas({
     const camera = cameraRef.current;
     if (!camera) return;
 
+    const current = propsRef.current;
     const bounds = new Box3();
-    for (const brick of propsRef.current.bricks) bounds.union(brickConstructionBounds(brick));
-    const currentImported = propsRef.current.imported;
+    const selectedIds = new Set(current.selectedIds?.length
+      ? current.selectedIds
+      : current.selectedId ? [current.selectedId] : []);
+    if (selectedIds.size) {
+      for (const brick of current.bricks) {
+        if (selectedIds.has(brick.id)) bounds.union(brickConstructionBounds(brick));
+      }
+      const selectedImported = current.imported &&
+        sceneModelRef.current === current.imported &&
+        sceneProjectRef.current === current.projectId;
+      if (selectedImported && current.imported) {
+        for (const id of selectedIds) {
+          if (!current.imported.instances.some(instance => instance.id === id)) continue;
+          const webglBounds = importedRootRef.current
+            ? importedSelectionBounds(importedRootRef.current, id)
+            : null;
+          const softwareBounds = !webglBounds
+            ? softwareSceneRef.current?.instanceBounds.get(id)?.clone()
+            : null;
+          if (webglBounds) bounds.union(webglBounds);
+          else if (softwareBounds) bounds.union(softwareBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
+          else {
+            const sourceBounds = stackingBounds(current.imported).get(id)?.clone();
+            if (sourceBounds) bounds.union(sourceBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
+          }
+        }
+      }
+    }
+    if (bounds.isEmpty()) {
+      for (const brick of current.bricks) bounds.union(brickConstructionBounds(brick));
+    }
+    const currentImported = current.imported;
     if (currentImported && sceneModelRef.current === currentImported &&
       sceneProjectRef.current === propsRef.current.projectId && importedBoundsRef.current) {
-      bounds.union(importedBoundsRef.current);
+      if (!selectedIds.size || bounds.isEmpty()) bounds.union(importedBoundsRef.current);
     }
     if (bounds.isEmpty()) return;
 
