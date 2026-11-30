@@ -1073,6 +1073,7 @@ it("opens colors from the selected-part preview and number", async () => {
   const button = container.querySelector<HTMLButtonElement>('[data-testid="mobile-selected-part-color"]')!;
   expect(button.textContent).toContain("3003");
   expect(button.querySelector(".mobile-selected-brick-preview")).not.toBeNull();
+  expect(editorCss).toMatch(/\.mobile-selection-actions \.mobile-selection-label\s*\{[^}]*display:\s*flex[^}]*flex-flow:\s*row nowrap/s);
   await act(async () => button.click());
   expect(container.querySelector('[data-testid="drawer-colors"]')).not.toBeNull();
 
