@@ -1551,7 +1551,13 @@ export function BuilderCanvas({
         refreshConstructionAreaRef.current?.();
         return;
       }
-      if (!sameModel && reduceMotion) playModelLoadedSound();
+      if (!sameModel) {
+        if (imported.instances.length <= 20) {
+          if (!propsRef.current.muteModelLoadSound) playSoundEffect("brickPlacement");
+        } else if (reduceMotion) {
+          playModelLoadedSound();
+        }
+      }
       let lastProgress = 0;
       const progress = (stage: MessageId) => (completed: number, total: number) => {
         if (controller.signal.aborted || performance.now() - lastProgress < 80) return;
@@ -1624,7 +1630,7 @@ export function BuilderCanvas({
       refreshConnections();
       setSceneStatus(null);
       invalidatorRef.current?.();
-      if (!sameModel && !reduceMotion) {
+      if (!sameModel && !reduceMotion && imported.instances.length > 20) {
         const index = root ? instanceIndex(root) : undefined;
         const animationParts: AssemblyAnimationPart[] = [];
         for (const instance of imported.instances) {
