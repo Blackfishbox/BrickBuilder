@@ -8,7 +8,7 @@ import { instructionPdfChunks } from "./pdf-output";
 import type { BuilderDocument } from "../editor/model";
 import { readZip } from "../formats/zip";
 import {
-  instructionPartGroups, instructionStepNumber, type InstructionPart,
+  instructionColorLabel, instructionPartGroups, instructionStepNumber, type InstructionPart,
 } from "./parts";
 import { instructionPartImage } from "./part-images";
 import { studioPartImage } from "./studio-parts-image";
@@ -748,7 +748,11 @@ async function renderStudioPartList(
     const row = index % rows;
     const cellX = left + col * (cellWidth + gap);
     const cellY = contentTop + row * (rowHeight + gap);
-    const imageSize = Math.max(1, Math.min(24, cellWidth - 1, rowHeight - 4));
+    const colorLines = pdf.splitTextToSize(instructionColorLabel(entry.colorName), Math.max(1, cellWidth - 2)) as string[];
+    const labelFontSize = 5;
+    const labelLineHeight = labelFontSize * 1.15 * 25.4 / 72;
+    const textReserve = labelLineHeight * (colorLines.length + 1) + 3.5;
+    const imageSize = Math.max(1, Math.min(24, cellWidth - 1, rowHeight - textReserve));
     const imageX = cellX + (cellWidth - imageSize) / 2, imageY = cellY;
     try {
       const image = await renderPart(document, entry, signal ?? new AbortController().signal);
@@ -767,7 +771,12 @@ async function renderStudioPartList(
     const axle = entry.kind === "imported" && instructionAxle(document, entry.part.reference);
     withTextOpacity(pdf, style.font.color, () =>
       pdf.text(`${entry.count}x${axle && axle.length ? ` · ${axle.length}` : ""}`,
-      cellX + 1, imageY + imageSize + 3, { maxWidth: cellWidth }));
+      cellX + cellWidth / 2, imageY + imageSize + 1.5, { align: "center", maxWidth: cellWidth }));
+    pdf.setFont(style.font.family, "normal");
+    pdf.setFontSize(labelFontSize);
+    withTextOpacity(pdf, style.font.color, () =>
+      pdf.text(colorLines, cellX + cellWidth / 2, imageY + imageSize + 1.5 + labelLineHeight + 0.5,
+        { align: "center", maxWidth: cellWidth, lineHeightFactor: 1.15 }));
   }
   const overflow = groups.length - shown;
   if (overflow > 0) {

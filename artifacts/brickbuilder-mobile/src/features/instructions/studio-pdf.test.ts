@@ -82,6 +82,21 @@ it("omits an empty Studio parts list instead of drawing its frame or empty-step 
   expect(commands).not.toContain("Keine neuen Teile");
 });
 
+it("prints per-step Studio part colors without underscores", async () => {
+  const { document, renderer } = nativeFixture();
+  const part = document.imported!.instances[0];
+  part.colorCode = "288";
+  part.color = undefined;
+  document.instructions!.studioLayout!.sourceXml = document.instructions!.studioLayout!.sourceXml
+    .replace('<PartsList IsVisible="False"/>', '<PartsList IsVisible="True"/>');
+
+  const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, async () => renderer);
+  const commands = pdfCommands(bytes, true);
+
+  expect(commands).toContain("Dark Green");
+  expect(commands).not.toContain("Dark_Green");
+});
+
 it.each(["normal", "studio"])("omits misleading axle lengths and references for connectors in %s PDFs", async mode => {
   const { document, renderer } = nativeFixture();
   const part = document.imported!.instances[1];
