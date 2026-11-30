@@ -97,6 +97,22 @@ it("prints per-step Studio part colors without underscores", async () => {
   expect(commands).not.toContain("Dark_Green");
 });
 
+it("renders per-step Studio color names centered beneath readable part previews", async () => {
+  const { document, renderer } = nativeFixture();
+  const part = document.imported!.instances[0];
+  part.colorCode = "288";
+  part.color = undefined;
+  document.instructions!.steps[0].partIds = [part.id];
+  document.instructions!.steps[1].partIds = [];
+  document.instructions!.studioLayout!.sourceXml = document.instructions!.studioLayout!.sourceXml
+    .replace('<PartsList IsVisible="False"/>', '<PartsList IsVisible="True"/>');
+
+  const commands = pdfPageCommands(await exportStudioLayoutPDF(document, document.instructions!, {},
+    async () => renderer))[0];
+  expect(commands).toMatch(/\/F\d+ 9 Tf[\s\S]*\(Dark Green\) Tj/);
+  expect(commands).not.toContain("(D) Tj");
+});
+
 it.each(["normal", "studio"])("omits misleading axle lengths and references for connectors in %s PDFs", async mode => {
   const { document, renderer } = nativeFixture();
   const part = document.imported!.instances[1];
@@ -705,24 +721,22 @@ it("moves a Studio parts box away from an overlapping step name", () => {
   expect(partListRect(
     { quadrant: "LeftTop" },
     { quadrant: "LeftTop" },
-    0, 0, 100, 100, 1,
-  )).toEqual([66, 0, 34, 27]);
+    0, 0, 100, 100, 1, 52, 50,
+  )).toEqual([48, 0, 52, 45]);
 });
 
-it("aligns Studio part labels beside the part image and centers both vertically", () => {
-  const cell = studioPartCellLayout(10, 20, 50, 38, 2, 1, 7, 5);
-  const numberLineHeight = 7 * 1.15 * 25.4 / 72;
-  const colorLineHeight = 5 * 1.15 * 25.4 / 72;
-  const labelTop = 20 + (38 - 2 * numberLineHeight - 0.5 - colorLineHeight) / 2;
-  const labelBottom = cell.colorY;
-  const labelCenter = (labelTop + labelBottom) / 2;
-  const imageCenter = cell.imageY + cell.imageSize / 2;
+it("centers Studio color labels beneath the part preview and reserves enough height", () => {
+  const cell = studioPartCellLayout(10, 20, 36, 42, 1, 2, 14, 9);
+  const numberLineHeight = 14 * 1.15 * 25.4 / 72;
+  const colorLineHeight = 9 * 1.15 * 25.4 / 72;
 
-  expect(cell.textX).toBeGreaterThan(cell.imageX + cell.imageSize);
-  expect(cell.textWidth).toBeGreaterThan(0);
-  expect(cell.numberY).toBeCloseTo(labelTop + numberLineHeight, 8);
-  expect(cell.colorY).toBeCloseTo(labelTop + 2 * numberLineHeight + 0.5 + colorLineHeight, 8);
-  expect(labelCenter).toBeCloseTo(imageCenter, 8);
+  expect(cell.imageX + cell.imageSize / 2).toBeCloseTo(cell.textCenterX, 8);
+  expect(cell.imageY).toBeGreaterThan(cell.numberY);
+  expect(cell.colorY).toBeGreaterThan(cell.imageY + cell.imageSize);
+  expect(cell.colorY + colorLineHeight).toBeLessThanOrEqual(62);
+  expect(cell.numberY).toBeCloseTo(20 + numberLineHeight, 8);
+  expect(cell.textX).toBe(11);
+  expect(cell.textWidth).toBe(34);
 });
 
 it("exports the Studio custom paper size using its configured units and orientation", async () => {

@@ -280,7 +280,7 @@ function overlapArea(a: [number, number, number, number], b: [number, number, nu
 /** Studio stacks components in each corner; a parts box must not push its number to another corner. */
 function nativeComponentRects(
   entry: StudioPdfPage["steps"][number], slot: StudioRect, groups: number, scale: number,
-  numberSize: number,
+  numberSize: number, partsStyle: StudioPdfStyles["partsList"],
 ): { parts: StudioRect; number: StudioRect } | undefined {
   const parts = entry.placements.PartsList, number = entry.placements.StepNumber;
   if (!parts || !number || parts.quadrant !== number.quadrant || parts.quadrant === "None") return undefined;
@@ -288,9 +288,15 @@ function nativeComponentRects(
   const padX = (parts.padding?.[0] ?? 8) * scale;
   const padY = (parts.padding?.[1] ?? 8) * scale;
   const available = Math.max(8, width - 2 * padX);
-  const columns = Math.max(1, Math.floor(available / 17));
-  const boxWidth = Math.min(available, Math.max(1, Math.min(groups, columns)) * 21);
-  const boxHeight = Math.min(height * 0.35, Math.max(14, Math.ceil(groups / columns) * 22));
+  const [styleLeft, styleRight, styleBottom, styleTop] = paddingOf(partsStyle, scale);
+  const availableContent = Math.max(1, available - styleLeft - styleRight);
+  const columns = Math.max(1, Math.floor(availableContent / 32));
+  const usedColumns = Math.max(1, Math.min(groups, columns));
+  const rows = Math.max(1, Math.ceil(groups / usedColumns));
+  const boxWidth = Math.min(available,
+    usedColumns * 32 + Math.max(0, usedColumns - 1) + styleLeft + styleRight);
+  const boxHeight = Math.min(height * 0.42,
+    Math.max(34 + styleBottom + styleTop, rows * 34 + (rows - 1) + styleBottom + styleTop));
   const left = parts.quadrant.startsWith("Left") ? x + padX : x + width - padX - boxWidth;
   const top = parts.quadrant.endsWith("Top") ? y + padY : y + height - padY - boxHeight;
   const numberHeight = Math.max(7, numberSize * 25.4 / 72);
@@ -305,12 +311,26 @@ export function partListRect(
   preferred: ComponentLayout | undefined,
   stepNumber: ComponentLayout | undefined,
   x: number, y: number, width: number, height: number, scale: number,
+  minimumWidth = 32, minimumHeight = 34,
 ): [number, number, number, number] {
   const numberRect = componentRect(stepNumber, x, y, width, height, scale);
-  const preferredRect = componentRect(preferred, x, y, width, height, scale);
+  const expand = (placement: ComponentLayout | undefined) => {
+    const rect = componentRect(placement, x, y, width, height, scale);
+    const targetWidth = Math.min(width * 0.6, Math.max(rect[2], minimumWidth));
+    const targetHeight = Math.min(height * 0.45, Math.max(rect[3], minimumHeight));
+    const quadrant = placement?.quadrant ?? "LeftTop";
+    const left = quadrant.startsWith("Left") ? rect[0]
+      : quadrant.startsWith("Right") ? rect[0] + rect[2] - targetWidth
+        : rect[0] + (rect[2] - targetWidth) / 2;
+    const top = quadrant.endsWith("Top") ? rect[1]
+      : quadrant.endsWith("Bottom") ? rect[1] + rect[3] - targetHeight
+        : rect[1] + (rect[3] - targetHeight) / 2;
+    return [left, top, targetWidth, targetHeight] as [number, number, number, number];
+  };
+  const preferredRect = expand(preferred);
   if (overlapArea(numberRect, preferredRect) === 0) return preferredRect;
   const candidates = ["RightTop", "LeftBottom", "RightBottom", "None"] as const;
-  const options = candidates.map(quadrant => componentRect({ quadrant }, x, y, width, height, scale));
+  const options = candidates.map(quadrant => expand({ quadrant }));
   return options.find(rect => overlapArea(numberRect, rect) === 0) ??
     options.reduce((best, rect) => overlapArea(numberRect, rect) < overlapArea(numberRect, best) ? rect : best);
 }
@@ -686,21 +706,19 @@ export function studioPartCellLayout(
   numberFontSize: number,
   colorFontSize: number,
 ) {
-  const imageSize = Math.max(1, Math.min(22, cellWidth * 0.38, rowHeight - 2));
-  const imageX = cellX + 1;
-  const imageY = cellY + (rowHeight - imageSize) / 2;
-  const textX = imageX + imageSize + 2;
-  const textWidth = Math.max(1, cellX + cellWidth - 1 - textX);
   const numberLineHeight = numberFontSize * 1.15 * 25.4 / 72;
   const colorLineHeight = colorFontSize * 1.15 * 25.4 / 72;
-  const gap = 0.5;
+  const gap = 1;
   const numberHeight = numberLineHeight * numberLineCount;
   const colorHeight = colorLineHeight * colorLineCount;
-  const blockTop = cellY + (rowHeight - numberHeight - gap - colorHeight) / 2;
+  const imageSize = Math.max(1, Math.min(20, cellWidth - 2, rowHeight - numberHeight - colorHeight - 2 * gap));
+  const imageX = cellX + (cellWidth - imageSize) / 2;
+  const imageY = cellY + numberHeight + gap;
   return {
-    imageX, imageY, imageSize, textX, textWidth,
-    numberY: blockTop + numberLineHeight,
-    colorY: blockTop + numberHeight + gap + colorLineHeight,
+    imageX, imageY, imageSize,
+    textX: cellX + 1, textWidth: Math.max(1, cellWidth - 2), textCenterX: cellX + cellWidth / 2,
+    numberY: cellY + numberLineHeight,
+    colorY: imageY + imageSize + gap + colorLineHeight,
   };
 }
 
@@ -732,9 +750,9 @@ async function renderStudioPartList(
     return;
   }
   const innerWidth = Math.max(1, width - left + x - right);
-  const columns = Math.max(1, Math.min(groups.length, Math.floor(innerWidth / 14)));
+  const columns = Math.max(1, Math.min(groups.length, Math.floor(innerWidth / 28)));
   const gap = 1;
-  const minRowHeight = 8;
+  const minRowHeight = 34;
   const maxRows = Math.max(1, Math.floor((contentHeight + gap) / (minRowHeight + gap)));
   const totalRows = Math.ceil(groups.length / columns);
   const rows = Math.min(totalRows, maxRows);
@@ -748,35 +766,37 @@ async function renderStudioPartList(
     const row = index % rows;
     const cellX = left + col * (cellWidth + gap);
     const cellY = contentTop + row * (rowHeight + gap);
+    const labelFontSize = 9;
+    pdf.setFont(style.font.family, "normal");
+    pdf.setFontSize(labelFontSize);
     const colorLines = pdf.splitTextToSize(instructionColorLabel(entry.colorName), Math.max(1, cellWidth - 2)) as string[];
-    const labelFontSize = 5;
-    const labelLineHeight = labelFontSize * 1.15 * 25.4 / 72;
-    const textReserve = labelLineHeight * (colorLines.length + 1) + 3.5;
-    const imageSize = Math.max(1, Math.min(24, cellWidth - 1, rowHeight - textReserve));
-    const imageX = cellX + (cellWidth - imageSize) / 2, imageY = cellY;
+    const countFontSize = Math.max(5, Math.min(14, style.font.size ?? 12));
+    const cell = studioPartCellLayout(cellX, cellY, cellWidth, rowHeight, 1, colorLines.length,
+      countFontSize, labelFontSize);
     try {
       const image = await renderPart(document, entry, signal ?? new AbortController().signal);
       signal?.throwIfAborted();
-      fitImage(image, imageX, imageY, imageSize, imageSize, pdf);
+      fitImage(image, cell.imageX, cell.imageY, cell.imageSize, cell.imageSize, pdf);
     } catch {
       signal?.throwIfAborted();
       pdf.setFont(style.font.family, "normal");
-      pdf.setFontSize(5);
+      pdf.setFontSize(7);
       pdf.setTextColor(142, 61, 40);
       pdf.text(translate(locale, "instruction.pdf.previewUnavailable"),
-        imageX + imageSize / 2, cellY + rowHeight / 2 + 2, { align: "center", maxWidth: imageSize });
+        cell.imageX + cell.imageSize / 2, cell.imageY + cell.imageSize / 2 + 2,
+        { align: "center", maxWidth: cell.imageSize });
     }
 
     applyFont(pdf, style.font, unitScale, 5, 14);
     const axle = entry.kind === "imported" && instructionAxle(document, entry.part.reference);
     withTextOpacity(pdf, style.font.color, () =>
       pdf.text(`${entry.count}x${axle && axle.length ? ` · ${axle.length}` : ""}`,
-      cellX + cellWidth / 2, imageY + imageSize + 1.5, { align: "center", maxWidth: cellWidth }));
+      cell.textCenterX, cell.numberY, { align: "center", maxWidth: cell.textWidth }));
     pdf.setFont(style.font.family, "normal");
     pdf.setFontSize(labelFontSize);
     withTextOpacity(pdf, style.font.color, () =>
-      pdf.text(colorLines, cellX + cellWidth / 2, imageY + imageSize + 1.5 + labelLineHeight + 0.5,
-        { align: "center", maxWidth: cellWidth, lineHeightFactor: 1.15 }));
+      pdf.text(colorLines, cell.textCenterX, cell.colorY,
+        { align: "center", maxWidth: cell.textWidth, lineHeightFactor: 1.15 }));
   }
   const overflow = groups.length - shown;
   if (overflow > 0) {
@@ -1089,11 +1109,16 @@ export async function exportStudioLayoutPdfChunks(
         const showNativeCallouts = attribute(calloutStyle, "IsVisible").toLowerCase() !== "false" &&
           attribute(stepNode, "IsVisibleCallOut").toLowerCase() !== "false";
         const slot: StudioRect = [x, imageY, cellWidth, previewHeight];
-        const components = nativeComponentRects(entry, slot,
-          instructionPartGroups(document, partsStep.partIds).length, scale, styles.stepNumber.size ?? 18);
-        const partsRect = components?.parts ?? (showNumber
-          ? partListRect(entry.placements.PartsList, entry.placements.StepNumber, ...slot, scale)
-          : componentRect(entry.placements.PartsList, ...slot, scale));
+        const partGroups = instructionPartGroups(document, partsStep.partIds);
+        const [partsPadLeft, partsPadRight, partsPadBottom, partsPadTop] = paddingOf(styles.partsList, scale);
+        const minimumPartsWidth = Math.min(cellWidth * 0.6,
+          Math.max(32 + partsPadLeft + partsPadRight,
+            partGroups.length * 32 + Math.max(0, partGroups.length - 1) + partsPadLeft + partsPadRight));
+        const minimumPartsHeight = Math.min(previewHeight * 0.45, 34 + partsPadBottom + partsPadTop);
+        const components = nativeComponentRects(entry, slot, partGroups.length, scale,
+          styles.stepNumber.size ?? 18, styles.partsList);
+        const partsRect = components?.parts ?? partListRect(entry.placements.PartsList,
+          showNumber ? entry.placements.StepNumber : undefined, ...slot, scale, minimumPartsWidth, minimumPartsHeight);
         const numberRect = components?.number ?? componentRect(entry.placements.StepNumber, ...slot, scale);
         const occupied: StudioRect[] = [];
         if (showParts) occupied.push(partsRect);
