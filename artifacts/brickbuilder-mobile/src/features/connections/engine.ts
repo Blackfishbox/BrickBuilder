@@ -2,7 +2,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from "three";
 import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import type { Position3 } from "../editor/model";
 import { stackingBounds, localPartBounds, stackedPosition } from "../engine/stacking";
-import { importedCollisionQuery } from "../engine/imported-collision";
+import { importedCollisionQuery, importedDragCollisionQuery } from "../engine/imported-collision";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { affine, describeConnections, matrix4, transformConnector } from "./description";
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
@@ -112,7 +112,7 @@ function positiveOverlap(a: Box3, b: Box3): boolean {
  * slab. Non-stud intersections are additionally confined to its radial box.
  * Third-party obstructions never receive this exemption.
  */
-function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts: Contact[], moving: Connector[], nearby: Entry[], floor = -Infinity): boolean {
+function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts: Contact[], moving: Connector[], nearby: Entry[], floor = -Infinity, dragSurfaces = false): boolean {
   const instance = indexFor(model).entries.get(id)!.instance;
   const boxes = stackingBounds(model), source = boxes.get(id);
   if (!source) return true;
@@ -127,7 +127,7 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
   const size = lduBox.getSize(new Vector3()).divideScalar(CELL).addScalar(2);
   if (size.x * size.y * size.z > 1024) return true;
   buckets(lduBox, key => { for (const other of obstacleIndex.cells.get(key) ?? []) candidates.add(other); });
-  const overlaps = importedCollisionQuery(model);
+  const overlaps = dragSurfaces ? importedDragCollisionQuery(model) : importedCollisionQuery(model);
   for (const otherId of candidates) {
     if (otherId === id) continue;
     const other = boxes.get(otherId);
@@ -212,17 +212,7 @@ function localStackedPosition(model: ImportedModel, id: string, desired: Positio
 export function settledDragPosition(model: ImportedModel, id: string, desired: Position3, fromY: number, targetY?: number): Position3 {
   const preferredY = targetY ?? fromY;
   const instance = indexFor(model).entries.get(id)?.instance;
-  if (instance) {
-    const source = { x: instance.matrix[3] / 20, y: -instance.matrix[7] / 20, z: instance.matrix[11] / 20 };
-    // An existing imported pose is a valid return destination even when open
-    // meshes cannot prove geometric clearance there. Restore only that exact
-    // pose, not arbitrary nearby intersections or another targeted storey.
-    if (Math.abs(fromY - source.y) <= EPS &&
-      Math.hypot(desired.x - source.x, desired.z - source.z) <= MAGNET_CAPTURE_STUDS &&
-      Math.abs(preferredY - source.y) <= MAGNET_CAPTURE_STUDS) return source;
-  }
   const raised = localStackedPosition(model, id, desired, Math.max(fromY, preferredY));
-  if (targetY === undefined && raised.y <= desired.y + EPS) return raised;
   // Stud tips make the broad-phase landing higher than the actual mating
   // plane. In a close-fitting opening that small lift can hit the ceiling
   // and skip a valid intermediate storey altogether. Try verified connector
@@ -230,11 +220,85 @@ export function settledDragPosition(model: ImportedModel, id: string, desired: P
   // A targeted underside can hang over empty space with no support below.
   // Search at the actual target height too, rather than requiring a floor
   // collision to lift the search into its neighbourhood.
-  const snap = snapConnection(model, id, targetY === undefined ? desired : { ...desired, y: preferredY }, preferredY);
-  if (!snap || (targetY === undefined && -snap.matrix[7] / 20 > raised.y + EPS)) return raised;
+  const snap = snapConnection(model, id, targetY === undefined ? desired : { ...desired, y: preferredY }, preferredY, true);
   // This helper returns a translation only; never discard a required rotation.
-  if (!instance || [0, 1, 2, 4, 5, 6, 8, 9, 10].some(i => Math.abs(snap.matrix[i] - instance.matrix[i]) > EPS)) return raised;
-  return { x: snap.matrix[3] / 20, y: -snap.matrix[7] / 20, z: snap.matrix[11] / 20 };
+  if (snap && instance && !(targetY === undefined && -snap.matrix[7] / 20 > raised.y + EPS) &&
+    ![0, 1, 2, 4, 5, 6, 8, 9, 10].some(i => Math.abs(snap.matrix[i] - instance.matrix[i]) > EPS)) {
+    return { x: snap.matrix[3] / 20, y: -snap.matrix[7] / 20, z: snap.matrix[11] / 20 };
+  }
+  return dragSurfacePosition(model, id, desired, fromY, targetY) ?? raised;
+}
+
+/** Share the bounded surface test across candidate heights in one drag update.
+ * All neighbours, including parts without connectors, remain obstacles. */
+function dragClearance(model: ImportedModel, id: string) {
+  const instance = indexFor(model).entries.get(id)?.instance;
+  const source = stackingBounds(model).get(id);
+  if (!instance || !source) return undefined;
+  const boxes = stackingBounds(model), index = boundsIndex(model);
+  const query = importedDragCollisionQuery(model);
+  return (position: Position3, requireContact = false): Affine | undefined => {
+    const moved = source.clone().translate(new Vector3(position.x - instance.matrix[3] / 20,
+      position.y + instance.matrix[7] / 20, position.z - instance.matrix[11] / 20));
+    if (moved.min.y < index.floor - EPS) return undefined;
+    const search = moved.clone().expandByScalar(requireContact ? 0.01 : 0)
+      .applyMatrix4(new Matrix4().makeScale(20, -20, 20));
+    const size = search.getSize(new Vector3()).divideScalar(CELL).addScalar(2);
+    if (size.x * size.y * size.z > 1024) return undefined;
+    const ids = new Set(index.wide);
+    buckets(search, key => { for (const other of index.cells.get(key) ?? []) ids.add(other); });
+    const proposed = [...instance.matrix] as Affine;
+    proposed[3] = position.x * 20; proposed[7] = -position.y * 20; proposed[11] = position.z * 20;
+    let supported = !requireContact;
+    for (const otherId of ids) {
+      if (otherId === id) continue;
+      const obstacle = boxes.get(otherId)!;
+      const other = indexFor(model).entries.get(otherId)?.instance;
+      if (positiveOverlap(moved, obstacle) &&
+        (!other || query(instance.reference, proposed, other.reference, other.matrix) !== "clear")) return undefined;
+      if (!supported && other) {
+        for (const dy of [-0.01, 0.01]) {
+          const shifted = moved.clone().translate(new Vector3(0, dy, 0));
+          if (!positiveOverlap(shifted, obstacle)) continue;
+          const probe = [...proposed] as Affine; probe[7] -= dy * 20;
+          if (query(instance.reference, probe, other.reference, other.matrix) === "overlap") { supported = true; break; }
+        }
+      }
+    }
+    return supported ? proposed : undefined;
+  };
+}
+
+function dragSurfacePosition(model: ImportedModel, id: string, floor: Position3, fromY: number, targetY?: number): Position3 | undefined {
+  const instance = indexFor(model).entries.get(id)?.instance, source = stackingBounds(model).get(id);
+  const clear = dragClearance(model, id);
+  if (!instance || !source || !clear) return undefined;
+  const originY = -instance.matrix[7] / 20;
+  const position = { ...floor, x: Math.round(floor.x * 2) / 2, z: Math.round(floor.z * 2) / 2 };
+  const moved = source.clone().translate(new Vector3(position.x - instance.matrix[3] / 20, 0, position.z - instance.matrix[11] / 20));
+  const index = boundsIndex(model), ids = new Set(index.wide);
+  const minX = Math.floor(moved.min.x * 20 / CELL), maxX = Math.floor(moved.max.x * 20 / CELL);
+  const minZ = Math.floor(moved.min.z * 20 / CELL), maxZ = Math.floor(moved.max.z * 20 / CELL);
+  if ((maxX - minX + 1) * (maxZ - minZ + 1) > 1024) return undefined;
+  for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++)
+    for (const other of index.columns.get(`${x}:${z}`) ?? []) ids.add(other);
+  const heights = new Set<number>([floor.y]);
+  if (targetY !== undefined) heights.add(targetY);
+  for (const otherId of ids) {
+    if (otherId === id) continue;
+    const box = stackingBounds(model).get(otherId)!;
+    if (moved.min.x >= box.max.x - EPS || moved.max.x <= box.min.x + EPS ||
+      moved.min.z >= box.max.z - EPS || moved.max.z <= box.min.z + EPS) continue;
+    const top = box.max.y - (source.min.y - originY);
+    if (targetY !== undefined || top <= fromY + source.max.y - source.min.y + EPS) heights.add(top);
+  }
+  // The picked surface selects the storey, not the previous drag's origin.
+  const preferred = targetY ?? fromY;
+  for (const y of [...heights].filter(y => y >= floor.y - EPS).sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))) {
+    const candidate = { ...position, y };
+    if (clear(candidate, y > floor.y + EPS)) return candidate;
+  }
+  return undefined;
 }
 function allContacts(moving: Connector[], nearby: Entry[], id: string, state: Contact["state"]): Contact[] {
   const result: Contact[] = [];
@@ -324,7 +388,7 @@ export function previewConnections(
   return result;
 }
 
-export function snapConnection(model: ImportedModel, id: string, desired: Position3, preferredY?: number): ConnectionTransform | null {
+export function snapConnection(model: ImportedModel, id: string, desired: Position3, preferredY?: number, dragSurfaces = false): ConnectionTransform | null {
   const index = indexFor(model), original = index.entries.get(id), instance = original?.instance;
   if (!instance) return null;
   if (!original?.connectors.length) return null;
@@ -418,7 +482,7 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
           const target = near.find(e => e.id === c.targetId)!.connectors.find(v => v.id === c.targetConnectorId)!;
           const source = transformed.find(v => v.id === c.movingConnectorId)!;
           return occupied(index, target, c.targetId, id, source);
-        }) || hasMovingGeometry && obstructed(model, id, matrix, contacts, transformed, near, floor)) continue;
+        }) || hasMovingGeometry && obstructed(model, id, matrix, contacts, transformed, near, floor, dragSurfaces)) continue;
         // Lifting expands the search range, not the preferred landing plane:
         // a valid intermediate mating position must not lose to the top shelf.
         const cost = horizontal + Math.abs(matrix[7] + (preferredY ?? desired.y) * 20) * 0.05 +
@@ -465,22 +529,8 @@ export interface MagneticLatch {
 }
 export function magneticConstructionTransform(
   model: ImportedModel, id: string, desired: Position3, latch?: MagneticLatch, snapToWholeStudFloor = false,
-  restoreDragSource = false,
+  dragSurfaces = false,
 ): { transform: ConnectionTransform; latch?: MagneticLatch } {
-  const instance = restoreDragSource ? indexFor(model).entries.get(id)?.instance : undefined;
-  if (instance && Math.abs(desired.x - instance.matrix[3] / 20) <= EPS &&
-    Math.abs(desired.y + instance.matrix[7] / 20) <= EPS &&
-    Math.abs(desired.z - instance.matrix[11] / 20) <= EPS) {
-    // Settling deliberately chose the exact pre-drag pose. Do not feed it back
-    // through automatic lifting, grid rounding, or a latch on a different part.
-    // This exemption is drag-only; newly inserted parts must still be checked.
-    const contacts = activeConnections(model, id);
-    const transform: ConnectionTransform = {
-      matrix: [...instance.matrix], contacts,
-      status: contacts.length ? "candidate" : hasUsableConnections(model, id) ? "unconnected" : "no-data",
-    };
-    return { transform };
-  }
   if (latch?.model === model && latch.id === id) {
     const matrix = latch.transform.matrix;
     const distance = Math.hypot(desired.x - matrix[3] / 20, desired.z - matrix[11] / 20);
@@ -488,6 +538,10 @@ export function magneticConstructionTransform(
       return { transform: latch.transform, latch };
     }
   }
-  const transform = constructionTransform(model, id, desired, snapToWholeStudFloor);
+  const surfaceSnap = dragSurfaces ? snapConnection(model, id, desired, desired.y, true) : null;
+  const clearMatrix = dragSurfaces && !surfaceSnap ? dragClearance(model, id)?.(desired) : undefined;
+  const transform: ConnectionTransform = surfaceSnap ?? (clearMatrix
+    ? { matrix: clearMatrix, contacts: [], status: hasUsableConnections(model, id) ? "unconnected" : "no-data" }
+    : constructionTransform(model, id, desired, snapToWholeStudFloor));
   return { transform, latch: transform.contacts.length ? { model, id, anchor: { ...desired }, transform } : undefined };
 }

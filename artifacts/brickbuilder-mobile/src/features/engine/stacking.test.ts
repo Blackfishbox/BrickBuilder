@@ -4,7 +4,7 @@ import { liftOverlaps, stackedPosition, stackingBounds } from "./stacking";
 import { parseLDraw } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { Matrix4 } from "three";
-import { importedCollisionQuery, importedPartsOverlap } from "./imported-collision";
+import { importedCollisionQuery, importedDragCollisionQuery, importedPartsOverlap } from "./imported-collision";
 import { compilePart, installCompiledPart, reuseGeometryCache } from "./ldraw-geometry";
 import { collisionFixture, hollowCup, identity, solidBox } from "./stacking-fixtures";
 import { constructionTransform, magneticConstructionTransform, settledDragPosition } from "../connections/engine";
@@ -14,39 +14,32 @@ const box = (x: number, y: number, z: number, height = 1.2) =>
   new Box3(new Vector3(x, y, z), new Vector3(x + 1, y + height, z + 1));
 
 describe("conservative automatic stacking", () => {
-  it("restores only the exact drag source when open neighbouring meshes cannot prove clearance", () => {
+  it("reaches supported positions inside open imported geometry after releasing a part elsewhere", () => {
     const model = collisionFixture({
       "open-frame.dat": [
         solidBox([-2, -4, -2], [-1, 0, 2]),
         solidBox([1, -4, -2], [2, 0, 2]),
+        solidBox([-2, -2.4, -2], [2, -2, 2]),
       ].join("\n"),
       "moving.dat": solidBox([-0.2, -0.4, -0.2], [0.2, 0, 0.2]).split("\n").slice(1).join("\n"),
     }, ["open-frame.dat", "moving.dat"]);
     const moving = model.instances[1];
-    moving.matrix[3] = 1.234;
-    moving.matrix[7] = -48.00004;
-    moving.matrix[11] = 2.345;
-    const original = [...moving.matrix];
-    const source = { x: moving.matrix[3] / 20, y: -moving.matrix[7] / 20, z: moving.matrix[11] / 20 };
-    const floor = { ...source, y: 0.4 };
-    const settle = (position = floor, hint = source.y) =>
-      settledDragPosition(model, moving.id, position, source.y, hint);
-    const restore = (position: typeof source) =>
-      magneticConstructionTransform(model, moving.id, position, undefined, true, true).transform;
-
-    // Leaving the opening still settles down to the floor.
-    expect(settle({ ...floor, x: 8 }).y).toBeCloseTo(0.4);
-    const returned = settle({ ...floor, x: source.x + 0.12, z: source.z - 0.1 });
-    expect(returned).toEqual(source);
-    expect(restore(returned).matrix).toEqual(original);
-    expect(restore(returned).contacts).toEqual([]);
-    expect(restore(returned).status).toBe("no-data");
-    // Ordinary insertion retains conservative collision handling. A return
-    // exemption must not become clearance for a new or merely nearby pose.
-    expect(-constructionTransform(model, moving.id, source, true).matrix[7] / 20).toBeGreaterThan(source.y);
-    expect(-restore({ ...source, x: source.x + 0.1 }).matrix[7] / 20).toBeGreaterThan(source.y);
-    expect(settle(floor, source.y + 2).y).toBeGreaterThan(source.y);
-    expect(moving.matrix).toEqual(original);
+    moving.matrix[3] = 160; moving.matrix[7] = -8;
+    const original = JSON.stringify(model);
+    // This is a fresh gesture whose source is on the floor, away from the
+    // opening. There is no saved source transform at the desired destination.
+    for (const x of [0, 0.5, -0.5]) {
+      const position = settledDragPosition(model, moving.id, { x, y: 0.4, z: 0 }, 0.4, 2.4);
+      expect(position).toEqual({ x, y: 2.4, z: 0 });
+      const transform = magneticConstructionTransform(model, moving.id, position, undefined, true, true).transform;
+      expect(transform.matrix[3] / 20).toBe(x);
+      expect(-transform.matrix[7] / 20).toBeCloseTo(2.4);
+      expect(transform.contacts).toEqual([]);
+    }
+    expect(settledDragPosition(model, moving.id, { x: 8, y: 0.4, z: 0 }, 0.4, 2.4).y).toBeCloseTo(0.4);
+    // A real wall remains blocked; open geometry is not a blanket exemption.
+    expect(settledDragPosition(model, moving.id, { x: 1.5, y: 0.4, z: 0 }, 0.4, 2.4).y).toBeGreaterThanOrEqual(4);
+    expect(JSON.stringify(model)).toBe(original);
   });
 
   it("keeps a valid intermediate mating plane beneath an overhead brick through both drag passes", () => {
@@ -164,6 +157,50 @@ describe("conservative automatic stacking", () => {
     expect(stackedPosition(model, id, { x: 2, y: 0, z: 0 }).y).toBe(0);
     expect(stackingBounds(model)).toBe(stackingBounds(model));
     expect(JSON.stringify(model)).toBe(original);
+  });
+});
+
+describe("surface-aware imported drag clearance", () => {
+  const openBox = solidBox([-0.5, -1, -0.5], [0.5, 0, 0.5]).split("\n").slice(1).join("\n");
+  it("allows open shells in a cavity while still rejecting walls, containment and coincident solids", () => {
+    const model = collisionFixture({
+      "cup.dat": hollowCup(),
+      "open.dat": openBox,
+      "small.dat": solidBox([-0.1, -0.6, -0.1], [0.1, -0.4, 0.1]),
+    }, ["cup.dat", "open.dat", "small.dat"]);
+    const query = () => importedDragCollisionQuery(model);
+    expect(importedPartsOverlap(model, "open.dat", identity, "cup.dat", identity)).toBe("unknown");
+    expect(query()("open.dat", identity, "cup.dat", identity)).toBe("clear");
+    const inWall = [...identity] as typeof identity; inWall[3] = 25;
+    expect(query()("open.dat", inWall, "cup.dat", identity)).toBe("overlap");
+    expect(query()("small.dat", identity, "open.dat", identity)).toBe("overlap");
+    expect(query()("open.dat", identity, "open.dat", identity)).toBe("overlap");
+    const touching = [...identity] as typeof identity; touching[3] = 20;
+    expect(query()("open.dat", touching, "open.dat", identity)).toBe("clear");
+  });
+  it("does not use global XOR parity for overlapping independently closed shells", () => {
+    const model = collisionFixture({
+      "shells.dat": `${solidBox([-2, -2, -2], [1, 1, 1])}\n${solidBox([-1, -1, -1], [2, 2, 2])}`,
+      "small.dat": solidBox([-0.1, -0.1, -0.1], [0.1, 0.1, 0.1]),
+    }, ["shells.dat", "small.dat"]);
+    expect(importedDragCollisionQuery(model)("small.dat", identity, "shells.dat", identity)).toBe("overlap");
+  });
+  it("keeps unavailable, planar and oversized geometry unknown and shares one traversal budget", () => {
+    const model = collisionFixture({
+      "open.dat": openBox, "cup.dat": hollowCup(),
+      "plane.dat": "3 16 -20 0 -20 20 0 20 0 -20 0",
+    }, ["open.dat", "cup.dat"]);
+    expect(importedDragCollisionQuery(model)("missing.dat", identity, "cup.dat", identity)).toBe("unknown");
+    expect(importedDragCollisionQuery(model)("plane.dat", identity, "cup.dat", identity)).toBe("unknown");
+    const sample = compilePart(model, "open.dat", "16")[0];
+    installCompiledPart(model, "large.dat", [{ ...sample, positions: new Float32Array(20001 * 9) }]);
+    expect(importedDragCollisionQuery(model)("large.dat", identity, "cup.dat", identity)).toBe("unknown");
+    const query = importedDragCollisionQuery(model);
+    let result = query("open.dat", identity, "cup.dat", identity), calls = 1;
+    expect(result).toBe("clear");
+    while (result === "clear" && calls < 1000) { result = query("open.dat", identity, "cup.dat", identity); calls++; }
+    expect(result).toBe("unknown");
+    expect(calls).toBeLessThan(1000);
   });
 });
 

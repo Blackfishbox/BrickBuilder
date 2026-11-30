@@ -7,7 +7,7 @@ import { compilePart, getCompiledPart, worldMatrix, type Surface } from "./ldraw
 export type CollisionResult = "overlap" | "clear" | "unknown";
 interface Face { triangle: Triangle; box: Box3 }
 interface Node { box: Box3; children?: [Node, Node]; faces?: Face[] }
-interface Shape { root: Node; faces: Face[]; closed: boolean }
+interface Shape { root: Node; faces: Face[]; closed: boolean; solids?: Shape[] }
 interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Node, Box3> }
 const shapes = new WeakMap<Surface[], Shape | null>();
 const EPS = 0.0001; // Studs; matches the automatic stacking contact tolerance.
@@ -88,7 +88,17 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
       if (boxes[i].intersectsBox(boxes[j])) { closed = false; break; }
     }
   }
-  const shape = faces.length ? { root: tree([...faces]), faces, closed } : null;
+  // Retain independently closed components for containment checks when an
+  // otherwise usable LDraw surface also has open seams or overlapping shells.
+  const groups = new Map<number, Face[]>(), open = new Set<number>();
+  for (let i = 0; i < faces.length; i++) {
+    const root = find(i), group = groups.get(root) ?? [];
+    group.push(faces[i]); groups.set(root, group);
+  }
+  for (const edge of edges.values()) if (edge.count !== 2) open.add(find(edge.face));
+  const solids = closed ? undefined : [...groups].filter(([root]) => !open.has(root))
+    .map(([, component]) => ({ root: tree([...component]), faces: component, closed: true }));
+  const shape = faces.length ? { root: tree([...faces]), faces, closed, solids } : null;
   shapes.set(surfaces, shape); return shape;
 }
 
@@ -113,9 +123,10 @@ function worldFace(body: Body, face: Face): Triangle {
 /** Strict interior, never counting a face/edge/vertex as solid penetration.
  * Ray hits on triangulation seams are retried rather than double-counted.
  */
-function inside(point: Vector3, body: Body, budget: Budget): boolean {
+function inside(point: Vector3, body: Body, budget: Budget, consensus = false): boolean {
   const p = point.clone().applyMatrix4(body.inverse);
   const tolerance = EPS * Math.max(...[0, 1, 2].map(i => new Vector3().setFromMatrixColumn(body.inverse, i).length()));
+  let interiorVotes = 0;
   for (const direction of directions) {
     const ray = new Ray(p, direction), hits: number[] = [], hit = new Vector3();
     let ambiguous = false;
@@ -137,7 +148,10 @@ function inside(point: Vector3, body: Body, budget: Budget): boolean {
     // hit use another ray; a genuinely ambiguous query falls back to bounds.
     if (!ambiguous) {
       hits.sort((a, b) => a - b);
-      return hits.filter((v, i) => i === 0 || v - hits[i - 1] > tolerance).length % 2 === 1;
+      const enclosed = hits.filter((v, i) => i === 0 || v - hits[i - 1] > tolerance).length % 2 === 1;
+      if (!consensus || !enclosed) return enclosed;
+      interiorVotes++;
+      continue;
     }
     // Distinguish a boundary from an unlucky distant ray hit.
     const near = (node: Node): boolean => {
@@ -148,6 +162,7 @@ function inside(point: Vector3, body: Body, budget: Budget): boolean {
     };
     if (near(body.shape.root)) return false;
   }
+  if (consensus && interiorVotes === directions.length) return true;
   throw new Error("Ambiguous solid parity");
 }
 
@@ -298,6 +313,58 @@ function warningResult(a: Body, b: Body, budget: Budget): CollisionResult {
   if (!bounds(a, a.shape.root).intersectsBox(bounds(b, b.shape.root))) return "clear";
   if (a.shape.closed && b.shape.closed) return overlaps(a, b, budget) ? "overlap" : "clear";
   return surfacesCross(a, b, budget) ? "overlap" : "unknown";
+}
+
+/** Editing imported LDraw surfaces must not turn an entire open shell's box
+ * into a solid obstacle. Keep missing/planar geometry and exhausted work
+ * unknown, test transverse penetration, and check containment in both
+ * directions. This is a surface-based placement test, not a watertight-solid
+ * guarantee; the strict volume query below deliberately remains separate.
+ */
+export function importedDragCollisionQuery(model: ImportedModel) {
+  const budget = new Budget();
+  return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine): CollisionResult => {
+    try {
+      budget.spend();
+      const sa = shapeFor(model, referenceA, budget), sb = shapeFor(model, referenceB, budget);
+      if (!sa || !sb) return "unknown";
+      const a = body(sa, matrixA), b = body(sb, matrixB);
+      if (!a || !b) return "unknown";
+      const ab = bounds(a, sa.root), bb = bounds(b, sb.root);
+      if ((["x", "y", "z"] as const).some(axis => ab.max[axis] <= bb.min[axis] + EPS ||
+        bb.max[axis] <= ab.min[axis] + EPS)) return "clear";
+      if (sa.closed && sb.closed) return overlaps(a, b, budget) ? "overlap" : "clear";
+      if ([sa, sb].some(shape => shape.faces.length < 4 ||
+        Math.min(...shape.root.box.getSize(new Vector3()).toArray()) <= EPS)) return "unknown";
+      if (sa === sb && matrixA.every((n, i) => Math.abs(n - matrixB[i]) < 1e-8)) return "overlap";
+      if (surfacesCross(a, b, budget)) return "overlap";
+      for (const [source, target] of [[a, b], [b, a]]) {
+        // Parity on an OPEN shell invents an interior and rejects legitimate
+        // mating surfaces. Only closed components establish solid containment.
+        const solids = target.shape.closed ? [target.shape] : target.shape.solids ?? [];
+        for (const shape of solids) {
+          const solid = bodyFromMatrix(shape, target.matrix)!;
+          if (!bounds(source, source.shape.root).intersectsBox(bounds(solid, shape.root))) continue;
+          for (const face of source.shape.faces) {
+            budget.spend();
+            const point = worldFace(source, face).getMidpoint(new Vector3());
+            if (inside(point, solid, budget)) return "overlap";
+          }
+        }
+        if (!target.shape.closed) for (const face of source.shape.faces) {
+          budget.spend();
+          const point = worldFace(source, face).getMidpoint(new Vector3());
+          // A single parity ray through an open seam is not solid evidence.
+          // Agreement of all independent rays catches enclosed components
+          // without filling ordinary cavities or stud/socket mating gaps.
+          if (inside(point, target, budget, true)) return "overlap";
+        }
+      }
+      return "clear";
+    } catch {
+      return "unknown";
+    }
+  };
 }
 
 /** Diagnostic-only positive evidence; never treats unknown bounds as a collision.
