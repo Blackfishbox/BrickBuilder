@@ -191,7 +191,7 @@ describe("physical source-geometry size guides", () => {
       mkdirSync(directory, { recursive: true });
       writeFileSync(new URL(`synthetic-size-guides-${mode}.pdf`, directory), bytes);
     } finally { globalThis.document = original; }
-  });
+  }, 20_000); // CPU-heavy software rendering and PDF serialization can exceed the default timeout on CI.
 });
 
 describe("automatic axle references", () => {
