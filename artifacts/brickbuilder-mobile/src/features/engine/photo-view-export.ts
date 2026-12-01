@@ -1,17 +1,19 @@
 import {
-  Box3, BufferGeometry, Color, DirectionalLight, Group, Line, Material, Mesh,
+  Box3, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, Material, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PCFShadowMap,
-  NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShadowMaterial, Sprite, SRGBColorSpace,
-  Vector3, WebGLRenderer,
+  NoToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShadowMaterial, Sprite, SRGBColorSpace,
+  UnsignedByteType, Vector3, WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ViewExportError, type ViewExportOptions } from "./view-export-job";
+import { requirePhotoExportAccess } from "../premium/photo-export-access";
 
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
 export function photoMaterial(source: Material): MeshPhysicalMaterial {
   const appearance = source as MeshStandardMaterial;
-  return new MeshPhysicalMaterial({
+  const material = new MeshPhysicalMaterial({
     color: appearance.color?.clone() ?? new Color(0xffffff),
     map: appearance.map ?? null,
     normalMap: appearance.normalMap ?? null,
@@ -22,13 +24,31 @@ export function photoMaterial(source: Material): MeshPhysicalMaterial {
     transparent: source.transparent,
     alphaTest: source.alphaTest,
     depthWrite: source.depthWrite,
-    roughness: 0.42,
-    metalness: appearance.metalness ?? 0,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.35,
+    roughness: 0.4,
+    metalness: 0,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.4,
+    specularIntensity: 0.3,
     ior: 1.46,
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.2,
   });
+  correctPhotoNormals(material);
+  return material;
+}
+
+export function correctPhotoNormals(material: Material): void {
+  // Imported instance transforms include LDraw's reflected coordinate axis.
+  // Three's object-level front-face correction cannot see a reflected instance:
+  // double-sided PBR would otherwise flip its outward lighting normal inward.
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace("#include <beginnormal_vertex>", `
+      #include <beginnormal_vertex>
+      #ifdef USE_INSTANCING
+        objectNormal *= determinant(mat3(instanceMatrix)) < 0.0 ? -1.0 : 1.0;
+      #endif
+    `);
+  };
+  material.customProgramCacheKey = () => "photo-instance-handedness";
 }
 
 /** Smooth shallow facet joins, but retain molded corners and all source attributes. */
@@ -98,6 +118,7 @@ export async function renderPhotoView(
     if (options.signal?.aborted) throw new ViewExportError("cancelled");
   };
   checkCancelled();
+  requirePhotoExportAccess();
   const { model, dispose } = createPhotoModel(roots);
   const scene = new Scene();
   scene.background = new Color(0xf1f1f1);
@@ -106,6 +127,7 @@ export async function renderPhotoView(
   let environment: ReturnType<PMREMGenerator["fromScene"]> | undefined;
   let room: RoomEnvironment | undefined;
   let pmrem: PMREMGenerator | undefined;
+  let occlusion: SSAOPass | undefined;
   let floor: Mesh<PlaneGeometry, ShadowMaterial> | undefined;
   let key: DirectionalLight | undefined;
   let output: HTMLCanvasElement | undefined;
@@ -122,24 +144,39 @@ export async function renderPhotoView(
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = SRGBColorSpace;
-    renderer.toneMapping = NeutralToneMapping;
+    // Keep catalog colors out of highlight-desaturation tone curves. The
+    // diffuse light budget is bounded by PI, matching the physical BRDF's 1/PI.
+    renderer.toneMapping = NoToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
+    scene.add(new HemisphereLight(0xffffff, 0x777777, Math.PI * 0.45));
+    // A blurred, low-strength softbox reflection adds plastic sheen, not a
+    // metallic HDR coat. Diffuse fill is controlled separately above.
     room = new RoomEnvironment();
     pmrem = new PMREMGenerator(renderer);
-    environment = pmrem.fromScene(room, 0.06);
+    environment = pmrem.fromScene(room, 0.15);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.6;
+    // Three uses scene intensity (not material.envMapIntensity) when the map
+    // comes from scene.environment. Keep this fill below the direct light budget.
+    scene.environmentIntensity = 0.06;
     floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
       new ShadowMaterial({ opacity: 0.24 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     floor.receiveShadow = true;
     scene.add(floor);
-    key = new DirectionalLight(0xffffff, 2.4);
-    // A large neutral key light and the room's softboxes describe glossy plastic.
-    key.position.copy(center).add(new Vector3(-0.8, 1.6, 1).multiplyScalar(extent));
+    key = new DirectionalLight(0xffffff, Math.PI * 0.35);
+    // Camera-relative diffuse lighting avoids dim front faces when a model is
+    // viewed from the other side.
+    const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const front = camera.position.clone().sub(center).normalize();
+    key.position.copy(center).addScaledVector(front, extent * 1.5)
+      .addScaledVector(right, -extent * 0.8).add(new Vector3(0, extent * 1.6, 0));
+    const fill = new DirectionalLight(0xffffff, Math.PI * 0.1);
+    fill.position.copy(center).addScaledVector(front, extent * 2);
+    fill.target.position.copy(center);
+    scene.add(fill, fill.target);
     key.target.position.copy(center);
     key.castShadow = true;
     key.shadow.mapSize.setScalar(Math.min(2048, renderer.capabilities.maxTextureSize));
@@ -148,8 +185,8 @@ export async function renderPhotoView(
       near: extent * 0.01, far: extent * 6,
     });
     key.shadow.camera.updateProjectionMatrix();
-    key.shadow.normalBias = extent * 0.00015;
-    key.shadow.bias = -0.00005;
+    key.shadow.normalBias = extent * 0.001;
+    key.shadow.bias = -0.0003;
     key.shadow.radius = 4;
     scene.add(key, key.target);
     // Average a deterministic disk of light positions, approximating a studio
@@ -176,21 +213,49 @@ export async function renderPhotoView(
       context.drawImage(renderer.domElement, 0, 0);
     }
     options.onProgress?.({ phase: "photo", completed: samples, total: samples });
+    checkCancelled();
+    // Calculate only the soft contact-occlusion mask at bounded resolution,
+    // then multiply it over the full-resolution photograph. The 4K beauty image
+    // stays sharp without allocating a full 4K post-processing pipeline.
+    const aoScale = Math.min(1, 1536 / Math.max(width, height));
+    const aoWidth = Math.max(1, Math.round(width * aoScale));
+    const aoHeight = Math.max(1, Math.round(height * aoScale));
+    occlusion = new SSAOPass(scene, camera, aoWidth, aoHeight, 16);
+    occlusion.normalRenderTarget.texture.type = UnsignedByteType;
+    occlusion.ssaoRenderTarget.texture.type = UnsignedByteType;
+    occlusion.blurRenderTarget.texture.type = UnsignedByteType;
+    occlusion.normalMaterial.side = DoubleSide;
+    correctPhotoNormals(occlusion.normalMaterial);
+    occlusion.kernelRadius = extent * 0.035;
+    occlusion.minDistance = extent * 0.0002 / (camera.far - camera.near);
+    occlusion.maxDistance = extent * 0.08 / (camera.far - camera.near);
+    occlusion.output = SSAOPass.OUTPUT.Blur;
+    occlusion.renderToScreen = true;
+    renderer.setSize(aoWidth, aoHeight, false);
+    occlusion.render(renderer, undefined as never, undefined as never, 0, false);
+    if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
+    context.globalCompositeOperation = "multiply";
+    context.globalAlpha = 0.45;
+    context.drawImage(renderer.domElement, 0, 0, width, height);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(value => value ? resolve(value) : reject(new ViewExportError("gpu")), "image/png");
     });
     checkCancelled();
+    requirePhotoExportAccess();
     return new Uint8Array(await blob.arrayBuffer());
   } catch (error) {
     if (error instanceof ViewExportError) throw error;
     throw new ViewExportError("gpu");
   } finally {
     key?.shadow.dispose();
-    floor?.geometry.dispose();
-    floor?.material.dispose();
+    occlusion?.dispose();
+    occlusion?.ssaoMaterial.dispose();
+    occlusion?.noiseTexture?.dispose();
     environment?.dispose();
     room?.dispose();
     pmrem?.dispose();
+    floor?.geometry.dispose();
+    floor?.material.dispose();
     dispose();
     renderer?.dispose();
     renderer?.forceContextLoss();

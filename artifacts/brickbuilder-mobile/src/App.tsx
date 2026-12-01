@@ -82,6 +82,7 @@ function App() {
   const { locale, setLocale, t } = useI18n();
   const premium = usePremium();
   const [premiumOpen, setPremiumOpen] = useState(false);
+  const [premiumReturnToExport, setPremiumReturnToExport] = useState(false);
   const catalog = useCatalog();
   const COLORS = catalogPalette().map(color => ({ name: color.name, value: color.hex, ldrawCode: color.ldrawCode }));
   const editor = useBuilder();
@@ -1165,6 +1166,9 @@ function App() {
       )}
       {formatsOpen && <FormatDialog document={editor.document} viewExporterRef={viewExporterRef}
         initialMode={formatsMode} initialFile={externalImportFile} autoImportInitialFile={!!externalImportFile}
+        onUnlockPremium={() => {
+          setPremiumReturnToExport(true); setFormatsOpen(false); setPremiumOpen(true);
+        }}
         onClose={() => { setFormatsOpen(false); setExternalImportFile(null); }} onImport={editor.importProject} />}
       {gestureHelpOpen && <GestureHelpDialog onClose={() => setGestureHelpOpen(false)} />}
       {instructionsOpen && <Suspense fallback={<div role="status" className="canvas-loading">{t("editor.instructionsLoading")}</div>}>
@@ -1190,7 +1194,12 @@ function App() {
       </Suspense>}
       {storageOpen && <StorageManager currentProjectId={editor.document.id} onClose={() => setStorageOpen(false)} onProjectsChanged={editor.refreshProjects} />}
       {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
-      {premiumOpen && <PremiumDialog onClose={() => setPremiumOpen(false)} />}
+      {premiumOpen && <PremiumDialog onClose={() => {
+        setPremiumOpen(false);
+        if (premiumReturnToExport) {
+          setPremiumReturnToExport(false); setFormatsMode('export'); setFormatsOpen(true);
+        }
+      }} />}
       {!formatsOpen && (
         <ImportPartNotification key={editor.document.id} model={editor.imported} floating />
       )}

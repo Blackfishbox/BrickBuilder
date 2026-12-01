@@ -5,6 +5,7 @@ import {
 import { createBuilderLighting } from "./lighting";
 import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 import type { ByteSource } from "../../types/byte-source";
+import { requirePhotoExportAccess } from "../premium/photo-export-access";
 export { ViewExportError, type ViewExportOptions, type ViewExportProgress } from "./view-export-job";
 
 export type ViewFormat = "png" | "photo" | "svg";
@@ -37,6 +38,7 @@ export async function renderView(
   options: ViewExportOptions = {},
 ): Promise<ByteSource> {
   if (options.signal?.aborted) throw new ViewExportError("cancelled");
+  if (format === "photo") requirePhotoExportAccess();
   currentCamera.updateWorldMatrix(true, false);
   const camera = currentCamera.clone();
   // A clone has no parent; preserve world pose even when the source camera has one.

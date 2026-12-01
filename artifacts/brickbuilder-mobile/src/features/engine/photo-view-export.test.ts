@@ -8,6 +8,23 @@ import { renderView } from "./view-export";
 import { PerspectiveCamera } from "three";
 
 describe("photographic PNG export", () => {
+  it("corrects lighting normals for reflected imported instances before Three transforms them", () => {
+    const source = new MeshLambertMaterial();
+    const material = photoMaterial(source);
+    const shader = {
+      vertexShader: "#include <beginnormal_vertex>\n#include <defaultnormal_vertex>",
+      fragmentShader: "#include <normal_fragment_begin>",
+    };
+    material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain("#ifdef USE_INSTANCING");
+    expect(shader.vertexShader).toContain("determinant(mat3(instanceMatrix))");
+    expect(shader.vertexShader).toContain("objectNormal *=");
+    expect(shader.vertexShader.indexOf("objectNormal *="))
+      .toBeLessThan(shader.vertexShader.indexOf("#include <defaultnormal_vertex>"));
+    expect(shader.fragmentShader).toBe("#include <normal_fragment_begin>");
+    expect(source.customProgramCacheKey()).not.toBe(material.customProgramCacheKey());
+  });
+
   it("uses glossy non-metallic plastic without altering the source material", () => {
     const source = new MeshLambertMaterial({ color: 0x0055bb, transparent: true, opacity: 0.4 });
     const copy = photoMaterial(source);
@@ -16,9 +33,9 @@ describe("photographic PNG export", () => {
     expect(copy.transparent).toBe(true);
     expect(copy.metalness).toBe(0);
     expect(copy.roughness).toBeGreaterThanOrEqual(0.4);
-    expect(copy.clearcoat).toBeGreaterThan(0);
-    expect(copy.clearcoat).toBeLessThan(0.2);
-    expect(copy.envMapIntensity).toBeLessThan(0.5);
+    expect(copy.clearcoat).toBeLessThanOrEqual(0.05);
+    expect(copy.specularIntensity).toBeLessThanOrEqual(0.3);
+    expect(copy.envMapIntensity).toBeLessThanOrEqual(0.2);
     copy.color.set("red");
     expect(source.color.getHex()).toBe(0x0055bb);
   });

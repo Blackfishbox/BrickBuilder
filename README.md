@@ -31,6 +31,9 @@ documents all published source rows, directional mappings, coverage and offline 
 ## Features
 
 - Touch-oriented 3D editing with camera controls, snapping and connection indicators.
+- Current-view image exports: transparent 4K PNG, SVG, and locally rendered
+  photographic 4K PNG. Photo export requires Premium on Android; transparent PNG
+  and SVG remain free. See [Android Premium access rules](docs/android-premium.md).
 - Editable building steps, cumulative assembly previews and local PDF instructions;
   see [instruction editing and IO export limits](docs/building-instructions.md).
 - Individual part selection, movement, rotation, colors, deletion and undo/redo.

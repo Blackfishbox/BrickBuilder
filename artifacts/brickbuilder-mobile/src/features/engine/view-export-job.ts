@@ -10,7 +10,7 @@ export interface ViewExportOptions {
 }
 
 export class ViewExportError extends Error {
-  constructor(public readonly reason: "unavailable" | "empty" | "complex" | "gpu" | "cancelled") {
+  constructor(public readonly reason: "unavailable" | "empty" | "complex" | "gpu" | "cancelled" | "premium") {
     super(reason);
   }
 }

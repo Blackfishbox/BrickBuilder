@@ -32,6 +32,7 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
   expect(dialog.textContent).toContain(locale === "de" ? "10 Inhaltsseiten" : "10 content pages");
   expect(dialog.textContent).toContain(locale === "de" ? "Premium und PWA haben kein Seitenlimit" : "Premium and the PWA have no page limit");
   expect(dialog.textContent).toContain(locale === "de" ? "wahlweise ohne BrickBuilder" : "option to omit BrickBuilder");
+  expect(dialog.textContent).toContain(locale === "de" ? "Fotorealistische 4K-PNG" : "photorealistic 4K PNG");
 });
 it("shows pending confirmation rather than claiming an unconfirmed payment succeeded", async () => {
   await mount("en");

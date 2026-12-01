@@ -16,6 +16,8 @@ import { isAndroidBuild, remoteGeometryEnabled } from '@/features/privacy/geomet
 import { useI18n } from '@/i18n/I18nProvider';
 import type { MessageId } from '@/i18n/messages';
 import { localizedImportIssue } from './issue-message';
+import { usePremium } from '../premium/usePremium';
+import { canExportPhoto, requirePhotoExportAccess } from '../premium/photo-export-access';
 
 type ExportFormat = 'json' | 'ldr' | 'mpd' | 'io' | 'bricklink';
 type WithImported = BuilderDocument & { imported?: ImportedModel };
@@ -35,6 +37,7 @@ interface Props {
   initialFile?: File | null;
   autoImportInitialFile?: boolean;
   onClose(): void;
+  onUnlockPremium?(): void;
   onImport(document: BuilderDocument): Promise<void>;
 }
 
@@ -138,8 +141,10 @@ export function Report({ model, bricks }: { model?: ImportedModel; bricks: numbe
 }
 
 export default function FormatDialog({ document, viewExporterRef, initialMode = 'import', initialFile = null,
-  autoImportInitialFile = false, onClose, onImport }: Props) {
+  autoImportInitialFile = false, onClose, onImport, onUnlockPremium }: Props) {
   const { t } = useI18n();
+  const premium = usePremium();
+  const photoLocked = isAndroidBuild() && !premium.active;
   const [preview, setPreview] = useState<BuilderDocument | null>(null);
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -230,6 +235,11 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
 
   const doRender = async (format: ViewFormat) => {
     if (viewController.current) return;
+    if (format === 'photo' && !canExportPhoto()) {
+      if (onUnlockPremium) onUnlockPremium();
+      else setExportError(t('render.premium'));
+      return;
+    }
     const operation = new AbortController();
     viewController.current = operation;
     setExporting(format); setExportError(''); setRendered(false);
@@ -247,12 +257,17 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         onProgress: value => { if (!operation.signal.aborted) setViewProgress(value); },
       });
       if (operation.signal.aborted) throw new ViewExportError('cancelled');
+      if (format === 'photo') requirePhotoExportAccess();
       setViewProgress(null);
       const filename = `${document.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) || 'model'}${format === 'photo' ? '-photo' : ''}-4k.${format === 'svg' ? 'svg' : 'png'}`;
       await exportFile(bytes, filename, format === 'svg' ? 'image/svg+xml' : 'image/png');
       if (!operation.signal.aborted) setRendered(true);
     } catch (error) {
       if (viewController.current !== operation) return;
+      if (error instanceof ViewExportError && error.reason === 'premium' && onUnlockPremium) {
+        onUnlockPremium();
+        return;
+      }
       if (operation.signal.aborted || (error instanceof ViewExportError && error.reason === 'cancelled')) {
         if (viewController.current === operation) setViewCancelled(true);
         return;
@@ -330,7 +345,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               onClick={() => void doRender(format)} data-testid={`button-export-${format}`}>
               {exporting === format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
               <span><b>{t(`render.${format}`)}</b>
-                <small>{t(`render.${format}Note`)}</small></span>
+                <small>{t(format === 'photo' && photoLocked ? 'render.photoLocked' : `render.${format}Note`)}</small></span>
             </button>)}
           </div>
           {viewProgress && <div className="fmt-loading" role="status" style={{ flexWrap: 'wrap' }} data-testid="status-svg-progress">

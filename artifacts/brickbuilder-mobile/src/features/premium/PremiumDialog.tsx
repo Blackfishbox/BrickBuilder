@@ -38,6 +38,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
       <ul className="list-disc pl-5 space-y-2">
         <li>{t("premium.parts")}</li>
         <li>{t("premium.exports")}</li>
+        <li>{t("premium.photo")}</li>
       </ul>
       <p className="text-sm">{t("premium.pdfLimit")}</p>
       <p className="text-sm">{t("premium.consent")}</p>

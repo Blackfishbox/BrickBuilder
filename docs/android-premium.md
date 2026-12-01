@@ -49,6 +49,14 @@ an arbitrary subscription from the current offering.
   privacy opt-in. Buying Premium never switches that opt-in on.
 - Premium adds a switch in Instructions to omit BrickBuilder footer branding in
   both standard and Studio PDF exports. The export boundary rechecks access.
+- Photographic 4K PNG exports require the same Premium entitlement on Android.
+  The export remains visible when locked; tapping it opens the existing purchase
+  and restore dialog. Closing that dialog returns to Export, where a confirmed
+  entitlement unlocks the photo action. Pending or canceled purchases do not.
+  Access is checked before rendering and again before returning image bytes.
+  Transparent PNG and SVG remain free; the PWA photo export remains unrestricted.
+  Photographs are rendered locally from model geometry; no model or image is
+  uploaded and no separate cloud-image service or purchase is involved.
 - The Android activity uses `singleTop`, as required for payment verification
   in another app. Cold and warm `.io` file intents remain supported.
 
@@ -69,3 +77,14 @@ that file. The native build does not need access to the Replit connector.
 Privacy disclosures are in the app's bilingual `privacy.html`. The separately
 hosted Play Store privacy page must also reflect Premium processing before
 the paid version is made available.
+
+## Photo export verification
+
+- Verify locked access, purchase and restoration, pending/canceled payment,
+  cached offline ownership, and entitlement revocation. Never grant access with
+  a local-storage flag. No additional store product or entitlement is required.
+- Verify German and English help and Premium benefits list the photo export.
+- Check that transparent PNG, Photo PNG and SVG download icons keep the same
+  fixed size even when descriptions wrap on narrow screens.
+- Use imported-style synthetic geometry, packed face colors, curved surfaces
+  and edge overlays when checking lighting. Do not publish private model fixtures.
