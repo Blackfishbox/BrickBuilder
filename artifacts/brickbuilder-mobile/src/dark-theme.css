@@ -20,7 +20,7 @@
   .mobile-selection-actions, .active-piece, .selection-action, .icon-button, .language-dropdown,
   .drawer-piece, .mobile-color-option, .fmt-details, .fmt-export, .plib-pkg,
   .plib-doc, .plib-catalog-row, .inv-row, .inv-import, .sm-gauge, .sm-row,
-  .ins-parts-box, .ins-callout, .ins-part-count, .ins-stepper, .ins-strip button,
+  .ins-parts-box, .ins-callout, .ins-part-count, .ins-stepper,
   .ins-card, .ins-jump input, .sle-item, .sle-meta div, .sle-pagejump select) {
   background-color: hsl(var(--card));
   border-color: hsl(var(--border));
@@ -61,7 +61,7 @@
   .plib-catalog-row button, .plib-catalog-row select, .plib-placement-button, .inv-tabs,
   .inv-import, .inv-template code, .inv-search, .inv-row, .inv-pick select,
   .sm-gauge, .sm-row, .sm-ghost, .ins-icon, .ins-ghost, .ins-banner,
-  .ins-parts-box, .ins-callout, .ins-stepper, .ins-jump input, .ins-strip button,
+  .ins-parts-box, .ins-callout, .ins-stepper, .ins-jump input,
   .ins-card, .ins-field input, .ins-field textarea, .ins-search, .ins-tabs,
   .ins-selbar, .ins-list li, .sle-item, .sle-pagejump select, .sle-meta div,
   .sle-inputrow input) {
@@ -73,7 +73,7 @@
   .fmt-drop, .fmt-details, .fmt-export, .plib-pkg, .plib-filter button,
   .plib-doc, .plib-catalog-row, .inv-import, .inv-search, .inv-row, .inv-pick select,
   .sm-gauge, .sm-row, .ins-parts-box, .ins-callout, .ins-stepper, .ins-card,
-  .ins-strip button, .sle-item, .sle-meta div) {
+  .sle-item, .sle-meta div) {
   box-shadow: 0 2px 10px rgba(0, 0, 0, .16);
 }
 .dark .project-popover,
@@ -181,7 +181,7 @@
   .color-name, .selection-detail small, .selection-empty, .save-status, .more-controls,
   .canvas-hint, .mobile-selection-label, .saved-project small, .no-saved-projects,
   .popover-eyebrow, .section-heading > span, .context-label, .ins-head-title small,
-  .ins-field > span, .ins-rot legend, .ins-hint, .ins-list small, .ins-strip button small,
+  .ins-field > span, .ins-rot legend, .ins-hint, .ins-list small,
   .sle-head small, .sle-field > label, .sle-hint, .sle-itemhead small,
   .plib-pkg-copy small, .plib-meta, .plib-part-number, .plib-details, .sm-note,
   .sm-row-copy small, .sm-active, .inv-counts, .inv-row-copy small, .fmt-muted) {
@@ -189,11 +189,6 @@
 }
 .dark .tool-option.active,
 .dark .dock-tool.active,
-.dark .ins-strip button.is-active {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  border-color: hsl(var(--primary));
-}
 .dark .selection-mark,
 .dark .inv-template code,
 .dark .inv-row.active,
@@ -261,12 +256,12 @@
   border-color: hsl(var(--border));
 }
 .dark .ins-shell :is(.ins-head-title strong, .ins-empty strong, .ins-stepper,
-  .ins-strip button, .ins-card, .ins-parts-box, .ins-callout, .ins-list b,
+  .ins-card, .ins-parts-box, .ins-callout, .ins-list b,
   .ins-field, .ins-jump, .sle-head strong, .sle-itemhead b, .sle-field,
   .sle-pagejump select, .sle-meta dd, .sle-styles) {
   color: hsl(var(--foreground));
 }
-.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-jump input, .ins-strip button,
+.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-jump input,
   .ins-card, .ins-parts-box, .ins-callout, .ins-stepper, .ins-search,
   .ins-field input, .ins-field textarea, .sle-item, .sle-pagejump select,
   .sle-meta div, .sle-inputrow input) {
@@ -274,6 +269,19 @@
   border-color: hsl(var(--border));
 }
 .dark .ins-shell :is(.ins-icon, .ins-ghost) { color: hsl(var(--foreground)); }
+.dark .ins-shell .ins-studio-pdf {
+  background: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: 0 2px 0 hsl(var(--primary) / .55);
+}
+.dark .ins-shell .ins-highlight[aria-checked="true"] {
+  background: hsl(var(--accent));
+  border-color: hsl(var(--primary));
+  color: hsl(var(--accent-foreground));
+}
+.dark .ins-shell .ins-highlight[aria-checked="true"] .ins-switch-track { background: hsl(var(--primary)); }
+.dark .ins-shell .ins-highlight[aria-checked="true"] .ins-switch-track > i { background: hsl(var(--primary-foreground)); }
 .dark .ins-shell :is(.ins-banner, .ins-banner.is-error, .ins-note, .sle-status) {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
@@ -409,9 +417,13 @@
 .dark .ins-shell .ins-auto-confirm.ins-delete-all-confirm {
   border-color: hsl(8 48% 42%);
 }
+.dark .ins-shell .ins-delete-all-confirm .ins-danger {
+  background: hsl(var(--destructive));
+  color: hsl(var(--destructive-foreground));
+  border: 1px solid hsl(var(--destructive));
+}
 .dark .ins-shell .ins-banner.is-error,
 .dark .ins-shell .sle-status { background: hsl(8 38% 22%); color: hsl(8 80% 82%); }
-.dark .ins-strip button.is-active small { color: hsl(var(--primary-foreground)); }
 .dark .ins-parts-box li { background: hsl(var(--muted)); }
 .dark .theme-toggle:focus-visible { outline: 3px solid hsl(var(--ring)); outline-offset: 2px; }
 

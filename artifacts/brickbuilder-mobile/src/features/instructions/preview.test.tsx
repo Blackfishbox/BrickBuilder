@@ -393,6 +393,7 @@ it("offers branding-free export only with Premium and passes the switch to PDF e
   try {
     act(render);
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-omit-branding"]')!.click());
+    expect(host.querySelector('[data-testid="button-instructions-omit-branding"]')?.querySelector("img.brickbuilder-app-logo")).not.toBeNull();
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -558,6 +559,9 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(host.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("aria-label")).toBe("Anleitung als PDF exportieren");
   expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-close"]')?.getAttribute("aria-label")).toBe("Anleitung schließen");
+  expect(host.querySelector(".ins-strip")).toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-prev"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-next"]')).not.toBeNull();
   const highlight = host.querySelector('[data-testid="button-instructions-highlight"]')!;
   expect(highlight.parentElement?.parentElement).toBe(header());
   const controls = highlight.parentElement!;
@@ -583,7 +587,12 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(css).toMatch(/\.ins-head-actions\s*\{[^}]*justify-content:\s*space-between/);
   expect(css).toMatch(/\.ins-head-controls\s*\{[^}]*align-items:\s*stretch/);
   expect(css).toMatch(/\.ins-head-pdf-actions\s*\{[^}]*display:\s*flex/);
-  expect(css).toMatch(/\.ins-highlight\s*\{[^}]*align-self:\s*flex-start/);
+  expect(css).toMatch(/\.ins-highlight\s*\{[^}]*min-width:\s*0/);
+  expect(css).toMatch(/@media\s*\(orientation:\s*portrait\)\s*\{\s*\.ins-body\s*\{[^}]*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/);
+  expect(css).toMatch(/\.ins-studio-pdf\s*\{[^}]*background:\s*#146477/);
+  const darkCss = readFileSync("src/dark-theme.css", "utf8");
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-studio-pdf\s*\{[^}]*background:\s*hsl\(var\(--primary\)\)/);
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-all-confirm \.ins-danger\s*\{[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)/);
 });
 
 it("exports the saved step unchanged without angle or note fields", async () => {

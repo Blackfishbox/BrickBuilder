@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileDown, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, EyeOff, FileDown, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
+import { AppLogo } from "@/features/engine/control-symbols";
 import { effectiveInstructions, instructionView } from "./model";
 import type { InstructionPlan, InstructionStep } from "./types";
 import {
@@ -31,7 +32,6 @@ interface Props {
 interface PartInfo { id: string; label: string; color: string }
 
 const PAGE = 60;
-const STEP_WINDOW = 30;
 const noop = () => undefined;
 
 export default function InstructionsPanel({ document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport }: Props) {
@@ -272,9 +272,6 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   };
 
   const total = parts.size;
-  const from = Math.max(0, Math.min(current - STEP_WINDOW / 2, plan.steps.length - STEP_WINDOW));
-  const stepWindow = plan.steps.slice(from, from + STEP_WINDOW);
-
   return (
     <div className="ins-shell" role="dialog" aria-modal="true" aria-label={t("instruction.dialog")} data-testid="panel-instructions">
       <header className={`ins-head${studioPdfAvailable ? " has-studio-pdf" : ""}`} data-testid="header-instructions">
@@ -304,20 +301,23 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
           </div>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
+            title={t("instruction.highlightLabel")}
             onClick={() => setHighlight(value => !value)} data-testid="button-instructions-highlight">
-            <span>{t("instruction.highlightLabel")}</span>
+            <Sparkles size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
             aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
+            title={t("instruction.fadePreviousLabel")}
             onClick={() => setFadePreviousParts(value => !value)} data-testid="button-instructions-fade">
-            <span>{t("instruction.fadePreviousLabel")}</span>
+            <EyeOff size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           {premium.active && <button className="ins-ghost ins-highlight" role="switch" aria-checked={omitBranding}
             disabled={!!exporting} onClick={() => setOmitBranding(value => !value)}
+            aria-label={t("premium.omitBranding")} title={t("premium.omitBranding")}
             data-testid="button-instructions-omit-branding">
-            <span>{t("premium.omitBranding")}</span>
+            <AppLogo size={15} />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>}
         </div>
@@ -399,18 +399,6 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
         </section>
 
         <section className="ins-side">
-          <nav className="ins-strip" aria-label={t("instruction.steps")}>
-            {stepWindow.map((s, k) => {
-              const i = from + k;
-              return (
-                <button key={s.id} className={i === current ? "is-active" : ""} onClick={() => go(i)} aria-current={i === current ? "step" : undefined}
-                  aria-label={t("instruction.stepLabel", { title: t("instruction.stepNumber", { number: i + 1 }), count: s.partIds.length })} data-testid={`button-instructions-step-${s.id}`}>
-                  <b>{i + 1}</b><small>{s.partIds.length}</small>
-                </button>
-              );
-            })}
-          </nav>
-
           <div className="ins-card">
             <div className="ins-actions">
               {(step.rotation || rotation.some(angle => Math.abs(angle) > 0.0001)) && (

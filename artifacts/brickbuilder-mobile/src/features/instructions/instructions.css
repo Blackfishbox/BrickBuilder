@@ -7,19 +7,19 @@
 .ins-head-title { grid-column: 1; display: flex; flex-direction: column; min-width: 0; }
 .ins-head-title small { color: #a24935; font: 500 9px var(--app-font-mono); letter-spacing: .12em; text-transform: uppercase; }
 .ins-head-title strong { font-size: 14px; color: #243d37; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ins-head-controls { grid-column: 1; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-.ins-head-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ins-head-controls { grid-column: 1; display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+.ins-head-actions { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ins-head-pdf-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ins-shell button { font: inherit; cursor: pointer; touch-action: manipulation; }
 .ins-shell button:disabled { opacity: .45; cursor: not-allowed; }
 .ins-primary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: #d85d41; color: #fff8ed; font-weight: 800; font-size: 12px; box-shadow: 0 2px 0 #b84b33; }
 .ins-primary:active { transform: translateY(1px); box-shadow: none; }
-.ins-studio-pdf { padding: 0 9px; border: 1px solid #b84b33; background: transparent; color: #a3412c; box-shadow: none; white-space: nowrap; }
+.ins-studio-pdf { padding: 0 9px; border: 1px solid #146477; background: #146477; color: #fff; box-shadow: 0 2px 0 #0d4e5c; white-space: nowrap; }
 .ins-studio-pdf:active { box-shadow: none; }
 .ins-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #ddd8c9; border-radius: 10px; background: #fbf9f1; color: #30443e; }
 .ins-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; min-width: 44px; padding: 0 11px; border: 1px solid #ddd8c9; border-radius: 9px; background: #fbf9f1; color: #30443e; font-size: 12px; font-weight: 600; }
 .ins-ghost.is-danger { color: #a3412c; }
-.ins-highlight { align-self: flex-start; justify-content: space-between; gap: 10px; min-width: 190px; }
+.ins-highlight { flex: 1 1 0; min-width: 0; align-self: stretch; justify-content: center; gap: 7px; padding: 0 8px; }
 .ins-switch-track { display: inline-flex; align-items: center; width: 36px; height: 20px; padding: 2px; flex: none; border-radius: 999px; background: #c7c9c0; transition: background .16s ease; }
 .ins-switch-track > i { width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .16s ease; }
 .ins-highlight[aria-checked="true"] { border-color: #007b6c; background: #d9f6ed; color: #005c50; }
@@ -63,12 +63,6 @@
 .ins-jump input { width: 58px; height: 40px; text-align: center; border: 1px solid #ddd8c9; border-radius: 8px; background: #fff; font: inherit; color: inherit; }
 .ins-side { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 24px; display: flex; flex-direction: column; gap: 10px; }
 .ins-side > * { flex-shrink: 0; }
-.ins-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-.ins-strip button { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 48px; height: 48px; border: 1px solid #ddd8c9; border-radius: 10px; background: #fbf9f1; color: #30443e; }
-.ins-strip button b { font: 700 13px var(--app-font-mono); }
-.ins-strip button small { font-size: 9px; color: #859087; }
-.ins-strip button.is-active { background: #30443e; color: #fbf9f1; border-color: #30443e; }
-.ins-strip button.is-active small { color: #d3d9cf; }
 .ins-card { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid #e3dfd2; border-radius: 13px; background: #fbf9f1; }
 .ins-row { display: flex; gap: 8px; }
 .ins-grow { flex: 1; }
@@ -116,7 +110,9 @@ ul.ins-note { flex-direction: column; padding-left: 26px; }
   .ins-head-pdf-actions { min-width: 0; }
   .ins-head-actions > .ins-primary { min-width: 0; min-height: 44px; box-sizing: border-box; padding: 4px 8px; white-space: nowrap; line-height: 1.2; }
   .ins-head-actions > .ins-icon { flex: none; }
-  .ins-highlight { min-width: 190px; }
+}
+@media (orientation: portrait) {
+  .ins-body { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (orientation: landscape) and (min-width: 640px) {
   .ins-body { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
