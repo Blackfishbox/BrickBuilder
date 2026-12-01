@@ -34,14 +34,19 @@ it.each([
   }
 });
 
-it.each([false, true])("allows branding removal only with a confirmed Premium entitlement: %s", async active => {
+it.each([
+  ["PWA", "false", false, true],
+  ["free Android", "true", false, false],
+  ["Premium Android", "true", true, true],
+] as const)("applies the branding policy for %s", async (_platform, nativeAndroid, active, expected) => {
+  vi.stubEnv("VITE_NATIVE_ANDROID", nativeAndroid);
   premium.active = active;
   mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
   await exportInstructionPdfFile({
     document: createEmptyDocument("Model"), plan: { version: 1, steps: [] }, locale: "en",
     signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, omitBranding: true, onPrepared: vi.fn(),
   });
-  expect(mocks.normal).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ omitBranding: active }));
+  expect(mocks.normal).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ omitBranding: expected }));
 });
 
 it.each([false, true])("protects rendering and local saving before sharing for Studio=%s", async studio => {

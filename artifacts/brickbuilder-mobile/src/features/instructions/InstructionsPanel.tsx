@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, EyeOff, FileDown, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, FileDown, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { AppLogo } from "@/features/engine/control-symbols";
+import InstructionsHelpDialog from "./InstructionsHelpDialog";
 import { effectiveInstructions, instructionView } from "./model";
 import type { InstructionPlan, InstructionStep } from "./types";
 import {
@@ -37,7 +38,9 @@ const noop = () => undefined;
 export default function InstructionsPanel({ document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport }: Props) {
   const { t } = useI18n();
   const premium = usePremium();
-  const [omitBranding, setOmitBranding] = useState(false);
+  const canCustomizeBranding = import.meta.env.VITE_NATIVE_ANDROID !== "true" || premium.active;
+  const [showBranding, setShowBranding] = useState(true);
+  const [showHelp, setShowHelp] = useState(false);
   const plan = useMemo(() => {
     const source = effectiveInstructions(document);
     return {
@@ -246,7 +249,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
       const exportHandler = studioLayout ? onExportStudioPDF : onExportPDF;
       if (!exportHandler) throw new Error(t("instruction.studioPdfUnavailable"));
       await exportHandler(exportPlan, (done, total) => setExporting({ done, total }), controller.signal,
-        highlight, fadePreviousParts, omitBranding && premium.active);
+        highlight, fadePreviousParts, !showBranding && canCustomizeBranding);
     } catch (error) {
       if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : t("format.exportError"));
     } finally {
@@ -297,7 +300,12 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
                 </button>
               )}
             </div>
-            <button className="ins-icon" onClick={onClose} aria-label={t("instruction.close")} data-testid="button-instructions-close"><X size={18} /></button>
+            <div className="ins-head-right-actions">
+              <button className="ins-icon" onClick={() => setShowHelp(value => !value)}
+                aria-label={t("instruction.help")} aria-haspopup="dialog" aria-expanded={showHelp} aria-controls="instructions-help"
+                data-testid="button-instructions-help"><CircleHelp size={18} /></button>
+              <button className="ins-icon" onClick={onClose} aria-label={t("instruction.close")} data-testid="button-instructions-close"><X size={18} /></button>
+            </div>
           </div>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
@@ -313,15 +321,17 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
             <EyeOff size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
-          {premium.active && <button className="ins-ghost ins-highlight" role="switch" aria-checked={omitBranding}
-            disabled={!!exporting} onClick={() => setOmitBranding(value => !value)}
-            aria-label={t("premium.omitBranding")} title={t("premium.omitBranding")}
-            data-testid="button-instructions-omit-branding">
+          <button className="ins-ghost ins-highlight" role="switch" aria-checked={showBranding}
+            disabled={!!exporting || !canCustomizeBranding} onClick={() => setShowBranding(value => !value)}
+            aria-label={t("instruction.footerBranding", { state: showBranding ? t("instruction.on") : t("instruction.off") })}
+            title={t(canCustomizeBranding ? "instruction.footerBrandingLabel" : "instruction.footerBrandingPremium")}
+            data-testid="button-instructions-footer-branding">
             <AppLogo size={15} />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
-          </button>}
+          </button>
         </div>
       </header>
+      {showHelp && <InstructionsHelpDialog onClose={() => setShowHelp(false)} />}
 
       {import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium.active &&
         <p className="ins-hint" data-testid="text-instructions-pdf-limit">{t("premium.pdfLimit")}</p>}
@@ -410,11 +420,11 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
               <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
                 disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
                 data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
-              <button className="ins-ghost" onClick={() => moveStep(-1)} disabled={current === 0} aria-label={t("instruction.moveEarlier")} data-testid="button-instructions-move-up"><ArrowUp size={15} /></button>
-              <button className="ins-ghost" onClick={() => moveStep(1)} disabled={current === plan.steps.length - 1} aria-label={t("instruction.moveLater")} data-testid="button-instructions-move-down"><ArrowDown size={15} /></button>
+              <button className="ins-ghost" onClick={() => moveStep(-1)} disabled={current === 0} aria-label={t("instruction.moveEarlier")} data-testid="button-instructions-move-earlier"><ChevronLeft size={15} /></button>
+              <button className="ins-ghost" onClick={() => moveStep(1)} disabled={current === plan.steps.length - 1} aria-label={t("instruction.moveLater")} data-testid="button-instructions-move-later"><ChevronRight size={15} /></button>
               {confirmDelete ? (
                 <span className="ins-confirm">
-                  <button className="ins-danger" onClick={deleteStep} data-testid="button-instructions-delete-confirm">{t("instruction.delete")}</button>
+                  <button className="ins-danger ins-delete-step-confirm" onClick={deleteStep} data-testid="button-instructions-delete-confirm">{t("instruction.delete")}</button>
                   <button className="ins-ghost" onClick={() => setConfirmDelete(false)} data-testid="button-instructions-delete-cancel">{t("instruction.no")}</button>
                 </span>
               ) : (

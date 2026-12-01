@@ -920,7 +920,10 @@ function App() {
 
         <aside className="tool-rail" aria-label={t("editor.workspace")}>
           <div className="rail-section">
-            <div className="section-heading"><span>01</span><h2>{t("editor.tool")}</h2></div>
+            <div className="section-heading"><span>01</span><h2>
+              <span className="section-heading-portrait">{t("editor.tool")}</span>
+              <span className="section-heading-landscape">{t("editor.mode")}</span>
+            </h2></div>
             <div className="tool-segment">
               {([
                 { mode: 'view' as const, icon: CONTROL_SYMBOLS.viewMode, label: t("editor.viewMode") },

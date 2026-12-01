@@ -380,26 +380,27 @@ it("passes independent highlight and fade settings to PDF export", async () => {
   expect(onExportPDF.mock.calls[0][4]).toBe(true);
 });
 
-it("offers branding-free export only with Premium and passes the switch to PDF export", async () => {
+it("shows footer branding enabled by default in the PWA and exports the disabled state", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubEnv("VITE_NATIVE_ANDROID", "false");
   const source = createEmptyDocument();
   source.bricks = [{ id: "new", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
   const onExportPDF = vi.fn(async (..._args: unknown[]) => {});
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   const render = () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={onExportPDF} />);
   act(render);
-  expect(host.querySelector('[data-testid="button-instructions-omit-branding"]')).toBeNull();
-  premium.active = true;
-  try {
-    act(render);
-    act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-omit-branding"]')!.click());
-    expect(host.querySelector('[data-testid="button-instructions-omit-branding"]')?.querySelector("img.brickbuilder-app-logo")).not.toBeNull();
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
-      await new Promise(resolve => setTimeout(resolve, 0));
-    });
-    expect(onExportPDF.mock.calls[0][5]).toBe(true);
-  } finally { premium.active = false; }
+  const branding = () => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-footer-branding"]')!;
+  expect(branding()).not.toBeNull();
+  expect(branding().disabled).toBe(false);
+  expect(branding().querySelector("img.brickbuilder-app-logo")).not.toBeNull();
+  expect(branding().getAttribute("aria-checked")).toBe("true");
+  act(() => branding().click());
+  expect(branding().getAttribute("aria-checked")).toBe("false");
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(onExportPDF.mock.calls[0][5]).toBe(true);
 });
 
 it("hides the complete instruction body while a PDF is being created", async () => {
@@ -577,6 +578,8 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(host.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull();
   expect(host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-studio-pdf"]')?.textContent).toContain("Studio-PDF");
   expect(host.querySelector('[data-testid="button-instructions-close"]')?.getAttribute("aria-label")).toBe("Anleitung schließen");
+  expect(host.querySelector('[data-testid="button-instructions-move-earlier"] .lucide-chevron-left')).not.toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-move-later"] .lucide-chevron-right')).not.toBeNull();
   expect(host.querySelector('[data-testid="mock-studio-layout-editor"]')).toBeNull();
   expect(host.querySelector('[data-testid="mock-instructions-parts-box"]')).toBeNull();
   expect(host.querySelector('[data-testid="text-instructions-studio-note"]')).toBeNull();
@@ -593,6 +596,60 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   const darkCss = readFileSync("src/dark-theme.css", "utf8");
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-studio-pdf\s*\{[^}]*background:\s*hsl\(var\(--primary\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-all-confirm \.ins-danger\s*\{[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)/);
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*color:\s*#fff\s*!important/);
+});
+
+it.each([
+  ["de", "3D-Vorschau und Schritte", "Fußzeile"],
+  ["en", "3D preview and steps", "footer"],
+] as const)("opens a localized, theme-aware explanation of the instruction view in %s", async language => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  const source = createEmptyDocument();
+  source.bricks = [{ id: "part", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={async () => {}} />));
+  const helpButton = host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-help"]')!;
+  const closeButton = host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-close"]')!;
+  expect(helpButton.parentElement).toBe(closeButton.parentElement);
+  expect([...helpButton.parentElement!.children].indexOf(helpButton)).toBeLessThan([...helpButton.parentElement!.children].indexOf(closeButton));
+  await act(async () => helpButton.click());
+  const help = document.body.querySelector<HTMLElement>('[data-testid="dialog-instructions-help"]')!;
+  expect(help.textContent).toContain(language === "de" ? "Die Anleitungsansicht verwenden" : "Using the instruction view");
+  expect(help.textContent).toContain(language === "de" ? "3D-Vorschau und Schritte" : "3D preview and steps");
+  expect(help.textContent).toContain(language === "de" ? "Fußzeile" : "footer");
+  expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(5);
+  expect(help.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThanOrEqual(14);
+  expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
+  expect(helpButton.getAttribute("aria-expanded")).toBe("true");
+  await act(async () => help.querySelector<HTMLButtonElement>(".gesture-guide-dialog > button")!.click());
+  expect(document.body.querySelector('[data-testid="dialog-instructions-help"]')).toBeNull();
+  const helpCss = readFileSync("src/components/mobile/editor.css", "utf8");
+  expect(helpCss).toMatch(/\.gesture-guide-dialog\s*\{[^}]*width:\s*min\(620px/);
+  expect(helpCss).toMatch(/\.dark \.gesture-guide-dialog\s*\{/);
+});
+
+it("keeps the step-delete confirmation readable in dark mode", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+  const source = createEmptyDocument();
+  source.bricks = [
+    { id: "first", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "second", type: "brick-1x2", color: "#00ff00", x: 20, y: 0, z: 0, rotation: 0 },
+  ];
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "step-one", title: "Schritt 1", notes: "", partIds: ["first"] },
+    { id: "step-two", title: "Schritt 2", notes: "", partIds: ["second"] },
+  ] };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-delete-step"]')!.click());
+  expect(host.querySelector('[data-testid="button-instructions-delete-confirm"]')?.textContent).toBe("Löschen");
+  expect(host.textContent).toContain("folgenden Schritt");
+  const darkCss = readFileSync("src/dark-theme.css", "utf8");
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*background:\s*hsl\(var\(--destructive\)\)[^}]*color:\s*#fff\s*!important/);
 });
 
 it("exports the saved step unchanged without angle or note fields", async () => {

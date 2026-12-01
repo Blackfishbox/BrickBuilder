@@ -16,7 +16,8 @@ export async function exportInstructionPdfFile(options: {
 }): Promise<void> {
   const { document, plan, locale, signal, highlight, fadePreviousParts, onProgress, studio, onPrepared } = options;
   const premium = premiumActive();
-  const omitBranding = Boolean(options.omitBranding && premium);
+  const omitBranding = Boolean(options.omitBranding &&
+    (import.meta.env.VITE_NATIVE_ANDROID !== "true" || premium));
   const maxContentPages = import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium
     ? FREE_ANDROID_PDF_PAGES : undefined;
   const prepared = await withPdfBackgroundExport(locale, signal, onProgress, async (jobSignal, progress) => {

@@ -422,6 +422,11 @@
   color: hsl(var(--destructive-foreground));
   border: 1px solid hsl(var(--destructive));
 }
+.dark .ins-shell .ins-delete-step-confirm {
+  background: hsl(var(--destructive));
+  color: #fff !important;
+  border: 1px solid hsl(var(--destructive));
+}
 .dark .ins-shell .ins-banner.is-error,
 .dark .ins-shell .sle-status { background: hsl(8 38% 22%); color: hsl(8 80% 82%); }
 .dark .ins-parts-box li { background: hsl(var(--muted)); }

@@ -258,6 +258,18 @@ it.each(["de", "en"] as const)("shows the sound and language icons beside the th
   expect(brandCss).toContain("max-width: calc(100vw - 24px)");
 });
 
+it.each([
+  ["de", "Werkzeug", "Modus"],
+  ["en", "Tool", "Mode"],
+] as const)("uses a mode heading in landscape for %s", async (language, portraitLabel, landscapeLabel) => {
+  const container = await mount("light", false, language, { viewport: { width: 844, height: 390 } });
+  const heading = container.querySelector(".tool-rail .section-heading h2")!;
+  expect(heading.querySelector(".section-heading-portrait")?.textContent).toBe(portraitLabel);
+  expect(heading.querySelector(".section-heading-landscape")?.textContent).toBe(landscapeLabel);
+  expect(editorCss).toMatch(/@media\s*\(orientation:\s*landscape\)\s*\{\s*\.section-heading-portrait\s*\{\s*display:\s*none/);
+  expect(editorCss).toMatch(/\.section-heading-landscape\s*\{\s*display:\s*inline/);
+});
+
 it.each(["de", "en"] as const)("focuses the selected language option when the menu opens in %s", async language => {
   const container = await mount("light", false, language);
   const trigger = container.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!;

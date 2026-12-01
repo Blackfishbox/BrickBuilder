@@ -49,6 +49,7 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  cross-spawn: 7.1.0
   # Retain existing platform exclusions: this workspace targets Linux x64.
   # drizzle-kit uses an old esbuild loader; keep the existing tsx replacement.
   '@esbuild-kit/esm-loader': npm:tsx@^4.21.0
