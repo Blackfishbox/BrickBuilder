@@ -33,6 +33,20 @@ import {
 
 export type ControlSymbol = ComponentType<{ size?: number }>;
 
+export function AppLogo({ size = 18 }: { size?: number }) {
+  const iconSize = Math.round(size * 1.5);
+  return (
+    <img
+      className="brickbuilder-app-logo"
+      src={`${import.meta.env.BASE_URL}icons/brickbuilder-192.png`}
+      width={iconSize}
+      height={iconSize}
+      alt=""
+      aria-hidden="true"
+    />
+  );
+}
+
 /** Shared by the real controls and their help examples. */
 export function EdgeSample() {
   return <span className="thick-edges-sample" aria-hidden="true" />;
@@ -56,6 +70,7 @@ export const CONTROL_SYMBOLS = {
   buildMode: Hammer,
   selectMode: MousePointer2,
   deleteMode: Trash2,
+  appLogo: AppLogo,
   projectMenu: Menu,
   theme: Sun,
   sound: Volume2,

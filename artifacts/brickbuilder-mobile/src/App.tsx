@@ -604,7 +604,7 @@ function App() {
             aria-controls="project-menu"
             data-testid="button-project-menu"
           >
-            <CONTROL_SYMBOLS.projectMenu size={18} aria-hidden="true" />
+            <CONTROL_SYMBOLS.appLogo size={18} />
             <span className="project-title" data-testid="text-project-name">{displayedProjectName}</span>
             <ChevronDown size={15} />
           </button>

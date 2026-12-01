@@ -436,12 +436,15 @@ it("keeps keyboard focus visible through the project menu at 200% text size on a
   expect(documentRef.activeElement).toBe(opener);
 });
 
-it("shows the menu icon instead of the colored dot in the main menu button", async () => {
+it("shows the BrickBuilder logo instead of the hamburger in the main menu button", async () => {
   const container = await mount("light");
   const menuButton = container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
 
   expect(menuButton.querySelector(".project-dot")).toBeNull();
-  expect(menuButton.querySelector("svg")).not.toBeNull();
+  expect(menuButton.querySelector(".lucide-menu")).toBeNull();
+  expect(menuButton.querySelector<HTMLImageElement>(".brickbuilder-app-logo")?.getAttribute("src"))
+    .toBe(`${import.meta.env.BASE_URL}icons/brickbuilder-192.png`);
+  expect(menuButton.querySelector(".lucide-chevron-down")).not.toBeNull();
 });
 
 it("closes the main menu when tapping outside while keeping inside taps open", async () => {
