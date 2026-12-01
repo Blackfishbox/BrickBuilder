@@ -32,7 +32,8 @@ describe("photographic PNG export", () => {
     expect(copy.opacity).toBe(0.4);
     expect(copy.transparent).toBe(true);
     expect(copy.metalness).toBe(0);
-    expect(copy.roughness).toBe(0.32);
+    expect(copy.roughness).toBe(0.37);
+    expect(copy.clearcoatRoughness).toBe(0.45);
     expect(copy.clearcoat).toBe(0.02);
     expect(copy.specularIntensity).toBe(0.85);
     expect(copy.envMapIntensity).toBeLessThanOrEqual(0.2);

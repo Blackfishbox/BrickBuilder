@@ -12,6 +12,7 @@ import { requirePhotoExportAccess } from "../premium/photo-export-access";
 import { addPhotoBevel, configurePhotoBevel, PHOTO_BEVEL_BUDGET } from "./photo-bevel";
 import { configurePhotoWear } from "./photo-wear";
 import { separatePhotoParts } from "./photo-parts";
+import { createPhotoBackdrop } from "./photo-backdrop";
 
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
 export function photoMaterial(source: Material, bevel = false): MeshPhysicalMaterial {
@@ -27,10 +28,10 @@ export function photoMaterial(source: Material, bevel = false): MeshPhysicalMate
     transparent: source.transparent,
     alphaTest: source.alphaTest,
     depthWrite: source.depthWrite,
-    roughness: 0.32,
+    roughness: 0.37,
     metalness: 0,
     clearcoat: 0.02,
-    clearcoatRoughness: 0.4,
+    clearcoatRoughness: 0.45,
     specularIntensity: 0.85,
     ior: 1.53,
     envMapIntensity: 0.2,
@@ -147,8 +148,8 @@ export async function renderPhotoView(
   requirePhotoExportAccess();
   const { model, dispose } = createPhotoModel(roots);
   const scene = new Scene();
-  scene.background = new Color(0xf1f1f1);
   scene.add(model);
+  let backdrop: ReturnType<typeof createPhotoBackdrop> | undefined;
   let renderer: WebGLRenderer | undefined;
   let environment: ReturnType<PMREMGenerator["fromScene"]> | undefined;
   let room: RoomEnvironment | undefined;
@@ -158,6 +159,7 @@ export async function renderPhotoView(
   let key: DirectionalLight | undefined;
   let output: HTMLCanvasElement | undefined;
   try {
+    scene.background = backdrop = createPhotoBackdrop();
     const bounds = new Box3();
     model.traverseVisible(object => {
       if (object instanceof Mesh) bounds.expandByObject(object);
@@ -183,7 +185,7 @@ export async function renderPhotoView(
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    scene.add(new HemisphereLight(0xe7eeff, 0x797265, Math.PI * 0.14));
+    scene.add(new HemisphereLight(0xe7eeff, 0x797265, Math.PI * 0.19));
     // A blurred, low-strength softbox reflection adds plastic sheen, not a
     // metallic HDR coat. Diffuse fill is controlled separately above.
     room = new RoomEnvironment();
@@ -199,14 +201,14 @@ export async function renderPhotoView(
     floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     floor.receiveShadow = true;
     scene.add(floor);
-    key = new DirectionalLight(0xfff0de, Math.PI * 0.9);
+    key = new DirectionalLight(0xfff0de, Math.PI * 1.02);
     // One dominant window-like source gives surfaces direction and depth.
     // A much weaker cool fill keeps the opposite side readable, not evenly lit.
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const front = camera.position.clone().sub(center).normalize();
     key.position.copy(center).addScaledVector(front, extent * 1.1)
       .addScaledVector(right, -extent * 1.5).add(new Vector3(0, extent * 1.2, 0));
-    const fill = new DirectionalLight(0xd8e6ff, Math.PI * 0.055);
+    const fill = new DirectionalLight(0xd8e6ff, Math.PI * 0.09);
     fill.position.copy(center).addScaledVector(front, extent * 2);
     fill.target.position.copy(center);
     scene.add(fill, fill.target);
@@ -273,9 +275,15 @@ export async function renderPhotoView(
     // in the AO normal pass: that creates a visible horizon band at the far clip.
     // Its contact shadow already comes from the accumulated window light.
     floor.visible = false;
+    // A texture background otherwise gets interpreted as surface normals by
+    // the override-material pass, producing occlusion bands in empty scenery.
+    scene.background = null;
     try {
       occlusion.render(renderer, undefined as never, undefined as never, 0, false);
-    } finally { floor.visible = true; }
+    } finally {
+      floor.visible = true;
+      scene.background = backdrop;
+    }
     if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
     context.globalCompositeOperation = "multiply";
     context.globalAlpha = 0.4;
@@ -300,6 +308,7 @@ export async function renderPhotoView(
     floor?.geometry.dispose();
     floor?.material.dispose();
     dispose();
+    backdrop?.dispose();
     renderer?.dispose();
     renderer?.forceContextLoss();
     if (output) { output.width = 0; output.height = 0; }
