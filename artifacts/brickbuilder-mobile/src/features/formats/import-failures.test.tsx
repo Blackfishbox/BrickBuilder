@@ -70,6 +70,7 @@ describe('failed-part notifications', () => {
     expect(container.textContent).toContain('LDraw 99999 · 1×');
     expect(container.textContent).toContain('LDraw-Datei 99999.dat konnte nicht verwendet werden');
     expect(container.textContent).toContain('3 Instanzen · 2 Teilenummern');
+    expect(container.textContent).not.toMatch(/Quelldaten|source data|Ersatzsteine/i);
     expect(container.textContent).not.toContain('BrickLink');
     await act(async () => container.querySelector('button')!.click());
     expect(container.querySelector('[role="alert"]')).toBeNull();

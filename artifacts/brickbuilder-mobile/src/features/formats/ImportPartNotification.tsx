@@ -47,7 +47,6 @@ export default function ImportPartNotification({ model, dismissible = true, floa
           </li>
         ))}
       </ul>
-      <small>{t('import.sourcePreserved')}</small>
     </aside>
   );
 }
