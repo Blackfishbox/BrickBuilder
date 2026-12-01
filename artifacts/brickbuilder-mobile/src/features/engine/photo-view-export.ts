@@ -24,11 +24,11 @@ export function photoMaterial(source: Material): MeshPhysicalMaterial {
     transparent: source.transparent,
     alphaTest: source.alphaTest,
     depthWrite: source.depthWrite,
-    roughness: 0.4,
+    roughness: 0.36,
     metalness: 0,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.4,
-    specularIntensity: 0.3,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.34,
+    specularIntensity: 0.36,
     ior: 1.46,
     envMapIntensity: 0.2,
   });
@@ -159,7 +159,7 @@ export async function renderPhotoView(
     scene.environment = environment.texture;
     // Three uses scene intensity (not material.envMapIntensity) when the map
     // comes from scene.environment. Keep this fill below the direct light budget.
-    scene.environmentIntensity = 0.06;
+    scene.environmentIntensity = 0.12;
     floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
       new ShadowMaterial({ opacity: 0.24 }));
     floor.rotation.x = -Math.PI / 2;
@@ -210,8 +210,12 @@ export async function renderPhotoView(
       renderer.render(scene, camera);
       if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
       context.globalAlpha = 1 / (index + 1);
+      // A small sRGB saturation lift restores catalog colors without tinting
+      // neutral highlights or introducing the washed-out look of tone curves.
+      context.filter = "saturate(1.14)";
       context.drawImage(renderer.domElement, 0, 0);
     }
+    context.filter = "none";
     options.onProgress?.({ phase: "photo", completed: samples, total: samples });
     checkCancelled();
     // Calculate only the soft contact-occlusion mask at bounded resolution,

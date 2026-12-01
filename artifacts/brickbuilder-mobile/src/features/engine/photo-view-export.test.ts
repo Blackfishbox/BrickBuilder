@@ -32,9 +32,9 @@ describe("photographic PNG export", () => {
     expect(copy.opacity).toBe(0.4);
     expect(copy.transparent).toBe(true);
     expect(copy.metalness).toBe(0);
-    expect(copy.roughness).toBeGreaterThanOrEqual(0.4);
-    expect(copy.clearcoat).toBeLessThanOrEqual(0.05);
-    expect(copy.specularIntensity).toBeLessThanOrEqual(0.3);
+    expect(copy.roughness).toBe(0.36);
+    expect(copy.clearcoat).toBe(0.06);
+    expect(copy.specularIntensity).toBe(0.36);
     expect(copy.envMapIntensity).toBeLessThanOrEqual(0.2);
     copy.color.set("red");
     expect(source.color.getHex()).toBe(0x0055bb);
