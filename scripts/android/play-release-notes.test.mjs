@@ -31,9 +31,10 @@ test("deduplicates identical notes from multiple commits without inventing summa
 
 test("a complete release note summarizes a batch with missing or oversized historical trailers", () => {
   const summary = "Mehrfachauswahl lässt sich gemeinsam bewegen und drehen. Kurzes Tippen wählt Teile aus; langes Drücken dreht die Kamera.";
+  const oversizedHistoricalNote = "x".repeat(510);
   assert.equal(summarizeCommitMessages([
     "Older change without a release trailer",
-    "Recent change\n\nRelease-Notes-DE: This historical note is superseded by the complete batch summary.",
+    `Recent change\n\nRelease-Notes-DE: ${oversizedHistoricalNote}`,
     `Prepare release\n\nRelease-Notes-DE-Complete: ${summary}`,
   ]), summary);
   assert.equal(summarizeCommitMessages([
