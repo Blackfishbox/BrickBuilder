@@ -26,11 +26,12 @@ describe("photographic PNG export", () => {
   });
 
   it("uses glossy non-metallic plastic without altering the source material", () => {
-    const source = new MeshLambertMaterial({ color: 0x0055bb, transparent: true, opacity: 0.4 });
+    const source = new MeshLambertMaterial({ color: 0x0055bb });
     const copy = photoMaterial(source);
     expect(copy.color.equals(source.color)).toBe(true);
-    expect(copy.opacity).toBe(0.4);
-    expect(copy.transparent).toBe(true);
+    expect(copy.opacity).toBe(1);
+    expect(copy.transparent).toBe(false);
+    expect(copy.transmission).toBe(0);
     expect(copy.metalness).toBe(0);
     expect(copy.roughness).toBe(0.37);
     expect(copy.clearcoatRoughness).toBe(0.45);
@@ -39,6 +40,59 @@ describe("photographic PNG export", () => {
     expect(copy.envMapIntensity).toBeLessThanOrEqual(0.2);
     copy.color.set("red");
     expect(source.color.getHex()).toBe(0x0055bb);
+  });
+
+  it.each([0xffffff, 0x0055bb])("keeps clear and tinted windows transmissive with sharp reflections (%s)", color => {
+    const source = new MeshLambertMaterial({
+      color, transparent: true, opacity: 0.5, depthWrite: false, vertexColors: true,
+    });
+    const copy = photoMaterial(source, true);
+    expect(copy.transmission).toBeCloseTo(0.94);
+    expect(copy.opacity).toBe(1);
+    expect(copy.transparent).toBe(false);
+    expect(copy.depthWrite).toBe(true);
+    expect(copy.roughness).toBeLessThan(0.1);
+    expect(copy.clearcoat).toBe(0.3);
+    expect(copy.clearcoatRoughness).toBeLessThan(0.1);
+    expect(copy.specularIntensity).toBe(1);
+    expect(copy.envMapIntensity).toBe(0.65);
+    expect(copy.color.equals(source.color)).toBe(true);
+    expect(copy.vertexColors).toBe(true);
+    const shader = {
+      vertexShader: "#include <beginnormal_vertex>\n#include <defaultnormal_vertex>",
+      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>",
+    };
+    copy.onBeforeCompile(shader as never, {} as never);
+    expect(shader.vertexShader).toContain("determinant(mat3(instanceMatrix))");
+    expect(shader.fragmentShader).not.toContain("photoWearPattern");
+    expect(source.opacity).toBe(0.5);
+    expect(source.depthWrite).toBe(false);
+    copy.dispose();
+    source.dispose();
+  });
+
+  it("does not turn invisible or fully opaque materials into clear plastic", () => {
+    for (const opacity of [0, 1]) {
+      const source = new MeshLambertMaterial({ transparent: true, opacity });
+      const copy = photoMaterial(source);
+      expect(copy.transmission).toBe(0);
+      expect(copy.opacity).toBe(opacity);
+      copy.dispose();
+      source.dispose();
+    }
+  });
+
+  it("does not let clear windows cast opaque shadows or change their editor materials", () => {
+    const source = new MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
+    const pane = new Mesh(new BoxGeometry(2, 2, 0.1), source);
+    pane.castShadow = true;
+    const photo = createPhotoModel([pane]);
+    const copy = photo.model.children[0] as Mesh;
+    expect(copy.castShadow).toBe(false);
+    expect(pane.castShadow).toBe(true);
+    expect(pane.material).toBe(source);
+    expect(source.opacity).toBe(0.5);
+    photo.dispose();
   });
 
   it("separates stronger environment reflections from diffuse fill without changing catalog colors", () => {

@@ -17,6 +17,7 @@ import { createPhotoBackdrop } from "./photo-backdrop";
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
 export function photoMaterial(source: Material, bevel = false): MeshPhysicalMaterial {
   const appearance = source as MeshStandardMaterial;
+  const clearPlastic = source.transparent && source.opacity > 0 && source.opacity < 1;
   const material = new MeshPhysicalMaterial({
     color: appearance.color?.clone() ?? new Color(0xffffff),
     map: appearance.map ?? null,
@@ -24,17 +25,22 @@ export function photoMaterial(source: Material, bevel = false): MeshPhysicalMate
     alphaMap: appearance.alphaMap ?? null,
     vertexColors: source.vertexColors,
     side: source.side,
-    opacity: source.opacity,
-    transparent: source.transparent,
+    // Alpha blending dulls the highlights along with the surface. Transmission
+    // lets the scene show through while retaining full Fresnel reflections.
+    opacity: clearPlastic ? 1 : source.opacity,
+    transparent: clearPlastic ? false : source.transparent,
     alphaTest: source.alphaTest,
-    depthWrite: source.depthWrite,
-    roughness: 0.37,
+    depthWrite: clearPlastic ? true : source.depthWrite,
+    roughness: clearPlastic ? 0.025 : 0.37,
+    transmission: clearPlastic ? 1 - source.opacity * 0.12 : 0,
+    // Thin-sheet transmission avoids guessing thickness in model-dependent units.
+    thickness: 0,
     metalness: 0,
-    clearcoat: 0.02,
-    clearcoatRoughness: 0.45,
-    specularIntensity: 0.85,
-    ior: 1.53,
-    envMapIntensity: 0.2,
+    clearcoat: clearPlastic ? 0.3 : 0.02,
+    clearcoatRoughness: clearPlastic ? 0.025 : 0.45,
+    specularIntensity: clearPlastic ? 1 : 0.85,
+    ior: clearPlastic ? 1.49 : 1.53,
+    envMapIntensity: clearPlastic ? 0.65 : 0.2,
   });
   correctPhotoNormals(material);
   const correctNormals = material.onBeforeCompile;
@@ -51,7 +57,8 @@ export function photoMaterial(source: Material, bevel = false): MeshPhysicalMate
   };
   material.customProgramCacheKey = () => "photo-plastic-reflections-v2";
   if (bevel) configurePhotoBevel(material);
-  configurePhotoWear(material);
+  // The opaque-brick wear profile must not frost windows and windscreens.
+  if (!clearPlastic) configurePhotoWear(material);
   return material;
 }
 
@@ -120,7 +127,8 @@ export function createPhotoModel(roots: readonly Object3D[]) {
         const bevel = geometry.hasAttribute("photoEdgeDistance");
         object.material = Array.isArray(object.material)
           ? object.material.map(material => convert(material, bevel)) : convert(object.material, bevel);
-        object.castShadow = true;
+        const surfaces = Array.isArray(object.material) ? object.material : [object.material];
+        object.castShadow = surfaces.some(material => material.transmission === 0);
         object.receiveShadow = true;
       }
     });
@@ -192,6 +200,17 @@ export async function renderPhotoView(
     pmrem = new PMREMGenerator(renderer);
     environment = pmrem.fromScene(room, 0.08);
     scene.environment = environment.texture;
+    model.traverse(object => {
+      if (!(object instanceof Mesh)) return;
+      const surfaces = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of surfaces) {
+        if (material instanceof MeshPhysicalMaterial && material.transmission > 0) {
+          // An explicit map uses the window's stronger material intensity rather
+          // than the deliberately subdued scene intensity for rough opaque bricks.
+          material.envMap = environment!.texture;
+        }
+      }
+    });
     // Three uses scene intensity (not material.envMapIntensity) when the map
     // comes from scene.environment. Keep this fill below the direct light budget.
     scene.environmentIntensity = 0.18;
@@ -275,6 +294,17 @@ export async function renderPhotoView(
     // in the AO normal pass: that creates a visible horizon band at the far clip.
     // Its contact shadow already comes from the accumulated window light.
     floor.visible = false;
+    const clearSurfaces: Mesh[] = [];
+    model.traverseVisible(object => {
+      if (!(object instanceof Mesh)) return;
+      const surfaces = Array.isArray(object.material) ? object.material : [object.material];
+      if (surfaces.every(material => material instanceof MeshPhysicalMaterial && material.transmission > 0)) {
+        clearSurfaces.push(object);
+      }
+    });
+    // SSAO has no transmission: treating a clear pane as an opaque normal/depth
+    // surface would paint a matte occlusion mask over the view through it.
+    for (const surface of clearSurfaces) surface.visible = false;
     // A texture background otherwise gets interpreted as surface normals by
     // the override-material pass, producing occlusion bands in empty scenery.
     scene.background = null;
@@ -282,6 +312,7 @@ export async function renderPhotoView(
       occlusion.render(renderer, undefined as never, undefined as never, 0, false);
     } finally {
       floor.visible = true;
+      for (const surface of clearSurfaces) surface.visible = true;
       scene.background = backdrop;
     }
     if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
