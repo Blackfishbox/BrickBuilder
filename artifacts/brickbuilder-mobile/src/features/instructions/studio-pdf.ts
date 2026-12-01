@@ -585,6 +585,7 @@ async function renderNativeCallouts(
   document: BuilderDocument, plan: InstructionPlan, renderer: InstructionImageRenderer, globalStyle: XmlRecord | undefined,
   scale: number, locale: Locale, signal?: AbortSignal, onlyItem?: StudioNode,
   highlight = false,
+  fadePreviousParts = false,
 ) {
   if (!supportedStudioCallout(wrapper, nodes) || wrapper.attributes.IsVisible?.toLowerCase() === "false") return;
   const ink: StudioColor = { rgb: [0, 0, 0], alpha: 1 };
@@ -635,12 +636,13 @@ async function renderNativeCallouts(
         ...(angles ? { rotation: angles.map(angle => angle * 180 / Math.PI) as [number, number, number] } : {}),
       };
       const renderStep = studioPdfStep(calloutStep, orientation?.attributes ?? preview?.attributes);
-      const highlightIds = highlight && [...visible].some(id => !step.partIds.includes(id))
+      const highlightIds = (highlight || fadePreviousParts) && [...visible].some(id => !step.partIds.includes(id))
         ? new Set(step.partIds) : undefined;
       fitImage(await renderInstructionImage(renderer, new Set(visible), studioCalloutStep(document, renderStep, [...visible]), highlightIds,
         imageRect[2] / imageRect[3], [],
         studioFrameHeight(orientation?.attributes ?? preview?.attributes, imageRect[3], pdf.internal.pageSize.getHeight()),
-        { transparentBackground: true, studioEdges: true, silhouetteHighlight: true }),
+        { transparentBackground: true, studioEdges: true, silhouetteHighlight: true,
+          highlightNewParts: highlight, fadePreviousParts }),
         ...imageRect, pdf, renderStep !== calloutStep);
       if (showNumber) renderStepNumber(pdf, index + 1, cell.numberX, cell.numberY,
         cellWidth, font, scale);
@@ -1105,7 +1107,9 @@ export async function exportStudioLayoutPdfChunks(
         }
         const newParts = instructionHighlightIds(document, partsStep);
         const hasEarlierParts = [...visible].some(id => !newParts.has(id));
-        const highlightIds = options.highlight && hasEarlierParts ? newParts : undefined;
+        const highlightEnabled = options.highlight ?? false;
+        const fadeEnabled = options.fadePreviousParts ?? false;
+        const highlightIds = (highlightEnabled || fadeEnabled) && hasEarlierParts ? newParts : undefined;
         const showNativeCallouts = attribute(calloutStyle, "IsVisible").toLowerCase() !== "false" &&
           attribute(stepNode, "IsVisibleCallOut").toLowerCase() !== "false";
         const slot: StudioRect = [x, imageY, cellWidth, previewHeight];
@@ -1148,6 +1152,7 @@ export async function exportStudioLayoutPdfChunks(
           const data = await renderInstructionImage(renderer, visible, renderStep, highlightIds, modelWidth / modelHeight,
             modelArrows, step.camera ? undefined : studioFrameHeight(modelPreview?.attributes, modelHeight, pageHeight),
             { silhouetteHighlight: true, studioEdges: true,
+              highlightNewParts: highlightEnabled, fadePreviousParts: fadeEnabled,
               ...(nativeCallouts.length ? { onPartBounds: (bounds: ProjectedPartBounds) => { projectedParts = bounds; } } : {}) });
           const info = pdf.getImageProperties(data);
           const ratio = Math.min(modelWidth / info.width, modelHeight / info.height);
@@ -1205,7 +1210,8 @@ export async function exportStudioLayoutPdfChunks(
           for (const wrapper of nativeCallouts) {
             for (const item of studioChildren(wrapper, nodes, "CallOutItemData")) {
               queuePageObject(item, () => renderNativeCallouts(pdf, wrapper, nodes,
-                [x, imageY, cellWidth, previewHeight], document, plan, renderer, calloutStyle, scale, locale, options.signal, item, options.highlight));
+                [x, imageY, cellWidth, previewHeight], document, plan, renderer, calloutStyle, scale, locale,
+                options.signal, item, options.highlight, options.fadePreviousParts));
               for (const arrow of studioChildren(item, nodes, "CallOutArrowItemData")) {
                 queuePageObject(arrow, () => {
                   const ids = studioChildren(item, nodes, "CallOutStepItemData").flatMap(entry => {

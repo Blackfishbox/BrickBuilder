@@ -170,13 +170,14 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
           a.fromArray(face.points, 0).sub(center).applyMatrix4(rotation);
           b.fromArray(face.points, 3).sub(center).applyMatrix4(rotation);
           c.fromArray(face.points, 6).sub(center).applyMatrix4(rotation);
-          if (highlightIds?.has(face.id)) {
+          if ((style?.highlightNewParts ?? true) && highlightIds?.has(face.id)) {
             highlighted.add(face.id);
           }
           normal.copy(b).sub(a).cross(vertex.copy(c).sub(a)).normalize();
           const shade = softwareLightIntensity(normal.dot(light));
           color.set(face.color);
-          if (highlightIds !== undefined && !style?.preserveColors) instructionDisplayColor(color, highlightIds.has(face.id));
+          if (highlightIds !== undefined && !style?.preserveColors &&
+            (style?.fadePreviousParts ?? true) && !highlightIds.has(face.id)) instructionDisplayColor(color, false);
           a.project(camera); b.project(camera); c.project(camera);
           projected.push({
             highlighted: highlightIds?.has(face.id) ?? false,
@@ -217,7 +218,8 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             if (first.z < -1 || first.z > 1 || second.z < -1 || second.z > 1) continue;
             const sourceColor = source.colorCodes?.[segment];
             color.set(resolveColor(sourceColor && sourceColor !== "16" ? sourceColor : source.inheritedColor)?.hex ?? "#ff00ff");
-            if (highlightIds !== undefined && !style?.preserveColors) instructionDisplayColor(color, highlightIds.has(source.id));
+            if (highlightIds !== undefined && !style?.preserveColors &&
+              (style?.fadePreviousParts ?? true) && !highlightIds.has(source.id)) instructionDisplayColor(color, false);
             let stroke = color.clone().multiplyScalar(
               softwareLightIntensity(firstNormal.dot(light)) * NORMAL_EDGE_CONTRAST,
             ).getStyle();

@@ -302,6 +302,34 @@ it("omits empty parts-box labels and zero-new-parts text from the normal PDF", a
     expect(pdfTexts.some(text => typeof text === "string" && /Türkis|Hellgrau/.test(text))).toBe(false);
   });
 
+  it.each([
+    { highlight: true, fadePreviousParts: false },
+    { highlight: false, fadePreviousParts: true },
+    { highlight: true, fadePreviousParts: true },
+    { highlight: false, fadePreviousParts: false },
+  ])("passes separate highlight and fade options to normal PDF rendering: %o", async options => {
+    const doc = createEmptyDocument("Independent PDF options");
+    doc.bricks = ["old", "new"].map((id, index) => ({
+      id, type: "brick-1x2" as const, color: "#d75b3f", x: index * 2, y: 0, z: 0, rotation: 0 as const,
+    }));
+    const plan: InstructionPlan = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+      { id: "one", title: "One", notes: "", partIds: ["old"] },
+      { id: "two", title: "Two", notes: "", partIds: ["new"] },
+    ] };
+    const image = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const renderModel = vi.fn(() => image);
+    await exportInstructionPDF(doc, plan, options, async () => ({
+      image: renderModel, dispose: vi.fn(),
+    }));
+    expect(renderModel.mock.calls[1][2]).toEqual(
+      options.highlight || options.fadePreviousParts ? new Set(["new"]) : undefined,
+    );
+    expect(renderModel.mock.calls[1][6]).toMatchObject({
+      highlightNewParts: options.highlight,
+      fadePreviousParts: options.fadePreviousParts,
+    });
+  });
+
   it("exports subassembly callouts as rendered Baugruppen boxes", async () => {
     const doc = createEmptyDocument("Callout");
     const callout = { id: "0/31", title: "window", occurrence: [0, 31] };

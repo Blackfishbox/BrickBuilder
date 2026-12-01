@@ -27,7 +27,7 @@ it.each([
     mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
     await exportInstructionPdfFile({
       document: createEmptyDocument("Model"), plan: { version: 1, steps: [] }, locale: "en",
-      signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, studio, onPrepared: vi.fn(),
+       signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, studio, onPrepared: vi.fn(),
     });
     expect(studio ? mocks.studio : mocks.normal).toHaveBeenLastCalledWith(
       expect.anything(), expect.anything(), expect.objectContaining({ maxContentPages: limit }));
@@ -39,7 +39,7 @@ it.each([false, true])("allows branding removal only with a confirmed Premium en
   mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
   await exportInstructionPdfFile({
     document: createEmptyDocument("Model"), plan: { version: 1, steps: [] }, locale: "en",
-    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, omitBranding: true, onPrepared: vi.fn(),
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, omitBranding: true, onPrepared: vi.fn(),
   });
   expect(mocks.normal).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ omitBranding: active }));
 });
@@ -57,10 +57,10 @@ it.each([false, true])("protects rendering and local saving before sharing for S
   });
   await exportInstructionPdfFile({
     document: createEmptyDocument("Truck"), plan: { version: 1, steps: [] },
-    locale: "en", signal, highlight: true, studio, onProgress: progress, onPrepared: retained,
+     locale: "en", signal, highlight: true, fadePreviousParts: true, studio, onProgress: progress, onPrepared: retained,
   });
   expect(studio ? mocks.studio : mocks.normal).toHaveBeenCalledWith(expect.anything(), expect.anything(),
-    { signal, onProgress: progress, highlight: true, locale: "en", omitBranding: false, maxContentPages: undefined });
+    { signal, onProgress: progress, highlight: true, fadePreviousParts: true, locale: "en", omitBranding: false, maxContentPages: undefined });
   expect(mocks.prepare).toHaveBeenCalledWith(new Uint8Array(studio ? [3, 4] : [1, 2]),
     studio ? "Truck-Studio-Layout.pdf" : "Truck-Instructions.pdf", "application/pdf", signal);
   expect(mocks.share).toHaveBeenCalledWith(saved);
@@ -71,7 +71,7 @@ it("does not save or share stale images after a lost graphics context", async ()
   mocks.normal.mockRejectedValueOnce(Object.assign(new Error("PDF_WEBGL_CONTEXT_LOST"), { code: "PDF_WEBGL_CONTEXT_LOST" }));
   await expect(exportInstructionPdfFile({
     document: createEmptyDocument("Model"), plan: { version: 1, steps: [] }, locale: "de",
-    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, onPrepared: vi.fn(),
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: vi.fn(),
   })).rejects.toThrow("Es wurde keine unvollständige PDF geteilt");
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.share).not.toHaveBeenCalled();
@@ -82,7 +82,7 @@ it("does not prepare or share a zero-byte file after serialization fails", async
   mocks.studio.mockRejectedValueOnce(new RangeError("Invalid string length"));
   await expect(exportInstructionPdfFile({
     document: createEmptyDocument("Model"), plan: { version: 1, steps: [] }, locale: "en",
-    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, studio: true, onPrepared: vi.fn(),
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, studio: true, onPrepared: vi.fn(),
   })).rejects.toThrow("Invalid string length");
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.share).not.toHaveBeenCalled();

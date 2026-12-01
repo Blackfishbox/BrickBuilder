@@ -389,14 +389,27 @@ it("draws native callout steps, borders, opacity, typography, dividers, multipli
   expect(renderer.dispose).toHaveBeenCalledOnce();
 });
 
-it.each([true, false])("uses the normal PDF's fading and original-color highlight contract in main views and callouts (%s)", async highlight => {
+it.each([
+  { highlight: true, fadePreviousParts: false },
+  { highlight: false, fadePreviousParts: true },
+  { highlight: true, fadePreviousParts: true },
+  { highlight: false, fadePreviousParts: false },
+])("applies independent highlight and fade settings to Studio views and callouts: %o", async options => {
   const { document, renderer } = nativeFixture();
-  await exportStudioLayoutPDF(document, document.instructions!, { highlight }, async () => renderer);
+  await exportStudioLayoutPDF(document, document.instructions!, options, async () => renderer);
   const calls = renderer.image.mock.calls.filter(call => call[1].id !== "completed-model-overview");
   expect(calls).toHaveLength(4);
   expect(calls.every(call => !call[6]?.preserveColors)).toBe(true);
-  expect(calls[2][2]).toEqual(highlight ? new Set(document.instructions!.steps[1].partIds) : undefined);
-  expect(calls[3][2]).toEqual(highlight ? new Set(document.instructions!.steps[1].partIds) : undefined);
+  expect(calls[2][2]).toEqual(options.highlight || options.fadePreviousParts
+    ? new Set(document.instructions!.steps[1].partIds) : undefined);
+  expect(calls[3][2]).toEqual(options.highlight || options.fadePreviousParts
+    ? new Set(document.instructions!.steps[1].partIds) : undefined);
+  expect(calls[2][6]).toMatchObject({
+    highlightNewParts: options.highlight, fadePreviousParts: options.fadePreviousParts,
+  });
+  expect(calls[3][6]).toMatchObject({
+    highlightNewParts: options.highlight, fadePreviousParts: options.fadePreviousParts,
+  });
   expect(calls[1][6]?.transparentBackground).toBe(true);
   expect(calls[2][6]?.transparentBackground).toBe(true);
   expect(calls[3][6]?.transparentBackground).not.toBe(true);

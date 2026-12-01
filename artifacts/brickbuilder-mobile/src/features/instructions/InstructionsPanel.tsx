@@ -25,8 +25,8 @@ interface Props {
   darkMode?: boolean;
   onChange: (plan: InstructionPlan) => void;
   onClose: () => void;
-  onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, omitBranding?: boolean) => Promise<void>;
-  onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, omitBranding?: boolean) => Promise<void>;
+  onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean) => Promise<void>;
+  onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean) => Promise<void>;
   onRetryExport?: () => Promise<boolean>;
 }
 
@@ -56,6 +56,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   planRef.current = plan;
   const [index, setIndex] = useState(0);
   const [highlight, setHighlight] = useState(false);
+  const [fadePreviousParts, setFadePreviousParts] = useState(false);
   const current = Math.min(index, plan.steps.length - 1);
   const step = plan.steps[current];
   const focusIds = useMemo(() => highlight && current > 0 ? instructionHighlightIds(document, step) : undefined, [highlight, current, document, step]);
@@ -311,7 +312,8 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
       controller.signal.throwIfAborted();
       const exportHandler = studioLayout ? onExportStudioPDF : onExportPDF;
       if (!exportHandler) throw new Error(t("instruction.studioPdfUnavailable"));
-      await exportHandler(exportPlan, (done, total) => setExporting({ done, total }), controller.signal, highlight, omitBranding && premium.active);
+      await exportHandler(exportPlan, (done, total) => setExporting({ done, total }), controller.signal,
+        highlight, fadePreviousParts, omitBranding && premium.active);
     } catch (error) {
       if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : t("format.exportError"));
     } finally {
@@ -371,6 +373,12 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
             onClick={() => setHighlight(value => !value)} data-testid="button-instructions-highlight">
             <span>{t("instruction.highlightLabel")}</span>
+            <i className="ins-switch-track" aria-hidden="true"><i /></i>
+          </button>
+          <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
+            aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
+            onClick={() => setFadePreviousParts(value => !value)} data-testid="button-instructions-fade">
+            <span>{t("instruction.fadePreviousLabel")}</span>
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           {premium.active && <button className="ins-ghost ins-highlight" role="switch" aria-checked={omitBranding}

@@ -57,13 +57,19 @@ function instructionFocusAttribute(mesh: InstancedMesh): InstancedBufferAttribut
   return attribute;
 }
 
-function applyPdfInstructionFocus(root: Group | undefined, highlightIds?: ReadonlySet<string>): void {
+function applyPdfInstructionFocus(
+  root: Group | undefined, highlightIds?: ReadonlySet<string>,
+  highlightNewParts = true, fadePreviousParts = true,
+): void {
   root?.traverse(object => {
     if (!(object instanceof InstancedMesh)) return;
     const ids = object.userData.brickIds as string[] | undefined;
     if (!ids) return;
     const attribute = instructionFocusAttribute(object);
-    ids.forEach((id, index) => attribute.setX(index, highlightIds === undefined ? 0 : highlightIds.has(id) ? 2 : 1));
+    ids.forEach((id, index) => attribute.setX(index,
+      highlightIds === undefined ? 0 : highlightIds.has(id)
+        ? highlightNewParts ? 2 : 0
+        : fadePreviousParts ? 1 : 0));
     attribute.needsUpdate = true;
   });
 }
@@ -85,6 +91,8 @@ export interface InstructionImageStyle {
   silhouetteHighlight?: boolean;
   studioEdges?: boolean;
   transparentBackground?: boolean;
+  highlightNewParts?: boolean;
+  fadePreviousParts?: boolean;
 }
 export interface InstructionImageRenderer {
   image(visible: Set<string>, step: InstructionStep, highlightIds?: ReadonlySet<string>, fitAspect?: number,
@@ -215,9 +223,13 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         applyPdfStepCamera(camera, radius, step.camera);
         for (const [id, material] of brickMaterials) {
           material.color.copy(brickColors.get(id)!);
-          if (highlightIds !== undefined && !style?.preserveColors) instructionDisplayColor(material.color, highlightIds.has(id));
+          if (highlightIds !== undefined && !style?.preserveColors &&
+            (style?.fadePreviousParts ?? true) && !highlightIds.has(id)) instructionDisplayColor(material.color, false);
         }
-        applyPdfInstructionFocus(imported, style?.preserveColors ? undefined : highlightIds);
+        const highlightNewParts = style?.highlightNewParts ?? true;
+        const fadePreviousParts = style?.fadePreviousParts ?? true;
+        applyPdfInstructionFocus(imported, style?.preserveColors ? undefined : highlightIds,
+          highlightNewParts, fadePreviousParts);
         const applyVisibility = (visible: ReadonlySet<string>) => assembly.traverse(object => {
           if (object.userData.partId) object.visible = visible.has(object.userData.partId as string);
           const ids = object.userData.brickIds as string[] | undefined;
@@ -291,7 +303,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         if (modelArrows.length) {
           drawStudioModelArrows(context, camera, modelArrows, center, rotation, renderSize.width, renderSize.height);
         }
-        if (highlightIds?.size && style?.silhouetteHighlight) {
+        if (highlightNewParts && highlightIds?.size && style?.silhouetteHighlight) {
           const maskMaterial = new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide });
           const edges: (Mesh | LineSegments)[] = [];
           const selected = new Set([...highlightIds].filter(id => visible.has(id)));
@@ -318,7 +330,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
             applyVisibility(visible);
             maskMaterial.dispose();
           }
-        } else if (highlightIds?.size) {
+        } else if (highlightNewParts && highlightIds?.size) {
           const groups = groupInstructionHighlights(highlightOccurrences, new Set([...highlightIds].filter(id => visible.has(id))));
           drawInstructionOutlines(context, camera, instructionGroupFrames(groups, highlightOccurrences, assembly.matrixWorld),
             renderSize.width, renderSize.height);

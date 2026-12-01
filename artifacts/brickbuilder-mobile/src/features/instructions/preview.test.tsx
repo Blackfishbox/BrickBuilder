@@ -500,7 +500,7 @@ it("toggles occurrence highlighting across cumulative, empty and previous steps 
   expect(source).toEqual(original);
 });
 
-it("passes the enabled highlight option to PDF export", async () => {
+it("passes independent highlight and fade settings to PDF export", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument();
   source.bricks = [{ id: "new", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
@@ -511,12 +511,16 @@ it("passes the enabled highlight option to PDF export", async () => {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={onExportPDF} />));
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-highlight"]')!.click());
+  expect(host.querySelector('[data-testid="button-instructions-fade"]')!.getAttribute("aria-checked")).toBe("false");
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-fade"]')!.click());
+  expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("true");
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   expect(onExportPDF).toHaveBeenCalledOnce();
   expect(onExportPDF.mock.calls[0][3]).toBe(true);
+  expect(onExportPDF.mock.calls[0][4]).toBe(true);
 });
 
 it("offers branding-free export only with Premium and passes the switch to PDF export", async () => {
@@ -536,7 +540,7 @@ it("offers branding-free export only with Premium and passes the switch to PDF e
       host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
       await new Promise(resolve => setTimeout(resolve, 0));
     });
-    expect(onExportPDF.mock.calls[0][4]).toBe(true);
+    expect(onExportPDF.mock.calls[0][5]).toBe(true);
   } finally { premium.active = false; }
 });
 

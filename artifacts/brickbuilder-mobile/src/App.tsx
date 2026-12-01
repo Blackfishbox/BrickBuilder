@@ -1166,16 +1166,16 @@ function App() {
       {gestureHelpOpen && <GestureHelpDialog onClose={() => setGestureHelpOpen(false)} />}
       {instructionsOpen && <Suspense fallback={<div role="status" className="canvas-loading">{t("editor.instructionsLoading")}</div>}>
         <InstructionsPanel document={editor.document} darkMode={theme === 'dark'} onChange={editor.setInstructionPlan} onClose={() => setInstructionsOpen(false)}
-          onExportPDF={async (plan, onProgress, signal, highlight, omitBranding) => {
+          onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding) => {
             const { exportInstructionPdfFile } = await import('@/platform/instruction-pdf-export');
             instructionExportRef.current = null;
-            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, locale, omitBranding,
+            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, omitBranding,
               onPrepared: file => { instructionExportRef.current = file; } });
           }}
-          onExportStudioPDF={async (plan, onProgress, signal, highlight, omitBranding) => {
+          onExportStudioPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding) => {
             const { exportInstructionPdfFile } = await import('@/platform/instruction-pdf-export');
             instructionExportRef.current = null;
-            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, locale, studio: true, omitBranding,
+            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, studio: true, omitBranding,
               onPrepared: file => { instructionExportRef.current = file; } });
           }}
           onRetryExport={async () => {

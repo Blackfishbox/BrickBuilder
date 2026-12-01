@@ -24,6 +24,7 @@ export interface InstructionPdfOptions {
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
   highlight?: boolean;
+  fadePreviousParts?: boolean;
   locale?: Locale;
   omitBranding?: boolean;
   /** Full-export policy supplied by the platform, never used for previews. */
@@ -83,8 +84,12 @@ export async function exportInstructionPdfChunks(
         ) + 4;
       }
       step.partIds.forEach(id => visible.add(id));
-      const highlightIds = options.highlight && index > 0 ? instructionHighlightIds(document, step) : undefined;
-      const image = await renderInstructionImage(renderer, visible, step, highlightIds);
+      const highlightEnabled = options.highlight ?? false;
+      const fadeEnabled = options.fadePreviousParts ?? false;
+      const highlightIds = (highlightEnabled || fadeEnabled) && index > 0 ? instructionHighlightIds(document, step) : undefined;
+      const image = await renderInstructionImage(renderer, visible, step, highlightIds, undefined, [], undefined, {
+        highlightNewParts: highlightEnabled, fadePreviousParts: fadeEnabled,
+      });
       pdf.addImage(image, image.startsWith("data:image/png") ? "PNG" : "JPEG", 15, imageY, 180, 136.8, undefined, "FAST");
       let y = imageY + 145;
       const continuationPage = (section: string) => {

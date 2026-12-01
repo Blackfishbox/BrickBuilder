@@ -10,11 +10,11 @@ import { FREE_ANDROID_PDF_PAGES } from "../features/instructions/pdf-page-budget
 
 export async function exportInstructionPdfFile(options: {
   document: BuilderDocument; plan: InstructionPlan; locale: Locale; signal: AbortSignal;
-  highlight: boolean; studio?: boolean; omitBranding?: boolean;
+  highlight: boolean; fadePreviousParts: boolean; studio?: boolean; omitBranding?: boolean;
   onProgress: (done: number, total: number) => void;
   onPrepared: (file: PreparedExport) => void;
 }): Promise<void> {
-  const { document, plan, locale, signal, highlight, onProgress, studio, onPrepared } = options;
+  const { document, plan, locale, signal, highlight, fadePreviousParts, onProgress, studio, onPrepared } = options;
   const premium = premiumActive();
   const omitBranding = Boolean(options.omitBranding && premium);
   const maxContentPages = import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium
@@ -24,7 +24,9 @@ export async function exportInstructionPdfFile(options: {
       ? (await import("../features/instructions/studio-pdf")).exportStudioLayoutPdfChunks
       : (await import("../features/instructions/pdf")).exportInstructionPdfChunks;
     let bytes: ByteSource;
-    try { bytes = await exportPdf(document, plan, { signal: jobSignal, onProgress: progress, highlight, locale, omitBranding, maxContentPages }); }
+    try { bytes = await exportPdf(document, plan, {
+      signal: jobSignal, onProgress: progress, highlight, fadePreviousParts, locale, omitBranding, maxContentPages,
+    }); }
     catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "PDF_WEBGL_CONTEXT_LOST") {
         throw new Error(translate(locale, "instruction.background.contextLost"));
