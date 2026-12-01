@@ -1509,6 +1509,7 @@ it("uses deep brand navy for dark import and instruction notices", () => {
   expect(formatDialogCss).toMatch(/\.dark \.fmt-offline-warning\s*\{[^}]*background:\s*hsl\(222 40% 13%\)/s);
   expect(formatDialogCss).toMatch(/\.dark \.fmt-offline-warning svg\s*\{[^}]*color:\s*hsl\(var\(--primary\)\)/s);
   expect(darkThemeCss).toMatch(/\.dark \.ins-shell \.ins-note\s*\{[^}]*background:\s*hsl\(222 40% 13%\)/s);
+  expect(darkThemeCss).toMatch(/\.dark \.ins-shell \.ins-auto-confirm\s*\{[^}]*background:\s*hsl\(222 40% 13%\)[^}]*color:\s*hsl\(var\(--foreground\)\)/s);
   expect(darkThemeCss).not.toMatch(/\.dark \.(fmt-warn|ins-note)[^{]*\{[^}]*background:\s*hsl\(44/);
 });
 

@@ -401,6 +401,14 @@
 .dark .ins-shell .ins-note {
   background: hsl(222 40% 13%); color: hsl(204 48% 88%); border-color: hsl(216 35% 30%);
 }
+.dark .ins-shell .ins-auto-confirm {
+  background: hsl(222 40% 13%);
+  border-color: hsl(216 35% 30%);
+  color: hsl(var(--foreground));
+}
+.dark .ins-shell .ins-auto-confirm.ins-delete-all-confirm {
+  border-color: hsl(8 48% 42%);
+}
 .dark .ins-shell .ins-banner.is-error,
 .dark .ins-shell .sle-status { background: hsl(8 38% 22%); color: hsl(8 80% 82%); }
 .dark .ins-strip button.is-active small { color: hsl(var(--primary-foreground)); }
