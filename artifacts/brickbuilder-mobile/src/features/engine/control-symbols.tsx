@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import brickBuilderAppLogo from "../../../public/icons/brickbuilder-192.png?inline";
 import {
   Cloud,
   CircleHelp,
@@ -38,7 +39,7 @@ export function AppLogo({ size = 18 }: { size?: number }) {
   return (
     <img
       className="brickbuilder-app-logo"
-      src={`${import.meta.env.BASE_URL}icons/brickbuilder-192.png`}
+      src={brickBuilderAppLogo}
       width={iconSize}
       height={iconSize}
       alt=""
