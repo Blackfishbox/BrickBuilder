@@ -1,10 +1,11 @@
 import {
-  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Group, Line, Material, Mesh,
+  Box3, BufferGeometry, Color, DirectionalLight, Group, Line, Material, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PCFShadowMap,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, Sprite, SRGBColorSpace,
+  NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShadowMaterial, Sprite, SRGBColorSpace,
   Vector3, WebGLRenderer,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
@@ -21,19 +22,34 @@ export function photoMaterial(source: Material): MeshPhysicalMaterial {
     transparent: source.transparent,
     alphaTest: source.alphaTest,
     depthWrite: source.depthWrite,
-    roughness: 0.26,
+    roughness: 0.42,
     metalness: appearance.metalness ?? 0,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.2,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.35,
     ior: 1.46,
-    envMapIntensity: 0.85,
+    envMapIntensity: 0.45,
   });
 }
 
-/** Clone only presentation state. Geometry and texture ownership stays with the editor. */
+/** Smooth shallow facet joins, but retain molded corners and all source attributes. */
+export function photoGeometry(source: BufferGeometry): BufferGeometry {
+  const working = source.clone();
+  // These are per-instance editor state, not per-vertex geometry; deindexing
+  // them as vertices would both corrupt the data and waste export memory.
+  for (const [name, attribute] of Object.entries(working.attributes)) {
+    if ("isInstancedBufferAttribute" in attribute) working.deleteAttribute(name);
+  }
+  // The utility mutates non-indexed inputs, so never hand it editor geometry.
+  const result = toCreasedNormals(working, Math.PI / 6);
+  if (result !== working) working.dispose();
+  return result;
+}
+
+/** Export-owned geometry/materials; textures and editor resources remain untouched. */
 export function createPhotoModel(roots: readonly Object3D[]) {
   const model = new Group();
   const materials = new Map<Material, MeshPhysicalMaterial>();
+  const geometries = new Map<BufferGeometry, BufferGeometry>();
   const convert = (source: Material) => {
     let material = materials.get(source);
     if (!material) { material = photoMaterial(source); materials.set(source, material); }
@@ -46,8 +62,18 @@ export function createPhotoModel(roots: readonly Object3D[]) {
     clone.matrix.copy(root.matrixWorld);
     clone.traverse(object => {
       // Edge overlays, outlines and manipulation helpers are not physical objects.
-      if (object instanceof Line || object instanceof Points || object instanceof Sprite) object.visible = false;
+      if (object instanceof Line || object instanceof Points || object instanceof Sprite ||
+          object.userData.isWideEdgeMesh || object.name === "ldraw:instanced-edges") {
+        object.visible = false;
+        return;
+      }
       if (object instanceof Mesh) {
+        let geometry = geometries.get(object.geometry);
+        if (!geometry) {
+          geometry = photoGeometry(object.geometry);
+          geometries.set(object.geometry, geometry);
+        }
+        object.geometry = geometry;
         object.material = Array.isArray(object.material)
           ? object.material.map(convert) : convert(object.material);
         object.castShadow = true;
@@ -57,7 +83,10 @@ export function createPhotoModel(roots: readonly Object3D[]) {
     model.add(clone);
   }
   model.updateMatrixWorld(true);
-  return { model, dispose: () => { for (const material of materials.values()) material.dispose(); } };
+  return { model, dispose: () => {
+    for (const material of materials.values()) material.dispose();
+    for (const geometry of geometries.values()) geometry.dispose();
+  } };
 }
 
 /** Local photographic lighting, without fitting or changing the user's camera. */
@@ -77,7 +106,7 @@ export async function renderPhotoView(
   let environment: ReturnType<PMREMGenerator["fromScene"]> | undefined;
   let room: RoomEnvironment | undefined;
   let pmrem: PMREMGenerator | undefined;
-  let floor: Mesh<PlaneGeometry, MeshStandardMaterial> | undefined;
+  let floor: Mesh<PlaneGeometry, ShadowMaterial> | undefined;
   let key: DirectionalLight | undefined;
   let output: HTMLCanvasElement | undefined;
   try {
@@ -93,22 +122,22 @@ export async function renderPhotoView(
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = SRGBColorSpace;
-    renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
     room = new RoomEnvironment();
     pmrem = new PMREMGenerator(renderer);
     environment = pmrem.fromScene(room, 0.06);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.7;
+    scene.environmentIntensity = 0.6;
     floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
-      new MeshStandardMaterial({ color: 0xf1f1f1, roughness: 0.85 }));
+      new ShadowMaterial({ opacity: 0.24 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     floor.receiveShadow = true;
     scene.add(floor);
-    key = new DirectionalLight(0xffffff, 3);
+    key = new DirectionalLight(0xffffff, 2.4);
     // A large neutral key light and the room's softboxes describe glossy plastic.
     key.position.copy(center).add(new Vector3(-0.8, 1.6, 1).multiplyScalar(extent));
     key.target.position.copy(center);

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  Box3, BoxGeometry, Color, Group, InstancedMesh, LineBasicMaterial,
-  LineSegments, Matrix4, Mesh, MeshLambertMaterial, Vector3,
+  Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LineBasicMaterial,
+  LineSegments, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3,
 } from "three";
-import { createPhotoModel, photoMaterial } from "./photo-view-export";
+import { createPhotoModel, photoGeometry, photoMaterial } from "./photo-view-export";
 import { renderView } from "./view-export";
 import { PerspectiveCamera } from "three";
 
@@ -15,8 +15,10 @@ describe("photographic PNG export", () => {
     expect(copy.opacity).toBe(0.4);
     expect(copy.transparent).toBe(true);
     expect(copy.metalness).toBe(0);
-    expect(copy.roughness).toBeLessThan(0.4);
+    expect(copy.roughness).toBeGreaterThanOrEqual(0.4);
     expect(copy.clearcoat).toBeGreaterThan(0);
+    expect(copy.clearcoat).toBeLessThan(0.2);
+    expect(copy.envMapIntensity).toBeLessThan(0.5);
     copy.color.set("red");
     expect(source.color.getHex()).toBe(0x0055bb);
   });
@@ -42,7 +44,7 @@ describe("photographic PNG export", () => {
     const originalMaterialDispose = vi.spyOn(material, "dispose");
     const photo = createPhotoModel([root]);
     const copy = photo.model.children[0].children[0] as InstancedMesh;
-    expect(copy.geometry).toBe(geometry);
+    expect(copy.geometry).not.toBe(geometry);
     expect(copy.material).not.toBe(material);
     expect(copy.instanceColor?.array).toEqual(mesh.instanceColor?.array);
     expect(copy.castShadow && copy.receiveShadow).toBe(true);
@@ -55,6 +57,73 @@ describe("photographic PNG export", () => {
     expect(mesh.material).toBe(material);
     expect(lines.visible).toBe(true);
     expect(root.parent).toBe(parent);
+  });
+
+  it("smooths curved facets without rounding off right-angled brick corners", () => {
+    const cylinder = new CylinderGeometry(1, 1, 2, 16).toNonIndexed();
+    cylinder.computeVertexNormals();
+    const originalNormals = cylinder.getAttribute("normal").array.slice();
+    const smooth = photoGeometry(cylinder);
+    const positions = smooth.getAttribute("position");
+    const normals = smooth.getAttribute("normal");
+    let compared = 0;
+    for (let i = 0; i < positions.count; i++) {
+      if (Math.abs(normals.getY(i)) > 0.5) continue; // Top/bottom caps stay sharp.
+      const radial = new Vector3(positions.getX(i), 0, positions.getZ(i)).normalize();
+      expect(radial.dot(new Vector3().fromBufferAttribute(normals, i))).toBeGreaterThan(0.99);
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(0);
+    expect(cylinder.getAttribute("normal").array).toEqual(originalNormals);
+    const box = photoGeometry(new BoxGeometry());
+    const boxNormals = box.getAttribute("normal");
+    for (let i = 0; i < boxNormals.count; i++) {
+      const normal = new Vector3().fromBufferAttribute(boxNormals, i);
+      expect(Math.max(Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z))).toBe(1);
+    }
+  });
+
+  it("excludes mesh-based edge shaders, including their fake bounds and materials", () => {
+    const root = new Group();
+    const material = new MeshLambertMaterial();
+    root.add(new Mesh(new BoxGeometry(), material));
+    const overlay = new Mesh(new BoxGeometry(100, 100, 100), new ShaderMaterial());
+    overlay.userData.isWideEdgeMesh = true;
+    overlay.name = "ldraw:instanced-edges";
+    root.add(overlay);
+    const photo = createPhotoModel([root]);
+    const copy = photo.model.children[0].children[1] as Mesh;
+    expect(copy.visible).toBe(false);
+    expect(copy.material).toBe(overlay.material);
+    expect(copy.geometry).toBe(overlay.geometry);
+    const bounds = new Box3();
+    photo.model.traverseVisible(object => {
+      if (object instanceof Mesh) bounds.expandByObject(object);
+    });
+    expect(bounds.getSize(new Vector3()).toArray()).toEqual([1, 1, 1]);
+    expect(overlay.visible).toBe(true);
+    photo.dispose();
+  });
+
+  it("preserves packed face colors while replacing packed normals and excluding instance-only editor attributes", () => {
+    const source = new BoxGeometry();
+    const normals = source.getAttribute("normal");
+    source.setAttribute("normal", new BufferAttribute(
+      Int8Array.from(normals.array, value => Math.round(value * 127)), 3, true,
+    ));
+    source.setAttribute("color", new BufferAttribute(
+      new Uint8Array(source.getAttribute("position").count * 3).fill(128), 3, true,
+    ));
+    source.setAttribute("instructionFocus", new InstancedBufferAttribute(new Float32Array([0, 1]), 1));
+    const result = photoGeometry(source);
+    expect(result.getAttribute("normal").array).toBeInstanceOf(Float32Array);
+    expect(result.getAttribute("normal").normalized).toBe(false);
+    expect(result.getAttribute("color").normalized).toBe(true);
+    expect(result.getAttribute("color").getX(0)).toBeCloseTo(128 / 255);
+    expect(result.getAttribute("instructionFocus")).toBeUndefined();
+    expect(source.getAttribute("instructionFocus").count).toBe(2);
+    expect(source.getAttribute("normal").array).toBeInstanceOf(Int8Array);
+    result.dispose();
   });
 
   it("rejects empty or canceled photo exports instead of saving a blank image", async () => {
