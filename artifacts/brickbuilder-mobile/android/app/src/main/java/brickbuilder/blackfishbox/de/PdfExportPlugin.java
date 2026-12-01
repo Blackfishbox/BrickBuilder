@@ -153,7 +153,7 @@ public final class PdfExportPlugin extends Plugin implements PdfExportService.Li
     @PluginMethod public void stop(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             PdfExportService.stop(call.getString("jobId", ""), call.getBoolean("success", false) && !canShare(),
-                call.getString("title", ""), call.getString("text", ""));
+                call.getString("title", ""), call.getString("text", ""), call.getString("readyChannel", ""));
             call.resolve();
         });
     }

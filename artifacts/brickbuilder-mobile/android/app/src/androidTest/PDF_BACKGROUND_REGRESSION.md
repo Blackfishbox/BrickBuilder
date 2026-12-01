@@ -28,7 +28,7 @@ layout**:
 
 | Interruption | Steps | Expected result |
 | --- | --- | --- |
-| Switch to another app | Start the export, open another app until rendering finishes, then return to BrickBuilder. | Rendering finishes in the background; the ready notification appears; sharing waits until BrickBuilder is foregrounded. |
+| Switch to another app | Start the export, open another app until rendering finishes, then tap the ready notification. | The silent progress notification is replaced by an alerting completion notification; tapping it returns to BrickBuilder and opens save/share for the finished PDF. |
 | Screen off and unlock | Start the export, turn the display off for the render, then wake and unlock the device. | Rendering continues; after unlock, BrickBuilder returns without restarting the export and can open the completed PDF. |
 | Notifications denied | Deny `POST_NOTIFICATIONS` when Android asks, then start the export and let it finish. | Export continues without a visible notification; BrickBuilder remains usable and the completed PDF can be opened after returning. |
 | Cancel from notification | Allow notifications, start rendering, and tap **Cancel** in the ongoing notification. | Rendering stops, no PDF is shared, the progress notification disappears, and the CPU is no longer held awake by the PDF export. |

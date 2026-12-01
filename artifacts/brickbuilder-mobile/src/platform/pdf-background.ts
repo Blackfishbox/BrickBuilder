@@ -6,7 +6,7 @@ interface PdfExportPlugin {
   start(options: { jobId: string; title: string; text: string; channel: string; cancel: string }): Promise<void>;
   openBatteryOptimizationSettings(): Promise<void>;
   update(options: { jobId: string; done: number; total: number; text: string }): Promise<void>;
-  stop(options: { jobId: string; success: boolean; title: string; text: string }): Promise<void>;
+  stop(options: { jobId: string; success: boolean; title: string; text: string; readyChannel: string }): Promise<void>;
   waitForForeground(options: { jobId: string }): Promise<void>;
   cancelWait(options: { jobId: string }): Promise<void>;
   addListener(event: "stopped", listener: (event: { jobId: string; reason: string }) => void): Promise<PluginListenerHandle>;
@@ -73,6 +73,7 @@ export async function withPdfBackgroundExport<T>(
     await native.stop({
       jobId, success, title: translate(locale, "instruction.background.readyTitle"),
       text: translate(locale, "instruction.background.ready"),
+      readyChannel: translate(locale, "instruction.background.readyChannel"),
     });
     stopped = true;
     // The file already exists. Do not hold a wake lock while waiting for sharing.
@@ -87,7 +88,7 @@ export async function withPdfBackgroundExport<T>(
   } finally {
     rendering = false;
     if (started && !stopped) {
-      try { await native.stop({ jobId, success: false, title: "", text: "" }); }
+      try { await native.stop({ jobId, success: false, title: "", text: "", readyChannel: "" }); }
       catch (error) { console.error("PDF background service cleanup failed", error); }
     }
     signal.removeEventListener("abort", abort);

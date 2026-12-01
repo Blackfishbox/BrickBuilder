@@ -3,6 +3,7 @@ package brickbuilder.blackfishbox.de;
 import static org.junit.Assert.*;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
@@ -29,6 +30,8 @@ import org.junit.runner.RunWith;
 public final class PdfBackgroundExportInstrumentedTest {
     private static final String WAKE_LOCK_TAG = "BrickBuilder:PdfExport";
     private static final int PDF_NOTIFICATION_ID = 4101;
+    private static final int PDF_READY_NOTIFICATION_ID = 4102;
+    private static final String PDF_READY_CHANNEL_ID = "pdf-export-ready";
     private static final int NOTIFICATIONS_API = 33;
 
     private Context context;
@@ -49,9 +52,10 @@ public final class PdfBackgroundExportInstrumentedTest {
 
     @After public void stopServiceAndRestorePermission() throws Exception {
         if (jobId != null) {
-            PdfExportService.stop(jobId, false, "", "");
+            PdfExportService.stop(jobId, false, "", "", "");
             await(() -> !PdfExportService.isRunning(), "PDF service did not stop");
         }
+        PdfExportService.clearReadyNotification(context);
         if (notificationPermissionCaptured && Build.VERSION.SDK_INT >= NOTIFICATIONS_API) {
             String permission = "android.permission.POST_NOTIFICATIONS";
             String action = notificationsWereGranted ? "grant" : "revoke";
@@ -91,9 +95,38 @@ public final class PdfBackgroundExportInstrumentedTest {
             PdfExportService.isRunning());
         await(this::wakeLockHeld, "The export did not acquire its CPU wake lock");
 
-        PdfExportService.stop(jobId, false, "", "");
+        PdfExportService.stop(jobId, false, "", "", "");
         await(() -> !PdfExportService.isRunning(), "Export service remained active after stopping");
         await(() -> !wakeLockHeld(), "Wake lock was not released after stopping the export");
+    }
+
+    @Test public void successfulCompletionPostsAnAlertingNotificationWithAnOpenAppIntent() throws Exception {
+        assumeNotificationsPermission();
+        shell("pm grant " + context.getPackageName() + " android.permission.POST_NOTIFICATIONS");
+        startService();
+
+        PdfExportService.stop(jobId, true, "PDF ready", "Tap to save or share the PDF.", "PDF export complete");
+        await(() -> !PdfExportService.isRunning(), "Completed export service remained active");
+
+        Notification ready = findNotification(PDF_READY_NOTIFICATION_ID);
+        assertNotNull("A completed background export should post a ready notification", ready);
+        assertNotNull("Tapping the ready notification should open BrickBuilder", ready.contentIntent);
+        assertEquals("The ready notification should use normal priority",
+            Notification.PRIORITY_DEFAULT, ready.priority);
+        Notification progress = findNotification(PDF_NOTIFICATION_ID);
+        assertNull("The silent progress notification should be removed after completion", progress);
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager manager =
+                (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel readyChannel = manager.getNotificationChannel(PDF_READY_CHANNEL_ID);
+            assertNotNull("The completion alert needs its own notification channel", readyChannel);
+            assertEquals("The completion channel should not be silent",
+                NotificationManager.IMPORTANCE_DEFAULT, readyChannel.getImportance());
+            assertTrue("The completion channel should allow vibration", readyChannel.shouldVibrate());
+            assertEquals("The running progress channel must remain low priority",
+                NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel("pdf-exports").getImportance());
+        }
     }
 
     @Test public void notificationCancelActionStopsExportAndReleasesWakeLock() throws Exception {
@@ -135,10 +168,14 @@ public final class PdfBackgroundExportInstrumentedTest {
     }
 
     private Notification findProgressNotification() {
+        return findNotification(PDF_NOTIFICATION_ID);
+    }
+
+    private Notification findNotification(int id) {
         NotificationManager manager =
             (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications()) {
-            if (entry.getId() == PDF_NOTIFICATION_ID) return entry.getNotification();
+            if (entry.getId() == id) return entry.getNotification();
         }
         return null;
     }

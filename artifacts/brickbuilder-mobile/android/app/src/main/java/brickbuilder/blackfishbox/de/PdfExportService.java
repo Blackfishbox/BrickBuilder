@@ -7,12 +7,14 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.net.Uri;
+import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import java.lang.ref.WeakReference;
@@ -27,11 +29,12 @@ public final class PdfExportService extends Service {
     static WeakReference<Listener> listener = new WeakReference<>(null);
     private static WeakReference<PdfExportService> current = new WeakReference<>(null);
     private static final String CHANNEL = "pdf-exports";
+    private static final String READY_CHANNEL = "pdf-export-ready";
     private static final String CANCEL = "brickbuilder.pdf.CANCEL";
     private static final int NOTIFICATION = 4101, READY_NOTIFICATION = 4102;
     private static final long MAX_DURATION_MS = 2L * 60L * 60L * 1000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable timeout = () -> finish(false, "", "", "timeout");
+    private final Runnable timeout = () -> finish(false, "", "", "", "timeout");
     private PowerManager.WakeLock wakeLock;
     private String jobId, title, cancel;
 
@@ -47,9 +50,11 @@ public final class PdfExportService extends Service {
         catch (SecurityException ignored) { /* A denied notification permission must not abort the export. */ }
     }
 
-    static void stop(String token, boolean success, String title, String text) {
+    static void stop(String token, boolean success, String title, String text, String readyChannelName) {
         PdfExportService service = current.get();
-        if (service != null && token.equals(service.jobId)) service.finish(success, title, text, "complete");
+        if (service != null && token.equals(service.jobId)) {
+            service.finish(success, title, text, readyChannelName, "complete");
+        }
     }
 
     private NotificationManager manager() {
@@ -77,7 +82,7 @@ public final class PdfExportService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) { stopSelf(); return START_NOT_STICKY; }
         if (CANCEL.equals(intent.getAction())) {
-            if (jobId != null && jobId.equals(intent.getStringExtra("jobId"))) finish(false, "", "", "cancelled");
+            if (jobId != null && jobId.equals(intent.getStringExtra("jobId"))) finish(false, "", "", "", "cancelled");
             else if (jobId == null) stopSelf();
             return START_NOT_STICKY;
         }
@@ -101,23 +106,36 @@ public final class PdfExportService extends Service {
             handler.postDelayed(timeout, MAX_DURATION_MS);
             Listener callback = listener.get();
             if (callback != null) callback.onStarted(jobId);
-            else finish(false, "", "", "interrupted");
+            else finish(false, "", "", "", "interrupted");
         } catch (RuntimeException error) {
-            finish(false, "", "", "unavailable");
+            finish(false, "", "", "", "unavailable");
         }
         return START_NOT_STICKY;
     }
 
-    private void finish(boolean success, String readyTitle, String readyText, String reason) {
+    private void finish(boolean success, String readyTitle, String readyText, String readyChannelName, String reason) {
         String token = jobId;
         jobId = null;
         release();
         stopForeground(STOP_FOREGROUND_REMOVE);
         if (success) {
             try {
-                manager().notify(READY_NOTIFICATION, new NotificationCompat.Builder(this, CHANNEL)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    NotificationChannel channel = new NotificationChannel(
+                        READY_CHANNEL, readyChannelName, NotificationManager.IMPORTANCE_DEFAULT);
+                    channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,
+                        new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build());
+                    channel.enableVibration(true);
+                    manager().createNotificationChannel(channel);
+                }
+                manager().notify(READY_NOTIFICATION, new NotificationCompat.Builder(this, READY_CHANNEL)
                     .setSmallIcon(R.drawable.ic_pdf_export).setContentTitle(readyTitle).setContentText(readyText)
-                    .setContentIntent(openApp()).setAutoCancel(true).setOnlyAlertOnce(true).build());
+                    .setContentIntent(openApp()).setAutoCancel(true).setOnlyAlertOnce(false)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT).setDefaults(Notification.DEFAULT_ALL).build());
             } catch (SecurityException ignored) { /* Notification permission is optional for running this service. */ }
         }
         stopSelf();
@@ -136,11 +154,11 @@ public final class PdfExportService extends Service {
     }
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {
-        finish(false, "", "", "timeout");
+        finish(false, "", "", "", "timeout");
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
-        finish(false, "", "", "cancelled");
+        finish(false, "", "", "", "cancelled");
     }
 
     @Override public void onDestroy() {

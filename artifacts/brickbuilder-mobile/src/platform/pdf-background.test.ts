@@ -42,6 +42,12 @@ it("declares a non-exported, user-started Android file-processing service with b
   expect(source).not.toContain("BOOT_COMPLETED");
   const service = readFileSync(new URL("../../android/app/src/main/java/brickbuilder/blackfishbox/de/PdfExportService.java", import.meta.url), "utf8");
   expect(service).toMatch(/MAX_DURATION_MS = 2L \* 60L \* 60L \* 1000L/);
+  expect(service).toContain('private static final String READY_CHANNEL = "pdf-export-ready";');
+  expect(service).toContain("NotificationManager.IMPORTANCE_DEFAULT");
+  expect(service).toContain("new NotificationCompat.Builder(this, READY_CHANNEL)");
+  expect(service).toContain("Notification.DEFAULT_ALL");
+  expect(service).toContain("Settings.System.DEFAULT_NOTIFICATION_URI");
+  expect(service).toContain("channel.enableVibration(true)");
   const plugin = readFileSync(new URL("../../android/app/src/main/java/brickbuilder/blackfishbox/de/PdfExportPlugin.java", import.meta.url), "utf8");
   expect(plugin).toContain("Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
   expect(plugin).not.toContain("ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
@@ -95,7 +101,9 @@ it("protects the cache write, releases the service, then waits to share until fo
   }).then(result => { completed(); return result; });
   await vi.waitFor(() => expect(mock.waitForForeground).toHaveBeenCalledOnce());
   expect(mock.start).toHaveBeenCalledWith(expect.objectContaining({ title: "Creating instruction PDF" }));
-  expect(mock.stop).toHaveBeenCalledWith(expect.objectContaining({ success: true, title: "PDF ready" }));
+  expect(mock.stop).toHaveBeenCalledWith(expect.objectContaining({
+    success: true, title: "PDF ready", readyChannel: "PDF export complete",
+  }));
   expect(cacheWrite.mock.invocationCallOrder[0]).toBeLessThan(mock.stop.mock.invocationCallOrder[0]);
   expect(mock.stop.mock.invocationCallOrder[0]).toBeLessThan(mock.waitForForeground.mock.invocationCallOrder[0]);
   expect(progress).toHaveBeenCalledTimes(3);
