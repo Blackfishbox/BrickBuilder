@@ -11,6 +11,7 @@ import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 import { requirePhotoExportAccess } from "../premium/photo-export-access";
 import { addPhotoBevel, configurePhotoBevel, PHOTO_BEVEL_BUDGET } from "./photo-bevel";
 import { configurePhotoWear } from "./photo-wear";
+import { separatePhotoParts } from "./photo-parts";
 
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
 export function photoMaterial(source: Material, bevel = false): MeshPhysicalMaterial {
@@ -26,12 +27,12 @@ export function photoMaterial(source: Material, bevel = false): MeshPhysicalMate
     transparent: source.transparent,
     alphaTest: source.alphaTest,
     depthWrite: source.depthWrite,
-    roughness: 0.28,
+    roughness: 0.32,
     metalness: 0,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.28,
-    specularIntensity: 0.8,
-    ior: 1.46,
+    clearcoat: 0.02,
+    clearcoatRoughness: 0.4,
+    specularIntensity: 0.85,
+    ior: 1.53,
     envMapIntensity: 0.2,
   });
   correctPhotoNormals(material);
@@ -125,6 +126,7 @@ export function createPhotoModel(roots: readonly Object3D[]) {
     model.add(clone);
   }
   model.updateMatrixWorld(true);
+  separatePhotoParts(model);
   return { model, dispose: () => {
     for (const variants of materials.values()) {
       for (const material of variants.values()) material.dispose();
@@ -164,6 +166,13 @@ export async function renderPhotoView(
     const center = bounds.getCenter(new Vector3());
     const extent = Math.max(...bounds.getSize(new Vector3()).toArray(), 0.01);
     renderer = new WebGLRenderer({ antialias: true, alpha: false });
+    // Three normally only logs shader failures and can still return a blank PNG.
+    // Never report a successful photograph if a device cannot compile its shaders.
+    renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
+      console.error("Photo export shader compilation failed",
+        gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment));
+      throw new ViewExportError("gpu");
+    };
     if (Math.max(width, height) > renderer.capabilities.maxTextureSize) throw new ViewExportError("gpu");
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
@@ -174,7 +183,7 @@ export async function renderPhotoView(
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    scene.add(new HemisphereLight(0xffffff, 0x777777, Math.PI * 0.45));
+    scene.add(new HemisphereLight(0xe7eeff, 0x797265, Math.PI * 0.14));
     // A blurred, low-strength softbox reflection adds plastic sheen, not a
     // metallic HDR coat. Diffuse fill is controlled separately above.
     room = new RoomEnvironment();
@@ -183,21 +192,21 @@ export async function renderPhotoView(
     scene.environment = environment.texture;
     // Three uses scene intensity (not material.envMapIntensity) when the map
     // comes from scene.environment. Keep this fill below the direct light budget.
-    scene.environmentIntensity = 0.3;
+    scene.environmentIntensity = 0.18;
     floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
-      new ShadowMaterial({ opacity: 0.24 }));
+      new ShadowMaterial({ opacity: 0.34 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     floor.receiveShadow = true;
     scene.add(floor);
-    key = new DirectionalLight(0xffffff, Math.PI * 0.35);
-    // Camera-relative diffuse lighting avoids dim front faces when a model is
-    // viewed from the other side.
+    key = new DirectionalLight(0xfff0de, Math.PI * 0.9);
+    // One dominant window-like source gives surfaces direction and depth.
+    // A much weaker cool fill keeps the opposite side readable, not evenly lit.
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const front = camera.position.clone().sub(center).normalize();
-    key.position.copy(center).addScaledVector(front, extent * 1.5)
-      .addScaledVector(right, -extent * 0.8).add(new Vector3(0, extent * 1.6, 0));
-    const fill = new DirectionalLight(0xffffff, Math.PI * 0.1);
+    key.position.copy(center).addScaledVector(front, extent * 1.1)
+      .addScaledVector(right, -extent * 1.5).add(new Vector3(0, extent * 1.2, 0));
+    const fill = new DirectionalLight(0xd8e6ff, Math.PI * 0.055);
     fill.position.copy(center).addScaledVector(front, extent * 2);
     fill.target.position.copy(center);
     scene.add(fill, fill.target);
@@ -221,12 +230,12 @@ export async function renderPhotoView(
     const context = canvas.getContext("2d");
     if (!context) throw new ViewExportError("gpu");
     const lightPosition = key.position.clone();
-    const samples = 16;
+    const samples = 24;
     for (let index = 0; index < samples; index++) {
       options.onProgress?.({ phase: "photo", completed: index, total: samples });
       await new Promise<void>(resolve => setTimeout(resolve, 0));
       checkCancelled();
-      const radius = Math.sqrt((index + 0.5) / samples) * extent * 0.32;
+      const radius = Math.sqrt((index + 0.5) / samples) * extent * 0.18;
       const angle = index * Math.PI * (3 - Math.sqrt(5));
       key.position.copy(lightPosition).add(new Vector3(
         Math.cos(angle) * radius, 0, Math.sin(angle) * radius,
@@ -236,7 +245,7 @@ export async function renderPhotoView(
       context.globalAlpha = 1 / (index + 1);
       // A small sRGB saturation lift restores catalog colors without tinting
       // neutral highlights or introducing the washed-out look of tone curves.
-      context.filter = "saturate(1.14)";
+      context.filter = "saturate(1.08)";
       context.drawImage(renderer.domElement, 0, 0);
     }
     context.filter = "none";
@@ -248,22 +257,28 @@ export async function renderPhotoView(
     const aoScale = Math.min(1, 1536 / Math.max(width, height));
     const aoWidth = Math.max(1, Math.round(width * aoScale));
     const aoHeight = Math.max(1, Math.round(height * aoScale));
-    occlusion = new SSAOPass(scene, camera, aoWidth, aoHeight, 16);
+    occlusion = new SSAOPass(scene, camera, aoWidth, aoHeight, 32);
     occlusion.normalRenderTarget.texture.type = UnsignedByteType;
     occlusion.ssaoRenderTarget.texture.type = UnsignedByteType;
     occlusion.blurRenderTarget.texture.type = UnsignedByteType;
     occlusion.normalMaterial.side = DoubleSide;
     correctPhotoNormals(occlusion.normalMaterial);
-    occlusion.kernelRadius = extent * 0.035;
-    occlusion.minDistance = extent * 0.0002 / (camera.far - camera.near);
-    occlusion.maxDistance = extent * 0.08 / (camera.far - camera.near);
+    occlusion.kernelRadius = extent * 0.022;
+    occlusion.minDistance = extent * 0.00008 / (camera.far - camera.near);
+    occlusion.maxDistance = extent * 0.06 / (camera.far - camera.near);
     occlusion.output = SSAOPass.OUTPUT.Blur;
     occlusion.renderToScreen = true;
     renderer.setSize(aoWidth, aoHeight, false);
-    occlusion.render(renderer, undefined as never, undefined as never, 0, false);
+    // The transparent shadow catcher must not become an opaque infinite plane
+    // in the AO normal pass: that creates a visible horizon band at the far clip.
+    // Its contact shadow already comes from the accumulated window light.
+    floor.visible = false;
+    try {
+      occlusion.render(renderer, undefined as never, undefined as never, 0, false);
+    } finally { floor.visible = true; }
     if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
     context.globalCompositeOperation = "multiply";
-    context.globalAlpha = 0.6;
+    context.globalAlpha = 0.4;
     context.drawImage(renderer.domElement, 0, 0, width, height);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(value => value ? resolve(value) : reject(new ViewExportError("gpu")), "image/png");

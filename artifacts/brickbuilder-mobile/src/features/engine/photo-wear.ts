@@ -33,36 +33,57 @@ export function configurePhotoWear(material: Material): void {
       #include <common>
       ${varying}
       float photoWearHash(vec3 p) {
-        return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
       }
-      // x: sparse surface scratches, y: fine variation, z: wear of this part.
-      vec3 photoWearPattern() {
+      float photoWearNoise(vec3 p) {
+        vec3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(photoWearHash(i), photoWearHash(i + vec3(1,0,0)), f.x),
+              mix(photoWearHash(i + vec3(0,1,0)), photoWearHash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(photoWearHash(i + vec3(0,0,1)), photoWearHash(i + vec3(1,0,1)), f.x),
+              mix(photoWearHash(i + vec3(0,1,1)), photoWearHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+      // x: irregular short scuffs, y: smooth surface variation, z: part wear.
+      vec3 photoWearPattern(vec3 worldNormal) {
         vec3 p = vPhotoWearSurface.xyz;
         float seed = vPhotoWearSurface.w;
         float wear = smoothstep(0.55, 0.95, seed);
-        float angle = seed * 6.2831853;
+        // Choose projection in world space, not view space: moving the camera
+        // must never move marks around on a brick.
+        vec3 n = abs(worldNormal);
+        vec2 uv = n.x > n.y && n.x > n.z ? p.yz : (n.y > n.z ? p.xz : p.xy);
+        vec2 cell = floor(uv * 8.0);
+        vec3 key = vec3(cell, seed * 37.0);
+        float angle = photoWearHash(key + 11.7) * 6.2831853;
         vec2 direction = vec2(cos(angle), sin(angle));
-        vec3 q = vec3(dot(p.xy, direction), dot(p.xy, vec2(-direction.y, direction.x)), p.z);
-        vec3 cell = floor(q * 14.0);
-        float marked = step(0.92, photoWearHash(cell + seed * 27.0));
-        vec3 uv = fract(q * 14.0);
-        float lineDistance = abs(uv.x - 0.5);
-        float lineWidth = max(fwidth(q.x * 14.0), 0.015);
-        float line = 1.0 - smoothstep(0.012, 0.012 + lineWidth, lineDistance);
-        float segment = smoothstep(0.1, 0.22, uv.y) * (1.0 - smoothstep(0.75, 0.9, uv.y));
-        float grain = photoWearHash(floor(p * 240.0) + seed);
-        return vec3(marked * line * segment, grain, wear);
+        vec2 center = vec2(photoWearHash(key + 3.1), photoWearHash(key + 7.9)) * 0.6 + 0.2;
+        vec2 q = fract(uv * 8.0) - center;
+        float along = dot(q, direction);
+        float across = dot(q, vec2(-direction.y, direction.x));
+        float aa = max(fwidth(across), 0.002);
+        float scratchLength = mix(0.09, 0.3, photoWearHash(key + 21.3));
+        float line = 1.0 - smoothstep(0.008, 0.008 + aa, abs(across));
+        float segment = 1.0 - smoothstep(scratchLength, scratchLength + aa, abs(along));
+        float marked = step(0.87, photoWearHash(key + 49.1));
+        float surface = photoWearNoise(p * 3.7 + seed * 19.0);
+        return vec3(marked * line * segment, surface, wear);
       }
     `).replace("#include <color_fragment>", `
       #include <color_fragment>
-      vec3 photoColorWear = photoWearPattern();
-      diffuseColor.rgb *= 1.0 - photoColorWear.z * photoColorWear.x * 0.07;
+      vec3 photoSurfaceWear = photoWearPattern(
+        transformDirectionByInverseViewMatrix(normalize(vNormal), viewMatrix));
+      float photoPartTone = mix(0.965, 1.025, vPhotoWearSurface.w);
+      diffuseColor.rgb *= photoPartTone * (1.0 - photoSurfaceWear.z *
+        (photoSurfaceWear.x * 0.035 + (photoSurfaceWear.y - 0.5) * 0.012));
     `).replace("#include <roughnessmap_fragment>", `
       #include <roughnessmap_fragment>
-      vec3 photoSurfaceWear = photoWearPattern();
-      roughnessFactor = clamp(roughnessFactor + photoSurfaceWear.z *
-        (0.07 + photoSurfaceWear.y * 0.08 + photoSurfaceWear.x * 0.18), 0.0, 1.0);
+      roughnessFactor = clamp(roughnessFactor * mix(0.85, 1.2, vPhotoWearSurface.w) +
+        photoSurfaceWear.z * (0.06 + (photoSurfaceWear.y - 0.5) * 0.05 +
+        photoSurfaceWear.x * 0.16), 0.0, 1.0);
     `);
   };
-  material.customProgramCacheKey = () => `${previousKey}:subtle-used-plastic`;
+  material.customProgramCacheKey = () => `${previousKey}:individual-molded-plastic`;
 }
