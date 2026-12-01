@@ -7,6 +7,7 @@ import { resolveColor } from "../formats/colors";
 import { compilePart, installCompiledPart, reuseGeometryCache, sameSceneSources, worldMatrix } from "./ldraw-geometry";
 import { createImportedGroup, disposeImportedScene, importedSceneDetail, measureImportedScene, DEFAULT_GEOMETRY_BUDGET, SceneBudgetExceeded } from "./imported-scene";
 import { FOCUS_ATTRIBUTE } from "./instruction-focus";
+import { geometryReferenceFor } from "../formats/geometry-fallback";
 
 type Draw = InstancedMesh | Mesh<InstancedBufferGeometry> | LineSegments<InstancedBufferGeometry>;
 interface Slot { draw: Draw; index: number }
@@ -198,6 +199,7 @@ export class InstanceIndex {
       for (const instance of next.instances) {
         const old = this.records.get(instance.id)?.instance;
         if (old && old.reference === instance.reference && old.part.status === instance.part.status &&
+          geometryReferenceFor(this.model, old.reference) === geometryReferenceFor(next, instance.reference) &&
           (resolveColor(old.colorCode)?.alpha ?? 255) === (resolveColor(instance.colorCode)?.alpha ?? 255)) continue;
         if (instance.part.status !== "resolved") { desired.set(instance.id, []); continue; }
         const recipe = this.recipes.get(this.recipeKey(instance));

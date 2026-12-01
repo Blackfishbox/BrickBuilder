@@ -3,6 +3,7 @@ import type { Affine, ImportedModel } from "../formats/types";
 import { IDENTITY, multiply, referenceLine } from "../formats/ldraw/parser";
 import { candidates, normalizeReference } from "@workspace/ldraw-source";
 import { deriveLineNormalPairs } from "./wide-lines";
+import { geometryReferenceFor, sameGeometryFallbacks } from "../formats/geometry-fallback";
 
 export interface Surface {
   colorCode: string;
@@ -99,6 +100,7 @@ export function visibleEdgeData(surfaces: readonly Surface[]): VisibleEdgeData {
 /** Undo may remove newly acquired but now unused files without invalidating live parts. */
 export function sameSceneSources(previous: ImportedModel, next: ImportedModel): boolean {
   if (previous.originalBytes !== next.originalBytes || previous.sourceText !== next.sourceText || previous.root !== next.root) return false;
+  if (!sameGeometryFallbacks(previous, next)) return false;
   if (previous.resources === next.resources) return true;
   const removed = new Set<string>();
   for (const [path, file] of Object.entries(previous.resources)) {
@@ -110,8 +112,9 @@ export function sameSceneSources(previous: ImportedModel, next: ImportedModel): 
   const references = next.instances.filter(instance => instance.part.status === "resolved").map(instance => instance.reference);
   while (references.length) {
     const reference = references.pop()!;
-    const path = candidates(reference).find(path => Object.hasOwn(next.resources, path)) ??
-      candidates(reference).find(path => Object.hasOwn(previous.resources, path));
+    const geometryReference = geometryReferenceFor(next, reference);
+    const path = candidates(geometryReference).find(path => Object.hasOwn(next.resources, path)) ??
+      candidates(geometryReference).find(path => Object.hasOwn(previous.resources, path));
     if (!path || removed.has(path)) return false;
     if (visited.has(path)) continue;
     visited.add(path);
@@ -124,6 +127,7 @@ export function sameSceneSources(previous: ImportedModel, next: ImportedModel): 
 export function invalidateGeometry(model: ImportedModel) { cache.delete(model); }
 export function reuseGeometryCache(previous: ImportedModel | undefined, next: ImportedModel): void {
   if (!previous || previous === next || cache.has(next)) return;
+  if (!sameGeometryFallbacks(previous, next)) return;
   const compiled = cache.get(previous);
   if (compiled && previous.resources === next.resources) {
     cache.set(next, compiled);
@@ -196,7 +200,7 @@ export function compilePart(model: ImportedModel, reference: string, color: stri
       }
     }
   }
-   const root = candidates(reference).find(path => Object.hasOwn(model.resources, path));
+   const root = candidates(geometryReferenceFor(model, reference)).find(path => Object.hasOwn(model.resources, path));
    if (!root) throw new Error(`Geometrie fehlt: ${reference}`);
    visit(root, IDENTITY, "16", []);
   const result: Surface[] = [...surfaces.values()].map(surface => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Box3, Euler, Matrix4, Vector3 } from "three";
 import { BRICK_HEIGHT, type Brick } from "../editor/model";
-import type { Affine } from "../formats/types";
+import type { Affine, ImportedModel } from "../formats/types";
 import { engineFixture } from "./engine-fixtures";
 import { collisionWarnings, collisionWarningsInWorker } from "./collision-warning";
 import { connectionFixture, partLine } from "../connections/fixtures";
@@ -323,6 +323,26 @@ describe("optional collision diagnostics", () => {
     expect(snapshot.length).toBeGreaterThan(2);
     expect(snapshot.at(-1)).toBe(100);
     expect(snapshot.slice(1).every((value, index) => value >= snapshot[index])).toBe(true);
+  });
+  it("includes selected base geometry and fallback mapping in the collision worker snapshot", async () => {
+    const model = engineFixture(1, 1);
+    model.geometryFallbacks = { "test.dat": "base.dat" };
+    model.resources = { "parts/base.dat": { content: "3 16 0 0 0 20 0 0 0 20 0\n" } as typeof model.resources[string] };
+    let payload: { model?: ImportedModel } | undefined;
+    class WorkerStub {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      postMessage(value: typeof payload) {
+        payload = value;
+        queueMicrotask(() => this.onmessage?.({ data: { boxes: [], uncertain: false } } as MessageEvent));
+      }
+      terminate() {}
+    }
+    vi.stubGlobal("Worker", WorkerStub);
+    await collisionWarningsInWorker([brick], model, new AbortController().signal);
+    expect(payload?.model?.geometryFallbacks).toEqual({ "test.dat": "base.dat" });
+    expect(Object.keys(payload?.model?.resources ?? {})).toContain("parts/base.dat");
   });
   it("ignores snapshot progress after the imported model is canceled", async () => {
     const model = engineFixture(1, 1);

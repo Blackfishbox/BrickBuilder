@@ -6,6 +6,7 @@ import { hierarchyRecords, shadowRecords } from "./dataset";
 import type { Connector, Description, Diagnostic, Family, Section } from "./types";
 import { equivalentPrimitiveHierarchy } from "./hierarchy-equivalence";
 import { reviewedStandardMeta } from "./reviewed-standard";
+import { geometryReferenceFor } from "../formats/geometry-fallback";
 
 export function matrix4(m: Affine): Matrix4 {
   return new Matrix4().set(...m, 0, 0, 0, 1);
@@ -88,6 +89,7 @@ function placements(options: Record<string, string>): Affine[] {
  * the upstream specification explicitly calls it non-recursive.
  */
 export function describeConnections(reference: string, model?: ImportedModel): Description {
+  if (model) reference = geometryReferenceFor(model, reference);
   let roots: string[];
   try { roots = candidates(reference); } catch { return { connectors: [], diagnostics: [{ path: reference, code: "reference", detail: "Invalid exact LDraw reference" }] }; }
   let cache = snapshotCache;

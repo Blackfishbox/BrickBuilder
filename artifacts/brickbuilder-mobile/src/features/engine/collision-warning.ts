@@ -6,6 +6,7 @@ import { importedBrickWarningQuery, importedWarningQuery } from "./imported-coll
 import { stackingBounds } from "./stacking";
 import { candidates } from "@workspace/ldraw-source";
 import { referenceLine } from "../formats/ldraw/parser";
+import { geometryReferenceFor } from "../formats/geometry-fallback";
 
 export interface CollisionWarnings {
   boxes: Map<string, Box3>;
@@ -187,7 +188,7 @@ async function collisionModelSnapshot(
       sourcePath: [],
       part: { ldrawId: instance.part.ldrawId, status: instance.part.status },
     });
-    if (instance.part.status === "resolved") pending.push(instance.reference);
+    if (instance.part.status === "resolved") pending.push(geometryReferenceFor(model, instance.reference));
     progressUnits++;
     await checkpoint();
   }
@@ -227,6 +228,7 @@ async function collisionModelSnapshot(
     instances,
     issues: [],
     resources,
+    geometryFallbacks: model.geometryFallbacks,
     legalDocuments: [],
   };
 }

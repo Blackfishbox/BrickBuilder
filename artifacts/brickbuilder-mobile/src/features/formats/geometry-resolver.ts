@@ -11,6 +11,7 @@ import { candidates, dependencies, inspectFile, normalizeReference, OFFICIAL, UN
 import { findOnline, hashBytes, OnlineGeometry, type ResolveOptions } from "./online-geometry";
 import type { RetrievalSnapshot } from "./types";
 import { ensureCatalog, catalogManifest, getCatalogState } from "../catalog/client";
+import { baseGeometryFallback } from "./geometry-fallback";
 
 interface Snapshot {
   files: LibraryFile[];
@@ -20,8 +21,10 @@ interface Snapshot {
 export async function resolveGeometry(model: ImportedModel, options: ResolveOptions = {}): Promise<void> {
   if (typeof Worker !== "undefined") await ensureCatalog().catch(() => undefined);
   const managedIssues = new Set(["geometry-download", "missing-part", "geometry-invalid", "geometry-color",
-    "missing-color", "missing-bl-color", "missing-bl-part", "ambiguous-bl-part", "textures", "geometry-cache", "geometry-cancelled"]);
+    "missing-color", "missing-bl-color", "missing-bl-part", "ambiguous-bl-part", "textures", "geometry-cache", "geometry-cancelled",
+    "geometry-fallback"]);
   model.issues = model.issues.filter(issue => !managedIssues.has(issue.code));
+  model.geometryFallbacks = {};
   invalidateGeometry(model);
   const local = await builderDatabase.libraryFiles.toArray();
   const parts = await builderDatabase.libraryParts.toArray();
@@ -109,12 +112,26 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   }
   for (const reference of needed) {
     let error: string | undefined;
+    let usedFallback: string | undefined;
     try {
       const closure = new Set<string>();
       await collect(await locate(reference), [], closure);
       for (const path of closure) included.add(path);
+    } catch (caught) {
+      const originalError = caught instanceof Error ? caught.message : String(caught);
+      const fallback = baseGeometryFallback(reference);
+      if (fallback) {
+        try {
+          const closure = new Set<string>();
+          await collect(await locate(fallback), [], closure);
+          for (const path of closure) included.add(path);
+          usedFallback = fallback;
+          model.geometryFallbacks[key(reference)] = key(fallback);
+        } catch (fallbackError) {
+          error = `${originalError} Grundform ${fallback}: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`;
+        }
+      } else error = originalError;
     }
-    catch (caught) { error = caught instanceof Error ? caught.message : String(caught); }
     completed++; progress(reference);
     const matching = model.instances.filter(i => key(i.reference) === reference);
     const entry = parts.find(p => `${p.ldrawId.toLowerCase()}.dat` === reference);
@@ -137,6 +154,10 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
       message: `${reference}: widersprüchliche BrickLink-Nachweise (${[...new Set(mapping.candidates.map(c => c.brickLinkId))].join(", ")}). Keine Teilenummer ausgewählt; Varianten und Quellen im Zuordnungsbericht.`,
     });
     if (error) model.issues.push({ code: "missing-part", reference, count: matching.length, message: `${reference}: ${error}. Nicht gerendert, Quelldaten erhalten.` });
+    if (usedFallback) model.issues.push({
+      code: "geometry-fallback", reference, fallbackReference: usedFallback, count: matching.length,
+      message: `${reference}: Unbedruckte Grundform ${usedFallback} wird angezeigt; Quelldaten und Teilenummer bleiben unverändert.`,
+    });
   }
   for (const path of included) model.resources[path] = available[path];
   // Geometry compilation is part of validation, not a late canvas crash.
@@ -186,7 +207,8 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
         return Boolean(child && publicClosure(child, seen));
       });
     };
-    const roots = [...new Set(model.instances.filter(i => i.part.status === "resolved").map(i => key(i.reference)))]
+    const roots = [...new Set(model.instances.filter(i => i.part.status === "resolved")
+      .map(i => key(model.geometryFallbacks?.[key(i.reference)] ?? i.reference)))]
       .filter(root => {
         const path = candidates(root).find(path => available[path]);
         return Boolean(path && publicClosure(path));

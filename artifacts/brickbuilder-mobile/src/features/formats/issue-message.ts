@@ -3,6 +3,7 @@ import type { ImportIssue } from "./types";
 
 const issueMessages: Record<string, MessageId> = {
   "missing-part": "import.issue.missingPart",
+  "geometry-fallback": "import.issue.geometryFallback",
   "geometry-invalid": "import.issue.invalidGeometry",
   "missing-bl-part": "import.issue.partMapping",
   "ambiguous-bl-part": "import.issue.ambiguousPartMapping",
@@ -21,7 +22,7 @@ const issueMessages: Record<string, MessageId> = {
 };
 
 export function localizedImportIssue(
-  issue: Pick<ImportIssue, "code" | "reference" | "count">,
+  issue: Pick<ImportIssue, "code" | "reference" | "fallbackReference" | "count">,
   t: (id: MessageId, values?: Record<string, string | number>) => string,
   fallback?: string,
 ): string {
@@ -30,6 +31,7 @@ export function localizedImportIssue(
   if (!message) return fallback ?? "";
   return t(message, {
     reference: issue.reference ?? "",
+    fallbackReference: issue.fallbackReference ?? "",
     count: issue.count ?? 0,
     type: lineType ?? "",
   });

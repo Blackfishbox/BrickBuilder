@@ -18,6 +18,7 @@ import { prepareLibraryPart } from "../editor/ldraw-editing";
 import { acquireThumbnailGeometry } from "../parts/thumbnails/acquire";
 import { cachedThumbnailSource } from "../parts/thumbnails/snapshot-source";
 import { thumbnailModel } from "../parts/thumbnails/model";
+import { importDiagnostics } from "./import-diagnostics";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const licensed = (body = "3 16 0 0 0 20 0 0 0 20 0") =>
@@ -210,6 +211,53 @@ describe("approved recursive acquisition", () => {
     await resolveGeometry(model);
     expect(model.instances[0].part.status).toBe("resolved");
     expect(fetcher.mock.calls.every(([url]) => String(url).includes(manifest.url))).toBe(true);
+  });
+  it("renders an unprinted base shape when a printed BrickLink reference is unavailable", async () => {
+    const original = encode(ref("bl_3070pb001.dat"));
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", serve({
+      "parts/3070.dat": licensed(),
+    }, calls));
+    const doc = await importLDraw(original, "printed-reference.ldr");
+    const model = doc.imported!;
+    const instance = model.instances[0];
+    expect(instance.reference).toBe("bl_3070pb001.dat");
+    expect(instance.part.status).toBe("resolved");
+    expect(model.geometryFallbacks).toEqual({ "bl_3070pb001.dat": "3070.dat" });
+    expect(Object.keys(model.resources)).toContain("parts/3070.dat");
+    expect(compilePart(model, instance.reference, instance.colorCode)[0].positions.length).toBeGreaterThan(0);
+    expect(model.originalBytes).toEqual([...original]);
+    expect(getImportPartFailures(model)).toEqual([]);
+    expect(importDiagnostics(model).warnings.some(issue => issue.code === "geometry-fallback")).toBe(false);
+    expect(importDiagnostics(model).information).toContainEqual(expect.objectContaining({
+      code: "geometry-fallback", reference: "bl_3070pb001.dat", fallbackReference: "3070.dat",
+    }));
+    expect(calls).toContain("parts/bl_3070pb001.dat");
+    expect(calls).toContain("parts/3070.dat");
+
+    await saveProject(doc);
+    builderDatabase.close(); await builderDatabase.open();
+    vi.stubGlobal("fetch", vi.fn(() => { throw new Error("must reopen without network"); }));
+    const reopened = (await loadProject(doc.id))!;
+    expect(compilePart(reopened.imported!, instance.reference, instance.colorCode)[0].positions.length).toBeGreaterThan(0);
+    const roundtrip = importInternal(exportInternal(reopened)).imported!;
+    expect(compilePart(roundtrip, instance.reference, instance.colorCode)[0].positions.length).toBeGreaterThan(0);
+  });
+  it("uses only the reviewed sprue-mark fallback for 4079b", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", serve({ "parts/4079.dat": licensed() }, calls));
+    const doc = await importLDraw(encode(ref("4079b.dat")), "molding-variant.ldr");
+    expect(doc.imported!.instances[0].part.status).toBe("resolved");
+    expect(doc.imported!.geometryFallbacks).toEqual({ "4079b.dat": "4079.dat" });
+    expect(calls).toContain("parts/4079.dat");
+  });
+  it("does not strip mold-variant suffixes when the exact reference is unavailable", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", serve({}, calls));
+    const doc = await importLDraw(encode(ref("62821b.dat")), "mold-variant.ldr");
+    expect(doc.imported!.instances[0].part.status).toBe("missing");
+    expect(doc.imported!.geometryFallbacks).toEqual({});
+    expect(calls).not.toContain("parts/62821.dat");
   });
   it("preserves BOM and CRLF in source hashes and supports in-flight deduplication", async () => {
     const text = "\uFEFF" + licensed().replaceAll("\n", "\r\n");

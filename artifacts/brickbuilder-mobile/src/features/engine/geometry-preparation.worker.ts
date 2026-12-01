@@ -2,10 +2,14 @@
 import { compilePart } from "./ldraw-geometry";
 import type { ImportedModel } from "../formats/types";
 
-self.onmessage = (event: MessageEvent<{ references: string[]; resources: ImportedModel["resources"] }>) => {
+self.onmessage = (event: MessageEvent<{
+  references: string[];
+  resources: ImportedModel["resources"];
+  geometryFallbacks?: ImportedModel["geometryFallbacks"];
+}>) => {
   // Never clone project archives, instances, histories or per-instance metadata
   // into the compiler worker. Only the shared source files are needed here.
-  const model = { resources: event.data.resources } as ImportedModel;
+  const model = { resources: event.data.resources, geometryFallbacks: event.data.geometryFallbacks } as ImportedModel;
   try {
     for (const reference of event.data.references) {
       const surfaces = compilePart(model, reference, "16");

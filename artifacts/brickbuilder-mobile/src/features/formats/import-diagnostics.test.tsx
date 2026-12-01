@@ -29,7 +29,7 @@ describe("catalog information versus real import warnings", () => {
     for (const code of ["missing-part", "geometry-invalid", "geometry-color", "missing-color", "ambiguous-bl-part", "unexpected-code"]) {
       expect(isImportWarning({ code, message: "Diagnostic" })).toBe(true);
     }
-    for (const code of ["missing-bl-part", "missing-bl-color", "io-scope"]) {
+    for (const code of ["missing-bl-part", "missing-bl-color", "io-scope", "geometry-fallback"]) {
       expect(isImportWarning({ code, message: "Information" })).toBe(false);
     }
   });
@@ -39,11 +39,14 @@ describe("catalog information versus real import warnings", () => {
     model.issues = [
       { code: "missing-bl-part", count: 12, message: "Catalog evidence not yet available" },
       { code: "io-scope", message: "Supported IO scope" },
+      { code: "geometry-fallback", reference: "printed.dat", fallbackReference: "base.dat", message: "Unprinted base shown" },
     ];
     const html = renderToStaticMarkup(<Report model={model} bricks={0} />);
     expect(html).toContain("Catalog and format information");
     expect(html).not.toContain('class="fmt-warn"');
     expect(html).not.toContain("12×");
+    expect(html).toContain("base.dat");
+    expect(html).toContain("The unprinted base shape base.dat is shown instead of printed.dat");
     model.issues.push({ code: "missing-part", reference: "unavailable.dat", message: "Geometrie fehlt" });
     const warned = renderToStaticMarkup(<Report model={model} bricks={0} />);
     expect(warned).toContain('class="fmt-warn"');

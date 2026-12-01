@@ -27,7 +27,10 @@ export async function prepareGeometry(model: ImportedModel, options: SceneBuildO
           else if (event.data.kind === "failure") { cleanup(); reject(new Error(event.data.message)); }
         };
         compiler.onerror = event => { event.preventDefault(); cleanup(); reject(new Error("Geometrie-Worker nicht verfügbar.")); };
-        compiler.postMessage({ references, resources: model.resources });
+        compiler.postMessage({
+          references, resources: model.resources,
+          ...(Object.keys(model.geometryFallbacks ?? {}).length ? { geometryFallbacks: model.geometryFallbacks } : {}),
+        });
       });
       return;
     } catch (error) {
