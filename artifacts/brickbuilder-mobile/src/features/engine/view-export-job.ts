@@ -1,5 +1,5 @@
 export type ViewExportProgress = {
-  phase: "project" | "sort" | "visibility" | "write";
+  phase: "project" | "sort" | "visibility" | "write" | "photo";
   completed: number;
   total?: number;
 };

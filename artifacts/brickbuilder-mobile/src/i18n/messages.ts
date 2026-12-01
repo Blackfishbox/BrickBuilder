@@ -1,7 +1,9 @@
 export const en = {
   "render.title": "Render current view",
-  "render.note": "Current zoom, rotation and framing, without background, floor, grid or selection marks. Portrait/landscape is preserved: 3,840 pixels on the long edge.",
+  "render.note": "Current zoom, rotation and framing, without the editor grid or selection marks. Portrait/landscape is preserved: 3,840 pixels on the long edge.",
   "render.png": "4K PNG · transparent",
+  "render.photo": "4K PNG · photorealistic",
+  "render.photoNote": "Plastic reflections, studio lighting and shadows on a light photo backdrop. Rendered locally, without uploading the model. May take longer on large models.",
   "render.svg": "SVG · vector graphic",
   "render.pngNote": "High-resolution image with transparent background.",
   "render.svgNote": "True vector faces, scalable. Large views are automatically split into bounded segments and merged into one SVG; the complete file has a safety limit. Transparency and lighting may differ from PNG.",
@@ -15,6 +17,7 @@ export const en = {
   "render.progress.sort": "Sorting vector faces · {count} operations",
   "render.progress.visibility": "Resolving surface visibility · {count} operations",
   "render.progress.write": "Writing SVG · {count} faces",
+  "render.progress.photo": "Rendering studio light · {count} of 16 samples",
   "render.gpu": "This device cannot render a 4K image. Free graphics memory and try again.",
   "render.failed": "Image export failed. Check available graphics memory and file sharing, then try again.",
   language: "Language",
@@ -1161,8 +1164,10 @@ export type MessageCatalog = Record<MessageId, string>;
 
 export const de: MessageCatalog = {
   "render.title": "Aktuelle Ansicht rendern",
-  "render.note": "Aktueller Zoom, Drehung und Bildausschnitt, ohne Hintergrund, Boden, Raster oder Auswahlmarkierungen. Hoch-/Querformat bleibt erhalten: 3.840 Pixel an der langen Kante.",
+  "render.note": "Aktueller Zoom, Drehung und Bildausschnitt, ohne Bauraster oder Auswahlmarkierungen. Hoch-/Querformat bleibt erhalten: 3.840 Pixel an der langen Kante.",
   "render.png": "4K-PNG · transparent",
+  "render.photo": "4K-PNG · fotorealistisch",
+  "render.photoNote": "Kunststoffreflexionen, Studiolicht und Schatten vor hellem Fotohintergrund. Lokal berechnet, ohne Modell-Upload. Kann bei großen Modellen länger dauern.",
   "render.svg": "SVG · Vektorgrafik",
   "render.pngNote": "Hochauflösendes Bild mit transparentem Hintergrund.",
   "render.svgNote": "Echte Vektorflächen, skalierbar. Große Ansichten werden automatisch in begrenzte Abschnitte geteilt und zu einer SVG-Datei zusammengesetzt; für die Gesamtdatei gilt ein Sicherheitslimit. Transparenz und Beleuchtung können vom PNG abweichen.",
@@ -1176,6 +1181,7 @@ export const de: MessageCatalog = {
   "render.progress.sort": "Vektorflächen sortieren · {count} Sortierschritte",
   "render.progress.visibility": "Flächenverdeckung auflösen · {count} Operationen",
   "render.progress.write": "SVG schreiben · {count} Flächen",
+  "render.progress.photo": "Studiolicht berechnen · {count} von 16 Lichtproben",
   "render.gpu": "Dieses Gerät kann kein 4K-Bild rendern. Bitte Grafikspeicher freigeben und erneut versuchen.",
   "render.failed": "Bildexport fehlgeschlagen. Bitte freien Grafikspeicher und Dateifreigabe prüfen und erneut versuchen.",
   language: "Sprache",

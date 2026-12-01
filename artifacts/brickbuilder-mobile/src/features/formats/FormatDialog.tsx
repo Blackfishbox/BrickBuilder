@@ -248,8 +248,8 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
       });
       if (operation.signal.aborted) throw new ViewExportError('cancelled');
       setViewProgress(null);
-      const filename = `${document.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) || 'model'}-4k.${format}`;
-      await exportFile(bytes, filename, format === 'png' ? 'image/png' : 'image/svg+xml');
+      const filename = `${document.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) || 'model'}${format === 'photo' ? '-photo' : ''}-4k.${format === 'svg' ? 'svg' : 'png'}`;
+      await exportFile(bytes, filename, format === 'svg' ? 'image/svg+xml' : 'image/png');
       if (!operation.signal.aborted) setRendered(true);
     } catch (error) {
       if (viewController.current !== operation) return;
@@ -325,18 +325,18 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
           <h3>{t('render.title')}</h3>
           <p className="fmt-muted">{t('render.note')}</p>
           <div className="fmt-exports">
-            {(['png', 'svg'] as const).map(format => <button key={format} type="button"
+            {(['png', 'photo', 'svg'] as const).map(format => <button key={format} type="button"
               className="fmt-export" disabled={exporting !== null}
               onClick={() => void doRender(format)} data-testid={`button-export-${format}`}>
               {exporting === format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
-              <span><b>{t(format === 'png' ? 'render.png' : 'render.svg')}</b>
-                <small>{t(format === 'png' ? 'render.pngNote' : 'render.svgNote')}</small></span>
+              <span><b>{t(`render.${format}`)}</b>
+                <small>{t(`render.${format}Note`)}</small></span>
             </button>)}
           </div>
           {viewProgress && <div className="fmt-loading" role="status" style={{ flexWrap: 'wrap' }} data-testid="status-svg-progress">
             <LoaderCircle className="spin" size={15} />
             <span>{t(`render.progress.${viewProgress.phase}`, { count: viewProgress.completed })}
-              <progress aria-label={t('render.svg')} max={viewProgress.total || 1}
+              <progress aria-label={t(exporting === 'photo' ? 'render.photo' : 'render.svg')} max={viewProgress.total || 1}
                 value={viewProgress.total ? viewProgress.completed : undefined} style={{ display: 'block', width: '100%' }} />
             </span>
             <button type="button" onClick={() => viewController.current?.abort()} data-testid="button-cancel-view-export">{t('render.cancel')}</button>

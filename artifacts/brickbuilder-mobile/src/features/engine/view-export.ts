@@ -7,7 +7,7 @@ import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 import type { ByteSource } from "../../types/byte-source";
 export { ViewExportError, type ViewExportOptions, type ViewExportProgress } from "./view-export-job";
 
-export type ViewFormat = "png" | "svg";
+export type ViewFormat = "png" | "photo" | "svg";
 export type ViewExporter = (format: ViewFormat, options?: ViewExportOptions) => Promise<ByteSource>;
 
 /** Preserve the entire viewport, including portrait framing, without camera refitting. */
@@ -50,6 +50,10 @@ export async function renderView(
     return renderSvgView(roots, camera, width, height, options);
   }
   if (!triangleCount(roots)) throw new ViewExportError("empty");
+  if (format === "photo") {
+    const { renderPhotoView } = await import("./photo-view-export");
+    return renderPhotoView(roots, camera, width, height, options);
+  }
   const scene = new Scene();
   scene.add(createBuilderLighting());
   // Clone hierarchy/transforms, but retain shared, immutable GPU geometry and materials.
