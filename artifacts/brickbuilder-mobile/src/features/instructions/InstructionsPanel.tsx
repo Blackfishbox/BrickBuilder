@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, FileDown, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, FileDown, ListOrdered, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { AppLogo } from "@/features/engine/control-symbols";
@@ -416,7 +416,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
               )}
               <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
               <button className="ins-ghost" onClick={() => { setConfirmDeleteAll(false); setShowAutoConfirm(true); }} disabled={!total || !!exporting || !!autoProgress}
-                data-testid="button-instructions-auto-generate"><Sparkles size={15} /> {t("instruction.autoGenerate")}</button>
+                data-testid="button-instructions-auto-generate"><ListOrdered size={15} /> {t("instruction.autoGenerate")}</button>
               <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
                 disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
                 data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>

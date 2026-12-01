@@ -620,8 +620,15 @@ it.each([
   expect(help.textContent).toContain(language === "de" ? "3D-Vorschau und Schritte" : "3D preview and steps");
   expect(help.textContent).toContain(language === "de" ? "Fußzeile" : "footer");
   expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(5);
-  expect(help.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThanOrEqual(14);
+  expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(10);
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
+  const helpAction = (key: string) => help.querySelector<HTMLElement>(`[data-testid="instruction-help-action-${key}"]`)!;
+  expect(helpAction("instruction.autoGenerate").querySelector(".lucide-list-ordered")).not.toBeNull();
+  expect(helpAction("instruction.highlightLabel").querySelector(".lucide-sparkles")).not.toBeNull();
+  expect(helpAction("instruction.exportPdf").querySelector(".lucide-file-down")).not.toBeNull();
+  expect(helpAction("instruction.exportStudioPdf").querySelector(".lucide-file-down")).not.toBeNull();
+  expect(helpAction("instruction.help.dragTitle").querySelector(".gesture-guide-button-visual")).toBeNull();
+  expect(helpAction("instruction.help.filterPartsTitle").querySelector(".gesture-guide-button-visual")).toBeNull();
   expect(helpButton.getAttribute("aria-expanded")).toBe("true");
   await act(async () => help.querySelector<HTMLButtonElement>(".gesture-guide-dialog > button")!.click());
   expect(document.body.querySelector('[data-testid="dialog-instructions-help"]')).toBeNull();
