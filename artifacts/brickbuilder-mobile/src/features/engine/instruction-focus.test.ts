@@ -17,6 +17,31 @@ function values(root: ReturnType<typeof createImportedGroup>, current?: Readonly
 }
 
 describe("occurrence-specific instruction focus", () => {
+  it("applies active outlines and previous-part fading independently", () => {
+    const model = engineFixture(5, 2), root = createImportedGroup(model);
+    const current = new Set([model.instances[1].id]);
+    const expectValues = (highlight: boolean, fade: boolean) => {
+      for (const draw of root.children as (InstancedMesh | LineSegments)[]) {
+        const attribute = draw.geometry.getAttribute(FOCUS_ATTRIBUTE);
+        (draw.userData.brickIds as string[]).forEach((id, slot) => {
+          expect(attribute.getX(slot)).toBe(current.has(id) ? highlight ? 2 : 0 : fade ? 1 : 0);
+        });
+        if (draw instanceof LineSegments) {
+          expect((draw.material as ShaderMaterial).uniforms.instructionFocusEnabled.value)
+            .toBe(highlight || fade);
+        }
+      }
+    };
+
+    applyInstructionFocus(root, current, true, false);
+    expectValues(true, false);
+    applyInstructionFocus(root, current, false, true);
+    expectValues(false, true);
+    applyInstructionFocus(root, current, false, false);
+    expectValues(false, false);
+    disposeImportedScene(root);
+  });
+
   it("reuses every draw, geometry, material and buffer across large-model step changes and toggles", () => {
     const model = engineFixture(4000, 2), original = structuredClone(model);
     model.instances[model.instances.length - 1].part.status = "missing";
@@ -101,5 +126,16 @@ describe("occurrence-specific instruction focus", () => {
     applySoftwareInstructionFocus(scene);
     expect(scene.instructionColors).toBeUndefined();
     expect(model).toEqual(source);
+  });
+
+  it("keeps all software-preview colors unchanged when only active parts are highlighted", async () => {
+    const model = engineFixture(5, 3);
+    const scene = await createSoftwareScene(model);
+    const current = new Set([model.instances[1].id]);
+    applySoftwareInstructionFocus(scene, current, false);
+    expect(scene.instructionColors).toBeUndefined();
+    applySoftwareInstructionFocus(scene, current, true);
+    expect(scene.instructionColors).toEqual(scene.colors.map((color, slot) =>
+      instructionDisplayColor(new Color(color), current.has(scene.triangleIds[slot])).getStyle()));
   });
 });

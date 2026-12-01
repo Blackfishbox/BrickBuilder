@@ -108,8 +108,11 @@ interface BuilderCanvasProps {
   viewCamera?: InstructionCamera;
   viewStepId?: string;
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
-  /** Occurrence IDs for the current instruction step; undefined restores normal colors. */
+  /** Occurrence IDs for the current instruction step; undefined disables step focus. */
   instructionFocusIds?: ReadonlySet<string>;
+  /** Independently controls active-step outlines and fading of previous parts. */
+  instructionHighlightEnabled?: boolean;
+  instructionFadePreviousParts?: boolean;
   projectId?: string;
   bricks: Brick[];
   imported?: ImportedModel;
@@ -219,6 +222,7 @@ export class FallbackRenderer {
     placementBrick?: Brick | null,
     edgeMode = "off",
     selectedIds?: readonly string[],
+    instructionFadePreviousParts = true,
   ): void {
     const context = this.context;
     if (!context) return;
@@ -395,7 +399,8 @@ export class FallbackRenderer {
             segment => resolveColor(record.localEdgeColorCodes[segment] === "16"
               ? record.instance.colorCode : record.localEdgeColorCodes[segment])?.hex ?? "#ff00ff",
             light, SOFTWARE_LIGHTING.ambient, SOFTWARE_LIGHTING.direct,
-            instructionFocusIds === undefined ? undefined : instructionFocusIds.has(record.instance.id),
+            instructionFocusIds === undefined ? undefined :
+              instructionFadePreviousParts ? instructionFocusIds.has(record.instance.id) : true,
           );
         }
       }
@@ -426,7 +431,9 @@ export class FallbackRenderer {
       const definition = BRICK_DEFINITIONS[brick.type];
       const transform = brickTransformMatrix(brick);
       const color = new Color(brick.color);
-      if (instructionFocusIds !== undefined) instructionDisplayColor(color, instructionFocusIds.has(brick.id));
+      if (instructionFocusIds !== undefined && instructionFadePreviousParts && !instructionFocusIds.has(brick.id)) {
+        instructionDisplayColor(color, false);
+      }
       // Project the same body and cylindrical studs as WebGL/PDF. Screen-space
       // ellipses cannot represent a stud correctly when its brick is tilted.
       const triangles = localBrickTriangles(brick.type);
@@ -571,6 +578,8 @@ export function BuilderCanvas({
   viewStepId,
   onViewCameraChange,
   instructionFocusIds,
+  instructionHighlightEnabled = true,
+  instructionFadePreviousParts = true,
   projectId,
   bricks,
   imported,
@@ -778,9 +787,14 @@ export function BuilderCanvas({
   };
   const invalidatorRef = useRef<(() => void) | null>(null);
   const refreshInstructionFocus = () => {
-    applyInstructionFocus(importedRootRef.current, propsRef.current.instructionFocusIds);
-    applyInstructionFocus(brickRootRef.current, propsRef.current.instructionFocusIds);
-    if (softwareSceneRef.current) applySoftwareInstructionFocus(softwareSceneRef.current, propsRef.current.instructionFocusIds);
+    applyInstructionFocus(importedRootRef.current, propsRef.current.instructionFocusIds,
+      propsRef.current.instructionHighlightEnabled, propsRef.current.instructionFadePreviousParts);
+    applyInstructionFocus(brickRootRef.current, propsRef.current.instructionFocusIds,
+      propsRef.current.instructionHighlightEnabled, propsRef.current.instructionFadePreviousParts);
+    if (softwareSceneRef.current) {
+      applySoftwareInstructionFocus(softwareSceneRef.current, propsRef.current.instructionFocusIds,
+        propsRef.current.instructionFadePreviousParts);
+    }
     invalidatorRef.current?.();
   };
   const raycasterRef = useRef(new Raycaster());
@@ -791,6 +805,8 @@ export function BuilderCanvas({
     viewRotation,
     viewCamera, onViewCameraChange,
     instructionFocusIds,
+    instructionHighlightEnabled,
+    instructionFadePreviousParts,
     projectId,
     bricks,
     imported,
@@ -918,6 +934,8 @@ export function BuilderCanvas({
     viewRotation,
     viewCamera, onViewCameraChange,
     instructionFocusIds,
+    instructionHighlightEnabled,
+    instructionFadePreviousParts,
     projectId,
     bricks,
     imported,
@@ -1223,6 +1241,7 @@ export function BuilderCanvas({
             placementPreviewBrickRef.current,
             propsRef.current.edgeMode,
             propsRef.current.selectedIds,
+            propsRef.current.instructionFadePreviousParts,
           );
         }
         const marker = rotationAnchorMarkerRef.current;
@@ -1272,7 +1291,7 @@ export function BuilderCanvas({
           return box ?? null;
         });
         const focus = propsRef.current.instructionFocusIds;
-        if (focus?.size) {
+        if (focus?.size && propsRef.current.instructionHighlightEnabled) {
           const { bricks, imported } = propsRef.current;
           const offset = importedOffsetRef.current;
           let cached = instructionOutlineCacheRef.current;
@@ -1475,7 +1494,9 @@ export function BuilderCanvas({
     invalidatorRef.current?.();
   }, [selectedRotationAnchor?.[0], selectedRotationAnchor?.[1], selectedRotationAnchor?.[2]]);
 
-  useEffect(() => { refreshInstructionFocus(); }, [instructionFocusIds]);
+  useEffect(() => { refreshInstructionFocus(); }, [
+    instructionFocusIds, instructionHighlightEnabled, instructionFadePreviousParts,
+  ]);
   useEffect(() => { if (viewStepId) restoreStepCamera(); }, [viewStepId, viewCamera]);
 
   useEffect(() => {

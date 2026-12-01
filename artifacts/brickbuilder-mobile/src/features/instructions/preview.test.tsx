@@ -480,9 +480,13 @@ it("toggles occurrence highlighting across cumulative, empty and previous steps 
   const props = () => preview.mock.lastCall![0];
   const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid="button-instructions-${id}"]`)!.click());
   expect(props().instructionFocusIds).toBeUndefined();
+  expect(props().instructionHighlightEnabled).toBe(false);
+  expect(props().instructionFadePreviousParts).toBe(false);
   click("highlight");
   expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("role")).toBe("switch");
   expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("true");
+  expect(props().instructionHighlightEnabled).toBe(true);
+  expect(props().instructionFadePreviousParts).toBe(false);
   expect(props().instructionFocusIds).toBeUndefined();
   expect(host.querySelector('[data-testid="text-instructions-highlight-legend"]')).toBeNull();
   click("next");
@@ -495,6 +499,14 @@ it("toggles occurrence highlighting across cumulative, empty and previous steps 
   expect(props().instructionFocusIds).toEqual(new Set(["new"]));
   click("highlight");
   expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("false");
+  expect(props().instructionFocusIds).toBeUndefined();
+  expect(props().instructionHighlightEnabled).toBe(false);
+  expect(props().instructionFadePreviousParts).toBe(false);
+  click("fade");
+  expect(props().instructionHighlightEnabled).toBe(false);
+  expect(props().instructionFadePreviousParts).toBe(true);
+  expect(props().instructionFocusIds).toEqual(new Set(["new"]));
+  click("fade");
   expect(props().instructionFocusIds).toBeUndefined();
   expect(onChange).not.toHaveBeenCalled();
   expect(source).toEqual(original);

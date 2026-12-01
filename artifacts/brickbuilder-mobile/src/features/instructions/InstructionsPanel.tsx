@@ -59,7 +59,10 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const [fadePreviousParts, setFadePreviousParts] = useState(false);
   const current = Math.min(index, plan.steps.length - 1);
   const step = plan.steps[current];
-  const focusIds = useMemo(() => highlight && current > 0 ? instructionHighlightIds(document, step) : undefined, [highlight, current, document, step]);
+  const focusIds = useMemo(
+    () => (highlight || fadePreviousParts) && current > 0 ? instructionHighlightIds(document, step) : undefined,
+    [highlight, fadePreviousParts, current, document, step],
+  );
   const [scope, setScope] = useState<"step" | "all">("step");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -438,6 +441,8 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
                 ...(rotation ? { rotation } : {}),
               })}
               instructionFocusIds={focusIds}
+              instructionHighlightEnabled={highlight}
+              instructionFadePreviousParts={fadePreviousParts}
               projectId={`${document.id}-instructions`}
               bricks={view.bricks}
               imported={view.imported}

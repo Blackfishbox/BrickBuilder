@@ -29,8 +29,10 @@ export interface SoftwareScene {
 }
 
 /** Recolor bounded display samples only; never recompile or transform geometry. */
-export function applySoftwareInstructionFocus(scene: SoftwareScene, current?: ReadonlySet<string>): void {
-  if (current === undefined) { scene.instructionColors = undefined; return; }
+export function applySoftwareInstructionFocus(
+  scene: SoftwareScene, current?: ReadonlySet<string>, fadePreviousParts = true,
+): void {
+  if (current === undefined || !fadePreviousParts) { scene.instructionColors = undefined; return; }
   const colors = scene.instructionColors ?? [];
   const color = new Color();
   for (let slot = 0; slot < scene.triangleCount; slot++) {

@@ -29,7 +29,10 @@ export function installInstructionFocus(mesh: InstancedMesh): void {
  * Slot IDs come from the renderer, so repeated catalog references remain distinct.
  * Reuses attributes on toggles; also handles incremental batch growth/swap deletion.
  */
-export function applyInstructionFocus(root: Group | null, current?: ReadonlySet<string>): void {
+export function applyInstructionFocus(
+  root: Group | null, current?: ReadonlySet<string>,
+  highlightNewParts = true, fadePreviousParts = true,
+): void {
   if (!root) return;
   for (const draw of root.children) {
     if (!(draw instanceof InstancedMesh || draw instanceof LineSegments ||
@@ -45,12 +48,15 @@ export function applyInstructionFocus(root: Group | null, current?: ReadonlySet<
     }
     let changed = false;
     ids.forEach((id, slot) => {
-      const value = current === undefined ? 0 : current.has(id) ? 2 : 1;
+      const value = current === undefined ? 0 : current.has(id)
+        ? highlightNewParts ? 2 : 0
+        : fadePreviousParts ? 1 : 0;
       if (attribute!.getX(slot) !== value) { attribute!.setX(slot, value); changed = true; }
     });
     if (changed) attribute.needsUpdate = true;
     if ((draw instanceof LineSegments || draw.userData.isWideEdgeMesh) && draw.material instanceof ShaderMaterial) {
-      draw.material.uniforms.instructionFocusEnabled.value = current !== undefined;
+      draw.material.uniforms.instructionFocusEnabled.value =
+        current !== undefined && (highlightNewParts || fadePreviousParts);
     }
   }
 }

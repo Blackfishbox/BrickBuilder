@@ -77,9 +77,8 @@ export function legacyLineMaterial(): ShaderMaterial {
       void main() {
         gl_FragColor = vec4(edgeColor, edgeOpacity);
         if (instructionFocusEnabled) {
-          gl_FragColor = vInstructionFocus > 1.5
-            ? vec4(0.6, 0.015, 0.01, 0.95)
-            : vec4(vec3(0.45), 0.12);
+          if (vInstructionFocus > 1.5) gl_FragColor = vec4(0.6, 0.015, 0.01, 0.95);
+          else if (vInstructionFocus > 0.5) gl_FragColor = vec4(vec3(0.45), 0.12);
         }
         ${FOCUS_FRAGMENT}
         #include <colorspace_fragment>
