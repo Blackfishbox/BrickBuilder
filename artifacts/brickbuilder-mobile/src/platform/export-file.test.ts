@@ -58,6 +58,47 @@ describe("local Android exports", () => {
     await expect(sharePreparedExport(prepared)).rejects.toThrow("No app can open this file");
   });
 
+  it.each([
+    ["image.png", "image/png"],
+    ["image-photo-4k.png", "image/png"],
+    ["image.svg", "image/svg+xml"],
+    ["model.io", "application/zip"],
+    ["model.json", "application/json"],
+    ["model.ldr", "text/plain"],
+    ["model.mpd", "text/plain"],
+    ["inventory.xml", "application/xml"],
+    ["inventory.csv", "text/csv"],
+    ["instructions.pdf", "application/pdf"],
+  ])("does not report an export failure after Android saves %s and dismisses the chooser", async (name, mime) => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    vi.mocked(Share.share).mockRejectedValueOnce(new Error("Share canceled"));
+    await expect(exportFile(new Uint8Array([1, 2, 3]), name, mime)).resolves.toBeUndefined();
+    expect(Filesystem.writeFile).toHaveBeenCalledOnce();
+    expect(Share.share).toHaveBeenCalledOnce();
+    expect(Filesystem.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["model.io", "application/zip"],
+    ["model.json", "application/json"],
+    ["image.png", "image/png"],
+  ])("still rejects real write failures for %s before opening the share chooser", async (name, mime) => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    vi.mocked(Filesystem.writeFile).mockRejectedValueOnce(new Error("Storage full"));
+    await expect(exportFile(new Uint8Array([1, 2, 3]), name, mime)).rejects.toThrow("Storage full");
+    expect(Share.share).not.toHaveBeenCalled();
+  });
+
+  it("recognizes a structured native chooser dismissal without swallowing genuine bridge failures", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    vi.mocked(Share.share).mockRejectedValueOnce({ message: "Share activity cancelled" });
+    await expect(exportFile(new Uint8Array([1]), "image.png", "image/png")).resolves.toBeUndefined();
+    expect(isShareCancelled({ message: "Cache full" })).toBe(false);
+    vi.mocked(Share.share).mockRejectedValueOnce(new Error("No app can open this file"));
+    await expect(exportFile(new Uint8Array([1]), "image.png", "image/png"))
+      .rejects.toThrow("No app can open this file");
+  });
+
   it("removes a partial PDF cache file when an Android export is cancelled during writing", async () => {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
     const controller = new AbortController();

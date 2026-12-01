@@ -9,9 +9,11 @@ import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 import { requirePhotoExportAccess } from "../premium/photo-export-access";
+import { addPhotoBevel, configurePhotoBevel, PHOTO_BEVEL_BUDGET } from "./photo-bevel";
+import { configurePhotoWear } from "./photo-wear";
 
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
-export function photoMaterial(source: Material): MeshPhysicalMaterial {
+export function photoMaterial(source: Material, bevel = false): MeshPhysicalMaterial {
   const appearance = source as MeshStandardMaterial;
   const material = new MeshPhysicalMaterial({
     color: appearance.color?.clone() ?? new Color(0xffffff),
@@ -24,15 +26,30 @@ export function photoMaterial(source: Material): MeshPhysicalMaterial {
     transparent: source.transparent,
     alphaTest: source.alphaTest,
     depthWrite: source.depthWrite,
-    roughness: 0.36,
+    roughness: 0.28,
     metalness: 0,
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.34,
-    specularIntensity: 0.36,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.28,
+    specularIntensity: 0.8,
     ior: 1.46,
     envMapIntensity: 0.2,
   });
   correctPhotoNormals(material);
+  const correctNormals = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    correctNormals.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_maps>", `
+      #include <lights_fragment_maps>
+      #if defined(RE_IndirectDiffuse)
+        // Increase reflected softbox detail separately from diffuse HDR fill:
+        // stronger plastic highlights must not wash out the catalog colors.
+        iblIrradiance *= 0.4;
+      #endif
+    `);
+  };
+  material.customProgramCacheKey = () => "photo-plastic-reflections-v2";
+  if (bevel) configurePhotoBevel(material);
+  configurePhotoWear(material);
   return material;
 }
 
@@ -68,11 +85,14 @@ export function photoGeometry(source: BufferGeometry): BufferGeometry {
 /** Export-owned geometry/materials; textures and editor resources remain untouched. */
 export function createPhotoModel(roots: readonly Object3D[]) {
   const model = new Group();
-  const materials = new Map<Material, MeshPhysicalMaterial>();
+  const materials = new Map<Material, Map<boolean, MeshPhysicalMaterial>>();
   const geometries = new Map<BufferGeometry, BufferGeometry>();
-  const convert = (source: Material) => {
-    let material = materials.get(source);
-    if (!material) { material = photoMaterial(source); materials.set(source, material); }
+  let bevelBudget = PHOTO_BEVEL_BUDGET;
+  const convert = (source: Material, bevel: boolean) => {
+    let variants = materials.get(source);
+    if (!variants) { variants = new Map(); materials.set(source, variants); }
+    let material = variants.get(bevel);
+    if (!material) { material = photoMaterial(source, bevel); variants.set(bevel, material); }
     return material;
   };
   for (const root of roots) {
@@ -91,11 +111,13 @@ export function createPhotoModel(roots: readonly Object3D[]) {
         let geometry = geometries.get(object.geometry);
         if (!geometry) {
           geometry = photoGeometry(object.geometry);
+          bevelBudget -= addPhotoBevel(geometry, bevelBudget);
           geometries.set(object.geometry, geometry);
         }
         object.geometry = geometry;
+        const bevel = geometry.hasAttribute("photoEdgeDistance");
         object.material = Array.isArray(object.material)
-          ? object.material.map(convert) : convert(object.material);
+          ? object.material.map(material => convert(material, bevel)) : convert(object.material, bevel);
         object.castShadow = true;
         object.receiveShadow = true;
       }
@@ -104,7 +126,9 @@ export function createPhotoModel(roots: readonly Object3D[]) {
   }
   model.updateMatrixWorld(true);
   return { model, dispose: () => {
-    for (const material of materials.values()) material.dispose();
+    for (const variants of materials.values()) {
+      for (const material of variants.values()) material.dispose();
+    }
     for (const geometry of geometries.values()) geometry.dispose();
   } };
 }
@@ -155,11 +179,11 @@ export async function renderPhotoView(
     // metallic HDR coat. Diffuse fill is controlled separately above.
     room = new RoomEnvironment();
     pmrem = new PMREMGenerator(renderer);
-    environment = pmrem.fromScene(room, 0.15);
+    environment = pmrem.fromScene(room, 0.08);
     scene.environment = environment.texture;
     // Three uses scene intensity (not material.envMapIntensity) when the map
     // comes from scene.environment. Keep this fill below the direct light budget.
-    scene.environmentIntensity = 0.12;
+    scene.environmentIntensity = 0.3;
     floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
       new ShadowMaterial({ opacity: 0.24 }));
     floor.rotation.x = -Math.PI / 2;
@@ -239,7 +263,7 @@ export async function renderPhotoView(
     occlusion.render(renderer, undefined as never, undefined as never, 0, false);
     if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
     context.globalCompositeOperation = "multiply";
-    context.globalAlpha = 0.45;
+    context.globalAlpha = 0.6;
     context.drawImage(renderer.domElement, 0, 0, width, height);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(value => value ? resolve(value) : reject(new ViewExportError("gpu")), "image/png");

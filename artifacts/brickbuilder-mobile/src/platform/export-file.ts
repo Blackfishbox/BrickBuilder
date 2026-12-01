@@ -8,7 +8,8 @@ export interface PreparedExport {
 
 /** Recognize the Android share sheet's dismissal result, not file-write failures. */
 export function isShareCancelled(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = typeof error === "object" && error !== null &&
+    "message" in error && typeof error.message === "string" ? error.message : String(error);
   return /\bshare(?:\s+activity)?\s+cancell?ed\b/i.test(message) ||
     /\bsharing\s+cancell?ed\b/i.test(message);
 }
@@ -106,5 +107,5 @@ export async function prepareExportFile(bytes: ByteSource, filename: string, mim
 /** Browser download or Android's document-sharing sheet; no remote upload. */
 export async function exportFile(bytes: ByteSource, filename: string, mime: string): Promise<void> {
   const prepared = await prepareExportFile(bytes, filename, mime);
-  await prepared.share();
+  await sharePreparedExport(prepared);
 }

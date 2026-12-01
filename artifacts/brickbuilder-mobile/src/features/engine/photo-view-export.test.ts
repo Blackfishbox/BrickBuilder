@@ -32,12 +32,32 @@ describe("photographic PNG export", () => {
     expect(copy.opacity).toBe(0.4);
     expect(copy.transparent).toBe(true);
     expect(copy.metalness).toBe(0);
-    expect(copy.roughness).toBe(0.36);
-    expect(copy.clearcoat).toBe(0.06);
-    expect(copy.specularIntensity).toBe(0.36);
+    expect(copy.roughness).toBe(0.28);
+    expect(copy.clearcoat).toBe(0.12);
+    expect(copy.specularIntensity).toBe(0.8);
     expect(copy.envMapIntensity).toBeLessThanOrEqual(0.2);
     copy.color.set("red");
     expect(source.color.getHex()).toBe(0x0055bb);
+  });
+
+  it("separates stronger environment reflections from diffuse fill without changing catalog colors", () => {
+    const source = new MeshLambertMaterial({ color: 0x0055bb, vertexColors: true });
+    const material = photoMaterial(source);
+    const shader = {
+      vertexShader: "#include <beginnormal_vertex>\n#include <defaultnormal_vertex>",
+      fragmentShader: "#include <lights_fragment_maps>\n#include <lights_fragment_end>",
+    };
+    material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.fragmentShader).toContain("iblIrradiance *= 0.4");
+    expect(shader.fragmentShader).not.toMatch(/\bradiance\s*\*=/);
+    expect(shader.fragmentShader.indexOf("iblIrradiance *="))
+      .toBeLessThan(shader.fragmentShader.indexOf("#include <lights_fragment_end>"));
+    expect(material.color.equals(source.color)).toBe(true);
+    expect(material.vertexColors).toBe(true);
+    expect(shader.vertexShader).toContain("determinant(mat3(instanceMatrix))");
+    expect(material.metalness).toBe(0);
+    material.dispose();
+    source.dispose();
   });
 
   it("preserves world transforms, instance colors, hidden parts and source resources", () => {
