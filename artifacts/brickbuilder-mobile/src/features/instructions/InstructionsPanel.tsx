@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileDown, Info, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, FileDown, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { effectiveInstructions, instructionView } from "./model";
@@ -10,8 +10,6 @@ import {
   DEFAULT_INSTRUCTION_THETA,
   instructionRotationFromCameraPose,
 } from "../engine/instruction-camera";
-import StudioLayoutEditor from "./StudioLayoutEditor";
-import StepPartsBox from "./StepPartsBox";
 import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
 import { generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
@@ -76,8 +74,6 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const [exportError, setExportError] = useState<string | null>(null);
   const [retryStudioExport, setRetryStudioExport] = useState(false);
   const [retryingShare, setRetryingShare] = useState(false);
-  const [angleDrafts, setAngleDrafts] = useState<Record<string, string>>({});
-  const angleDraftRef = useRef<{ stepId: string; axis: number; value: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const autoAbortRef = useRef<AbortController | null>(null);
   useEffect(() => () => {
@@ -115,70 +111,14 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const commit = (steps: InstructionStep[]) => onChange({ ...plan, edited: true, steps });
   const patchStep = (patch: Partial<InstructionStep>) => commit(plan.steps.map((s, i) => (i === current ? { ...s, ...patch } : s)));
 
-  const angleDraftKey = (stepId: string, axis: number) => `${stepId}:${axis}`;
-  const clearAngleDraft = (stepId: string, axis: number) => {
-    if (angleDraftRef.current?.stepId === stepId && angleDraftRef.current.axis === axis) angleDraftRef.current = null;
-    const key = angleDraftKey(stepId, axis);
-    setAngleDrafts(previous => {
-      if (!(key in previous)) return previous;
-      const next = { ...previous };
-      delete next[key];
-      return next;
-    });
-  };
-  const clearStepAngleDrafts = (stepId: string) => {
-    if (angleDraftRef.current?.stepId === stepId) angleDraftRef.current = null;
-    const prefix = `${stepId}:`;
-    setAngleDrafts(previous => {
-      if (!Object.keys(previous).some(key => key.startsWith(prefix))) return previous;
-      return Object.fromEntries(Object.entries(previous).filter(([key]) => !key.startsWith(prefix)));
-    });
-  };
-  const withRotationEdit = (steps: InstructionStep[], stepId: string, axis: number, raw: string) => {
-    const value = Number(raw.replace(",", "."));
-    const target = steps.find(candidate => candidate.id === stepId);
-    if (!target || !Number.isFinite(value)) return steps;
-    const targetRotation = instructionRotationFromCameraPose(
-      target.camera?.theta ?? DEFAULT_INSTRUCTION_THETA,
-      target.camera?.phi ?? DEFAULT_INSTRUCTION_PHI,
-      target.rotation,
-    );
-    const next = [...targetRotation] as [number, number, number];
-    next[axis] = value;
-    const camera = target.camera ? {
-      ...target.camera,
-      theta: DEFAULT_INSTRUCTION_THETA,
-      phi: DEFAULT_INSTRUCTION_PHI,
-    } : undefined;
-    return steps.map(candidate => candidate.id === stepId
-      ? { ...candidate, rotation: next, camera }
-      : candidate);
-  };
-  const saveAngleDraft = (steps: InstructionStep[]) => {
-    const pending = angleDraftRef.current;
-    if (!pending) return steps;
-    clearAngleDraft(pending.stepId, pending.axis);
-    return withRotationEdit(steps, pending.stepId, pending.axis, pending.value);
-  };
-  const commitAngleField = (stepId: string, axis: number, raw: string) => {
-    const pending = angleDraftRef.current;
-    if (pending?.stepId !== stepId || pending.axis !== axis) return;
-    clearAngleDraft(stepId, axis);
-    const latestPlan = planRef.current;
-    const updated = withRotationEdit(latestPlan.steps, stepId, axis, raw);
-    if (updated !== latestPlan.steps) onChange({ ...latestPlan, edited: true, steps: updated });
-  };
-
   const go = (i: number) => {
-    const steps = saveAngleDraft(plan.steps);
-    if (steps !== plan.steps) commit(steps);
     setIndex(Math.max(0, Math.min(plan.steps.length - 1, i)));
     setConfirmDelete(false);
     setLimit(PAGE);
   };
 
   const addStep = () => {
-    const steps = [...saveAngleDraft(plan.steps)];
+    const steps = [...plan.steps];
     steps.splice(current + 1, 0, { id: crypto.randomUUID(), title: t("instruction.stepNumber", { number: current + 2 }), notes: "", partIds: [] });
     commit(steps);
     setIndex(current + 1);
@@ -188,7 +128,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const deleteStep = () => {
     if (plan.steps.length < 2) return;
     const target = current > 0 ? current - 1 : 1;
-    const steps = saveAngleDraft(plan.steps).map((s, i) => (i === target ? { ...s, partIds: target < current ? [...s.partIds, ...step.partIds] : [...step.partIds, ...s.partIds] } : s));
+    const steps = plan.steps.map((s, i) => (i === target ? { ...s, partIds: target < current ? [...s.partIds, ...step.partIds] : [...step.partIds, ...s.partIds] } : s));
     steps.splice(current, 1);
     commit(steps); setConfirmDelete(false); setIndex(Math.max(0, current - 1));
   };
@@ -220,7 +160,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const moveStep = (dir: -1 | 1) => {
     const to = current + dir;
     if (to < 0 || to >= plan.steps.length) return;
-    const steps = [...saveAngleDraft(plan.steps)];
+    const steps = [...plan.steps];
     [steps[current], steps[to]] = [steps[to], steps[current]];
     commit(steps); setIndex(to);
   };
@@ -284,12 +224,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
     step.camera?.phi ?? DEFAULT_INSTRUCTION_PHI,
     step.rotation,
   ), [step.camera?.theta, step.camera?.phi, step.rotation]);
-  const setRotationDraft = (stepId: string, axis: number, value: string) => {
-    angleDraftRef.current = { stepId, axis, value };
-    setAngleDrafts(previous => ({ ...previous, [angleDraftKey(stepId, axis)]: value }));
-  };
   const resetRotation = () => {
-    clearStepAngleDrafts(step.id);
     patchStep({
       rotation: undefined,
       camera: step.camera ? { ...step.camera, theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI } : undefined,
@@ -298,12 +233,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
 
   const exportPdf = async (studioLayout = false) => {
     setRetryStudioExport(studioLayout);
-    const latestPlan = planRef.current;
-    const steps = saveAngleDraft(latestPlan.steps);
-    const exportPlan = steps === latestPlan.steps
-      ? latestPlan
-      : { ...latestPlan, edited: true, steps };
-    if (exportPlan !== latestPlan) onChange(exportPlan);
+    const exportPlan = planRef.current;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -419,7 +349,6 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
 
       {!exporting && <div className="ins-body">
         <section className="ins-preview" aria-label={`${t("format.preview")} ${t("instruction.stepNumber", { number: current + 1 })}`}>
-          <StepPartsBox document={document} partIds={step.partIds} callouts={step.callouts} paused={Boolean(exporting)} />
           <div className="ins-model">
           {exporting ? (
             <div className="ins-empty" role="status">{t("instruction.previewPaused")}</div>
@@ -483,27 +412,10 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
           </nav>
 
           <div className="ins-card">
-            <label className="ins-field">
-              <span>{t("instruction.notes")}</span>
-              <textarea rows={2} value={step.notes} maxLength={2000} onChange={e => patchStep({ notes: e.target.value })} placeholder={t("instruction.notesExample")} data-testid="input-instructions-step-notes" />
-            </label>
-            <fieldset className="ins-rot">
-              <legend>{t("instruction.rotateView")}</legend>
-              {(["X", "Y", "Z"] as const).map((axis, a) => (
-                <label key={axis} className="ins-field">
-                  <span>{axis}</span>
-                  <input type="text" inputMode="decimal" value={angleDrafts[angleDraftKey(step.id, a)] ?? String(rotation[a])}
-                    onChange={e => setRotationDraft(step.id, a, e.target.value)} onBlur={e => commitAngleField(step.id, a, e.currentTarget.value)}
-                    onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                    aria-label={t("instruction.rotationAxis", { axis })} data-testid={`input-instructions-rotation-${axis.toLowerCase()}`} />
-                </label>
-              ))}
+            <div className="ins-actions">
               {(step.rotation || rotation.some(angle => Math.abs(angle) > 0.0001)) && (
                 <button className="ins-ghost" onClick={resetRotation} data-testid="button-instructions-rotation-reset">{t("instruction.resetRotation")}</button>
               )}
-            </fieldset>
-            <p className="ins-hint">{t("instruction.cameraInfo")}</p>
-            <div className="ins-actions">
               <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
               <button className="ins-ghost" onClick={() => { setConfirmDeleteAll(false); setShowAutoConfirm(true); }} disabled={!total || !!exporting || !!autoProgress}
                 data-testid="button-instructions-auto-generate"><Sparkles size={15} /> {t("instruction.autoGenerate")}</button>
@@ -593,16 +505,6 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
             )}
           </div>
 
-          {plan.studioLayout && (
-            <StudioLayoutEditor document={document} plan={plan} layout={plan.studioLayout}
-              originalBytes={document.imported?.originalBytes}
-              onChange={next => onChange({ ...plan, studioLayout: next, edited: true })} />
-          )}
-          {(plan.source === "studio" || document.imported?.format === "io") && (
-            <p className="ins-note" data-testid="text-instructions-studio-note"><Info size={14} /> {plan.studioLayout
-              ? t("instruction.studioNoteEdited")
-              : t("instruction.studioNoteMissing")}</p>
-          )}
           {plan.warnings.length > 0 && (
             <ul className="ins-note" data-testid="list-instructions-warnings">{plan.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
           )}

@@ -31,7 +31,7 @@
 .ins-bar { flex: 1; min-width: 80px; height: 6px; border-radius: 3px; background: #e6e2d4; overflow: hidden; }
 .ins-bar i { display: block; height: 100%; background: #d85d41; transform-origin: left; transition: transform .2s; }
 .ins-body { grid-row: 4; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 42dvh) minmax(0, 1fr); min-height: 0; min-width: 0; }
-.ins-preview { position: relative; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); background: radial-gradient(ellipse at 50% 45%, rgba(251,249,241,.95), transparent 60%), #ebe8dc; border-bottom: 1px solid #e3dfd2; }
+.ins-preview { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); background: radial-gradient(ellipse at 50% 45%, rgba(251,249,241,.95), transparent 60%), #ebe8dc; border-bottom: 1px solid #e3dfd2; }
 .ins-model { position: relative; min-height: 0; min-width: 0; }
 .ins-model > .builder-canvas { width: 100%; height: 100%; overflow: hidden; }
 .ins-parts-box { min-width: 0; margin: 8px 10px 4px; padding: 7px 8px 4px; border: 1px solid #c9d2c8; border-radius: 12px; background: #fffdf7; }

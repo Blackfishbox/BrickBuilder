@@ -443,7 +443,7 @@ it("shows the BrickBuilder logo instead of the hamburger in the main menu button
   expect(menuButton.querySelector(".project-dot")).toBeNull();
   expect(menuButton.querySelector(".lucide-menu")).toBeNull();
   expect(menuButton.querySelector<HTMLImageElement>(".brickbuilder-app-logo")?.getAttribute("src"))
-    .toMatch(/^data:image\/png;base64,/);
+    .toBe(`${import.meta.env.BASE_URL}favicon.svg`);
   expect(menuButton.querySelector(".lucide-chevron-down")).not.toBeNull();
 });
 
