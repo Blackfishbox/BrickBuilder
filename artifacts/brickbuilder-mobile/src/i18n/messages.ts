@@ -883,7 +883,7 @@ export const en = {
   "instruction.title": "Building instructions",
   "instruction.summary": "{steps} {stepUnit} · {parts} {partUnit}",
   "instruction.pdf.title": "Building instructions",
-  "instruction.pdf.generatedWithBrickBuilder": "instructions rendered with BrickBuilder",
+  "instruction.pdf.generatedWithBrickBuilder": "Instructions rendered with BrickBuilder",
   "instruction.pdf.filename": "Instructions",
   "instruction.pdf.studioTitle": "Studio page layout",
   "instruction.pdf.axleGuides": "Axle measuring references",

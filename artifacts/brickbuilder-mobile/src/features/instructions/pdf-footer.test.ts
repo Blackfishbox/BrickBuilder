@@ -13,6 +13,6 @@ it("adds the transparent BrickBuilder logo and localized footer text", async () 
 
   const englishPdf = new jsPDF({ unit: "mm", format: "a4" });
   const englishText = vi.spyOn(englishPdf, "text");
-  await drawInstructionPdfFooter(englishPdf, "instructions rendered with BrickBuilder");
-  expect(englishText).toHaveBeenCalledWith("instructions rendered with BrickBuilder", 23, expect.any(Number));
+  await drawInstructionPdfFooter(englishPdf, "Instructions rendered with BrickBuilder");
+  expect(englishText).toHaveBeenCalledWith("Instructions rendered with BrickBuilder", 23, expect.any(Number));
 });
