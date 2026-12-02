@@ -9,7 +9,9 @@ import { writeZip } from "../formats/zip";
 import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { readStudioInstructions } from "./studio";
 import { sourceInstructionPlan } from "./model";
-import { exportStudioLayoutPDF, orderStudioPageObjects, partListRect, studioPartCellLayout } from "./studio-pdf";
+import {
+  exportStudioLayoutPDF, orderStudioPageObjects, partListRect, studioPartCellLayout, studioStepNumberLayout,
+} from "./studio-pdf";
 import type { InstructionImageRenderer } from "./render";
 import { editStudioLayout, inspectStudioLayout, studioNodes } from "./studio-layout";
 import { studioBufferExchangeArrows, studioCalloutRect, studioModelRect, studioPageArrowPoints, studioTextRect } from "./studio-objects";
@@ -734,7 +736,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
   const xml = `<Instruction>
     <GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Pixels</LengthUnit><IsPortrait>False</IsPortrait><Margins>40 40 40 40</Margins></PageSetup>
     <GlobalStyle><Page SlotSpacing="5 6"><Colors IsUseBgColor="True" BgColor="1:1:1:1" IsUseBorder="True" BorderColor="0:0:0:1" BorderThickness="1"/></Page>
-    <StepNumber><StepNumber FontFamily="Times New Roman" FontStyle="Italic" FontColor="0.2:0.3:0.4:1" FontSize="24"/></StepNumber>
+    <StepNumber><StepNumber FontFamily="Times New Roman" FontStyle="Italic" FontColor="0.2:0.3:0.4:1" FontSize="60"/></StepNumber>
     <PartsList><Colors IsUseBgColor="True" BgColor="0.7:0.8:0.9:1" IsUseBorder="True" BorderColor="0:0:0:1" BorderThickness="2" BorderRadius="3"/>
     <PartCount FontFamily="Arial" FontStyle="Bold" FontColor="0:0:0:1" FontSize="12"/><Padding LRBT="2 3 4 5"/></PartsList>
     </GlobalStyle></GlobalSetting>
@@ -838,6 +840,19 @@ it("centers Studio color labels beneath the part preview and reserves enough hei
   expect(cell.numberY).toBeCloseTo(20 + numberLineHeight, 8);
   expect(cell.textX).toBe(11);
   expect(cell.textWidth).toBe(34);
+});
+
+it("fits large Studio step numbers inside their layout box using top-aligned text", () => {
+  expect(studioStepNumberLayout([12, 18, 80, 30], 60)).toEqual({
+    x: 12,
+    y: 18,
+    width: 80,
+    fontSize: 60,
+    baseline: "top",
+  });
+  const narrow = studioStepNumberLayout([12, 18, 80, 18], 60);
+  expect(narrow.fontSize).toBeLessThan(60);
+  expect(narrow.baseline).toBe("top");
 });
 
 it("exports the Studio custom paper size using its configured units and orientation", async () => {

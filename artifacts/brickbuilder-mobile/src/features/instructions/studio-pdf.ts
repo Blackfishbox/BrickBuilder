@@ -645,8 +645,8 @@ async function renderNativeCallouts(
         { transparentBackground: true, studioEdges: true, silhouetteHighlight: true,
           highlightNewParts: highlight, fadePreviousParts }),
         ...imageRect, pdf, renderStep !== calloutStep);
-      if (showNumber) renderStepNumber(pdf, index + 1, cell.numberX, cell.numberY,
-        cellWidth, font, scale);
+      if (showNumber) renderStepNumber(pdf, index + 1,
+        [cell.numberX, cell.numberY, cellWidth, cell.numberHeight], font, scale);
       const divider = child(styleNode, "Divider");
       if ((asRows ? row > 0 && col === 0 : col > 0 && row === 0) &&
           attribute(divider ?? {}, "IsVisible").toLowerCase() === "true") {
@@ -686,17 +686,31 @@ function renderNativeCalloutArrow(
     Number(attribute(arrowStyle ?? {}, "Thickness")) || 2, attribute(arrowStyle ?? {}, "Color"), scale));
 }
 
+export function studioStepNumberLayout(
+  rect: StudioRect,
+  requestedFontSize: number,
+): { x: number; y: number; width: number; fontSize: number; baseline: "top" } {
+  const maxSize = Math.max(1, Math.min(96, Math.max(0.5, rect[3] - 0.5) * 72 / 25.4));
+  return {
+    x: rect[0],
+    y: rect[1],
+    width: Math.max(1, rect[2]),
+    fontSize: Math.max(1, Math.min(maxSize, requestedFontSize)),
+    baseline: "top",
+  };
+}
+
 function renderStepNumber(
   pdf: jsPDF,
   stepNumber: number,
-  x: number,
-  y: number,
-  width: number,
+  rect: StudioRect,
   style: StudioFontStyle,
   unitScale: number,
 ) {
-  applyFont(pdf, style, unitScale, 6, 96);
-  withTextOpacity(pdf, style.color, () => pdf.text(instructionStepNumber(stepNumber), x, y, { maxWidth: width }));
+  const layout = studioStepNumberLayout(rect, style.size ?? 18);
+  applyFont(pdf, style, unitScale, Math.min(6, layout.fontSize), layout.fontSize);
+  withTextOpacity(pdf, style.color, () => pdf.text(instructionStepNumber(stepNumber),
+    layout.x, layout.y, { maxWidth: layout.width, baseline: layout.baseline }));
 }
 
 export function studioPartCellLayout(
@@ -1169,9 +1183,9 @@ export async function exportStudioLayoutPdfChunks(
             styles.partsList, styles.unitScale, locale, options.signal, renderPart);
         }
         if (showNumber) {
-          const [numberX, numberY, numberWidth, numberHeight] = numberRect;
           renderStepNumber(pdf, resolvedStepNumber,
-            numberX, numberY + (components ? numberHeight : 7), Math.max(10, numberWidth - 4), styles.stepNumber, scale);
+            [numberRect[0], numberRect[1], Math.max(10, numberRect[2] - 4), numberRect[3]],
+            styles.stepNumber, scale);
         }
         const callouts = step.callouts ?? [];
         if (showCallouts && callouts.length && !nativeCallouts.some(node => supportedStudioCallout(node, nodes))) {

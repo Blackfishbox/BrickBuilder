@@ -43,7 +43,7 @@ it("uses millimetre padding and font-sized headings for vertical callouts", () =
   const first = studioCalloutCell(rect, [3.175, 3.175, 3.175, 3.175], 0, 1, 3, false, 28);
   const last = studioCalloutCell(rect, [3.175, 3.175, 3.175, 3.175], 2, 1, 3, false, 28);
   expect(first.numberX).toBe(103.175);
-  expect(first.numberY).toBeCloseTo(53.175 + 28 * 25.4 / 72 * 0.8);
-  expect(first.imageRect[1]).toBeGreaterThan(first.numberY);
+  expect(first.numberY).toBe(53.175);
+  expect(first.imageRect[1]).toBeCloseTo(first.numberY + first.numberHeight);
   expect(last.imageRect[1] + last.imageRect[3]).toBeCloseTo(166.825);
 });

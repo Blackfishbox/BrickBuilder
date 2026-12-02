@@ -49,7 +49,7 @@ export function studioCalloutCell(
   const headingHeight = numberSize * 25.4 / 72;
   return {
     col, row, cellX, cellY, cellWidth, cellHeight,
-    numberX: cellX, numberY: cellY + headingHeight * 0.8,
+    numberX: cellX, numberY: cellY, numberHeight: headingHeight,
     imageRect: [cellX, cellY + headingHeight, cellWidth, Math.max(1, cellHeight - headingHeight)] as StudioRect,
   };
 }
