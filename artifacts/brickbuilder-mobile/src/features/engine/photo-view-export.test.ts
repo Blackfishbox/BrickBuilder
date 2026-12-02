@@ -3,11 +3,18 @@ import {
   Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LineBasicMaterial,
   LineSegments, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3,
 } from "three";
-import { createPhotoModel, photoGeometry, photoMaterial } from "./photo-view-export";
+import { createPhotoModel, PHOTO_LIGHTING, photoGeometry, photoMaterial } from "./photo-view-export";
 import { renderView } from "./view-export";
 import { PerspectiveCamera } from "three";
 
 describe("photographic PNG export", () => {
+  it("brightens diffuse model lighting while keeping environment reflections restrained", () => {
+    expect(PHOTO_LIGHTING.hemisphere).toBeGreaterThan(Math.PI * 0.19);
+    expect(PHOTO_LIGHTING.key).toBeGreaterThan(Math.PI * 1.02);
+    expect(PHOTO_LIGHTING.fill).toBeGreaterThan(Math.PI * 0.09);
+    expect(PHOTO_LIGHTING.environment).toBe(0.18);
+  });
+
   it("corrects lighting normals for reflected imported instances before Three transforms them", () => {
     const source = new MeshLambertMaterial();
     const material = photoMaterial(source);

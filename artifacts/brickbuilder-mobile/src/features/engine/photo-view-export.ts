@@ -14,6 +14,14 @@ import { configurePhotoWear } from "./photo-wear";
 import { separatePhotoParts } from "./photo-parts";
 import { createPhotoBackdrop } from "./photo-backdrop";
 
+/** Slightly brighter diffuse light keeps the photographed model readable without bleaching the backdrop. */
+export const PHOTO_LIGHTING = {
+  hemisphere: Math.PI * 0.23,
+  key: Math.PI * 1.1,
+  fill: Math.PI * 0.12,
+  environment: 0.18,
+} as const;
+
 /** Materials are export-owned; source colors, textures and instance colors stay intact. */
 export function photoMaterial(source: Material, bevel = false): MeshPhysicalMaterial {
   const appearance = source as MeshStandardMaterial;
@@ -193,7 +201,7 @@ export async function renderPhotoView(
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    scene.add(new HemisphereLight(0xe7eeff, 0x797265, Math.PI * 0.19));
+    scene.add(new HemisphereLight(0xe7eeff, 0x797265, PHOTO_LIGHTING.hemisphere));
     // A blurred, low-strength softbox reflection adds plastic sheen, not a
     // metallic HDR coat. Diffuse fill is controlled separately above.
     room = new RoomEnvironment();
@@ -213,21 +221,21 @@ export async function renderPhotoView(
     });
     // Three uses scene intensity (not material.envMapIntensity) when the map
     // comes from scene.environment. Keep this fill below the direct light budget.
-    scene.environmentIntensity = 0.18;
+    scene.environmentIntensity = PHOTO_LIGHTING.environment;
     floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
       new ShadowMaterial({ opacity: 0.34 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     floor.receiveShadow = true;
     scene.add(floor);
-    key = new DirectionalLight(0xfff0de, Math.PI * 1.02);
+    key = new DirectionalLight(0xfff0de, PHOTO_LIGHTING.key);
     // One dominant window-like source gives surfaces direction and depth.
     // A much weaker cool fill keeps the opposite side readable, not evenly lit.
     const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const front = camera.position.clone().sub(center).normalize();
     key.position.copy(center).addScaledVector(front, extent * 1.1)
       .addScaledVector(right, -extent * 1.5).add(new Vector3(0, extent * 1.2, 0));
-    const fill = new DirectionalLight(0xd8e6ff, Math.PI * 0.09);
+    const fill = new DirectionalLight(0xd8e6ff, PHOTO_LIGHTING.fill);
     fill.position.copy(center).addScaledVector(front, extent * 2);
     fill.target.position.copy(center);
     scene.add(fill, fill.target);
