@@ -27,6 +27,8 @@ it("sizes screen-space part edges to the thumbnail canvas", () => {
   const uniforms = edge.material.uniforms;
   expect(uniforms.resolution.value.toArray()).toEqual([160, 120]);
   expect(uniforms.lineWidth.value).toBe(1);
+  expect(uniforms.pdfStudioEdges.value).toBe(true);
+  expect(edge.material.fragmentShader).toContain("luminance < 0.10 ? vec3(1.0)");
 });
 
 it("does not alter ordinary part surfaces", () => {

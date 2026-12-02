@@ -2,7 +2,7 @@ import { Group, Mesh, MeshLambertMaterial, ShaderMaterial } from "three";
 import { STUDIO_DARK_PART_LIFT } from "../engine/lighting";
 import { setWideLineResolution } from "../engine/wide-lines";
 
-/** Studio-style contrast: pale edges on black, dark edges on other plastics. */
+/** Contrast edges: white on dark plastics, dark on the remaining colors. */
 export function configureStudioPartLighting(root: Group, enabled = true): void {
   root.traverse(object => {
     if (!(object instanceof Mesh)) return;
@@ -55,7 +55,7 @@ export function configureStudioEdges(root: Group, width: number, height: number,
         "#include <colorspace_fragment>",
         `if (pdfStudioEdges) {
           float luminance = dot(baseColor, vec3(0.2126, 0.7152, 0.0722));
-          gl_FragColor.rgb = luminance < 0.025 ? vec3(0.30) : vec3(0.002);
+          gl_FragColor.rgb = luminance < 0.10 ? vec3(1.0) : vec3(0.002);
         }
         #include <colorspace_fragment>`,
       );

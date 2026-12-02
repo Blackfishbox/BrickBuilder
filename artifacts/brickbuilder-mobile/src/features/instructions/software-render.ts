@@ -226,7 +226,7 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             ).getStyle();
             if (style?.studioEdges) {
               const luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
-              stroke = luminance < 0.025 ? "#959595" : "#070707";
+              stroke = luminance < 0.10 ? "#ffffff" : "#070707";
             }
             const points = lineStrokes.get(stroke) ?? [];
             points.push(

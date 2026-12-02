@@ -91,7 +91,7 @@ describe("step parts illustrations", () => {
     ];
     const original = structuredClone(doc), ids = doc.bricks.map(part => part.id);
     const points: number[] = [], styles: string[] = [];
-    const context = { fillStyle: "", globalAlpha: 1, fillRect: vi.fn(), beginPath: vi.fn(), closePath: vi.fn(),
+    const context = { fillStyle: "", strokeStyle: "", globalAlpha: 1, clearRect: vi.fn(), fillRect: vi.fn(), beginPath: vi.fn(), closePath: vi.fn(),
       moveTo: (x: number, y: number) => points.push(x, y), lineTo: (x: number, y: number) => points.push(x, y),
       fill() { styles.push(this.fillStyle); }, stroke() {} };
     const toDataURL = vi.fn(() => "data:image/jpeg;base64,canonical-local");
@@ -155,10 +155,10 @@ describe("step parts illustrations", () => {
 
   it("uses real project faces and colors in a bounded, canonical thumbnail without WebGL or fetching", async () => {
     const doc = fixture(), groups = instructionPartGroups(doc, doc.imported!.instances.map(p => p.id));
-    const styles: string[] = [], points: number[] = [];
-    const context = { fillStyle: "", globalAlpha: 1, fillRect: vi.fn(), beginPath: vi.fn(), closePath: vi.fn(),
+    const styles: string[] = [], strokes: string[] = [], points: number[] = [];
+    const context = { fillStyle: "", strokeStyle: "", globalAlpha: 1, clearRect: vi.fn(), fillRect: vi.fn(), beginPath: vi.fn(), closePath: vi.fn(),
       moveTo: (x: number, y: number) => points.push(x, y), lineTo: (x: number, y: number) => points.push(x, y),
-      fill() { styles.push(this.fillStyle); }, stroke() {} };
+      fill() { styles.push(this.fillStyle); }, stroke() { strokes.push(this.strokeStyle); } };
     const canvas = { width: 0, height: 0, getContext: () => context, toDataURL: () => "data:image/jpeg;base64,real-source" };
     vi.stubGlobal("document", { createElement: () => canvas });
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
@@ -167,6 +167,9 @@ describe("step parts illustrations", () => {
     const red = [...styles]; styles.length = 0;
     await instructionPartImage(doc, groups[1], new AbortController().signal);
     expect(styles).not.toEqual(red);
+    doc.imported!.instances[0].colorCode = "0";
+    await instructionPartImage(doc, instructionPartGroups(doc, [doc.imported!.instances[0].id])[0], new AbortController().signal);
+    expect(strokes).toContain("#ffffff");
     expect(points.every(Number.isFinite)).toBe(true);
     expect(points.every((v, index) => v >= 0 && v <= (index % 2 ? 182 : 240))).toBe(true);
     expect(fetch).not.toHaveBeenCalled();

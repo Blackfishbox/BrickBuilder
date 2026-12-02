@@ -33,6 +33,7 @@ it("inserts Studio contrast into the real edge shader before color output, only 
   try {
     configureStudioEdges(root, 2000, 1520);
     expect(material.fragmentShader).toContain("if (pdfStudioEdges)");
+    expect(material.fragmentShader).toContain("luminance < 0.10 ? vec3(1.0) : vec3(0.002)");
     expect(material.fragmentShader.indexOf("if (pdfStudioEdges)"))
       .toBeLessThan(material.fragmentShader.indexOf("#include <colorspace_fragment>"));
     expect(material.uniforms.pdfStudioEdges.value).toBe(true);

@@ -7,7 +7,7 @@ import type { ImportedModel } from "../../formats/types";
 import { reuseGeometryCache } from "../../engine/ldraw-geometry";
 import { THUMBNAIL_LIGHTING } from "../../engine/lighting";
 import { PART_PREVIEW_DIRECTION } from "./camera";
-import { configureStudioPartLighting } from "../../instructions/studio-edges";
+import { configureStudioEdges, configureStudioPartLighting } from "../../instructions/studio-edges";
 
 let renderer: WebGLRenderer | undefined;
 let idle: ReturnType<typeof setTimeout> | undefined;
@@ -28,6 +28,7 @@ export function configureThumbnailEdges(root: Group, width: number, height: numb
     object.material.uniforms.lineWidth.value = 1;
     setWideLineResolution(object.material, width, height);
   });
+  configureStudioEdges(root, width, height);
 }
 
 export function createThumbnailCamera(radius: number, width: number, height: number): OrthographicCamera {
