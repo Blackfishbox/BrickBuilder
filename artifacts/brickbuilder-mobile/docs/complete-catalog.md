@@ -8,8 +8,8 @@ This means the complete published source snapshot, **not every part ever made,
 not the entire BrickLink catalog, and not a guaranteed counterpart in LDraw**.
 The source catalogs have different coverage, variants, assemblies and aliases.
 
-Snapshot: `2026-12-02.1`, generated from the 2026-11-30 public catalog downloads;
-source terms reviewed on 2026-12-02.
+Snapshot: `2026-12-02.1`, approved from the matching server-hosted snapshot on
+2026-12-02; source terms reviewed on 2026-12-02.
 
 | Source | Complete source rows |
 | --- | ---: |
@@ -22,6 +22,12 @@ All external systems and both direction flags remain in the snapshot and
 catalog search, including records without LDraw or BrickLink counterparts.
 Nothing is filled in by matching numeric identifiers, stripping variant suffixes
 or borrowing a similar printed part.
+
+The approved payload preserves the server snapshot's color usage statistics.
+Compared with a separately downloaded same-day candidate, all part rows and both
+mapping tables are identical; the only catalog-row differences are
+`num_parts`/`num_sets` statistics for color IDs `71` and `179`. The IDs, names,
+RGB values and transparency fields are unchanged.
 
 ### Directional resolution
 
@@ -76,13 +82,15 @@ catalog is CC BY licensed. `Rebrickable-Attribution` distinguishes its permissio
 from the separately licensed CC BY/CC0 LDraw geometry.
 
 Each source has its exact compressed-byte SHA-256, decoded-byte SHA-256, row
-count and columns pinned in the generated descriptors. The complete raw files
-and compact derived snapshot are retained outside Git in existing App Storage;
-the checked-in generator and small descriptors reproduce and audit them.
+count and columns pinned in the descriptors. The raw CSV downloads remain
+outside Git. The exact approved compact payload is checked in at
+`snapshots/catalog-<SHA-256>.bin`, so Android and local builds do not depend on
+an API download. A fresh upstream download creates a review candidate; it does
+not silently replace this snapshot.
 
 ## Processing, offline storage and project safety
 
-The 2,183,931-byte gzip payload (`cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba`)
+The 2,183,934-byte gzip payload (`7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f`)
 is transported as `application/octet-stream`
 without HTTP Content-Encoding. It is checked against a pinned SHA-256 before
 decompression, schema/foreign-key/direction validation and indexing in a Web
@@ -125,14 +133,15 @@ PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile build
 ```
 
 The first command writes only under ignored `generated-artifacts/`; it does not
-change approved application data. `--approve` deliberately updates both small
-frontend/backend descriptors. Never run approval automatically during ordinary
-app builds. Review and update the terms-review statement when conditions change.
+change approved application data. `--approve` deliberately updates both
+frontend/backend descriptors and adds the exact approved payload to
+`snapshots/`. Never run approval automatically during ordinary app builds.
+Review and update the terms-review statement when conditions change.
 Compression reproducibility assumes the same Python/zlib toolchain; semantic
 data and original source hashes remain independently checkable.
 
-To upload the approved payload and source files to the already configured
-App Storage bucket using the existing service identity:
+To upload the approved payload to the already configured App Storage bucket
+using the existing service identity:
 
 ```sh
 pnpm --filter @workspace/scripts exec tsx ../artifacts/api-server/src/publish-catalog.ts
@@ -144,13 +153,13 @@ frontend manifest; see the hosting guide. No Rebrickable API key is needed.
 
 ## Verification
 
-Tests cover all published rows, deterministic rebuilding from the four complete
-files, foreign keys, direction flags, checksum, exact variants, retained prior
+Tests cover all published rows, the exact pinned payload, reviewable source
+drift, foreign keys, direction flags, checksum, exact variants, retained prior
 evidence, ambiguity, unknown mappings, palette appearance, internal JSON and
 source-preserving enrichment of the locally supplied IO references. Private
-fixtures are optional and never committed; download-dependent full-snapshot
-tests skip explicitly when their generated input is absent. Ordinary synthetic
-tests still run without network access.
+fixtures are optional and never committed. Full-snapshot integration tests use
+the reviewed bytes prepared by `node scripts/android/prepare-catalog.mjs`;
+ordinary synthetic tests run without network access.
 
 Mobile browser verification covers actual worker loading, catalog search,
 source-preserving import/reopen and cached-data operation. It is not physical

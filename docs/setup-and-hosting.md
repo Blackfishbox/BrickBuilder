@@ -17,12 +17,14 @@ the approved bytes statically at that path.
 
 For independent static hosting, first reproduce/obtain the approved snapshot
 as described in the [catalog guide](../artifacts/brickbuilder-mobile/docs/complete-catalog.md).
-After a frontend build, copy it under the **frontend base path**, for example:
+After a frontend build, prepare the pinned snapshot and copy it under the
+**frontend base path**, for example:
 
 ```sh
-mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba
-cp generated-artifacts/catalog-sources/catalog.bin \
-  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba/catalog.bin
+node scripts/android/prepare-catalog.mjs
+mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f
+cp generated-artifacts/android-inputs/catalog.bin \
+  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin
 ```
 
 Use the descriptor's actual digest when updating, serve `application/octet-stream`,

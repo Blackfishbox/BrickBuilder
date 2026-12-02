@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "version": "2026-12-02.1",
-  "sha256": "cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba",
-  "bytes": 2183931,
-  "url": "api/catalog/snapshot/cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba/catalog.bin",
+  "sha256": "7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f",
+  "bytes": 2183934,
+  "url": "api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin",
   "sources": {
     "parts": {
       "url": "https://cdn.rebrickable.com/media/downloads/parts.csv.gz",
-      "sha256": "850fac4e3baa818555914961abdf24344190b7f73e56f9d681ea5210a14c74c5",
+      "sha256": "94720843484fb3ce52332c56106344e38f1196cab815c87e2b4f8ae3b5199d9b",
       "decodedSha256": "e57cc740ec3e16143ec8711f2aa3b9f6568e85c8eb0f6fc17b6e23c3b45ef9b7",
       "bytes": 1061155,
       "rows": 65054,
@@ -20,9 +20,9 @@
     },
     "colors": {
       "url": "https://cdn.rebrickable.com/media/downloads/colors.csv.gz",
-      "sha256": "e788e774cb5cc9ee8f68b2864dfa7d02a16b951a3db7e84f06c004f1cd5c68b0",
-      "decodedSha256": "a5ac53c6952b1cbc1fa5ecd9c4e9064811de375ebede8ca826015daafe77dbe2",
-      "bytes": 4887,
+      "sha256": "534f050631052a829196eec232e3cba295135ecacfe1be72c3bfb6f1d22dcaf7",
+      "decodedSha256": "583f85dd792fc37b7af65dff472c12c1c1e34b9ef3ae5e4f8cab143c248fd8a2",
+      "bytes": 4889,
       "rows": 275,
       "columns": [
         "id",
@@ -67,5 +67,5 @@
   },
   "attribution": "Catalog data sourced from Rebrickable (https://rebrickable.com/downloads/). Public catalog CSV downloads; permitted use under https://rebrickable.com/terms/ sections 5.1 and 5.3, reviewed 2026-12-02. No MOC data, images or Studio resources. Not a CC BY geometry license. No endorsement by Rebrickable, LEGO or BrickLink.",
   "termsUrl": "https://rebrickable.com/terms/",
-  "object": "catalog/approved/cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba/catalog.bin"
+  "object": "catalog/approved/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin"
 }

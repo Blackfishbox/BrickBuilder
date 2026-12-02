@@ -300,30 +300,22 @@ Do not run `scripts/post-merge.sh` for ordinary hosting.
 
 ### Supply the catalog before deploying
 
-The exact `catalog.bin` is **not included in Git**. Obtain the approved payload
-from the maintainer's data backup or a running approved deployment. For example,
-replace the hostname with your existing deployment's actual address:
+The exact reviewed `catalog.bin` is versioned at
+`artifacts/brickbuilder-mobile/snapshots/catalog-<SHA-256>.bin`. Prepare it
+locally before a static deploy:
 
 ```sh
-mkdir -p generated-artifacts/catalog-sources
-curl --fail --location \
-  'https://YOUR-EXISTING-DEPLOYMENT/api/catalog/snapshot/cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba/catalog.bin' \
-  -o generated-artifacts/catalog-sources/catalog.bin
-printf '%s  %s\n' \
-  cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba \
-  generated-artifacts/catalog-sources/catalog.bin | sha256sum --check
-test "$(wc -c < generated-artifacts/catalog-sources/catalog.bin)" -eq 2183931
-mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot
-cp generated-artifacts/catalog-sources/catalog.bin \
-  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba
+node scripts/android/prepare-catalog.mjs
+mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f
+cp generated-artifacts/android-inputs/catalog.bin \
+  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin
 ```
 
-You can instead extract `catalog.bin` from a supplied approved data archive;
-verify the same hash and size. A plain Git clone alone does **not** provide this
-dataset. If no approved copy is available, follow the
+The preparation verifies the pinned hash and size. The original raw CSV inputs
+remain outside Git; re-downloading them can produce a different candidate.
+Creating a replacement snapshot requires deliberate review and updating both
+pinned descriptors. If you are preparing a new snapshot, follow the
 [catalog reproduction procedure](artifacts/brickbuilder-mobile/docs/complete-catalog.md#reproduce-an-explicitly-reviewed-update).
-A freshly downloaded upstream CSV may differ: creating a new snapshot requires
-deliberate review and updating both pinned descriptors, not bypassing the hash.
 No background synchronization or paid service is required.
 
 Perform the copy **after each frontend build**, since Vite cleans its output.

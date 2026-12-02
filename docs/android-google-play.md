@@ -123,8 +123,8 @@ The hash and byte count are pinned in
 `artifacts/brickbuilder-mobile/src/features/catalog/manifest.json`:
 
 ```text
-SHA-256 cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba
-Bytes   2183931
+SHA-256 7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f
+Bytes   2183934
 ```
 
 The reviewed, licensed snapshot is versioned under

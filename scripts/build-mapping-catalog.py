@@ -76,4 +76,9 @@ if __name__ == "__main__":
             path = Path(target)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(manifest, indent=2) + "\n")
+        snapshot_dir = Path("artifacts/brickbuilder-mobile/snapshots")
+        snapshot_dir.mkdir(parents=True, exist_ok=True)
+        (snapshot_dir / f"catalog-{manifest['sha256']}.bin").write_bytes(
+            (args.directory / "catalog.bin").read_bytes()
+        )
     print(json.dumps(manifest, indent=2))
