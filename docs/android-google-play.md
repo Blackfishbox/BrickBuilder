@@ -43,7 +43,7 @@ from `main` for version and localized release-note overrides.
 
 ## What runs locally
 
-Capacitor 8 packages the Vite output into an Android WebView. Its secure
+Capacitor 9 packages the Vite output into an Android WebView. Its secure
 `https://localhost` origin is an **in-process asset handler**, not a hosted
 web server or a connection to the developer's computer. JavaScript, Three.js,
 workers, original bundled LDraw resources, connector metadata and the reviewed
@@ -105,12 +105,12 @@ by the activity's content container, verified by one-time emulator checks. See
   migrate automatically.
 - Debug ID: `brickbuilder.blackfishbox.de.debug`; separate projects and
   storage, allowing debug and release apps to coexist.
-- Minimum Android: API 24 (Android 7). Target/compile: API 36 (Android 16).
+- Minimum Android: API 26 (Android 8). Target/compile: API 37.
   Actual 3D functionality also requires a working current Android System WebView
   and suitable WebGL/GPU support; the minSdk is not a performance guarantee.
-- Node 24, pnpm 10.26.1, JDK 21, Android SDK platform 36 and build tools 36.0.0.
-  Use Android Studio 2025.2.1 or newer for Capacitor 8.
-- The checked-in Gradle wrapper uses Gradle 8.14.3 and Android Gradle Plugin 8.13.
+- Node 24, pnpm 10.26.1, JDK 21, Android SDK platform 37.0 and build tools
+  37.0.0. Use Android Studio 2026.1.4 or newer for Capacitor 9.
+- The checked-in Gradle wrapper uses Gradle 9.9.3 and Android Gradle Plugin 9.4.1.
 - No NDK or bundled native `.so` library is introduced by this wrapper and its
   current Java plugins. Recheck 64-bit/16-KB requirements when adding plugins.
 
