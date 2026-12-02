@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, FileDown, ListOrdered, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, EyeDashed, FileDown, ListOrdered, Plus, ScanSquare, Trash2 } from "lucide-react";
 import { AppLogo } from "@/features/engine/control-symbols";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageId } from "@/i18n/messages";
-import { EyeDashed, ScanSquare } from "./instruction-display-icons";
 
 export default function InstructionsHelpDialog({ onClose }: { onClose(): void }) {
   const { t } = useI18n();

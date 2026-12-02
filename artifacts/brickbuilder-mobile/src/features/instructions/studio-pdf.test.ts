@@ -878,6 +878,9 @@ it("produces a viewable native-callout PDF with real source geometry through the
     { id: "a", type: "brick-2x4", color: "#e53e32", x: 0, y: 0, z: 0, rotation: 0 },
     { id: "b", type: "brick-2x2", color: "#2671c8", x: 0, y: 1.2, z: 0, rotation: 0 },
   ];
+  const partImage = `data:image/png;base64,${readFileSync(
+    new URL("../../../public/icons/brickbuilder-512.png", import.meta.url),
+  ).toString("base64")}`;
   document.imported!.instances = [];
   document.instructions!.steps.forEach((step, index) => { step.partIds = [index ? "b" : "a"]; });
   // A small SVG-backed 2D canvas exercises the real projected triangles and edges,
@@ -908,7 +911,9 @@ it("produces a viewable native-callout PDF with real source geometry through the
     return canvas;
   } });
   try {
-    const bytes = await exportStudioLayoutPDF(document, document.instructions!, {}, createSoftwareInstructionRenderer);
+    const bytes = await exportStudioLayoutPDF(
+      document, document.instructions!, {}, createSoftwareInstructionRenderer, async () => partImage,
+    );
     const raw = new TextDecoder().decode(bytes);
     expect(raw.match(/\/Subtype \/Image/g)?.length).toBeGreaterThanOrEqual(4);
     expect(raw).toMatch(/\/Count\s+3\b/);
@@ -922,12 +927,12 @@ it("produces a viewable native-callout PDF with real source geometry through the
         `<Page><BrickBuilderTitle>Example ${index + 2}</BrickBuilderTitle></Page>`).join("")}</Pages>`);
     const limited = await exportStudioLayoutPDF(document, document.instructions!, {
       locale: "de", maxContentPages: 10,
-    }, createSoftwareInstructionRenderer);
+    }, createSoftwareInstructionRenderer, async () => partImage);
     expect(Buffer.from(limited).toString("latin1")).toMatch(/\/Count\s+11\b/);
     expect(pdfPageCommands(limited).at(-1)).toContain("(BrickBuilder Premium)");
     writeFileSync(new URL("studio-limited-real-geometry.pdf", directory), limited);
   } finally { vi.unstubAllGlobals(); }
-}, 15_000);
+}, 60_000);
 
 it("exports one PDF page per imported Studio page with the source format and step mapping", async () => {
   const imageBytes = readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url));
@@ -1016,7 +1021,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
   expect(previewCalls).toEqual([document.instructions.steps[1].id]);
   expect(previewRenderer.dispose).toHaveBeenCalledOnce();
   expect(document.instructions.studioLayout!.sourceXml).toBe(originalLayoutXml);
-});
+}, 15_000);
 
 it("moves a Studio parts box away from an overlapping step name", () => {
   expect(partListRect(

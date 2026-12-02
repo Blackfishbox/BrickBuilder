@@ -1,7 +1,7 @@
 /**
- * Capacitor 8 passes system-bar insets through to CSS on recent WebViews when
- * viewport-fit=cover is present, even with SystemBars.insetsHandling=native.
- * Contain keeps the whole native WebView inside the system bars and cutouts.
+ * Keep the Android WebView inside the system bars and cutouts. NativeInsets
+ * owns system-bar padding; viewport-fit=cover would extend the viewport beneath
+ * those insets and make the available workspace geometry inconsistent.
  */
 export function renderAndroidViewport(html) {
   const marker = "viewport-fit=cover";

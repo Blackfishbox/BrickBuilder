@@ -876,7 +876,7 @@ describe("local construction instructions", () => {
     doc.instructions!.steps[0] = {
       ...doc.instructions!.steps[0], rotation, camera: structuredClone(camera),
     };
-    const renderedSteps: typeof doc.instructions!.steps = [];
+    const renderedSteps: NonNullable<typeof doc.instructions>["steps"] = [];
     const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
     await exportInstructionPDF(doc, doc.instructions!, {}, async () => ({
       image: (_visible, step) => { renderedSteps.push(structuredClone(step)); return png; },

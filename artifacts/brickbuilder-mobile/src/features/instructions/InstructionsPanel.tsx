@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ChevronLeft, ChevronRight, CircleHelp, FileDown, ListOrdered, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { AppLogo } from "@/features/engine/control-symbols";
 import InstructionsHelpDialog from "./InstructionsHelpDialog";
-import { EyeDashed, ScanSquare } from "./instruction-display-icons";
 import { effectiveInstructions, instructionView } from "./model";
 import type { InstructionPlan, InstructionStep } from "./types";
 import {

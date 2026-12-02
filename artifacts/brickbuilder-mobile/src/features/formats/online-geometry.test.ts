@@ -316,6 +316,7 @@ describe("approved recursive acquisition", () => {
 
     const attribution = structuredClone(restored.legalDocuments);
     const renderedSurfaces: number[][][] = [];
+    let partImage = "";
     const createRenderer = async (pdfDocument: typeof reopened): Promise<InstructionImageRenderer> => {
       const imported = pdfDocument.imported!;
       const surfaces = compilePart(imported, "bl_25269pb003.dat", "4");
@@ -334,6 +335,7 @@ describe("approved recursive acquisition", () => {
       const png = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">${polygons}</svg>`)
         .render().asPng();
       const image = `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
+      partImage = image;
       return { image: () => image, dispose: vi.fn() };
     };
     const instructions = sourceInstructionPlan(restored);
@@ -345,7 +347,9 @@ describe("approved recursive acquisition", () => {
     const studioPlan = readStudioInstructions(writeStudioInstructions(instructions), instructions);
     reopened.imported!.format = "io";
     reopened.instructions = studioPlan;
-    const studioPdf = await exportStudioLayoutPDF(reopened, studioPlan, { locale: "en" }, createRenderer);
+    const studioPdf = await exportStudioLayoutPDF(
+      reopened, studioPlan, { locale: "en" }, createRenderer, async () => partImage,
+    );
     expect(Buffer.from(studioPdf).toString("latin1")).toMatch(/\/Subtype\s*\/Image/);
     expect(renderedSurfaces.at(-1)).toEqual(printedSurfaces);
     expect(restored.resources["parts/25269p02.dat"]).toMatchObject({

@@ -3,9 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import geometryManifest from './src/features/formats/geometry-manifest.json';
-import partPackages from './src/features/parts/catalog.json';
-import colorEvidenceManifest from './src/features/catalog/color-evidence-manifest.json';
+import geometryManifest from './src/features/formats/geometry-manifest.json' with { type: 'json' };
+import partPackages from './src/features/parts/catalog.json' with { type: 'json' };
+import colorEvidenceManifest from './src/features/catalog/color-evidence-manifest.json' with { type: 'json' };
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 

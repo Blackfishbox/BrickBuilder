@@ -11,7 +11,7 @@
     "test": "node --experimental-transform-types --test src/lib/*.test.mjs"
   },
   "dependencies": {
-    "@google-cloud/storage": "^8.4.0",
+    "@google-cloud/storage": "^9.0.0",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/ldraw-source": "workspace:*",
@@ -19,8 +19,8 @@
     "cors": "^2.8.6",
     "drizzle-orm": "catalog:",
     "express": "^5.3.0",
-    "pino": "^9.14.0",
-    "pino-http": "^10.5.0"
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -30,6 +30,6 @@
     "esbuild": "0.28.2",
     "esbuild-plugin-pino": "^2.3.3",
     "pino-pretty": "^13.2.0",
-    "thread-stream": "3.1.0"
+    "thread-stream": "4.2.1"
   }
 }

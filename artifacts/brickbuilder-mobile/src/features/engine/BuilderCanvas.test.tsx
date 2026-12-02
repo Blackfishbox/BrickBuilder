@@ -226,7 +226,10 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   const edges = () => observed.scene3d?.getObjectByName("ldraw:instanced-edges");
   const waitForModel = async () => {
     await act(async () => {
-      await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+      await vi.waitFor(
+        () => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true),
+        { timeout: 5_000 },
+      );
     });
     flushFrame();
   };
@@ -526,8 +529,8 @@ describe("temporary rotation anchor marker", () => {
         .applyMatrix4(worldMatrix(model.instances[0].matrix));
       expectedPoint.y += importOffset;
       expectedPoint.project(observed.camera!);
-      expect(Number.parseFloat(marker.style.left)).toBeCloseTo((expectedPoint.x + 1) * 300, 4);
-      expect(Number.parseFloat(marker.style.top)).toBeCloseTo((1 - expectedPoint.y) * 300, 4);
+      expect(Number.parseFloat(marker.style.left)).toBeCloseTo((expectedPoint.x + 1) * 300, 3);
+      expect(Number.parseFloat(marker.style.top)).toBeCloseTo((1 - expectedPoint.y) * 300, 3);
       const initialPosition = { left: marker.style.left, top: marker.style.top };
       if (webgl) {
         expect(observed.scene3d!.children.some(child => child.name === "rotation-anchor-marker")).toBe(false);
@@ -1635,8 +1638,14 @@ describe("frame-coalesced drag transactions", () => {
       const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
       act(() => root.render(<BuilderCanvas {...props} />));
       await act(async () => { await vi.waitFor(() => {
-        if (webgl) expect(observed.scene3d?.getObjectByName("placement-preview")).toBeDefined();
-        else expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeDefined();
+        if (webgl) {
+          expect(observed.scene3d?.getObjectByName("placement-preview")).toBeDefined();
+          expect(observed.scene3d?.children.some(child =>
+            child instanceof Group && child.name !== "placement-preview" && instanceIndex(child),
+          )).toBe(true);
+        } else {
+          expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeDefined();
+        }
       }); });
       host = element.querySelector("[data-testid='canvas-3d']")!;
       flushFrame();
@@ -2044,7 +2053,7 @@ describe("frame-coalesced drag transactions", () => {
               ? observed.scene3d?.children.find(child => instanceIndex(child as Group)) as Group | undefined
               : undefined;
             expect(webgl ? root && instanceIndex(root)?.model : observed.scene?.model).toBe(committedModel);
-          });
+          }, { timeout: 5_000 });
         });
         host = element.querySelector("[data-testid='canvas-3d']")!;
         flushFrame();

@@ -17,7 +17,7 @@ import {
   Mesh,
   MeshLambertMaterial,
   Object3D,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   Plane,
   Raycaster,
@@ -2869,7 +2869,7 @@ function createViewportRenderer(profile: GraphicsProfile): WebGLRenderer | null 
       const renderer = new WebGLRenderer({ canvas, context });
       renderer.outputColorSpace = SRGBColorSpace;
       renderer.shadowMap.enabled = standard;
-      renderer.shadowMap.type = PCFSoftShadowMap;
+      renderer.shadowMap.type = PCFShadowMap;
       return renderer;
     }
   } catch (error) {

@@ -133,7 +133,7 @@ jobs:
           PRIVACY_CONTROLLER_COUNTRY: ${{ secrets.PRIVACY_CONTROLLER_COUNTRY }}
         run: pnpm --filter @workspace/brickbuilder-mobile android:prepare
       - name: Install Android build tools
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
       - name: Set OWASP database cache key
         id: dependency-check-cache-key
         run: echo "key=owasp-${RUNNER_OS}-v13-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"

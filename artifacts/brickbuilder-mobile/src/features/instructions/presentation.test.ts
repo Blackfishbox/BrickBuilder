@@ -12,7 +12,6 @@ import {
 import { drawInstructionOutlines } from "./outlines";
 import { instructionStepSchema } from "./types";
 import { readStudioInstructions, writeStudioInstructions } from "./studio";
-import { DEFAULT_INSTRUCTION_PHI } from "../engine/instruction-camera";
 
 it("keeps new parts unchanged and fades old parts without removing their hue", () => {
   const original = new Color("#e21b30");
