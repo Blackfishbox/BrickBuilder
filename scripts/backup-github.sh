@@ -19,7 +19,7 @@ esac
 
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
-REPOSITORY="https://github.com/Blackfishbox/BrickBuilder-Mobile.git"
+REPOSITORY="https://github.com/Blackfishbox/BrickBuilder.git"
 BACKUP_BRANCH="${BRICKBUILDER_BACKUP_BRANCH:-main}"
 git check-ref-format --branch "$BACKUP_BRANCH" >/dev/null
 if [[ "$(git branch --show-current)" != main && -z "${BRICKBUILDER_BACKUP_BRANCH:-}" ]]; then
