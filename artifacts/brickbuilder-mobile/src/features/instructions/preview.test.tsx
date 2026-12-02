@@ -624,7 +624,10 @@ it.each([
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
   const helpAction = (key: string) => help.querySelector<HTMLElement>(`[data-testid="instruction-help-action-${key}"]`)!;
   expect(helpAction("instruction.autoGenerate").querySelector(".lucide-list-ordered")).not.toBeNull();
-  expect(helpAction("instruction.highlightLabel").querySelector(".lucide-sparkles")).not.toBeNull();
+  expect(helpAction("instruction.highlightLabel").querySelector(".lucide-scan-square")).not.toBeNull();
+  expect(helpAction("instruction.fadePreviousLabel").querySelector(".lucide-eye-dashed")).not.toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-highlight"] .lucide-scan-square')).not.toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-fade"] .lucide-eye-dashed')).not.toBeNull();
   expect(helpAction("instruction.exportPdf").querySelector(".lucide-file-down")).not.toBeNull();
   expect(helpAction("instruction.exportStudioPdf").querySelector(".lucide-file-down")).not.toBeNull();
   expect(helpAction("instruction.help.dragTitle").querySelector(".gesture-guide-button-visual")).toBeNull();

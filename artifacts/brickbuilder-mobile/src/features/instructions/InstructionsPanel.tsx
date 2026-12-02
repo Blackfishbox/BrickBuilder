@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, FileDown, ListOrdered, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, FileDown, ListOrdered, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { AppLogo } from "@/features/engine/control-symbols";
 import InstructionsHelpDialog from "./InstructionsHelpDialog";
+import { EyeDashed, ScanSquare } from "./instruction-display-icons";
 import { effectiveInstructions, instructionView } from "./model";
 import type { InstructionPlan, InstructionStep } from "./types";
 import {
@@ -311,14 +312,14 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
             title={t("instruction.highlightLabel")}
             onClick={() => setHighlight(value => !value)} data-testid="button-instructions-highlight">
-            <Sparkles size={18} aria-hidden="true" />
+            <ScanSquare size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
             aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
             title={t("instruction.fadePreviousLabel")}
             onClick={() => setFadePreviousParts(value => !value)} data-testid="button-instructions-fade">
-            <EyeOff size={18} aria-hidden="true" />
+            <EyeDashed size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={showBranding}

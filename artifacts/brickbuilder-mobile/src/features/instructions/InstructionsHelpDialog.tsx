@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, EyeOff, FileDown, ListOrdered, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileDown, ListOrdered, Plus, Trash2 } from "lucide-react";
 import { AppLogo } from "@/features/engine/control-symbols";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { MessageId } from "@/i18n/messages";
+import { EyeDashed, ScanSquare } from "./instruction-display-icons";
 
 export default function InstructionsHelpDialog({ onClose }: { onClose(): void }) {
   const { t } = useI18n();
@@ -50,8 +51,8 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
             <section>
               <h3>{t("instruction.help.displayTitle")}</h3>
               <ul className="gesture-guide-buttons">
-                {action(<Sparkles size={18} />, "instruction.highlightLabel", "instruction.help.highlight")}
-                {action(<EyeOff size={18} />, "instruction.fadePreviousLabel", "instruction.help.fade")}
+                {action(<ScanSquare size={18} />, "instruction.highlightLabel", "instruction.help.highlight")}
+                {action(<EyeDashed size={18} />, "instruction.fadePreviousLabel", "instruction.help.fade")}
                 {action(<AppLogo size={22} />, "instruction.footerBrandingLabel", "instruction.help.branding")}
               </ul>
             </section>
