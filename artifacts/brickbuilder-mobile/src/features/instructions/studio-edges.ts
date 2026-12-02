@@ -2,6 +2,20 @@ import { Group, Mesh, MeshLambertMaterial, ShaderMaterial } from "three";
 import { STUDIO_DARK_PART_LIFT } from "../engine/lighting";
 import { setWideLineResolution } from "../engine/wide-lines";
 
+export const DARK_EDGE_LUMINANCE_THRESHOLD = 0.26;
+
+function linearToSrgb(channel: number): number {
+  const value = Math.max(0, channel);
+  return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+}
+
+export function hasDarkPartEdgeColor(color: { r: number; g: number; b: number }): boolean {
+  const luminance = 0.2126 * linearToSrgb(color.r) +
+    0.7152 * linearToSrgb(color.g) +
+    0.0722 * linearToSrgb(color.b);
+  return luminance < DARK_EDGE_LUMINANCE_THRESHOLD;
+}
+
 /** Contrast edges: white on dark plastics, dark on the remaining colors. */
 export function configureStudioPartLighting(root: Group, enabled = true): void {
   root.traverse(object => {
@@ -54,8 +68,13 @@ export function configureStudioEdges(root: Group, width: number, height: number,
       material.fragmentShader = "uniform bool pdfStudioEdges;\n" + material.fragmentShader.replace(
         "#include <colorspace_fragment>",
         `if (pdfStudioEdges) {
-          float luminance = dot(baseColor, vec3(0.2126, 0.7152, 0.0722));
-          gl_FragColor.rgb = luminance < 0.10 ? vec3(1.0) : vec3(0.002);
+          vec3 edgeColorSrgb = mix(
+            1.055 * pow(max(baseColor, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055,
+            12.92 * baseColor,
+            lessThanEqual(baseColor, vec3(0.0031308))
+          );
+          float luminance = dot(edgeColorSrgb, vec3(0.2126, 0.7152, 0.0722));
+          gl_FragColor.rgb = luminance < ${DARK_EDGE_LUMINANCE_THRESHOLD} ? vec3(1.0) : vec3(0.002);
         }
         #include <colorspace_fragment>`,
       );

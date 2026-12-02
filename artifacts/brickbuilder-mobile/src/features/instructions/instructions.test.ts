@@ -420,7 +420,7 @@ describe("local construction instructions", () => {
     expect(decode(bytes)).toContain("/Count 4");
     const pageStreams = pdfPageTextStreams(bytes);
     expect(pageStreams).toHaveLength(4);
-    pageStreams.forEach(stream => expect(stream).toContain("Anleitung erzeugt mit BrickBuilder"));
+    pageStreams.forEach(stream => expect(stream).toContain("Anleitung gerendert mit BrickBuilder"));
     expect(pageStreams[3]).toContain("Gesamtteileliste");
     expect(image).toHaveBeenCalledTimes(3);
     expect(counts).toEqual([1, 2, 2]);

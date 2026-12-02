@@ -976,7 +976,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
   expect(pdfText.match(/\/Subtype \/Image/g)).toHaveLength(4);
   const pageCommands = pdfPageCommands(bytes);
   expect(pageCommands).toHaveLength(4);
-  pageCommands.forEach(commands => expect(commands).toContain("Anleitung erzeugt mit BrickBuilder"));
+  pageCommands.forEach(commands => expect(commands).toContain("Anleitung gerendert mit BrickBuilder"));
   expect(pageCommands[2]).toMatch(/\/I\d+ Do/);
   expect(pageCommands[3]).toContain("Gesamtteileliste");
   const mediaBox = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdfText);
@@ -999,7 +999,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
     omitBranding: true,
   }, async () => unbrandedRenderer, async () => image);
   expect(pdfPageCommands(unbrandedBytes)).toHaveLength(4);
-  expect(pdfCommands(unbrandedBytes, true)).not.toContain("Anleitung erzeugt mit BrickBuilder");
+  expect(pdfCommands(unbrandedBytes, true)).not.toContain("Anleitung gerendert mit BrickBuilder");
   expect(new TextDecoder().decode(unbrandedBytes).match(/\/Subtype \/Image/g)).toHaveLength(2);
   expect(unbrandedRenderer.dispose).toHaveBeenCalledOnce();
   const previewCalls: string[] = [];
@@ -1012,7 +1012,7 @@ it("exports one PDF page per imported Studio page with the source format and ste
   }, async () => previewRenderer, async () => image);
   const previewPdf = new TextDecoder().decode(previewBytes);
   expect(previewPdf).toMatch(/\/Count\s+1\b/);
-  expect(pdfCommands(previewBytes, true)).not.toContain("Anleitung erzeugt mit BrickBuilder");
+  expect(pdfCommands(previewBytes, true)).not.toContain("Anleitung gerendert mit BrickBuilder");
   expect(previewCalls).toEqual([document.instructions.steps[1].id]);
   expect(previewRenderer.dispose).toHaveBeenCalledOnce();
   expect(document.instructions.studioLayout!.sourceXml).toBe(originalLayoutXml);

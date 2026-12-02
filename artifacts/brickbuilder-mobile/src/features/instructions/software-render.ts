@@ -14,6 +14,7 @@ import { NORMAL_EDGE_CONTRAST } from "../engine/wide-lines";
 import { drawStudioModelArrows, studioModelArrowPoints, type StudioModelArrow } from "./studio-objects";
 import { drawHighlightSilhouette } from "./silhouette";
 import { softwareLightIntensity, studioDarkPartGain } from "../engine/lighting";
+import { hasDarkPartEdgeColor } from "./studio-edges";
 
 const MAX_TRIANGLES = 120_000;
 function documentCanvas(width: number, height: number): HTMLCanvasElement {
@@ -225,8 +226,7 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
               softwareLightIntensity(firstNormal.dot(light)) * NORMAL_EDGE_CONTRAST,
             ).getStyle();
             if (style?.studioEdges) {
-              const luminance = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
-              stroke = luminance < 0.10 ? "#ffffff" : "#070707";
+              stroke = hasDarkPartEdgeColor(color) ? "#ffffff" : "#070707";
             }
             const points = lineStrokes.get(stroke) ?? [];
             points.push(
