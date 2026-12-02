@@ -236,7 +236,8 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             lineStrokes.set(stroke, points);
           }
         }
-        context.lineWidth = Math.max(1, width / (style?.studioEdges ? 500 : 1000));
+        context.lineWidth = style?.partImage ? Math.max(3, Math.min(width, height) / 120)
+          : Math.max(1, width / (style?.studioEdges ? 500 : 1000));
         for (const [stroke, points] of lineStrokes) {
           context.beginPath();
           for (let index = 0; index + 3 < points.length; index += 4) {

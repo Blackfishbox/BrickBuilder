@@ -1,5 +1,5 @@
 import {
-  AmbientLight, Box3, DirectionalLight, Group, Mesh, OrthographicCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer,
+  AmbientLight, Box3, DirectionalLight, Group, Mesh, MeshLambertMaterial, OrthographicCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer,
 } from "three";
 import { createImportedGroup, disposeImportedScene } from "../../engine/imported-scene";
 import { setWideLineResolution } from "../../engine/wide-lines";
@@ -29,6 +29,37 @@ export function configureThumbnailEdges(root: Group, width: number, height: numb
     setWideLineResolution(object.material, width, height);
   });
   configureStudioEdges(root, width, height);
+}
+
+/** Fit the projected box, rather than a sphere that wastes print-resolution pixels. */
+export function fitThumbnailCamera(camera: OrthographicCamera, bounds: Box3, width: number, height: number): void {
+  camera.updateMatrixWorld(true);
+  const projected = bounds.clone().applyMatrix4(camera.matrixWorldInverse);
+  const extent = projected.getSize(new Vector3());
+  const center = projected.getCenter(new Vector3());
+  const halfHeight = Math.max(extent.y, extent.x * height / width) * 0.52;
+  const halfWidth = halfHeight * width / height;
+  camera.left = center.x - halfWidth;
+  camera.right = center.x + halfWidth;
+  camera.top = center.y + halfHeight;
+  camera.bottom = center.y - halfHeight;
+  camera.updateProjectionMatrix();
+}
+
+/** Print-scale edges must remain visible after antialiasing and PDF downsampling. */
+export function configurePrintThumbnail(root: Group, width: number, height: number): void {
+  root.traverse(object => {
+    if (!(object instanceof Mesh)) return;
+    if (object.userData.isWideEdgeMesh && object.material instanceof ShaderMaterial) {
+      object.material.uniforms.lineWidth.value = Math.max(3, Math.min(width, height) / 120);
+    }
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (!(material instanceof MeshLambertMaterial)) continue;
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = 2;
+      material.polygonOffsetUnits = 2;
+    }
+  });
 }
 
 export function createThumbnailCamera(radius: number, width: number, height: number): OrthographicCamera {
@@ -70,6 +101,12 @@ export function renderThumbnail(
       const camera = createThumbnailCamera(radius, size.width, size.height);
       camera.position.copy(center).add(new Vector3(...PART_PREVIEW_DIRECTION).normalize().multiplyScalar(radius * 4));
       camera.lookAt(center);
+      if (studio) {
+        fitThumbnailCamera(camera, bounds, size.width, size.height);
+        // Source faces and edge quads share depths. Bias faces away so both
+        // halves of the print-width edge survive, including stud rims.
+        configurePrintThumbnail(group, size.width, size.height);
+      }
       const scene = new Scene();
       scene.add(group, new AmbientLight(0xffffff, THUMBNAIL_LIGHTING.ambient));
       const light = new DirectionalLight(0xffffff, THUMBNAIL_LIGHTING.sun);

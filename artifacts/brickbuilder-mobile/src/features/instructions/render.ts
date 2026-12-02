@@ -90,6 +90,7 @@ export interface InstructionImageStyle {
   preserveColors?: boolean;
   silhouetteHighlight?: boolean;
   studioEdges?: boolean;
+  partImage?: boolean;
   studioDarkPartLift?: boolean;
   transparentBackground?: boolean;
   highlightNewParts?: boolean;

@@ -38,7 +38,7 @@ const queue = new ThumbnailQueue<Input>(async ({ document: doc, entry: item, stu
           ...(studio ? { camera: { theta: Math.atan2(x, z), phi: Math.acos(y / Math.hypot(x, y, z)),
             distance: 1, referenceDistance: 1, target: [0, 0, 0], referenceTarget: [0, 0, 0] } } : {}) },
           undefined, undefined, undefined, undefined,
-          { studioEdges: true, ...(studio ? { studioDarkPartLift: true } : {}), transparentBackground: true });
+          { studioEdges: true, partImage: true, ...(studio ? { studioDarkPartLift: true } : {}), transparentBackground: true });
       } finally { renderer.dispose(); }
 }, 4 * 1024 * 1024, 128);
 
