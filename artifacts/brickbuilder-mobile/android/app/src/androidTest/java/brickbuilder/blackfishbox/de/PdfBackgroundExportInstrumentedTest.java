@@ -111,6 +111,8 @@ public final class PdfBackgroundExportInstrumentedTest {
         Notification ready = findNotification(PDF_READY_NOTIFICATION_ID);
         assertNotNull("A completed background export should post a ready notification", ready);
         assertNotNull("Tapping the ready notification should open BrickBuilder", ready.contentIntent);
+        assertEquals("The completion notification should use the supplied status icon",
+            R.drawable.ic_brickbuilder_notification, ready.getSmallIcon().getResId());
         assertEquals("The ready notification should use normal priority",
             Notification.PRIORITY_DEFAULT, ready.priority);
         Notification progress = findNotification(PDF_NOTIFICATION_ID);
@@ -139,6 +141,8 @@ public final class PdfBackgroundExportInstrumentedTest {
         assertTrue("The export should hold a wake lock before cancellation", wakeLockHeld());
         Notification progress = findProgressNotification();
         assertNotNull("The running PDF export notification should be visible", progress);
+        assertEquals("The progress notification should use the supplied status icon",
+            R.drawable.ic_brickbuilder_notification, progress.getSmallIcon().getResId());
         assertNotNull("The progress notification should expose its cancel action", progress.actions);
         assertTrue("The progress notification should expose its cancel action",
             progress.actions.length > 0 && progress.actions[0].actionIntent != null);

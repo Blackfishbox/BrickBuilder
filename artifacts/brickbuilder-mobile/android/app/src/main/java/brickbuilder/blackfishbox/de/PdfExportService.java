@@ -72,7 +72,7 @@ public final class PdfExportService extends Service {
         PendingIntent action = PendingIntent.getService(this, 4101, stop,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_pdf_export).setContentTitle(title).setContentText(text)
+            .setSmallIcon(R.drawable.ic_brickbuilder_notification).setContentTitle(title).setContentText(text)
             .setContentIntent(openApp()).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(Math.max(0, total), Math.max(0, Math.min(done, total)), total <= 0)
@@ -132,7 +132,8 @@ public final class PdfExportService extends Service {
                     manager().createNotificationChannel(channel);
                 }
                 manager().notify(READY_NOTIFICATION, new NotificationCompat.Builder(this, READY_CHANNEL)
-                    .setSmallIcon(R.drawable.ic_pdf_export).setContentTitle(readyTitle).setContentText(readyText)
+                    .setSmallIcon(R.drawable.ic_brickbuilder_notification)
+                    .setContentTitle(readyTitle).setContentText(readyText)
                     .setContentIntent(openApp()).setAutoCancel(true).setOnlyAlertOnce(false)
                     .setCategory(NotificationCompat.CATEGORY_STATUS)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT).setDefaults(Notification.DEFAULT_ALL).build());
