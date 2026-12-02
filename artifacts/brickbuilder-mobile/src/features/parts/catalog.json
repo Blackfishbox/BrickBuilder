@@ -156,5 +156,85 @@
     "changes": "Originaldateien unverändert aus dem geprüften Import-Snapshot; Auswahl, Paketierung und Suchmetadaten durch BrickBuilder.",
     "compression": "gzip",
     "bundled": true
+  },
+  {
+    "id": "ldraw-update-2026-11-animals",
+    "version": "2026-11-29",
+    "title": "LDraw · Tiere · November 2026",
+    "description": "6 zusätzliche, geprüfte Bauteile. Automatisch offline verfügbar.",
+    "url": "parts/ldraw-update-2026-11-animals-2026-11-29.bin",
+    "sha256": "e0c92f596696321412395c1b775bb61ec980c9b6d3b48ac5b964500bdbaa401c",
+    "bytes": 145949,
+    "partCount": 6,
+    "fileCount": 54,
+    "sourceUrl": "https://library.ldraw.org/updates/view2611",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "licenses": [
+      "CC-BY-4.0"
+    ],
+    "attribution": "Alex Taylor [anathema]; Donald Sutter [technog]; Evert-Jan Boer [ejboer]; Gerald Lasser [GeraldLasser]; James Jessiman; Magnus Forsberg [MagFors]; Mark Kennedy [mkennedy]; Massimo Maso [Sirio]; Max Martin Richter [MMR1988]; Niels Karsdorp [nielsk]; Orion Pobursky [OrionP]; Philippe Hurbain [Philo]; Steffen [Steffen]; Steve Bliss [sbliss]; Willy Tschager [Holly-Wood]",
+    "changes": "Originaldateien unverändert aus dem geprüften LDraw-Snapshot; Auswahl, Paketierung und Suchmetadaten durch BrickBuilder.",
+    "compression": "gzip",
+    "bundled": true
+  },
+  {
+    "id": "ldraw-update-2026-11-constraction",
+    "version": "2026-11-29",
+    "title": "LDraw · Constraction · November 2026",
+    "description": "3 zusätzliche, geprüfte Bauteile. Automatisch offline verfügbar.",
+    "url": "parts/ldraw-update-2026-11-constraction-2026-11-29.bin",
+    "sha256": "7aada554238d1b30e4e854e34c94fafd1b23cd609cceccfe892a48853f075b08",
+    "bytes": 94246,
+    "partCount": 3,
+    "fileCount": 55,
+    "sourceUrl": "https://library.ldraw.org/updates/view2611",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "licenses": [
+      "CC-BY-4.0"
+    ],
+    "attribution": "Chris Böhnke [KnightOfTarenta]; Chris Dee [cwdee]; Gerald Lasser [GeraldLasser]; James Jessiman; Jeff Jones [notmaster]; Magnus Forsberg [MagFors]; Marc Klein [marckl]; Mark Kennedy [mkennedy]; Massimo Maso [Sirio]; Max Martin Richter [MMR1988]; Max Murtazin [SwampKryakwa]; Michael Heidemann [mikeheide]; Niels Karsdorp [nielsk]; Orion Pobursky [OrionP]; Philippe Hurbain [Philo]; Steffen [Steffen]; Steve Bliss [sbliss]; Willy Tschager [Holly-Wood]",
+    "changes": "Originaldateien unverändert aus dem geprüften LDraw-Snapshot; Auswahl, Paketierung und Suchmetadaten durch BrickBuilder.",
+    "compression": "gzip",
+    "bundled": true
+  },
+  {
+    "id": "ldraw-update-2026-11-duplo",
+    "version": "2026-11-29",
+    "title": "LDraw · Duplo · November 2026",
+    "description": "2 zusätzliche, geprüfte Bauteile. Automatisch offline verfügbar.",
+    "url": "parts/ldraw-update-2026-11-duplo-2026-11-29.bin",
+    "sha256": "cf6912bc34ee6c66f2620b99502b345a33cd8c90938a885a43339124a51dc2a9",
+    "bytes": 19293,
+    "partCount": 2,
+    "fileCount": 46,
+    "sourceUrl": "https://library.ldraw.org/updates/view2611",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "licenses": [
+      "CC-BY-4.0"
+    ],
+    "attribution": "Alex Taylor [anathema]; Donald Sutter [technog]; Gerald Lasser [GeraldLasser]; J.C. Tchang [tchang]; James Jessiman; Magnus Forsberg [MagFors]; Mark Kennedy [mkennedy]; Massimo Maso [Sirio]; Max Martin Richter [MMR1988]; Niels Karsdorp [nielsk]; Peter Blomberg [WUIt]; Philippe Hurbain [Philo]; Rolf Osterthun [Rolf]; Steffen [Steffen]; Tore Eriksson [Tore_Eriksson]; Willy Tschager [Holly-Wood]",
+    "changes": "Originaldateien unverändert aus dem geprüften LDraw-Snapshot; Auswahl, Paketierung und Suchmetadaten durch BrickBuilder.",
+    "compression": "gzip",
+    "bundled": true
+  },
+  {
+    "id": "ldraw-update-2026-11-minifigs",
+    "version": "2026-11-29",
+    "title": "LDraw · Minifiguren · November 2026",
+    "description": "3 zusätzliche, geprüfte Bauteile. Automatisch offline verfügbar.",
+    "url": "parts/ldraw-update-2026-11-minifigs-2026-11-29.bin",
+    "sha256": "fc7cf4e4822f87422a8a85b66f8fddfb8bba0e23fdc3dc103421f786971e2cb2",
+    "bytes": 101910,
+    "partCount": 3,
+    "fileCount": 20,
+    "sourceUrl": "https://library.ldraw.org/updates/view2611",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "licenses": [
+      "CC-BY-4.0"
+    ],
+    "attribution": "Alex Taylor [anathema]; Fredrik Hareide [fhareide]; James Jessiman; Magnus Forsberg [MagFors]; Mark Kennedy [mkennedy]; Max Martin Richter [MMR1988]; Orion Pobursky [OrionP]; Philippe Hurbain [Philo]; Santeri Piippo [arezey]; Vincent Messenet [Cheenzo]",
+    "changes": "Originaldateien unverändert aus dem geprüften LDraw-Snapshot; Auswahl, Paketierung und Suchmetadaten durch BrickBuilder.",
+    "compression": "gzip",
+    "bundled": true
   }
 ]

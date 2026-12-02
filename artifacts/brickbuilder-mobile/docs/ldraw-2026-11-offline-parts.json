@@ -1,0 +1,110 @@
+{
+  "source": {
+    "release": "2026-11",
+    "releaseNotes": "https://library.ldraw.org/library/official/models/Note2611CA.txt",
+    "preview": "https://library.ldraw.org/updates/view2611",
+    "previewSha256": "006a40151f33cbcad0e32b9294ea552c5bb9e038f15ef20fe1c169db7c8996d3",
+    "incrementalArchive": "https://library.ldraw.org/library/updates/lcad2611.zip",
+    "incrementalArchiveSha256": "e2a6e9dd675f8eba5909e183c7a0abcdbbf0f83c173ab4eac60d7b3c871e53e0",
+    "completeArchive": "https://library.ldraw.org/library/updates/complete.zip",
+    "completeArchiveSha256": "5aa29ab0e89f8956922eb3ccee8bdc98b99c1b51f2766ca3419315b9ad210241",
+    "releaseParts": 250
+  },
+  "addedPhysicalParts": 14,
+  "excludedFromPreview": {
+    "aliasesMovedOrNonParts": 13,
+    "patternedStickerOrDecoratedVariants": 209,
+    "alreadySelectable": [
+      "5924",
+      "5853",
+      "7791",
+      "5794",
+      "8491",
+      "6683"
+    ],
+    "colorSpecificVariantsOrFlexibleGeometry": [
+      "119129p01",
+      "116980p01",
+      "93229"
+    ],
+    "shortcuts": [
+      "69060",
+      "24190c01",
+      "6440c01",
+      "6683c01"
+    ],
+    "existingSnapshotShortcut": [
+      "116980"
+    ]
+  },
+  "addedBundleBytes": 361398,
+  "expandedPackageBytes": 2243303,
+  "packages": {
+    "animals": {
+      "id": "ldraw-update-2026-11-animals",
+      "partCount": 6,
+      "fileCount": 54,
+      "bytes": 145949,
+      "expandedBytes": 926531,
+      "sha256": "e0c92f596696321412395c1b775bb61ec980c9b6d3b48ac5b964500bdbaa401c",
+      "licenses": [
+        "CC-BY-4.0"
+      ],
+      "ids": [
+        "69962",
+        "15695",
+        "14518",
+        "67229",
+        "20512",
+        "80513"
+      ]
+    },
+    "constraction": {
+      "id": "ldraw-update-2026-11-constraction",
+      "partCount": 3,
+      "fileCount": 55,
+      "bytes": 94246,
+      "expandedBytes": 567067,
+      "sha256": "7aada554238d1b30e4e854e34c94fafd1b23cd609cceccfe892a48853f075b08",
+      "licenses": [
+        "CC-BY-4.0"
+      ],
+      "ids": [
+        "87788",
+        "32505",
+        "24189"
+      ]
+    },
+    "duplo": {
+      "id": "ldraw-update-2026-11-duplo",
+      "partCount": 2,
+      "fileCount": 46,
+      "bytes": 19293,
+      "expandedBytes": 114965,
+      "sha256": "cf6912bc34ee6c66f2620b99502b345a33cd8c90938a885a43339124a51dc2a9",
+      "licenses": [
+        "CC-BY-4.0"
+      ],
+      "ids": [
+        "6440",
+        "5557"
+      ]
+    },
+    "minifigs": {
+      "id": "ldraw-update-2026-11-minifigs",
+      "partCount": 3,
+      "fileCount": 20,
+      "bytes": 101910,
+      "expandedBytes": 634740,
+      "sha256": "fc7cf4e4822f87422a8a85b66f8fddfb8bba0e23fdc3dc103421f786971e2cb2",
+      "licenses": [
+        "CC-BY-4.0"
+      ],
+      "ids": [
+        "119129",
+        "75714",
+        "76700"
+      ]
+    }
+  }
+}

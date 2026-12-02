@@ -1185,9 +1185,20 @@ describe("frame-coalesced drag transactions", () => {
       const props = { projectId: `mixed-floor-${rendererName}`, bricks: [localAt(120)], imported: model,
         selectedId: null, selectedType: "brick-2x4" as const, selectedColor: "#B40000",
         toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+      const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
       const renderStep = async (bricks: Brick[], imported?: ImportedModel) => {
         await act(async () => root.render(<BuilderCanvas {...props} bricks={bricks} imported={imported} />));
+        if (imported) {
+          await vi.waitFor(() => expect(currentImportedBounds(webgl).isEmpty()).toBe(false));
+        } else if (webgl) {
+          await vi.waitFor(() => expect(currentImportedBounds(webgl).isEmpty()).toBe(true));
+        }
         flushFrame();
+        if (!imported && !webgl) {
+          // The preparation observer retains its last scene; inspect the live
+          // renderer input to verify that the scene was actually removed.
+          expect(fallbackRender.mock.calls.at(-1)?.[4]).toBeUndefined();
+        }
         expectConstructionArea(expectedBounds(bricks, imported));
       };
 

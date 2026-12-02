@@ -54,7 +54,8 @@ There is no `server.url`, live-reload host, API base URL, analytics SDK, account
 advertising SDK or Play upload client in the native application. Its manifest
 does not request network or broad storage permission. The PWA service worker is
 disabled for the native build; Android updates replace its packaged assets.
-The ordinary web/PWA build remains unchanged.
+The web/PWA keeps its normal behavior and precaches the same shared part
+packages.
 
 Each release run retains only the signed AAB and matching
 ProGuard/R8 `mapping.txt` as downloadable GitHub artifacts, and uploads both to
@@ -70,8 +71,9 @@ by the activity's content container, verified by one-time emulator checks. See
 ### Important coverage limits
 
 - The complete **mapping/search catalog is not the complete geometry library**.
-  The two original packages plus six automatic default packages provide
-  312 selectable references (311 physical parts and one compatibility alias).
+  The two original packages, six pinned default packages and four additive
+  LDraw 2026-11 packages provide
+  383 selectable references (382 physical parts and one compatibility alias).
   See [default offline parts](default-offline-parts.md) for exact coverage,
   licenses, storage increase and verification.
   The existing import-geometry snapshot and geometries already present in a
@@ -121,21 +123,16 @@ The hash and byte count are pinned in
 `artifacts/brickbuilder-mobile/src/features/catalog/manifest.json`:
 
 ```text
-SHA-256 ad5363fcd70e3d278cb26c69bb0af5291c89628ca84e6e674fccaa8ea6f5475c
-Bytes   2180181
+SHA-256 cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba
+Bytes   2183931
 ```
 
-Keep `catalog.bin` outside Git, for example under
-`generated-artifacts/android-inputs/`. Do not substitute a current live
-Rebrickable download: its format and hashes differ.
-
-An authorized existing development instance can supply the pinned asset:
+The reviewed, licensed snapshot is versioned under
+`artifacts/brickbuilder-mobile/snapshots/catalog-<SHA-256>.bin`. Prepare the
+build input without downloading from a server:
 
 ```sh
-mkdir -p generated-artifacts/android-inputs
-curl --fail --location \
-  'https://YOUR-DEVELOPMENT-OR-EXISTING-APP/api/catalog/snapshot/ad5363fcd70e3d278cb26c69bb0af5291c89628ca84e6e674fccaa8ea6f5475c/catalog.bin' \
-  -o generated-artifacts/android-inputs/catalog.bin
+node scripts/android/prepare-catalog.mjs
 sha256sum generated-artifacts/android-inputs/catalog.bin
 ```
 
@@ -145,16 +142,12 @@ into the Android asset tree at the manifest's relative `.bin` path. Do not remov
 the filename extension: Capacitor's HTML5 router serves `index.html` for an
 extensionless URL, even when a matching catalog asset exists in the AAB.
 
-For repeatable GitHub builds, place this **licensed, non-user** data file in an
-appropriate immutable downloadable asset location (for example, an approved
-GitHub Release asset) and set repository Actions variable `ANDROID_CATALOG_URL`
-to its public HTTPS download URL. Retain the Rebrickable attribution/terms
-listed in the manifest. Never upload an IO model or private project as this
-asset. No automatically refreshed external catalog is accepted.
-
-The supplied `android-offline-inputs.zip` contains the reviewed `catalog.bin`,
-its manifest and source/license metadata for this build. Keep a durable copy.
-The archive itself is not a secret and contains no user model.
+GitHub builds run the same preparation command and validate the pinned byte
+count and SHA-256 before testing. They no longer require `ANDROID_CATALOG_URL`
+or a working hosted catalog route. Retain the Rebrickable attribution/terms in
+the manifest. Never substitute a user model or an automatically refreshed
+external catalog. Raw upstream downloads and generated build inputs remain
+outside Git.
 
 ## Local build
 
@@ -220,8 +213,7 @@ cannot publish.
    - `PRIVACY_CONTROLLER_STREET`
    - `PRIVACY_CONTROLLER_POSTAL_CITY`
    - `PRIVACY_CONTROLLER_COUNTRY`
-6. Set repository Actions variable `ANDROID_CATALOG_URL` to the reviewed asset's
-   HTTPS URL. Optionally set `ANDROID_VERSION_NAME` (default `0.1.0`) and
+6. Optionally set `ANDROID_VERSION_NAME` (default `0.1.0`) and
    `ANDROID_VERSION_CODE_OFFSET` (default `0`).
 
 ### What each run does

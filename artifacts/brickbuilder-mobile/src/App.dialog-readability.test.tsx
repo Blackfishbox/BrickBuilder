@@ -828,7 +828,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   const menuControls = [
     ["project.newAction", "button-new-project", "Create a new empty project", "Erstellt ein neues leeres Projekt"],
     ["project.import", "button-open-import", "Import a model or parts list", "Importiert ein Modell oder eine Teileliste"],
-    ["project.export", "button-open-export", "Export the model or its parts list", "Exportiert das Modell oder dessen Teileliste"],
+    ["project.export", "button-open-export", "Export the model, its parts list or the current view", "Exportiert das Modell, dessen Teileliste oder die aktuelle Ansicht"],
     ["project.instructions", "button-open-instructions", "View or edit building steps", "Bauanleitungsschritte ansehen oder bearbeiten"],
     ["project.storage", "button-open-storage", "Review or remove locally stored projects", "Lokal gespeicherte Projekte"],
     ["project.privacy", "button-open-privacy", "Manage privacy options", "Datenschutzoptionen verwalten"],

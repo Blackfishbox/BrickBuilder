@@ -15,6 +15,7 @@ import { importIO } from "./io/import";
 import { importInternal, exportInternal } from "./internal/adapter";
 import { getImportPartFailures } from "./import-failures";
 import manifest from "./geometry-manifest.json";
+import catalogManifest from "../catalog/manifest.json";
 import { prepareLibraryPart } from "../editor/ldraw-editing";
 import { acquireThumbnailGeometry } from "../parts/thumbnails/acquire";
 import { cachedThumbnailSource } from "../parts/thumbnails/snapshot-source";
@@ -281,7 +282,7 @@ describe("approved recursive acquisition", () => {
     });
     expect(model.legalDocuments.some(document => document.name === "CAlicense4.txt")).toBe(true);
     expect(model.legalDocuments.some(document =>
-      document.name === "ldraw-printed-bricklink-2026-11-01.1-Rebrickable-attribution.txt" &&
+      document.name === `ldraw-printed-bricklink-${catalogManifest.version}-Rebrickable-attribution.txt` &&
       document.content.includes("25269pr0004,LD,25269p02,True,True"),
     )).toBe(true);
     expect(importDiagnostics(model).information.some(issue => issue.code === "geometry-fallback")).toBe(false);
@@ -371,7 +372,7 @@ describe("approved recursive acquisition", () => {
       author: "Test Author", license: "CC-BY-4.0",
     });
     expect(model.legalDocuments.some(document =>
-      document.name === "ldraw-printed-bricklink-2026-11-01.1-Rebrickable-attribution.txt" &&
+      document.name === `ldraw-printed-bricklink-${catalogManifest.version}-Rebrickable-attribution.txt` &&
       document.content.includes("973pb0322,BL,973pb0322,True,True") &&
       document.content.includes("0 !KEYWORDS Bricklink 973pb0322, Set 10158"),
     )).toBe(true);

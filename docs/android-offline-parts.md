@@ -1,22 +1,30 @@
 # Android offline parts distribution
 
-The default building library contains **369 distinct selectable entries**:
-the original 12 building entries and 357 physical parts from the existing,
-license-reviewed import snapshot. This is not the complete LDraw catalog.
+The current default building library contains **383 distinct selectable
+entries**: the original 12 entries, 357 physical parts from the previously
+approved import snapshot, and 14 physical parts from the official LDraw
+2026-11 release. This is not the complete LDraw catalog.
 
-The 2026-11-17 distribution includes every eligible physical root in the six
-existing groups: bricks, plates/baseplates, tiles, slopes/wedges, Technic and
-vehicle/details. It adds 57 parts without changing existing source geometry,
-catalog mappings or color evidence.
+The additive November packages contain six animals, three Constraction parts,
+two Duplo parts and three minifigure parts. A wheel root was not added because
+its already-approved offline geometry is a shortcut; replacing it with the
+newly updated physical geometry would violate the no-replacement policy. The
+selection also excludes aliases, flexible geometry, decorated variants and
+parts already selectable. Existing package IDs and geometry are unchanged.
+The four new packages add **361,398 compressed bytes** and **2,243,303 expanded
+bytes**. The shared package catalog means PWA builds also precache these same
+assets; they are not duplicated within the Android bundle.
 
-The six category packages total 820,127 compressed bytes and 5,087,778 bytes
-of expanded JSON, compared with 690,957 and 4,278,091 respectively in the
-previous distribution. These JSON sizes are not peak JavaScript heap usage or
-total Android installation sizes. Each package remains independently usable,
-including its dependency closure and original legal documents.
-Earlier public package versions remain available for older clients; therefore
-the new version adds approximately 0.8 MB to copied Android assets, rather
-than only the approximately 129 KB increase in active compressed payload.
+The previous six category packages total **820,127 compressed bytes** and
+**5,087,778 expanded bytes**. With the new release packages, those six-plus-four
+packages total **1,181,525 compressed bytes**; the original starter packages
+remain unchanged. Expanded JSON is not peak JavaScript heap usage or the total
+Android installation size. Every package stays independently verifiable and
+contains its dependency closure and original legal documents.
+
+Exact IDs, exclusions, per-file hashes, license coverage and the pinned source
+archive hashes are in
+[`ldraw-2026-11-offline-parts.json`](../artifacts/brickbuilder-mobile/docs/ldraw-2026-11-offline-parts.json).
 
 ## Why not install the entire catalog by default?
 
@@ -45,13 +53,14 @@ packages. The generator verifies original author/license headers and complete
 dependency closures. It does not fetch live upstream files.
 
 The default-library regression installs all packages with asset-only fetches,
-checks 369 unique IDs, compiles every root, saves/reopens representative
+checks 383 unique IDs, compiles every root, saves/reopens representative
 placements and tests update/rollback protection. Native release checks verify
 that every package declared by the manifest is copied with the expected bytes
 and SHA-256. See
 `artifacts/brickbuilder-mobile/docs/default-parts-coverage.json` for exact
 category counts and IDs.
 
-The color-evidence snapshot is unchanged. Its dated coverage report describes
-the library at that snapshot's generation time; it is not a claim that all 369
-current entries have confirmed colors or BrickLink mappings.
+The color-evidence snapshot is versioned separately. Its coverage report was
+recalculated for all 383 selectable IDs using the unchanged 2026-11-30
+observations. The result has 342 IDs with known displayable colors, without
+inferring new mappings or colors.

@@ -8,13 +8,14 @@ This means the complete published source snapshot, **not every part ever made,
 not the entire BrickLink catalog, and not a guaranteed counterpart in LDraw**.
 The source catalogs have different coverage, variants, assemblies and aliases.
 
-Snapshot: `2026-11-01.1`, reviewed on 2026-11-01.
+Snapshot: `2026-12-02.1`, generated from the 2026-11-30 public catalog downloads;
+source terms reviewed on 2026-12-02.
 
 | Source | Complete source rows |
 | --- | ---: |
-| parts.csv | 64,914 |
+| parts.csv | 65,054 |
 | colors.csv | 275 |
-| part_mappings.csv | 183,263 |
+| part_mappings.csv | 183,623 |
 | color_mappings.csv | 846 |
 
 All external systems and both direction flags remain in the snapshot and
@@ -38,7 +39,7 @@ Source-only coverage after those direction rules:
 
 | LDraw import identifiers | Unique BL target | Multiple BL targets | No BL target | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Parts | 14,401 | 0 | 193 | 14,594 |
+| Parts | 14,510 | 0 | 203 | 14,713 |
 | Colors | 206 | 3 | 8 | 217 |
 
 These denominators are **source LDraw import IDs**, not all Rebrickable records
@@ -63,7 +64,7 @@ remain separate from the retained mapping evidence.
 Sources:
 
 - https://rebrickable.com/downloads/
-- https://rebrickable.com/terms/ (sections 5.1 and 5.3 reviewed 2026-11-01)
+- https://rebrickable.com/terms/ (sections 5.1 and 5.3 reviewed 2026-12-02)
 
 The downloads page permits personal and commercial catalog use with source
 acknowledgment. The terms explicitly describe full catalog downloads and exempt
@@ -81,7 +82,8 @@ the checked-in generator and small descriptors reproduce and audit them.
 
 ## Processing, offline storage and project safety
 
-The 2,180,181-byte gzip payload is transported as `application/octet-stream`
+The 2,183,931-byte gzip payload (`cc62ddfabc0a9faf7d8e02c348b50db021f80b53b5fb4b1f16df6cc6e2dcf2ba`)
+is transported as `application/octet-stream`
 without HTTP Content-Encoding. It is checked against a pinned SHA-256 before
 decompression, schema/foreign-key/direction validation and indexing in a Web
 Worker. The complete table search also runs in that worker. Only compact indexes
@@ -154,7 +156,7 @@ Mobile browser verification covers actual worker loading, catalog search,
 source-preserving import/reopen and cached-data operation. It is not physical
 Android certification or a production airplane-mode claim.
 
-### Recorded verification, 2026-11-01
+### Historical verification, 2026-11-01
 
 - Frontend: 116 passing tests, two optional fixture tests explicitly skipped.
   Backend: eight passing tests. Generator: three passing tests against the full

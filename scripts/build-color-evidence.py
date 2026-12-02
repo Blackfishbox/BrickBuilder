@@ -222,7 +222,7 @@ def build(directory, version, snapshot_date, download=False):
                       inventoriesWithoutOfficialOwner=missing_owners,
                       additionalPairsBeyondElements=sum(map(len, pairs.values())) - len(element_pairs)),
         attribution="Catalog element, official set/minifigure inventory and mapping data sourced from Rebrickable and its community (https://rebrickable.com/downloads/).",
-        termsUrl="https://rebrickable.com/terms/", termsReviewed="2026-11-16",
+        termsUrl="https://rebrickable.com/terms/", termsReviewed="2026-12-02",
         license="Rebrickable catalog use permission, terms sections 5.1 and 5.3; not a Creative Commons license.",
         scope="Observed element and official set/minifigure inventory part-color pairs only; includes positive-quantity spare rows and all published inventory versions. Not BrickLink stock, prices, or exhaustive historical availability. No MOCs, images, geometry or Studio resources.",
     )

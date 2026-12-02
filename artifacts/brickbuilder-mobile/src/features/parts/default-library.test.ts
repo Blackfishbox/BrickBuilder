@@ -27,16 +27,20 @@ afterEach(async () => {
   await builderDatabase.delete();
 });
 
-it("initializes 357 additional physical roots offline, compiles every root and persists representative placements", async () => {
+it("initializes 371 additional physical roots offline, compiles every root and persists representative placements", async () => {
   const fetcher = assets();
   await Promise.all([ensureBundledPackages(), ensureBundledPackages()]);
   expect(fetcher).toHaveBeenCalledTimes(PART_PACKAGES.length);
   const parts = await searchLocalParts();
-  expect(parts).toHaveLength(369);
-  expect(new Set(parts.map(part => part.ldrawId)).size).toBe(369);
+  expect(parts).toHaveLength(383);
+  expect(new Set(parts.map(part => part.ldrawId)).size).toBe(383);
   const additions = parts.filter(part => part.packageId.startsWith("ldraw-default-"));
+  const updateParts = parts.filter(part => part.packageId.startsWith("ldraw-update-2026-11-"));
   expect(additions).toHaveLength(357);
-  expect(new Set(additions.map(part => part.category)).size).toBe(6);
+  expect(updateParts).toHaveLength(14);
+  expect(new Set(updateParts.map(part => part.category))).toEqual(new Set([
+    "Tiere", "Constraction", "Duplo", "Minifiguren",
+  ]));
   for (const manifest of PART_PACKAGES.filter(pkg => pkg.compression)) {
     const payload = validatePayload(JSON.parse(new TextDecoder().decode(gunzipSync(
       readFileSync(resolve("public", manifest.url)),
@@ -65,13 +69,19 @@ it("initializes 357 additional physical roots offline, compiles every root and p
     const prepared = await prepareLibraryPart(part);
     placed = placePreparedPart(placed, prepared, { x: 0, y: 0, z: 0 }, "#B40000", "4");
   }
+  for (const category of new Set(updateParts.map(part => part.category))) {
+    const part = updateParts.find(part => part.category === category)!;
+    expect(await searchLocalParts(part.ldrawId, category)).toContainEqual(part);
+    const prepared = await prepareLibraryPart(part);
+    placed = placePreparedPart(placed, prepared, { x: 0, y: 0, z: 0 }, "#B40000", "4");
+  }
   await saveProject(placed);
   builderDatabase.close();
   await builderDatabase.open();
   fetcher.mockClear();
   await ensureBundledPackages();
   expect(await loadCurrentProject()).toMatchObject({ id: placed.id, imported: { instances: placed.imported!.instances } });
-  expect(await searchLocalParts()).toHaveLength(369);
+  expect(await searchLocalParts()).toHaveLength(383);
   expect(fetcher).not.toHaveBeenCalled();
 }, 120_000);
 
@@ -90,7 +100,7 @@ it("upgrades without deleting projects or separate packages and retries a failed
   expect(await builderDatabase.partPackages.get("independent-package")).toBeDefined();
   expect(await builderDatabase.libraryFiles.get("ldraw-bricks:parts/3001.dat")).toEqual(oldSource);
   expect(await builderDatabase.partPackages.get("ldraw-bricks")).toEqual(old);
-  expect(await searchLocalParts()).toHaveLength(369);
+  expect(await searchLocalParts()).toHaveLength(383);
 }, 60_000);
 
 it("rolls back a failed default-package write and leaves the previous project intact", async () => {
@@ -108,6 +118,7 @@ it("rolls back a failed default-package write and leaves the previous project in
 it("upgrades the previous 312-part distribution without replacing saved projects", async () => {
   assets();
   for (const manifest of PART_PACKAGES.filter(pkg => pkg.bundled)) {
+    if (manifest.id.startsWith("ldraw-update-2026-11-")) continue;
     if (manifest.compression !== "gzip") {
       await installPackage(manifest.id);
       continue;
@@ -124,9 +135,10 @@ it("upgrades the previous 312-part distribution without replacing saved projects
   const project = createEmptyDocument("Preserved during offline library upgrade");
   await saveProject(project);
   await ensureBundledPackages();
-  expect(await searchLocalParts()).toHaveLength(369);
+  expect(await searchLocalParts()).toHaveLength(383);
   expect(await loadCurrentProject()).toMatchObject({ id: project.id, name: project.name });
   for (const manifest of PART_PACKAGES.filter(pkg => pkg.compression === "gzip")) {
+    if (manifest.id.startsWith("ldraw-update-2026-11-")) continue;
     expect(await builderDatabase.partPackages.get(manifest.id)).toMatchObject({
       version: "2026-11-17", sha256: manifest.sha256,
     });

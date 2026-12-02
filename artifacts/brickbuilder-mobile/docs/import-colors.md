@@ -7,7 +7,11 @@ outside that subset, including yellow (14), green (2), light bluish grey (71)
 and dark red (320), consequently rendered as the magenta warning material.
 
 The application now bundles 320 color appearances from a deliberate official
-`LDConfig.ldr` snapshot, available without a network request. Control codes 16
+`LDConfig.ldr` snapshot, available without a network request. The reviewed
+source declares its latest update as 2026-11-09 and has SHA-256
+`fb7c02d8f4fbb49ff6f4f5c85c70ca60b945e80365ca8bd12bea6b70d6d2f96b`.
+Review on 2026-12-02 found the same 320 name/RGB/alpha entries; that source
+update adds no appearance changes. Control codes 16
 (inherit current color) and 24 (edge color) are not ordinary material colors.
 The raw source codes remain LDraw codes and are never reinterpreted as BrickLink
 numbers. Explicitly reviewed BrickLink color mappings remain separate;
@@ -48,9 +52,9 @@ chrome, pearl, glitter, glow or translucent material simulation.
 
 - Author/attribution: **LDraw.org**.
 - Source: <https://library.ldraw.org/library/official/LDConfig.ldr>.
-- Source update: **2026-05-29**; reviewed **2026-11-01**.
+- Source update: **2026-11-09**; reviewed **2026-12-02**.
 - Original source UTF-8 SHA-256:
-  `d3490047460ad7a511b150006b009830fc52ecc1899b514c7380e9de644b3cfb`.
+  `fb7c02d8f4fbb49ff6f4f5c85c70ca60b945e80365ca8bd12bea6b70d6d2f96b`.
 - Extracted facts: numeric code, original color name, RGB `VALUE`, and `ALPHA`
   (255 when omitted). Control codes are excluded. No Studio palette or
   BrickLink database is copied.
@@ -68,6 +72,13 @@ chrome, pearl, glitter, glow or translucent material simulation.
 Updates are deliberate maintenance changes, never an automatic library refresh
 at build time. Keep factual values synchronized with the reviewed source and
 retain independent evidence for any additional BrickLink mapping.
+
+The 2026-12-02 review compared every normalized name, code, RGB and alpha value
+with the official 2026-11-09 configuration. All 320 material-color rows match the
+previous palette exactly; no colors were added, removed or changed. The source's
+update comment concerns AVATAR statements for minifigure categories, not color
+appearance. Those statements are outside the palette's scope. Only source
+provenance changed; this refresh does not claim a visible color improvement.
 
 ## Verified scope and remaining gaps
 

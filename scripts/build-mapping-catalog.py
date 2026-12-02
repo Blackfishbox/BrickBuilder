@@ -49,7 +49,7 @@ def build(directory, version, download=False):
                 raise ValueError(f"Invalid mapping direction: {table}")
     attribution = ("Catalog data sourced from Rebrickable (https://rebrickable.com/downloads/). "
                    "Public catalog CSV downloads; permitted use under https://rebrickable.com/terms/ "
-                   "sections 5.1 and 5.3, reviewed 2026-11-01. No MOC data, images or Studio resources. "
+                   "sections 5.1 and 5.3, reviewed 2026-12-02. No MOC data, images or Studio resources. "
                    "Not a CC BY geometry license. No endorsement by Rebrickable, LEGO or BrickLink.")
     payload = dict(schema=1, version=version, sources=sources, attribution=attribution, **data)
     packed = gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(), mtime=0)

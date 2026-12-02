@@ -3,9 +3,9 @@
 // Attribution and redistribution notes: docs/import-colors.md.
 export const LDRAW_COLOR_SNAPSHOT = {
   sourceUrl: "https://library.ldraw.org/library/official/LDConfig.ldr",
-  sourceUpdate: "2026-05-29",
-  sourceSha256: "d3490047460ad7a511b150006b009830fc52ecc1899b514c7380e9de644b3cfb",
-  reviewedAt: "2026-11-01",
+  sourceUpdate: "2026-11-09",
+  sourceSha256: "fb7c02d8f4fbb49ff6f4f5c85c70ca60b945e80365ca8bd12bea6b70d6d2f96b",
+  reviewedAt: "2026-12-02",
   attribution: "LDraw.org",
   legalInfoUrl: "https://www.ldraw.org/legal-info",
 };

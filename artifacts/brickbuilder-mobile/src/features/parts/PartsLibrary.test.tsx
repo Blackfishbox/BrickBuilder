@@ -59,6 +59,12 @@ it("automatically shows offline parts, bounds rendered results, filters categori
     await act(async () => recent.click());
     expect(select).toHaveBeenCalledTimes(2);
     expect(readRecentParts()).toHaveLength(1);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-category-Tiere"]')!.click());
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelectorAll(".plib-part")).toHaveLength(6);
+    });
+    expect(host.querySelector(".plib-part")?.textContent).toContain("Animal");
     select.mockReturnValueOnce(false);
     const second = host.querySelectorAll<HTMLButtonElement>(".plib-part")[1];
     await act(async () => second.click());

@@ -130,7 +130,7 @@ describe.skipIf(!existsSync(fullPath))("complete approved source snapshot", () =
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(catalogManifest.sha256);
     const data = decodeCatalog(bytes);
     const index = indexCatalog(data); installCatalogIndex(index);
-    expect(index.coverage).toMatchObject({ parts: 64914, colors: 275, partRows: 183263, colorRows: 846 });
+    expect(index.coverage).toMatchObject({ parts: 65054, colors: 275, partRows: 183623, colorRows: 846 });
     expect(index.coverage.confirmedParts + index.coverage.ambiguousParts + index.coverage.unknownParts).toBe(index.coverage.ldrawParts);
     expect(index.coverage.confirmedColors + index.coverage.ambiguousColors + index.coverage.unknownColors).toBe(index.coverage.ldrawColors);
     expect(data.part_mappings.filter(row =>

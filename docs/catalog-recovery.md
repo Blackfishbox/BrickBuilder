@@ -1,8 +1,8 @@
 # Catalog transport and inventory recovery
 
-## Root cause
+## Historical transport incident
 
-The approved compressed catalog is unchanged: version `2026-11-01.1`,
+At the time of this incident the approved compressed catalog was version `2026-11-01.1`,
 2,180,181 bytes, SHA-256
 `ad5363fcd70e3d278cb26c69bb0af5291c89628ca84e6e674fccaa8ea6f5475c`.
 The original bytes were recovered from an existing verified Android build
@@ -63,9 +63,10 @@ python3 -m unittest scripts/test_self_host.py
 python3 scripts/android/verify-default-bundle.py /path/to/app-release.aab
 ```
 
-Place the approved input in `generated-artifacts/android-inputs/catalog.bin`
-to enable the full catalog integration tests (the signed-release CI downloads
-it before tests). These execute the real client, worker handler and IndexedDB
+Run `node scripts/android/prepare-catalog.mjs` to prepare the current pinned
+repository snapshot in `generated-artifacts/android-inputs/catalog.bin` and
+enable the full catalog integration tests. Signed-release CI uses the same
+offline command before tests. These execute the real client, worker handler and IndexedDB
 with a synthetic XML inventory: duplicate 3001/red rows merge to quantity 5,
 3002/yellow retains quantity 4, and the correct LDraw IDs/colors survive a
 database close/reopen with networking disabled. They also exercise corrupt

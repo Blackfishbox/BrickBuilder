@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { Color, DirectionalLight, HemisphereLight, InstancedMesh, MeshLambertMaterial, SRGBColorSpace } from "three";
 import { COLORS, resolveColor } from "./colors";
-import { LDRAW_COLOR_SNAPSHOT } from "./ldraw-palette";
+import { LDRAW_COLOR_ROWS, LDRAW_COLOR_SNAPSHOT } from "./ldraw-palette";
 import { refreshModelColors } from "./model-colors";
 import { parseLDraw } from "./ldraw/parser";
 import { readZip } from "./zip";
@@ -28,6 +28,22 @@ const file = (path: string, content: string): LibraryFile => ({
 });
 
 describe("offline LDraw import colors", () => {
+  const sourcePath = "../../generated-artifacts/ldraw-colors/LDConfig.ldr";
+  it.skipIf(!existsSync(sourcePath))("matches every appearance against the reviewed source when locally available", async () => {
+    const { createHash } = await import("node:crypto");
+    const bytes = await readFile(sourcePath);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(LDRAW_COLOR_SNAPSHOT.sourceSha256);
+    const source = bytes.toString("utf8");
+    expect(source).toContain(`Configuration UPDATE ${LDRAW_COLOR_SNAPSHOT.sourceUpdate}`);
+    const rows: [number, string, string, number][] = [];
+    for (const line of source.split(/\r?\n/)) {
+      const match = /^0\s+!COLOUR\s+(\S+)\s+CODE\s+(\d+)\s+VALUE\s+(#[0-9A-Fa-f]{6})\b/.exec(line);
+      if (!match || ["16", "24"].includes(match[2])) continue;
+      const alpha = /\bALPHA\s+(\d+)/.exec(line);
+      rows.push([Number(match[2]), match[1], match[3].toUpperCase(), alpha ? Number(alpha[1]) : 255]);
+    }
+    expect(rows).toEqual(LDRAW_COLOR_ROWS);
+  });
   it("contains the complete reviewed appearance table without interpreting control codes as colors", () => {
     expect(COLORS).toHaveLength(320);
     expect(new Set(COLORS.map(color => color.ldrawCode)).size).toBe(320);

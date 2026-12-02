@@ -31,7 +31,9 @@ assert sha(raw) == "32911d11322d15d1db02dac54aab541a3c8def0ef11de1152a2313520c58
 snapshot = json.loads(gzip.decompress(raw))
 files = {f["path"]: f for f in snapshot["files"]}
 catalog_path = APP / "src/features/parts/catalog.json"
-originals = [p for p in json.loads(catalog_path.read_text()) if p["id"] in ("ldraw-bricks", "ldraw-plates")]
+existing_catalog = json.loads(catalog_path.read_text())
+originals = [p for p in existing_catalog if p["id"] in ("ldraw-bricks", "ldraw-plates")]
+release_packages = [p for p in existing_catalog if p["id"].startswith("ldraw-update-")]
 excluded = set()
 for manifest in originals:
     package = json.loads((APP / "public" / manifest["url"]).read_bytes())
@@ -155,7 +157,7 @@ for key, (category, _) in groups.items():
                          ids=[p["ldrawId"] for p in parts])
 for original in originals:
     original["bundled"] = True
-catalog_path.write_text(json.dumps(originals + manifests, ensure_ascii=False, indent=2) + "\n")
+catalog_path.write_text(json.dumps(originals + manifests + release_packages, ensure_ascii=False, indent=2) + "\n")
 report = dict(version=VERSION, sourceSha256=sha(raw), addedPhysicalParts=sum(map(len, selected.values())),
               addedBundleBytes=sum(p["bytes"] for p in manifests),
               expandedPackageBytes=sum(g["expandedBytes"] for g in coverage.values()), packages=coverage)

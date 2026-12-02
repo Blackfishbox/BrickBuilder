@@ -34,7 +34,6 @@ jobs:
     env:
       BRICKBUILDER_VERSION_NAME: ${{ inputs.version_name || vars.ANDROID_VERSION_NAME || '0.1.0' }}
       VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET || '0' }}
-      CATALOG_URL: ${{ vars.ANDROID_CATALOG_URL }}
       ANDROID_CATALOG_PATH: ${{ github.workspace }}/generated-artifacts/android-inputs/catalog.bin
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +85,7 @@ jobs:
         with:
           node-version: "24"
           cache: pnpm
-      - name: Validate release settings and download the reviewed catalog
+      - name: Validate release settings and prepare the reviewed catalog
         id: release
         run: |
           node --input-type=module <<'JS'
@@ -98,15 +97,10 @@ jobs:
           if (!/^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$/.test(process.env.BRICKBUILDER_VERSION_NAME)) {
             throw Error("Invalid version name");
           }
-          if (!process.env.CATALOG_URL) throw Error("Set repository variable ANDROID_CATALOG_URL.");
-          const url = new URL(process.env.CATALOG_URL);
-          if (url.protocol !== "https:" || url.username || url.password) throw Error("Use a public HTTPS catalog URL without credentials");
           appendFileSync(process.env.GITHUB_ENV, `BRICKBUILDER_VERSION_CODE=${code}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `version_code=${code}\n`);
           JS
-          mkdir -p generated-artifacts/android-inputs
-          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --max-time 180 --max-filesize 2180181 "$CATALOG_URL" -o "$ANDROID_CATALOG_PATH"
+          node scripts/android/prepare-catalog.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

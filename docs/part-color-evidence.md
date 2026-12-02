@@ -4,13 +4,13 @@
 
 BrickBuilder includes a deliberately reviewed, offline snapshot of actual
 Rebrickable element and official set/minifigure inventory observations,
-**2026-11-16**, version `2026-11-16.2`. Each element or inventory-part row names
+**2026-11-30**, version `2026-11-30.1`. Each element or inventory-part row names
 an exact Rebrickable part and color. Deduplicating these explicit pairs is
 evidence; taking the Cartesian product of the separate parts/colors catalogs
 would not be.
 
 Sources: [public downloads](https://rebrickable.com/downloads/) and
-[terms](https://rebrickable.com/terms/), reviewed 2026-11-16. Sections 5.1 and
+[terms](https://rebrickable.com/terms/), reviewed 2026-12-02. Sections 5.1 and
 5.3 permit catalog use in apps, including commercial apps, and identify the
 public downloads as the bulk-access alternative to the API. Both pages were
 fetched and checked again for this inventory extension, not inferred from the
@@ -26,10 +26,11 @@ No MOC data, site scraping, images, Studio resources, paid API or BrickLink
 store data is used. No endorsement by Rebrickable, LEGO or BrickLink is implied.
 The app's color picker includes the source, date, terms and limitations offline.
 
-The source hashes, byte sizes, schemas and row counts are pinned in
+The source files were refreshed from the public 2026-11-30 downloads. The source
+hashes, byte sizes, schemas and row counts are pinned in
 [`color-evidence-manifest.json`](../artifacts/brickbuilder-mobile/src/features/catalog/color-evidence-manifest.json).
-The compact gzip-in-`.bin` snapshot is **816,631 bytes**, SHA-256
-`2ccc4a16c1672dcbf7a3621f1b1b1b0ae8ff449bea1b6ac1cd1d8fbb6ce3e2e0`.
+The compact gzip-in-`.bin` snapshot is **817,149 bytes**, SHA-256
+`0ed60c67b974c2dcc61261c85cadbe5e5c8712ed4b42867d54ac36bc95409e01`.
 Its payload schema **2** contains explicitly named `ldParts`, `ldColors`,
 Rebrickable-keyed union `pairs`, and `pairsBySource` with independent
 `elements`, `setInventories` and `minifigInventories` maps. A pair may have
@@ -75,14 +76,10 @@ already linked by `inventories` to the `minifigs` table.
   identity is not required to show a known LDraw appearance. This snapshot
   claims Rebrickable observations, not independent BrickLink observations.
 - Unknown-color sentinel -1 is excluded, not offered as a real color.
-  One source element (`6121016`, part `21921pr0001`, RB color `19`) references
-  a part absent from the contemporaneous parts table; it is explicitly excluded
-  and recorded in the manifest. This exclusion is not silently counted as
-  valid coverage.
-- Inventory exclusions: **2 unknown-color rows**, **0 missing-part rows**,
-  and **52 rows** belonging to inventory `242240` (owner `5008864-1`,
-  version `1`), whose owner is absent from both official owner tables.
-  Those 52 rows are not classified as official set/minifigure evidence.
+- Inventory exclusions: **2 unknown-color rows** and **0 missing-part rows**.
+  The refreshed `inventories.csv` contains 39 inventory records without an
+  official set or minifigure owner; none of their rows is accepted as official
+  inventory evidence.
 
 ## Offline behavior and editing
 
@@ -120,41 +117,49 @@ whole. The editor also enforces this protection against stale callbacks.
 
 ## Measured coverage
 
-The complete union has **110,281 distinct observed pairs for 63,599
-Rebrickable parts**, **21,145 additional pairs** beyond elements alone.
+The complete union has **110,308 distinct observed pairs for 63,614
+Rebrickable parts**, **21,134 additional pairs** beyond elements alone.
 This is an observation count, not all-time color availability.
 
 | Source | Parts | Distinct pairs | Pairs absent from elements |
 | --- | ---: | ---: | ---: |
-| Elements (unchanged baseline) | 47,883 | 89,136 | 0 |
-| Official set inventories | 43,058 | 82,324 | 19,750 |
-| Official minifigure inventories | 22,694 | 27,598 | 1,605 |
+| Elements (current baseline) | 47,908 | 89,174 | 0 |
+| Official set inventories | 43,012 | 82,288 | 19,734 |
+| Official minifigure inventories | 22,749 | 27,661 | 1,604 |
 
-The two inventory gains overlap by **210 pairs**, so they must not simply
-be added. There are **1,490,589 accepted set rows** and **83,029 accepted
-minifigure rows** among **1,573,672 inventory-part rows**. The five original
-element/mapping source hashes are identical to the previous approved snapshot.
+The two inventory gains overlap by **204 pairs**, so they must not simply
+be added. There are **1,492,939 accepted set rows** and **83,189 accepted
+minifigure rows** among **1,576,130 inventory-part rows**. All nine source
+files are newly pinned in this snapshot.
 
-Measured against the **312 exact selectable IDs** in the expanded default
-library (including its retained compatibility reference):
+Measured against the **383 exact selectable IDs** in the expanded default
+library (including its retained compatibility reference), using the unchanged
+2026-11-30 observations:
 
 | Status | Elements only | Combined |
 | --- | ---: | ---: |
-| Unique part mapping, observations and at least one displayable color | 279 (89.42%) | **293 (93.91%)** |
-| Observations, but no safely displayable mapped colors | 0 | 0 |
+| Unique part mapping, observations and at least one displayable color | 326 (85.12%) | **342 (89.30%)** |
+| Observations, but no safely displayable mapped colors | 1 | 1 |
 | Ambiguous Rebrickable part mapping | 0 | 0 |
-| Unique part mapping but no observations | 21 | 7 |
-| No exact LDraw import mapping | 12 | 12 |
+| Unique part mapping but no observations | 23 | 7 |
+| No exact LDraw import mapping | 33 | 33 |
 
-The incremental gain is **14 exact IDs / 4.49 percentage points**, all from
+The incremental gain is **16 exact IDs / 4.18 percentage points**, all from
 set inventories: `24308a`, `3023a`, `3068a`, `3069a`, `3070a`, `3096-f1`,
-`36`, `3660d`, `3660e`, `4084b`, `422`, `911a`, `911b`, `u9651`.
+`36`, `3660d`, `3660e`, `4084b`, `422`, `6580d`, `911a`, `911b`, `u405`,
+`u9651`.
 Minifigure inventories add real pairs overall but **no additional covered
 default-library IDs** beyond the element baseline in this snapshot.
 
-Thus **19 IDs (6.09%) remain explicitly unknown**, without disabling those
-parts. The seven mapped IDs without observations are `5787`, `7246`, `7435`,
-`7523`, `7526`, `7880`, `7894`. The twelve unmapped IDs remain unchanged;
+The LDraw 2026-11 offline-library add-on introduced 14 additional selectable
+geometry roots. The coverage report includes them: eight have exact mappings
+and displayable observations already in the pinned snapshot, six have no exact
+mapping. No new BrickLink identity or color is inferred.
+
+Thus **40 IDs (10.44%) remain explicitly unknown**, without disabling those
+parts. One additional observed ID, `7830`, has no safely displayable mapped
+color. The seven mapped IDs without observations are `5787`, `7246`, `7435`,
+`7523`, `7526`, `7880`, `7894`. The 33 unmapped IDs remain explicitly listed;
 in particular `3023` does not borrow evidence from `3023a`.
 See the generated, exact per-ID report
 [`part-color-coverage.json`](../artifacts/brickbuilder-mobile/docs/part-color-coverage.json).
@@ -171,12 +176,12 @@ is a distinct physical part.
 # Deliberate maintenance only; never invoked by Android, Vite or app startup.
 python3 scripts/build-color-evidence.py \
   --directory generated-artifacts/color-evidence-sources \
-  --version 2026-11-16.2 --snapshot-date 2026-11-16 --download
+  --version 2026-11-30.1 --snapshot-date 2026-11-30 --download
 # Verify the downloaded hashes against the pinned manifest before approval.
 # Re-run without --download to reproduce from the same frozen source bytes.
 python3 scripts/build-color-evidence.py \
   --directory generated-artifacts/color-evidence-sources \
-  --version 2026-11-16.2 --snapshot-date 2026-11-16 --approve
+  --version 2026-11-30.1 --snapshot-date 2026-11-30 --approve
 python3 -m unittest scripts/test_color_evidence.py
 pnpm --filter @workspace/brickbuilder-mobile exec vitest run src/features/catalog
 python3 -m unittest discover -s scripts/android -p 'test_*.py'
