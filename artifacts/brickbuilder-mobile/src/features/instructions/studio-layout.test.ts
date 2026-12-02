@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -214,21 +213,3 @@ describe("source-preserving Studio layout edits", () => {
     expect(missing.instructions!.warnings).toHaveLength(1);
   });
 });
-
-// Local-only source audit; fixture data and generated IO never enter public assets.
-for (const filename of ["0_Schild_(1)_1794979647532.io", "0_ford_mxCopy_Copy-1_1794979736457.io"]) {
-  const path = new URL(`../../../../../attached_assets/${filename}`, import.meta.url);
-  it.skipIf(!existsSync(path))("preserves all entries while editing an available private Studio layout", () => {
-    const original = readZip(new Uint8Array(readFileSync(path)), { studioEncryption: true });
-    const doc = fixture(decode(original["model.ins"]));
-    const modelSource = decode(original["model.ldr"]);
-    doc.imported = { ...doc.imported!, ...parseLDraw(modelSource), sourceText: modelSource, originalBytes: Array.from(readFileSync(path)) };
-    doc.instructions = readStudioInstructions(decode(original["model.ins"]), sourceInstructionPlan(doc.imported));
-    const layout = doc.instructions.studioLayout!, view = inspectStudioLayout(layout), page = view.pages[0];
-    doc.instructions = updateInstructions(doc, { ...doc.instructions, studioLayout: editStudioLayout(layout, page.nodeId, "IsLocked", page.items[0].attributes.IsLocked === "True" ? "False" : "True") }).instructions;
-    const exported = readZip(exportIO(doc));
-    for (const [name, bytes] of Object.entries(original)) if (name !== "model.ins") expect(exported[name]).toEqual(bytes);
-    expect(exported["BrickBuilder/original/model.ins"]).toEqual(original["model.ins"]);
-    expect(parseLDraw(decode(exported["model.ldr"])).instances).toHaveLength(doc.imported.instances.length);
-  });
-}

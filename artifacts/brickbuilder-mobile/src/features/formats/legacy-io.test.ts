@@ -1,12 +1,5 @@
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { builderDatabase } from '@/storage/database';
-import { importIO } from './io/import';
+import { describe, expect, it } from 'vitest';
 import { crc32, readZip, writeZip } from './zip';
-import { getImportPartFailures } from './import-failures';
-import manifest from './geometry-manifest.json';
 
 // Self-authored text fixtures encrypted by the independent Info-ZIP CLI.
 // No private Studio resources or uploaded models are included here.
@@ -54,30 +47,4 @@ describe('legacy Studio ZIP compatibility and bounds', () => {
     }
     expect(() => readZip(bytes, options)).toThrow(/Größe/);
   });
-});
-
-const reference = new URL('../../../../../attached_assets/40649-size_1793502923137.io', import.meta.url);
-describe.skipIf(!existsSync(reference))('private encrypted Studio regression (local fixture only)', () => {
-  beforeEach(async () => {
-    await builderDatabase.open();
-    const bytes = await readFile(new URL(`../../../public/${manifest.url}`, import.meta.url));
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(bytes))));
-  });
-  afterEach(async () => {
-    vi.unstubAllGlobals();
-    await builderDatabase.delete();
-  });
-  it('opens the uploaded 122-entry archive and reports unavailable parts without discarding original data', async () => {
-    const bytes = new Uint8Array(await readFile(reference));
-    const doc = await importIO(bytes, '40649-size.io');
-    const model = doc.imported!;
-    expect(model.instances).toHaveLength(8590);
-    expect(new Set(model.instances.map(instance => instance.reference.toLowerCase())).size).toBe(517);
-    expect(model.instances.some(instance => instance.part.status === 'resolved')).toBe(true);
-    const failures = getImportPartFailures(model);
-    expect(failures.length).toBeGreaterThan(0);
-    expect(failures.every(part => part.ldrawId.length > 0 && part.count > 0)).toBe(true);
-    const digest = (input: Uint8Array) => createHash('sha256').update(input).digest('hex');
-    expect(digest(Uint8Array.from(model.originalBytes))).toBe(digest(bytes));
-  }, 20000);
 });

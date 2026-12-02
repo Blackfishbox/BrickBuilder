@@ -1,6 +1,9 @@
-import { DirectionalLight, HemisphereLight } from "three";
+import { Color, DirectionalLight, HemisphereLight } from "three";
 import { expect, it } from "vitest";
-import { BUILDER_LIGHTING, createBuilderLighting, INSTRUCTION_LIGHTING, softwareLightIntensity, THUMBNAIL_LIGHTING } from "./lighting";
+import {
+  BUILDER_LIGHTING, createBuilderLighting, INSTRUCTION_LIGHTING, softwareLightIntensity,
+  STUDIO_DARK_PART_LIFT, studioDarkPartGain, THUMBNAIL_LIGHTING,
+} from "./lighting";
 
 it("uses stronger neutral fill in the builder without losing directional light", () => {
   const lights = createBuilderLighting();
@@ -31,4 +34,24 @@ it("brightens software-rendered shadows without bleaching source colors", () => 
   }
   expect(softwareLightIntensity(0)).toBe(0.74);
   expect(softwareLightIntensity(1)).toBe(1);
+});
+
+it("lifts only near-black Studio surfaces while retaining their hue and all brighter colors", () => {
+  const black = new Color("#1B2A34");
+  const gain = studioDarkPartGain(black.r, black.g, black.b);
+  expect(gain).toBe(STUDIO_DARK_PART_LIFT.gain);
+  const lifted = black.clone().multiplyScalar(gain);
+  expect(lifted.r / black.r).toBeCloseTo(lifted.g / black.g, 8);
+  expect(lifted.g / black.g).toBeCloseTo(lifted.b / black.b, 8);
+  expect(studioDarkPartGain(0, 0, 0)).toBe(1);
+  expect(studioDarkPartGain(1, 1, 1)).toBe(1);
+  const red = new Color("#ff0000");
+  expect(studioDarkPartGain(red.r, red.g, red.b)).toBe(1);
+  const darkGreen = new Color("#00451A");
+  expect(studioDarkPartGain(darkGreen.r, darkGreen.g, darkGreen.b)).toBe(STUDIO_DARK_PART_LIFT.gain);
+  const liftedGreen = darkGreen.clone().multiplyScalar(STUDIO_DARK_PART_LIFT.gain);
+  expect(liftedGreen.g / darkGreen.g).toBeCloseTo(liftedGreen.b / darkGreen.b, 8);
+  expect(liftedGreen.getHex()).not.toBe(0xffffff);
+  expect(lifted.getHex()).not.toBe(black.getHex());
+  expect(lifted.getHex()).not.toBe(0xffffff);
 });

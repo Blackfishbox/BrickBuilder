@@ -11,7 +11,7 @@ import {
   instructionColorLabel, instructionPartGroups, instructionStepNumber, type InstructionPart,
 } from "./parts";
 import { instructionPartImage } from "./part-images";
-import { studioPartImage } from "./studio-parts-image";
+import { studioPartImage, studioPartRasterSize } from "./studio-parts-image";
 import { exportInstructionCalloutImage, instructionHighlightIds } from "./callouts";
 import { renderInstructionImage, type InstructionImageRenderer } from "./render";
 import { createExportInstructionRenderer } from "./export-renderer";
@@ -642,7 +642,7 @@ async function renderNativeCallouts(
       fitImage(await renderInstructionImage(renderer, new Set(visible), studioCalloutStep(document, renderStep, [...visible]), highlightIds,
         imageRect[2] / imageRect[3], [],
         studioFrameHeight(orientation?.attributes ?? preview?.attributes, imageRect[3], pdf.internal.pageSize.getHeight()),
-        { transparentBackground: true, studioEdges: true, silhouetteHighlight: true,
+        { transparentBackground: true, studioEdges: true, studioDarkPartLift: true, silhouetteHighlight: true,
           highlightNewParts: highlight, fadePreviousParts }),
         ...imageRect, pdf, renderStep !== calloutStep);
       if (showNumber) renderStepNumber(pdf, index + 1,
@@ -791,7 +791,8 @@ async function renderStudioPartList(
     const cell = studioPartCellLayout(cellX, cellY, cellWidth, rowHeight, 1, colorLines.length,
       countFontSize, labelFontSize);
     try {
-      const image = await renderPart(document, entry, signal ?? new AbortController().signal);
+      const image = await renderPart(document, entry, signal ?? new AbortController().signal,
+        studioPartRasterSize(cell.imageSize, cell.imageSize));
       signal?.throwIfAborted();
       fitImage(image, cell.imageX, cell.imageY, cell.imageSize, cell.imageSize, pdf);
     } catch {
@@ -1005,7 +1006,7 @@ export async function exportStudioLayoutPdfChunks(
         await drawInstructionOverviewModel(pdf, renderer,
           new Set([...document.bricks.map(part => part.id), ...(document.imported?.instances.map(part => part.id) ?? [])]),
           [left + 5, top + 5, Math.max(10, contentWidth - 10), Math.max(10, contentHeight - 10)],
-          options.signal);
+          options.signal, true);
         options.onProgress?.(pageIndex + 1, progressTotal);
         await yieldPdfExecution();
         continue;
@@ -1166,7 +1167,7 @@ export async function exportStudioLayoutPdfChunks(
             ? studioCalloutStep(document, cameraStep, [...visible], scope) : cameraStep;
           const data = await renderInstructionImage(renderer, visible, renderStep, highlightIds, modelWidth / modelHeight,
             modelArrows, step.camera ? undefined : studioFrameHeight(modelPreview?.attributes, modelHeight, pageHeight),
-            { silhouetteHighlight: true, studioEdges: true,
+            { silhouetteHighlight: true, studioEdges: true, studioDarkPartLift: true,
               highlightNewParts: highlightEnabled, fadePreviousParts: fadeEnabled,
               ...(nativeCallouts.length ? { onPartBounds: (bounds: ProjectedPartBounds) => { projectedParts = bounds; } } : {}) });
           const info = pdf.getImageProperties(data);

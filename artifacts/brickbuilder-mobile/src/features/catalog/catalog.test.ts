@@ -10,7 +10,6 @@ import { parseLDraw } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { createEmptyDocument, normalizeDocument } from "../editor/model";
 import { importInternal, exportInternal } from "../formats/internal/adapter";
-import { readZip } from "../formats/zip";
 
 function fixture(): CatalogData {
   return {
@@ -124,7 +123,7 @@ describe("complete catalog semantics", () => {
 });
 const fullPath = new URL("../../../../../generated-artifacts/android-inputs/catalog.bin", import.meta.url);
 describe.skipIf(!existsSync(fullPath))("complete approved source snapshot", () => {
-  it("validates every published row, pinned digest, full coverage and supplied IO references", () => {
+  it("validates every published row, pinned digest, full coverage and mapping evidence", () => {
     const bytes = new Uint8Array(readFileSync(fullPath));
     expect(bytes.length).toBe(catalogManifest.bytes);
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(catalogManifest.sha256);
@@ -142,20 +141,6 @@ describe.skipIf(!existsSync(fullPath))("complete approved source snapshot", () =
     expect(resolvePartMapping("3001.dat").status).toBe("confirmed");
     expect(resolveColor("14")?.brickLinkId).toBe(3);
     expect(resolveColor("288")?.brickLinkId).toBe(80);
-    for (const filename of ["Schild_(1)_1793518004611.io", "40649-size_1793502923137.io", "ford_mxCopy_Copy-1_1793477649199.io"]) {
-      const path = new URL(`../../../../../attached_assets/${filename}`, import.meta.url);
-      if (!existsSync(path)) continue;
-      const entry = readZip(new Uint8Array(readFileSync(path)), { names: ["model.ldr"], studioEncryption: true })["model.ldr"];
-      const parsed = parseLDraw(new TextDecoder().decode(entry));
-      const original = JSON.stringify(parsed.instances.map(i => [i.reference, i.matrix, i.colorCode]));
-      const model: ImportedModel = { version: 1, format: "io", sourceName: filename, sourceText: new TextDecoder().decode(entry),
-        originalBytes: [0], ...parsed, resources: {}, legalDocuments: [] };
-      const mapped = refreshedCatalogModel(model);
-      expect(JSON.stringify(mapped.instances.map(i => [i.reference, i.matrix, i.colorCode]))).toBe(original);
-      expect(mapped.instances.every(i => i.part.mapping)).toBe(true);
-      const reopened = importInternal(exportInternal({ ...createEmptyDocument(), imported: mapped })).imported!;
-      expect(reopened.instances.map(i => i.part)).toEqual(mapped.instances.map(i => i.part));
-    }
     console.info("Reviewed catalog coverage", index.coverage);
   });
 });

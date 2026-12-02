@@ -8,6 +8,7 @@ export class ProviderError extends Error {
 }
 type Entry = { bytes: Uint8Array; hash: string; snapshot: string };
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const archivePartPath = /^(?:parts|p)\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\.dat$/;
 
 /** Shared single-flight provider. Client cancellation never cancels another client's request. */
 export class LDrawProvider {
@@ -18,7 +19,11 @@ export class LDrawProvider {
   private cacheBytes = 0;
   private cooldown = 0;
   private liveRequests: number[] = [];
-  private archive?: Promise<{ root: string; snapshot: string; files: Record<string, string> }>;
+  private archive?: Promise<{
+    root: string;
+    snapshot: string;
+    files: Record<string, { path: string; hash: string }>;
+  }>;
   constructor(private fetcher: typeof fetch = fetch, private archivePath?: string) {}
 
   get(raw: string): Promise<Entry> {
@@ -50,24 +55,38 @@ export class LDrawProvider {
 
   private async load(path: string): Promise<Entry> {
     if (this.archivePath) {
+      if (!(LEGAL_PATHS as readonly string[]).includes(path) && !archivePartPath.test(path)) {
+        throw new ProviderError(400, "Nicht freigegebener LDraw-Pfad.");
+      }
       this.archive ??= (async () => {
         const root = await realpath(this.archivePath!);
         const manifestPath = resolve(root, "manifest.json");
         if ((await stat(manifestPath)).size > 12 * 1024 * 1024) throw new Error("Archive manifest too large");
         const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
         if (manifest.version !== 1 || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
-            !manifest.files || typeof manifest.files !== "object") throw new Error("Invalid approved archive");
-        return { root, snapshot: `official-archive-sha256:${manifest.sha256}`, files: manifest.files };
+            !manifest.files || typeof manifest.files !== "object" || Array.isArray(manifest.files)) {
+          throw new Error("Invalid approved archive");
+        }
+        const files: Record<string, { path: string; hash: string }> = Object.create(null);
+        for (const [relativePath, hash] of Object.entries(manifest.files)) {
+          const safePath = normalizePath(relativePath);
+          if (safePath !== relativePath || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) {
+            throw new Error("Invalid approved archive file entry");
+          }
+          files[safePath] = { path: safePath, hash };
+        }
+        return { root, snapshot: `official-archive-sha256:${manifest.sha256}`, files };
       })();
       const archive = await this.archive;
-      const hash = archive.files[path];
-      if (!hash) throw new ProviderError(404, "Datei fehlt im freigegebenen Archiv.", 3600);
-      const location = await realpath(resolve(archive.root, path));
+      const file = archive.files[path];
+      if (!file) throw new ProviderError(404, "Datei fehlt im freigegebenen Archiv.", 3600);
+      const location = await realpath(resolve(archive.root, file.path));
       if (!location.startsWith(archive.root + sep) || (await stat(location)).size > 2 * 1024 * 1024) throw new Error("Unsafe archive file");
+      // Manifest paths are normalized at load time; realpath containment rejects archive symlinks before reading.
       const bytes = await readFile(location);
-      if (sha(bytes) !== hash) throw new Error("Approved archive file changed");
+      if (sha(bytes) !== file.hash) throw new Error("Approved archive file changed");
       this.validate(path, bytes);
-      return { bytes, hash, snapshot: archive.snapshot };
+      return { bytes, hash: file.hash, snapshot: archive.snapshot };
     }
     // Never turn a large model into thousands of upstream requests.
     const now = Date.now();

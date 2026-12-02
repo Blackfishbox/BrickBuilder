@@ -6,7 +6,6 @@ import { COLORS, resolveColor } from "./colors";
 import { LDRAW_COLOR_ROWS, LDRAW_COLOR_SNAPSHOT } from "./ldraw-palette";
 import { refreshModelColors } from "./model-colors";
 import { parseLDraw } from "./ldraw/parser";
-import { readZip } from "./zip";
 import type { ImportedModel } from "./types";
 import type { LibraryFile } from "../parts/types";
 import { normalizeDocument } from "../editor/model";
@@ -135,17 +134,4 @@ describe("offline LDraw import colors", () => {
     // Includes the brighter neutral fill approved for model/instruction views.
     expect((hemi.intensity + sun.intensity) / Math.PI).toBeCloseTo(1.17);
   });
-});
-
-const reference = new URL("../../../../../attached_assets/40649-size_1793502923137.io", import.meta.url);
-it.skipIf(!existsSync(reference))("recognizes all standard colors of the private encrypted reference without guessing two Studio-only IDs", async () => {
-  const bytes = new Uint8Array(await readFile(reference));
-  const source = new TextDecoder().decode(readZip(bytes, { names: ["model.ldr"], studioEncryption: true })["model.ldr"]);
-  const model = modelFor(source);
-  refreshModelColors(model);
-  expect(model.instances).toHaveLength(8590);
-  expect(new Set(model.instances.map(instance => instance.colorCode)).size).toBe(51);
-  expect(new Set(model.instances.filter(instance => instance.color).map(instance => instance.colorCode)).size).toBe(49);
-  expect(model.issues.filter(issue => issue.code === "missing-color").map(issue => issue.reference).sort())
-    .toEqual(["1009006", "1009007"]);
 });

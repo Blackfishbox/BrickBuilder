@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builderDatabase } from "@/storage/database";
@@ -16,8 +15,6 @@ const encode = (s: string) => new TextEncoder().encode(s);
 const ref = (name: string, color = "16") => `1 ${color} 10 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
 const assembly = `0 FILE group.dat\n0 CustomBrick\n${ref("11211.dat")}\n${ref("11211.dat", "14")}`;
 const source = encode(ref("group.dat", "4"));
-const reference = new URL("../../../../../../attached_assets/MOC-217408_sebbl_31120_raised_base_MOC_studio_template_v1.0_1794981015703.io", import.meta.url);
-
 describe("large Studio archives with project-owned reference assemblies", () => {
   beforeEach(async () => {
     await builderDatabase.open();
@@ -163,21 +160,4 @@ describe("large Studio archives with project-owned reference assemblies", () => 
     expect((await importIO(output, "edited.io", { online: false })).imported!.instances).toHaveLength(2);
   });
 
-  it.skipIf(!existsSync(reference))("imports all 356 references from the private 382-entry uploaded template", async () => {
-    const bytes = new Uint8Array(await readFile(reference));
-    const doc = await importIO(bytes, "private-template.io", { online: false });
-    const model = doc.imported!;
-    expect(model.instances).toHaveLength(356);
-    expect(model.instances.every(i => !i.reference.toLowerCase().startsWith("mf2e6"))).toBe(true);
-    expect(model.instances.filter(i => i.part.status !== "resolved").map(i => i.reference)).toEqual([]);
-    for (const instance of model.instances.filter(i => i.part.status === "resolved")) {
-      expect(compilePart(model, instance.reference, instance.colorCode).some(surface => surface.positions.length)).toBe(true);
-    }
-    expect(exportIO(doc)).toEqual(bytes);
-    expect(importInternal(exportInternal(doc)).imported!.instances).toHaveLength(356);
-    model.instances[0].matrix[3] += 20; model.edited = true;
-    const output = await importIO(exportIO(doc), "edited-template.io", { online: false });
-    expect(output.imported!.instances).toHaveLength(356);
-    expect(output.imported!.instances[0].matrix).toEqual(model.instances[0].matrix);
-  }, 30_000);
 });

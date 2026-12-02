@@ -82,14 +82,7 @@ provenance changed; this refresh does not claim a visible color improvement.
 
 ## Verified scope and remaining gaps
 
-The private encrypted model contains 51 effective source color codes. Of these,
-49 now resolve through the official table. Codes `1009006` and `1009007` are not
-defined in the reviewed configuration or in that model's `!COLOUR` declarations;
-they remain explicitly reported with magenta warning geometry rather than
-being assigned a guessed color.
-
-Automated tests cover RGB values, alpha, direct colors, inherited submodel and
-subpart colors, fixed multicolor surfaces, Three.js material construction,
-saved-project reopening and the actual private model when locally available.
-Arbitrary custom `!COLOUR` declarations and physical Android/Studio visual
-matching are not claimed.
+Automated synthetic tests cover RGB values, alpha, direct colors, inherited
+submodel and subpart colors, fixed multicolor surfaces, Three.js material
+construction and saved-project reopening. Arbitrary custom `!COLOUR`
+declarations and physical Android/Studio visual matching are not claimed.

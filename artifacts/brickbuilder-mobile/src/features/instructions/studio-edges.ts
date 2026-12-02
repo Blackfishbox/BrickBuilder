@@ -1,7 +1,49 @@
-import { Group, Mesh, ShaderMaterial } from "three";
+import { Group, Mesh, MeshLambertMaterial, ShaderMaterial } from "three";
+import { STUDIO_DARK_PART_LIFT } from "../engine/lighting";
 import { setWideLineResolution } from "../engine/wide-lines";
 
 /** Studio-style contrast: pale edges on black, dark edges on other plastics. */
+export function configureStudioPartLighting(root: Group, enabled = true): void {
+  root.traverse(object => {
+    if (!(object instanceof Mesh)) return;
+    for (const candidate of Array.isArray(object.material) ? object.material : [object.material]) {
+      if (!(candidate instanceof MeshLambertMaterial) || candidate.userData.studioDarkPartLift) continue;
+      candidate.userData.studioDarkPartLift = true;
+      const studioDarkPartLiftEnabled = { value: enabled };
+      candidate.userData.studioDarkPartLiftEnabled = studioDarkPartLiftEnabled;
+      const compile = candidate.onBeforeCompile;
+      candidate.onBeforeCompile = (shader, renderer) => {
+        compile.call(candidate, shader, renderer);
+        shader.uniforms.studioDarkPartLiftEnabled = studioDarkPartLiftEnabled;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <common>", "#include <common>\nuniform bool studioDarkPartLiftEnabled;",
+        ).replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          float studioPartLuminance = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          if (studioDarkPartLiftEnabled && studioPartLuminance > 0.0 &&
+              studioPartLuminance < ${STUDIO_DARK_PART_LIFT.maximumLinearLuminance}) {
+            diffuseColor.rgb *= ${STUDIO_DARK_PART_LIFT.gain};
+          }`,
+        );
+      };
+      const cacheKey = candidate.customProgramCacheKey.bind(candidate);
+      candidate.customProgramCacheKey = () => `${cacheKey()}|studio-dark-part-lift-v1`;
+      candidate.needsUpdate = true;
+    }
+  });
+}
+
+export function setStudioPartLighting(root: Group, enabled: boolean): void {
+  root.traverse(object => {
+    if (!(object instanceof Mesh)) return;
+    for (const candidate of Array.isArray(object.material) ? object.material : [object.material]) {
+      const uniform = candidate.userData.studioDarkPartLiftEnabled as { value: boolean } | undefined;
+      if (uniform) uniform.value = enabled;
+    }
+  });
+}
+
 export function configureStudioEdges(root: Group, width: number, height: number, enabled = true): void {
   root.traverse(object => {
     if (!(object instanceof Mesh) || !object.userData.isWideEdgeMesh ||

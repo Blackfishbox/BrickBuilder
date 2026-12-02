@@ -13,7 +13,7 @@ import { applyPdfStepCamera, fitStudioCamera, setPdfDefaultCamera, studioRenderS
 import { NORMAL_EDGE_CONTRAST } from "../engine/wide-lines";
 import { drawStudioModelArrows, studioModelArrowPoints, type StudioModelArrow } from "./studio-objects";
 import { drawHighlightSilhouette } from "./silhouette";
-import { softwareLightIntensity } from "../engine/lighting";
+import { softwareLightIntensity, studioDarkPartGain } from "../engine/lighting";
 
 const MAX_TRIANGLES = 120_000;
 function documentCanvas(width: number, height: number): HTMLCanvasElement {
@@ -176,6 +176,7 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
           normal.copy(b).sub(a).cross(vertex.copy(c).sub(a)).normalize();
           const shade = softwareLightIntensity(normal.dot(light));
           color.set(face.color);
+          if (style?.studioDarkPartLift) color.multiplyScalar(studioDarkPartGain(color.r, color.g, color.b));
           if (highlightIds !== undefined && !style?.preserveColors &&
             (style?.fadePreviousParts ?? true) && !highlightIds.has(face.id)) instructionDisplayColor(color, false);
           a.project(camera); b.project(camera); c.project(camera);

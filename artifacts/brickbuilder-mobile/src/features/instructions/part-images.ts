@@ -25,7 +25,7 @@ const queue = new ThumbnailQueue<Input>(async ({ document: doc, entry: item, stu
       if (isolated.imported && item.kind === "imported") {
         try {
           return renderThumbnail(isolated.imported, item.part.colorCode,
-            studio ? configureStudioEdges : undefined, size);
+            studio ? configureStudioEdges : undefined, size, studio);
         }
         catch { currentSignal.throwIfAborted(); }
       }
@@ -37,7 +37,8 @@ const queue = new ThumbnailQueue<Input>(async ({ document: doc, entry: item, stu
         return renderer.image(new Set([item.part.id]), { id: "part", title: "", notes: "", partIds: [item.part.id],
           ...(studio ? { camera: { theta: Math.atan2(x, z), phi: Math.acos(y / Math.hypot(x, y, z)),
             distance: 1, referenceDistance: 1, target: [0, 0, 0], referenceTarget: [0, 0, 0] } } : {}) },
-          undefined, undefined, undefined, undefined, studio ? { studioEdges: true, transparentBackground: true } : undefined);
+          undefined, undefined, undefined, undefined,
+          studio ? { studioEdges: true, studioDarkPartLift: true, transparentBackground: true } : undefined);
       } finally { renderer.dispose(); }
 }, 4 * 1024 * 1024, 128);
 

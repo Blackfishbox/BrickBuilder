@@ -7,6 +7,7 @@ import type { ImportedModel } from "../../formats/types";
 import { reuseGeometryCache } from "../../engine/ldraw-geometry";
 import { THUMBNAIL_LIGHTING } from "../../engine/lighting";
 import { PART_PREVIEW_DIRECTION } from "./camera";
+import { configureStudioPartLighting } from "../../instructions/studio-edges";
 
 let renderer: WebGLRenderer | undefined;
 let idle: ReturnType<typeof setTimeout> | undefined;
@@ -42,6 +43,7 @@ export function renderThumbnail(
   model: ImportedModel, colorCode: string,
   configureEdges: (root: Group, width: number, height: number) => void = configureThumbnailEdges,
   size = DEFAULT_RENDER_SIZE,
+  studio = false,
 ): string {
   if (idle) clearTimeout(idle);
   if (Date.now() < unavailableUntil) throw new Error("3D-Vorschau derzeit nicht verfügbar.");
@@ -56,6 +58,7 @@ export function renderThumbnail(
     reuseGeometryCache(model, colored);
     const group = createImportedGroup(colored);
     try {
+      if (studio) configureStudioPartLighting(group);
       configureEdges(group, size.width, size.height);
       const bounds = new Box3().setFromObject(group);
       if (bounds.isEmpty()) throw new Error("Keine Vorschaugeometrie.");

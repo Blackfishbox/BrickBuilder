@@ -2,7 +2,7 @@ import type { jsPDF } from "jspdf";
 import type { BuilderDocument } from "../editor/model";
 import { translate, type Locale } from "../../i18n/messages";
 import { instructionColorLabel, instructionPartGroups, type InstructionPart } from "./parts";
-import { studioPartImage } from "./studio-parts-image";
+import { studioPartImage, studioPartRasterSize } from "./studio-parts-image";
 import type { InstructionPartImageSize } from "./part-images";
 import { partProjectedSize } from "./part-projection";
 import { studioChildren, type StudioRect } from "./studio-objects";
@@ -56,28 +56,7 @@ function imageDimensions(document: BuilderDocument, part: InstructionPart, scale
   return [20 * scale, 16 * scale];
 }
 
-const STUDIO_BOM_IMAGE_DPI = 300;
-const STUDIO_BOM_MAX_IMAGE_EDGE = 1536;
-const STUDIO_BOM_MAX_IMAGE_PIXELS = 2_000_000;
-
-export function studioBomRasterSize(widthMm: number, heightMm: number): InstructionPartImageSize {
-  const scale = Math.min(
-    STUDIO_BOM_IMAGE_DPI / 25.4,
-    STUDIO_BOM_MAX_IMAGE_EDGE / Math.max(widthMm, heightMm),
-    Math.sqrt(STUDIO_BOM_MAX_IMAGE_PIXELS / (widthMm * heightMm)),
-  );
-  let width = Math.max(1, Math.ceil(widthMm * scale));
-  let height = Math.max(1, Math.ceil(heightMm * scale));
-  if (width * height > STUDIO_BOM_MAX_IMAGE_PIXELS) {
-    const correction = Math.sqrt(STUDIO_BOM_MAX_IMAGE_PIXELS / (width * height));
-    width = Math.max(1, Math.floor(width * correction));
-    height = Math.max(1, Math.floor(height * correction));
-  }
-  return {
-    width,
-    height,
-  };
-}
+export const studioBomRasterSize = studioPartRasterSize;
 
 function rgb(raw: string | undefined): [number, number, number] | undefined {
   const values = raw?.split(":").map(Number);

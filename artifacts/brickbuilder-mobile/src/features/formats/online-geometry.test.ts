@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { URL as FileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Resvg } from "@resvg/resvg-js";
@@ -443,38 +442,4 @@ describe("approved recursive acquisition", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("Timeout", "TimeoutError"); }));
     await expect(new OnlineGeometry({}).get("parts/timeout-fixture.dat")).rejects.toThrow(/Timeout/);
   });
-});
-
-const privateModel = new FileURL("../../../../../attached_assets/40649-size_1793502923137.io", import.meta.url);
-const archiveDir = new FileURL("../../../../../generated-artifacts/ldraw-approved/", import.meta.url);
-describe.skipIf(!existsSync(privateModel) || !existsSync(new FileURL("manifest.json", archiveDir)))("private approved-archive coverage", () => {
-  it("measures complete compilable closures and preserves all 8,590 external instances", async () => {
-    // Use the real approved raw archive bytes, not invented geometry or catalog mappings.
-    const archive = JSON.parse(await readFile(new FileURL("manifest.json", archiveDir), "utf8"));
-    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-      if (String(input).includes(manifest.url)) return new Response(snapshotBytes);
-      const path = new URL(input, "https://test.invalid").searchParams.get("path")!;
-      if (!archive.files[path]) return new Response("", { status: 404 });
-      return sourceResponse(new Uint8Array(await readFile(new FileURL(path, archiveDir))), `official-archive-sha256:${archive.sha256}`);
-    }));
-    const bytes = new Uint8Array(await readFile(privateModel));
-    const doc = await importIO(bytes, "reference.io", { retry: true });
-    const model = doc.imported!;
-    expect(model.instances).toHaveLength(8590);
-    expect(new Set(model.instances.map(i => i.reference.toLowerCase())).size).toBe(517);
-    const resolved = model.instances.filter(i => i.part.status === "resolved");
-    const failures = getImportPartFailures(model);
-    expect(new Set(resolved.map(i => i.reference.toLowerCase())).size).toBeGreaterThan(400);
-    expect(await hashBytes(Uint8Array.from(model.originalBytes))).toBe(await hashBytes(bytes));
-    // Printed counts are evidence, not a promise of universal Studio compatibility.
-    console.info(JSON.stringify({ referenceCoverage: {
-      instances: model.instances.length, resolvedInstances: resolved.length,
-      resolvedReferences: new Set(resolved.map(i => i.reference.toLowerCase())).size,
-      missingReferences: failures.map(f => ({ reference: f.reference, count: f.count, reason: f.reasons[0] })),
-      resources: Object.keys(model.resources).length,
-    } }));
-    await saveProject(doc);
-    vi.stubGlobal("fetch", vi.fn(() => { throw new Error("offline"); }));
-    expect((await loadProject(doc.id))!.imported!.instances.filter(i => i.part.status === "resolved")).toHaveLength(resolved.length);
-  }, 120000);
 });

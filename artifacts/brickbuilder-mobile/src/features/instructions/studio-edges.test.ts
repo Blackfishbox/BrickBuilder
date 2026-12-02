@@ -1,7 +1,29 @@
 import { expect, it } from "vitest";
-import { BufferGeometry, Group, Mesh } from "three";
+import { BufferGeometry, Group, Mesh, MeshLambertMaterial } from "three";
 import { wideLineMaterial } from "../engine/wide-lines";
-import { configureStudioEdges } from "./studio-edges";
+import { configureStudioEdges, configureStudioPartLighting } from "./studio-edges";
+
+it("lifts only dark imported surfaces through the Studio WebGL shader", () => {
+  const material = new MeshLambertMaterial();
+  const mesh = new Mesh(new BufferGeometry(), material);
+  const root = new Group().add(mesh);
+  try {
+    configureStudioPartLighting(root);
+    const shader = {
+      uniforms: {},
+      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <colorspace_fragment>",
+    };
+    material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.fragmentShader).toContain("uniform bool studioDarkPartLiftEnabled");
+    expect(shader.fragmentShader).toContain("studioPartLuminance > 0.0");
+    expect(shader.fragmentShader).toContain("studioPartLuminance < 0.08");
+    expect(shader.fragmentShader).toContain("diffuseColor.rgb *= 1.45");
+    expect(shader.fragmentShader.indexOf("studioPartLuminance"))
+      .toBeGreaterThan(shader.fragmentShader.indexOf("#include <color_fragment>"));
+    configureStudioPartLighting(root);
+    expect(material.customProgramCacheKey()).toContain("studio-dark-part-lift-v1");
+  } finally { material.dispose(); mesh.geometry.dispose(); }
+});
 
 it("inserts Studio contrast into the real edge shader before color output, only once", () => {
   const material = wideLineMaterial();

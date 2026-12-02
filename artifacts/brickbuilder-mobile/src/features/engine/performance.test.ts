@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { Color, InstancedBufferGeometry, InstancedMesh, LineSegments, Mesh, SRGBColorSpace } from "three";
 import type { ImportedModel } from "../formats/types";
@@ -10,7 +9,6 @@ import { InstanceIndex } from "./instance-index";
 import { prepareGeometry } from "./prepare-geometry";
 import { createSoftwareScene, SOFTWARE_TRIANGLE_BUDGET } from "./software-scene";
 import { importIO } from "../formats/io/import";
-import { hashBytes } from "../formats/online-geometry";
 import { builderDatabase } from "@/storage/database";
 
 function fixture(count = 1): ImportedModel {
@@ -207,8 +205,6 @@ describe("bounded large-model rendering", () => {
   });
 });
 
-const privateReference = new URL("../../../../../attached_assets/40649-size_1793502923137.io", import.meta.url);
-
 const largeModelPath = process.env.BRICKBUILDER_LARGE_IO;
 it.skipIf(!largeModelPath)("keeps every resolved triangle of a local Studio model within the Android graphics budget", async () => {
   const base = process.env.BRICKBUILDER_BENCH_URL;
@@ -221,20 +217,16 @@ it.skipIf(!largeModelPath)("keeps every resolved triangle of a local Studio mode
   await builderDatabase.open();
   try {
     const bytes = new Uint8Array(await readFile(largeModelPath!));
-    const model = (await importIO(bytes, "private-reference.io", { online: !!base })).imported!;
+    const model = (await importIO(bytes, "large-local.io", { online: !!base })).imported!;
     const counts = new Map<string, number>();
     for (const part of model.instances) {
       if (part.part.status === "resolved") counts.set(part.reference, (counts.get(part.reference) ?? 0) + 1);
     }
-    let segments = 0, repeatedSegments = 0, faces = 0, uniqueFaceBytes = 0;
+    let faces = 0;
     for (const [reference, count] of counts) {
       const surfaces = compilePart(model, reference, "16");
-      const partSegments = visibleEdgeCount(surfaces);
-      segments += partSegments;
-      repeatedSegments += partSegments * count;
       for (const surface of surfaces) {
         faces += surface.positions.length / 9 * count;
-        uniqueFaceBytes += surface.positions.byteLength + surface.normals.byteLength;
       }
     }
     const budget = 32 * 1024 * 1024;
@@ -248,62 +240,7 @@ it.skipIf(!largeModelPath)("keeps every resolved triangle of a local Studio mode
         expect(drawnFaces(group)).toBe(faces);
         expect(stats.bufferBytes).toBeLessThanOrEqual(budget);
         expect(new InstanceIndex(group, model, budget).records.size).toBe(model.instances.length);
-        console.info({ viewport, parts: model.instances.length, resolved, unique: counts.size, faces, uniqueFaceBytes, segments, repeatedSegments,
-          ...stats, ...importedSceneDetail(group) });
       } finally { disposeImportedScene(group); }
     }
   } finally { await builderDatabase.delete(); }
 }, 240000);
-
-describe.skipIf(!process.env.BRICKBUILDER_BENCH_URL || !existsSync(privateReference))("private reference performance", () => {
-  it("measures the real encrypted 8,590-instance IO model with verified archive geometry", async () => {
-    const nativeFetch = globalThis.fetch;
-    vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) =>
-      nativeFetch(new URL(String(input), process.env.BRICKBUILDER_BENCH_URL), init));
-    await builderDatabase.open();
-    try {
-      const bytes = new Uint8Array(await readFile(privateReference));
-      const document = await importIO(bytes, "private-reference.io", { retry: true });
-      const model = document.imported!;
-      expect(model.instances).toHaveLength(8590);
-      expect(model.originalBytes).toHaveLength(bytes.length);
-      const start = performance.now();
-      const root = await createImportedGroupAsync(model);
-      const stats = measureImportedScene(root);
-      const resolved = model.instances.filter(instance => instance.part.status === "resolved");
-      const legacyBatches = new Map<string, typeof resolved>();
-      for (const instance of resolved) {
-        const key = `${instance.reference.toLowerCase()}|${instance.colorCode}`;
-        const batch = legacyBatches.get(key) ?? [];
-        batch.push(instance); legacyBatches.set(key, batch);
-      }
-      let previousDrawObjects = 0, previousBufferBytes = 0, renderedTriangles = 0;
-      for (const instances of legacyBatches.values()) {
-        const surfaces = compilePart(model, instances[0].reference, instances[0].colorCode);
-        const paints = new Map<string, { vertices: number; edges: number }>();
-        for (const surface of surfaces) {
-          const paint = paints.get(surface.colorCode) ?? { vertices: 0, edges: 0 };
-          paint.vertices += surface.positions.length; paint.edges += surface.edges.length;
-          paints.set(surface.colorCode, paint);
-        }
-        for (const paint of paints.values()) {
-          if (paint.vertices) previousDrawObjects++;
-          if (paint.edges) previousDrawObjects += instances.length;
-          previousBufferBytes += paint.vertices * 8 + paint.edges * 4 + (paint.vertices ? instances.length * 64 : 0);
-          renderedTriangles += paint.vertices / 9 * instances.length;
-        }
-      }
-      expect(resolved.length).toBeGreaterThan(8000);
-      expect(stats.drawObjects).toBeLessThan(resolved.length / 3);
-      expect(stats.bufferBytes).toBeLessThan(96 * 1024 * 1024);
-      console.info(JSON.stringify({ privateReferenceRenderer: {
-        instances: model.instances.length, resolved: resolved.length, ...stats,
-        previousDrawObjects, previousBufferBytes, renderedTriangles,
-        sceneMilliseconds: Math.round(performance.now() - start),
-      } }));
-      expect(await hashBytes(Uint8Array.from(model.originalBytes))).toBe(await hashBytes(bytes));
-      expect(model.instances).toHaveLength(8590);
-      disposeImportedScene(root);
-    } finally { await builderDatabase.delete(); }
-  }, 120000);
-});

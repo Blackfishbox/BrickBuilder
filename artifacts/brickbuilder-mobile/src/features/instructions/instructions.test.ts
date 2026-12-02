@@ -16,6 +16,7 @@ import { instructionPlanSchema } from "./types";
 import { createSoftwareInstructionRenderer } from "./software-render";
 import { instructionCalloutPartIds, instructionHighlightIds } from "./callouts";
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PART_PACKAGES, validatePayload } from "../parts/library";
 import {
   applyInstructionCameraRotation,
@@ -32,6 +33,15 @@ const fullLDrawLicense = `LDraw attribution: Example Author\n${readFileSync(
 ).trim()}`;
 const longSourceNoticeLines = Array.from({ length: 140 }, (_, index) =>
   `NOTICE-LINE-${String(index + 1).padStart(3, "0")}: source terms remain complete and readable.`);
+const longLicenseSourceUrl = `https://example.invalid/licenses/${"a".repeat(220)}?version=1&source=credit`;
+const accentedLicenseTitle = "Crédit d’auteur — édition française";
+const longLicenseTitleMarkers = [
+  "LICENSE-TITLE-START",
+  ...Array.from({ length: 240 }, (_, index) => `TITLE-SEGMENT-${String(index + 1).padStart(3, "0")}`),
+  "LICENSE-TITLE-END",
+];
+const longLicenseTitle = longLicenseTitleMarkers.join(" ");
+const longLicenseBodyToken = `LEGALBODYTOKENSTART${"Q7".repeat(180)}LEGALBODYTOKENEND`;
 
 function expectNoticeLinesOnce(pages: string[], lines: string[]) {
   const pageIndexes = lines.map(line => {
@@ -58,6 +68,51 @@ function pdfPageTextStreams(bytes: Uint8Array): string[] {
     return Buffer.from(stream[1].includes("/FlateDecode") ? unzlibSync(content) : content).toString("latin1");
   });
 }
+
+async function expectPdfTextWithinPageBounds(bytes: Uint8Array, expected: string) {
+  const loadingTask = getDocument({ data: Uint8Array.from(bytes) });
+  try {
+    const pdf = await loadingTask.promise;
+    const matchingPages: Array<{
+      text: string;
+      items: Array<{ str: string; transform: number[]; width: number; height: number }>;
+      width: number;
+      height: number;
+    }> = [];
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const items = content.items.filter((item): item is typeof item & {
+        str: string; transform: number[]; width: number; height: number;
+      } => "str" in item);
+      const text = items.map(item => item.str).join("");
+      if (text.includes(expected)) {
+        const viewport = page.getViewport({ scale: 1 });
+        matchingPages.push({ text, items, width: viewport.width, height: viewport.height });
+      }
+    }
+
+    expect(matchingPages).toHaveLength(1);
+    expect(matchingPages[0].text.split(expected)).toHaveLength(2);
+    const textStart = matchingPages[0].text.indexOf(expected);
+    let textOffset = 0;
+    const fragments = matchingPages[0].items.filter(item => {
+      const itemStart = textOffset;
+      textOffset += item.str.length;
+      return textOffset > textStart && itemStart < textStart + expected.length;
+    });
+    expect(fragments.map(item => item.str).join("")).toContain(expected);
+
+    for (const item of fragments) {
+      expect(item.transform[4]).toBeGreaterThanOrEqual(0);
+      expect(item.transform[4] + item.width).toBeLessThanOrEqual(matchingPages[0].width);
+      expect(item.transform[5] - item.height).toBeGreaterThanOrEqual(0);
+      expect(item.transform[5]).toBeLessThanOrEqual(matchingPages[0].height);
+    }
+  } finally {
+    await loadingTask.destroy();
+  }
+}
 const line = (id = "3004", x = 0) => `1 4 ${x} 0 0 1 0 0 0 1 0 0 0 1 ${id}.dat`;
 function fixture(source = `${line()}\n0 STEP\n${line("3003", 40)}\n0 STEP\n`) {
   const document = createEmptyDocument("Anleitung");
@@ -71,6 +126,33 @@ function fixture(source = `${line()}\n0 STEP\n${line("3003", 40)}\n0 STEP\n`) {
   };
   document.instructions = sourceInstructionPlan(document.imported);
   return document;
+}
+
+function pdfLinkDestinations(bytes: Uint8Array): string[] {
+  const output = Buffer.from(bytes).toString("latin1");
+  return [...output.matchAll(/\/Subtype\s*\/Link\b[^>]*\/URI\s*\/URI\s*\(((?:\\.|[^\\)])*)\)/g)]
+    .map(match => match[1].replace(/\\([\\()])/g, "$1"));
+}
+
+async function pdfReaderLinkDestinations(bytes: Uint8Array): Promise<string[]> {
+  const loadingTask = getDocument({ data: Uint8Array.from(bytes) });
+  try {
+    const pdf = await loadingTask.promise;
+    const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1)));
+    const annotations = await Promise.all(pages.map(page => page.getAnnotations()));
+    return annotations.flat()
+      .filter(annotation => annotation.subtype === "Link" && typeof annotation.url === "string")
+      .map(annotation => annotation.url!);
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+function pdfVisibleUrlFragments(pages: string[], sourceUrl: string) {
+  return pages.flatMap((page, pageIndex) =>
+    [...page.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)]
+      .map(match => ({ fragment: match[1].replace(/\\([\\()])/g, "$1"), pageIndex }))
+      .filter(match => match.fragment.length > 8 && sourceUrl.includes(match.fragment)));
 }
 
 function pngChunk(type: string, data: Uint8Array): Uint8Array {
@@ -184,34 +266,6 @@ describe("local construction instructions", () => {
     expect(ids).toHaveLength(1);
     expect(instructionHighlightIds(doc, insertion)).toEqual(new Set(ids));
   });
-
-  const mpdFixture = new URL("../../../../../attached_assets/31153-1_1795047996207.mpd", import.meta.url);
-  it.skipIf(!existsSync(mpdFixture))(
-    "turns the empty source boundary at MPD step 214 into a visible subassembly callout",
-    () => {
-      const sourceText = readFileSync(mpdFixture, "utf8");
-      const parsed = parseLDraw(sourceText);
-      const document = createEmptyDocument("31153-1");
-      document.imported = {
-        version: 1, format: "mpd", sourceName: "31153-1.mpd",
-        originalBytes: Array.from(encode(sourceText)), sourceText, ...parsed,
-        resources: {}, legalDocuments: [],
-      };
-      const plan = sourceInstructionPlan(document.imported);
-      const step = plan.steps[213];
-      expect(step.partIds).toEqual([]);
-      expect(step.callouts).toHaveLength(1);
-      expect(step.callouts?.[0].title).toBe("window");
-      expect(step.callouts?.[0].occurrence).toEqual([15, 287, 163, 30]);
-      const prefix = step.callouts![0].occurrence;
-      const subassemblyIds = document.imported.instances.filter(part =>
-        prefix.every((segment, index) => part.sourceOccurrence?.[index] === segment),
-      ).map(part => part.id);
-      expect(subassemblyIds.length).toBeGreaterThan(0);
-      expect(instructionCalloutPartIds(document, step.callouts![0])).toEqual(subassemblyIds);
-      expect(instructionHighlightIds(document, step)).toEqual(new Set(subassemblyIds));
-    },
-  );
 
   it("reconciles deleted and added parts without duplicating quantities", () => {
     const doc = fixture(), first = doc.imported!.instances[0].id;
@@ -386,6 +440,22 @@ describe("local construction instructions", () => {
       name: "Extended source notice",
       sourceUrl: "",
       content: longSourceNoticeLines.join("\n"),
+    }, {
+      name: "Wrapped source notice",
+      sourceUrl: longLicenseSourceUrl,
+      content: "",
+    }, {
+      name: "Unbroken legal body term",
+      sourceUrl: "",
+      content: longLicenseBodyToken,
+    }, {
+      name: longLicenseTitle,
+      sourceUrl: "",
+      content: "",
+    }, {
+      name: accentedLicenseTitle,
+      sourceUrl: "",
+      content: "",
     }];
     doc.imported!.legalDocuments = structuredClone(records);
     doc.imported!.resources["parts/3004.dat"] = {
@@ -422,6 +492,9 @@ describe("local construction instructions", () => {
     expect(creditPages[0]).toContain("Herkunft der Geometriedateien");
     expect(creditPages[0]).toContain("LDraw license record");
     expect(creditPages[0]).toContain("https://library.ldraw.org/library/official/CAlicense4.txt");
+    expect(pdfLinkDestinations(bytes)).toContain("https://library.ldraw.org/library/official/CAlicense4.txt");
+    expect(pdfLinkDestinations(bytes)).toContain("https://library.ldraw.org/library/official/parts/3004.dat");
+    expect(pdfLinkDestinations(bytes)).toContain(longLicenseSourceUrl);
     expect(creditPages[0]).toContain("Example Author");
     expect(creditPages.some(page =>
       page.includes("Quelle:") && page.includes("https://library.ldraw.org/library/official/CAlicense4.txt"))).toBe(true);
@@ -438,12 +511,67 @@ describe("local construction instructions", () => {
     expect(creditPages.some(page => page.includes("Creative Commons may be contacted at"))).toBe(true);
     expect(creditPages.some(page => page.includes("creativecommons.org."))).toBe(true);
     expectNoticeLinesOnce(creditPages, longSourceNoticeLines);
+    expectNoticeLinesOnce(creditPages, longLicenseTitleMarkers);
+    await expectPdfTextWithinPageBounds(bytes, accentedLicenseTitle);
+    await expectPdfTextWithinPageBounds(bytes, longLicenseBodyToken);
     expect(pages.join("\n")).toContain("Part Author");
     expect(pages.join("\n")).toContain("CC-BY-4.0");
     expect(pages.join("\n")).toContain("parts/3004.dat");
     expect(pages.join("\n")).toContain("https://library.ldraw.org/library/official/parts/3004.dat");
     expect(restored.imported!.legalDocuments).toEqual(restoredRecords);
     expect(restored.imported!.resources).toEqual(restoredResources);
+  });
+
+  it("keeps every wrapped source-link fragment clickable across a credits page break", async () => {
+    const doc = fixture();
+    const sourceUrl = `https://example.invalid/page-break/${"wrapped".repeat(55)}?version=1&source=credit`;
+    const fillers = Array.from({ length: 57 }, (_, index) => {
+      const path = `parts/${String(index).padStart(3, "0")}.dat`;
+      return [path, { path, sourceUrl: "", author: "Test", license: "CC0-1.0", content: "" }];
+    });
+    doc.imported!.resources = Object.fromEntries(fillers);
+    doc.imported!.legalDocuments = [{ name: "", sourceUrl, content: "" }];
+
+    const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const bytes = await exportInstructionPDF(doc, doc.instructions!, { locale: "de" },
+      async () => ({ image: () => png, dispose: vi.fn() }));
+    const pages = pdfPageTextStreams(bytes);
+    const creditPages = pages.filter(page => page.includes("Gespeicherte Quellen und Lizenzen"));
+    const fragments = pdfVisibleUrlFragments(creditPages, sourceUrl);
+
+    expect(new Set(fragments.map(fragment => fragment.pageIndex)).size).toBeGreaterThan(1);
+    expect(fragments.map(fragment => fragment.fragment).join("")).toBe(sourceUrl);
+    expect(pdfLinkDestinations(bytes)).toEqual(Array(fragments.length).fill(sourceUrl));
+    expect(await pdfReaderLinkDestinations(bytes)).toEqual(Array(fragments.length).fill(sourceUrl));
+  });
+
+  it("preserves PDF-special and escaped characters in source links", async () => {
+    const doc = fixture();
+    const geometryUrl = "https://example.invalid/source/(edition)/file%28draft%29.pdf?next=%3F&part=2#section";
+    const documentUrl = "https://example.invalid/parts/(3004)/geometry%5Ctest.dat?x=100%25&y=a%2Fb";
+    doc.imported!.resources["parts/3004.dat"] = {
+      path: "parts/3004.dat",
+      sourceUrl: geometryUrl,
+      author: "Test",
+      license: "CC0-1.0",
+      content: "0 source-link test geometry",
+    };
+    doc.imported!.legalDocuments = [{ name: "Source link test", sourceUrl: documentUrl, content: "" }];
+
+    const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const bytes = await exportInstructionPDF(doc, doc.instructions!, { locale: "en" },
+      async () => ({ image: () => png, dispose: vi.fn() }));
+    const pages = pdfPageTextStreams(bytes);
+    const expectedDestinations: string[] = [];
+
+    for (const sourceUrl of [geometryUrl, documentUrl]) {
+      const fragments = pdfVisibleUrlFragments(pages, sourceUrl);
+      expect(fragments.map(fragment => fragment.fragment).join("")).toBe(sourceUrl);
+      expectedDestinations.push(...Array(fragments.length).fill(sourceUrl));
+    }
+
+    expect(pdfLinkDestinations(bytes)).toEqual(expectedDestinations);
+    expect(await pdfReaderLinkDestinations(bytes)).toEqual(expectedDestinations);
   });
 
   it("omits footer branding from all normal PDF pages when requested", async () => {
@@ -862,22 +990,3 @@ describe("local construction instructions", () => {
 });
 
 afterEach(async () => { await builderDatabase.delete(); });
-
-for (const filename of ["Schild_(1)_1793518004611.io", "ford_mxCopy_Copy-1_1793477649199.io"]) {
-  const path = new URL(`../../../../../attached_assets/${filename}`, import.meta.url);
-  it.skipIf(!existsSync(path))(`verifies step and archive preservation against private Studio file ${filename}`, () => {
-    const bytes = new Uint8Array(readFileSync(path)), entries = readZip(bytes, { names: ["model.ldr", "model.ins"], studioEncryption: true });
-    const source = decode(entries["model.ldr"]), doc = fixture(source);
-    doc.imported!.originalBytes = Array.from(bytes);
-    const plan = readStudioInstructions(decode(entries["model.ins"]), doc.instructions!);
-    expect(plan.steps.length).toBeGreaterThan(1);
-    expect(new Set(plan.steps.flatMap(step => step.partIds)).size).toBe(doc.imported!.instances.length);
-    doc.instructions = plan;
-    expect(exportIO(doc)).toEqual(bytes);
-    const edited = updateInstructions(doc, { ...plan, steps: plan.steps.map((step, index) => index ? step : { ...step, title: "Geprüfter Testschritt" }) });
-    const regenerated = readZip(exportIO(edited));
-    expect(regenerated["BrickBuilder/original/model.ins"]).toEqual(entries["model.ins"]);
-    const next = parseLDraw(decode(regenerated["model.ldr"]));
-    expect(next.instances).toHaveLength(doc.imported!.instances.length);
-  });
-}

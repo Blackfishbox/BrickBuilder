@@ -59,6 +59,48 @@ export function appendSavedCredits(
     }
   };
 
+  const writeSource = (source: string) => {
+    const prefix = translate(locale, "instruction.pdf.creditsSource", { source: "" });
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(fontSize);
+    const height = fontSize * 25.4 / 72 * 1.25;
+    const prefixWidth = pdf.getTextWidth(prefix);
+    let characters = Array.from(source);
+    let firstLine = true;
+
+    while (characters.length) {
+      if (y + height > bottom) {
+        nextPage();
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(fontSize);
+      }
+
+      const x = firstLine ? margin + prefixWidth : margin;
+      const availableWidth = Math.max(1, contentWidth - (firstLine ? prefixWidth : 0));
+      let length = 0;
+      while (length < characters.length &&
+        pdf.getTextWidth(characters.slice(0, length + 1).join("")) <= availableWidth) {
+        length++;
+      }
+      if (!length) {
+        if (firstLine) {
+          pdf.text(prefix, margin, y + height * 0.8);
+          y += height;
+          firstLine = false;
+          continue;
+        }
+        length = 1;
+      }
+
+      const fragment = characters.slice(0, length).join("");
+      if (firstLine) pdf.text(prefix, margin, y + height * 0.8);
+      pdf.textWithLink(fragment, x, y + height * 0.8, { url: source });
+      characters = characters.slice(length);
+      y += height;
+      firstLine = false;
+    }
+  };
+
   pdf.addPage();
   heading();
 
@@ -76,9 +118,7 @@ export function appendSavedCredits(
         : file.license;
       writeWrapped(`${path} · ${file.author} · ${license}`, fontSize);
       if (file.sourceUrl.trim()) {
-        writeWrapped(translate(locale, "instruction.pdf.creditsSource", {
-          source: file.sourceUrl.trim(),
-        }), fontSize);
+        writeSource(file.sourceUrl.trim());
       }
       y += lineHeight * 0.3;
     }
@@ -90,9 +130,7 @@ export function appendSavedCredits(
     y += 2;
     if (document.name.trim()) writeWrapped(document.name.trim(), 9, true);
     if (document.sourceUrl.trim()) {
-      writeWrapped(translate(locale, "instruction.pdf.creditsSource", {
-        source: document.sourceUrl.trim(),
-      }), fontSize);
+      writeSource(document.sourceUrl.trim());
     }
     for (const line of document.content.replace(/\r\n?/g, "\n").split("\n")) {
       if (!line.trim()) {

@@ -60,8 +60,5 @@ not by itself make an uploaded mesh unusable.
 ## Verification
 
 The IO regression suite covers large entry counts, selective decoding, bounded
-allocations, inherited colors and transforms, subpart identity, private-cache
-isolation, JSON remapping and edited MPD/IO round trips. A private uploaded
-template with 382 archive entries is tested locally as 356 renderable leaf
-occurrences without internet geometry downloads. That user file is not shipped
-in this repository; the private test skips when it is unavailable.
+allocations, inherited colors and transforms, subpart identity, cache isolation,
+JSON remapping and edited MPD/IO round trips using synthetic fixtures.

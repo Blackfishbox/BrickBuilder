@@ -59,10 +59,8 @@ import** saves/opens a new project; the previous model is retained. Read/save
 failures do not replace existing projects. A notice above the model opens the
 saved import report.
 
-The supplied private Studio reference demonstrated **429 instances, 74 distinct
-external parts and eight effective colors**, submodels and full affine
-transforms. All 74 original LDraw part geometries and their recursive
-dependencies can be rendered. This evidence does not establish general Studio
+Synthetic import regressions cover submodels, effective colors and affine
+transforms. They verify the supported data paths without claiming general Studio
 compatibility.
 
 LDraw and BrickLink color IDs/names are separate. Studio IDs and unconfirmed
@@ -117,10 +115,6 @@ complete, compiled dependency graphs are cached atomically, with original
 headers, exact-byte SHA-256, source identity and legal texts. No automatic
 snapshot updates or guessed BrickLink IDs are involved.
 
-With the approved official archive, the encrypted 8,590-instance reference
-resolved **487/517 references and 8,536/8,590 instances**; 30 references (54
-instances) remain unavailable. This excludes inline flexible triangle sections
-and does not establish complete Studio equivalence.
 See [verification](docs/missing-geometry-verification.md) and
 [free self-hosted resolver setup](../../docs/setup-and-hosting.md#optional-ldraw-resolver).
 Without that optional service the offline editor and cached geometry still work.

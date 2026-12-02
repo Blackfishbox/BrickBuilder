@@ -16,7 +16,7 @@ import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlig
 import { applyPdfStepCamera, fitStudioCamera, setPdfDefaultCamera, studioRenderSize } from "./camera";
 import { drawStudioModelArrows, studioModelArrowPoints, type StudioModelArrow } from "./studio-objects";
 import { drawHighlightSilhouette } from "./silhouette";
-import { configureStudioEdges } from "./studio-edges";
+import { configureStudioEdges, configureStudioPartLighting, setStudioPartLighting } from "./studio-edges";
 import { INSTRUCTION_LIGHTING } from "../engine/lighting";
 import { releaseBetweenInstructionImages } from "./image-resources";
 import { projectInstructionPartBounds, type ProjectedPartBounds } from "./part-projection";
@@ -90,6 +90,7 @@ export interface InstructionImageStyle {
   preserveColors?: boolean;
   silhouetteHighlight?: boolean;
   studioEdges?: boolean;
+  studioDarkPartLift?: boolean;
   transparentBackground?: boolean;
   highlightNewParts?: boolean;
   fadePreviousParts?: boolean;
@@ -180,6 +181,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
     localEdgeBatches.push(...createLocalBrickEdgeBatches(document.bricks));
     for (const edgeBatch of localEdgeBatches) assembly.add(edgeBatch);
     configureInstructionEdges(assembly, INSTRUCTION_RENDER_SIZE.width, INSTRUCTION_RENDER_SIZE.height);
+    configureStudioPartLighting(assembly, false);
     const center = bounds.isEmpty() ? new Vector3() : bounds.getCenter(new Vector3());
     const radius = bounds.isEmpty() ? 2 : Math.max(1, bounds.getSize(new Vector3()).length() / 2);
     assembly.position.sub(center);
@@ -293,6 +295,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
           fitStudioCamera(camera, fitBounds, renderSize.width / renderSize.height, minimumFrameHeight);
           style?.onPartBounds?.(projectInstructionPartBounds(partBounds, camera));
         }
+        setStudioPartLighting(assembly, style?.studioDarkPartLift ?? false);
         renderer.render(scene, camera);
         checkContext();
         const context = output.getContext("2d");

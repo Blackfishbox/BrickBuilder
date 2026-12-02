@@ -14,6 +14,7 @@ import { instructionPartImage } from "./part-images";
 import { partProjectedSize } from "./part-projection";
 import type { InstructionPart } from "./parts";
 import type { InstructionPartImageSize } from "./part-images";
+import { studioPartRasterSize } from "./studio-parts-image";
 
 const bomXml = `<BOM id="inventory" index="0" OrderBy="Color_Size_Ascending" IsShownAsRow="False">
   <PartSize Scale="1"/><Label FontSize="9" FontStyle="Bold"/><Padding LRBT="2 2 2 2"/>
@@ -134,6 +135,7 @@ it("measures local inventory parts in their canonical pose instead of assigning 
 
 it("renders parts-list images at 300 dpi with per-edge and total-pixel limits", () => {
   expect(studioBomRasterSize(50, 25)).toEqual({ width: 591, height: 296 });
+  expect(studioBomRasterSize(50, 25)).toEqual(studioPartRasterSize(50, 25));
   expect(studioBomRasterSize(1000, 500)).toEqual({ width: 1536, height: 768 });
   expect(studioBomRasterSize(1000, 1000)).toEqual({ width: 1414, height: 1414 });
   expect(studioBomRasterSize(10, 10)).toEqual({ width: 119, height: 119 });
@@ -142,6 +144,7 @@ it("renders parts-list images at 300 dpi with per-edge and total-pixel limits", 
     expect(raster.width * raster.height).toBeLessThanOrEqual(2_000_000);
     expect(Math.max(raster.width, raster.height)).toBeLessThanOrEqual(1536);
   }
+  expect(() => studioPartRasterSize(0, 10)).toThrow(/positiv/);
 });
 
 it("passes the print-sized raster dimensions to Studio inventory thumbnails", async () => {
@@ -213,7 +216,7 @@ it("expands the source BOM into complete PDF pages, previews only the BOM, and d
     ...doc.bricks.map(part => part.id), ...doc.imported.instances.map(part => part.id),
   ]);
   expect(overviewCall[1].rotation).toEqual([0, 0, 0]);
-  expect(overviewCall[6]).toEqual({ transparentBackground: true, studioEdges: true });
+  expect(overviewCall[6]).toEqual({ transparentBackground: true, studioEdges: true, studioDarkPartLift: true });
   expect(renderer.image.mock.invocationCallOrder[1]).toBeLessThan(partImages.mock.invocationCallOrder[0]);
   expect(progress.at(-1)).toEqual([count, count]);
   expect(doc.instructions.studioLayout!.sourceXml).toBe(xml);

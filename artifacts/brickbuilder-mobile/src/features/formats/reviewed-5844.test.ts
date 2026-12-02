@@ -96,13 +96,3 @@ it("magnetically seats 5844's two verified feet onto real 3001 studs", async () 
   };
   expect(activeConnections(committed, movingId)).toHaveLength(2);
 });
-
-it.skipIf(!process.env.BRICKBUILDER_IO_REFERENCE)("resolves all 20 occurrences in the optional private Studio reference", async () => {
-  const bytes = new Uint8Array(readFileSync(process.env.BRICKBUILDER_IO_REFERENCE!));
-  const doc = await importIO(bytes, "private-reference.io", { online: false });
-  const instances = doc.imported!.instances.filter(instance => instance.reference === "5844.dat");
-  expect(instances).toHaveLength(20);
-  expect(instances.every(instance => instance.part.status === "resolved")).toBe(true);
-  expect(doc.imported!.issues.some(issue => issue.code === "missing-part" && issue.reference === "5844.dat")).toBe(false);
-  expect(new Uint8Array(doc.imported!.originalBytes)).toEqual(bytes);
-}, 60000);

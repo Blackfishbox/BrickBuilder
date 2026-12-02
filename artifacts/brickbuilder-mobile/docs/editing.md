@@ -95,11 +95,9 @@ an invisible surface.
   Synthetic regressions verify the export algorithm, not general Studio
   compatibility. Real-fixture checks only establish the specifically tested
   LDraw round trip; no claim is made that Studio opens these generated archives.
-- The two locally supplied IO fixtures were checked after a single-occurrence
-  rotation and a separate deletion: the effective leaf matrices/colors and
-  reachable inline geometry survived generated IO → LDraw parsing. These are
-  local-only fixtures (429 and 8,590 initial leaf instances), not public samples
-  or proof of compatibility with other Studio files or Studio itself.
+- Synthetic IO and MPD fixtures check occurrence-specific edits, effective
+  transforms and reachable inline geometry after export. They do not establish
+  compatibility with arbitrary Studio files or Studio itself.
 - No proprietary Studio resources or source code are used.
 
 ## Verification

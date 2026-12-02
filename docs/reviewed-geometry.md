@@ -114,6 +114,5 @@ its original official/unofficial source identity.
 ## Verification
 
 Regression tests compile real 5844 geometry and validate offline cache reuse.
-An optional local IO test uses `BRICKBUILDER_IO_REFERENCE` to verify all 20
-occurrences in the reported private model without committing that model or its
-geometry. It also checks that the original archive bytes remain unchanged.
+Synthetic import fixtures verify geometry persistence without relying on
+uploaded project files.

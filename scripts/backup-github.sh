@@ -54,6 +54,12 @@ const excludedDirectories = new Set([
   "attached_assets", "generated-artifacts", "node_modules",
   "dist", "build", "coverage", ".next", ".expo", ".turbo",
 ]);
+const excludedFiles = new Set([
+  "artifacts/brickbuilder-mobile/docs/io-reference-analysis.md",
+  "artifacts/brickbuilder-mobile/docs/legacy-io-reference.md",
+  "artifacts/brickbuilder-mobile/scripts/build-import-snapshot.mjs",
+  "docs/instruction-export-evidence.md",
+]);
 const credentialPatterns = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /gh[pousr]_[A-Za-z0-9]{30,}/,
@@ -65,6 +71,7 @@ const approved = [];
 for (const name of [...new Set(candidates)].sort()) {
   const segments = name.split("/");
   const base = path.posix.basename(name);
+  if (excludedFiles.has(name)) continue;
   if (segments.some(segment => excludedDirectories.has(segment))) continue;
   if (/^\.env(?:\.|$)/i.test(base) && base !== ".env.example") continue;
   if (/\.(?:io|pem|p12|pfx|key|jks|keystore|tsbuildinfo)$/i.test(base)) continue;

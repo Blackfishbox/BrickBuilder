@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument, type BuilderDocument } from "@/features/editor/model";
 import { editImported, recolorImported, rotateImported } from "@/features/editor/ldraw-editing";
@@ -261,51 +260,6 @@ ${ref("c.dat")}`;
   });
 });
 
-for (const filename of [
-  "Schild_(1)_1793518004611.io", "ford_mxCopy_Copy-1_1793477649199.io",
-  "40649-size_1793502923137.io", "MOC-217408_sebbl_31120_raised_base_MOC_studio_template_v1.0_1794981015703.io",
-]) {
-  const path = new URL(`../../../../../../attached_assets/${filename}`, import.meta.url);
-  it.skipIf(!existsSync(path))(`roundtrips reassigned hierarchical instructions from optional private IO ${filename}`, () => {
-    const bytes = new Uint8Array(readFileSync(path)), entries = readZip(bytes, { studioEncryption: true });
-    const document = fixture(decode(entries["model.ldr"]));
-    document.imported.format = "io";
-    document.imported.originalBytes = Array.from(bytes);
-    const plan = sourceInstructionPlan(document.imported);
-    // The 8,590-leaf source has 4,340 resolved source steps. Reversing all of
-    // them exceeds the unchanged 1,024-section MPD safety budget. Exercise that
-    // model's geometry in three explicit construction groups instead.
-    if (plan.steps.length > 512) {
-      const ids = document.imported.instances.map(i => i.id), size = Math.ceil(ids.length / 3);
-      plan.steps = Array.from({ length: 3 }, (_, index) => ({
-        id: `group-${index}`, title: `Group ${index}`, notes: "",
-        partIds: ids.slice(index * size, (index + 1) * size),
-      }));
-    }
-    expect(Buffer.compare(exportIO(document), bytes)).toBe(0);
-    const edited = updateInstructions(document, { ...plan, steps: [...plan.steps].reverse().map((step, index) => ({
-      ...step, title: `Roundtrip ${index + 1}`,
-    })) });
-    const exported = readZip(exportIO(edited)), text = decode(exported["model.ldr"]);
-    assertEffective(text, edited);
-    assertInstructionMembership(text, edited);
-    expect(inlineSurfaces(text)).toEqual(inlineSurfaces(document.imported.sourceText));
-    expect(bfcGeometry(text)).toEqual(bfcGeometry(document.imported.sourceText));
-    expect(Buffer.compare(exported["BrickBuilder/original/model.ldr"], entries["model.ldr"])).toBe(0);
-    for (const [name, content] of Object.entries(entries)) {
-      const superseded = /^(model\.ldr|model\.ins|modelv2\.ldr|model2\.ldr|model\.lxfml)$/i.test(name);
-      const actual = exported[superseded ? `BrickBuilder/original/${name}` : name];
-      expect(actual, `Missing archive member ${name}`).toBeDefined();
-      expect(Buffer.compare(actual, content), name).toBe(0);
-    }
-    if (entries["model.ins"]) {
-      const parsed = parseLDraw(text);
-      const restored = readStudioInstructions(decode(exported["model.ins"]), sourceInstructionPlan({ ...document.imported, ...parsed }));
-      expect(restored.steps.map(s => s.title)).toEqual(edited.instructions!.steps.map(s => s.title));
-    }
-  }, 30_000);
-}
-
 describe("occurrence-aware MPD and minimal IO exports", () => {
   it("distinguishes repeated submodels and edits only one nested occurrence", () => {
     const original = fixture();
@@ -446,17 +400,3 @@ ${ref("b.dat")}`;
     assertEffective(decode(exportMPD(edited)), edited);
   });
 });
-
-// Local private uploads are never copied into a public fixture or export bundle.
-for (const filename of ["ford_mxCopy_Copy-1_1793477649199.io", "40649-size_1793502923137.io"]) {
-  const path = new URL(`../../../../../../attached_assets/${filename}`, import.meta.url);
-  it.skipIf(!existsSync(path))(`roundtrips edited LDraw occurrences from the optional private fixture ${filename}`, () => {
-    const archive = new Uint8Array(readFileSync(path));
-    const entries = readZip(archive, { names: ["model.ldr"], studioEncryption: true });
-    const original = fixture(decode(entries[Object.keys(entries)[0]]));
-    const edited = editImported(rotateImported(original, original.imported.instances[0].id), original.imported.instances[1].id, () => null);
-    const text = decode(readZip(exportIO(edited))["model.ldr"]);
-    assertEffective(text, edited);
-    expect(inlineSurfaces(text)).toEqual(inlineSurfaces(original.imported.sourceText));
-  });
-}

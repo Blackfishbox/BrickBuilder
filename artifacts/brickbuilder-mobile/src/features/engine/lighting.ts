@@ -8,6 +8,14 @@ export const BUILDER_LIGHTING = {
 export const INSTRUCTION_LIGHTING = { ambient: 2.7, sun: 2.7 } as const;
 export const THUMBNAIL_LIGHTING = { ambient: 0.85, sun: 1.35 } as const;
 export const SOFTWARE_LIGHTING = { ambient: 0.74, direct: 0.26 } as const;
+export const STUDIO_DARK_PART_LIFT = { maximumLinearLuminance: 0.08, gain: 1.45 } as const;
+
+/** Gently open only near-black Studio PDF surfaces without shifting their hue. */
+export function studioDarkPartGain(red: number, green: number, blue: number): number {
+  const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+  return luminance > 0 && luminance < STUDIO_DARK_PART_LIFT.maximumLinearLuminance
+    ? STUDIO_DARK_PART_LIFT.gain : 1;
+}
 
 /** Brighter shadows without raising the maximum above the original part color. */
 export function softwareLightIntensity(normalDotLight: number): number {

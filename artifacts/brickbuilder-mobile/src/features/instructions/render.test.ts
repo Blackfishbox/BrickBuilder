@@ -99,6 +99,37 @@ it("matches tilted and stacked local geometry and projected triangles in both PD
   } finally { webgl.dispose(); software.dispose(); }
 });
 
+it("brightens only dark faces in the Studio software-rendering fallback", async () => {
+  const document = createEmptyDocument("Studio dark fallback");
+  document.bricks = [{
+    id: "dark", type: "brick-2x4", color: "#1B2A34", x: 0, y: 0, z: 0, rotation: 0,
+  }];
+  const faceColors: string[] = [];
+  const context = {
+    fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1,
+    fillRect() {}, clearRect() {}, drawImage() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+    fill() { faceColors.push(this.fillStyle); }, stroke() {}, save() {}, restore() {},
+  };
+  vi.stubGlobal("document", { createElement: () => ({
+    width: 0, height: 0, getContext: () => context, toDataURL: () => "data:image/png;base64,software",
+  }) });
+  const renderer = await createSoftwareInstructionRenderer(document, undefined, { width: 240, height: 182 });
+  try {
+    const ids = new Set(["dark"]);
+    const step = { id: "dark", title: "", notes: "", partIds: ["dark"] };
+    renderer.image(ids, step);
+    const ordinaryColors = [...faceColors];
+    faceColors.length = 0;
+    renderer.image(ids, step, undefined, undefined, [], undefined,
+      { transparentBackground: true, studioEdges: true, studioDarkPartLift: true });
+    const studioColors = [...faceColors];
+    expect(studioColors.length).toBeGreaterThan(0);
+    expect(studioColors).not.toEqual(ordinaryColors);
+    const brightestChannel = (color: string) => Math.max(...color.match(/\d+/g)!.map(Number));
+    expect(studioColors.some((color, index) => brightestChannel(color) > brightestChannel(ordinaryColors[index]))).toBe(true);
+  } finally { renderer.dispose(); vi.unstubAllGlobals(); }
+});
+
 it("fits and projects model-space arrows with the same camera as the model", async () => {
   const strokes: number[][] = [];
   let path: number[] = [];

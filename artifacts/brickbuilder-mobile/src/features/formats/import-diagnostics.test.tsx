@@ -1,11 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { importDiagnostics, isImportWarning } from "./import-diagnostics";
 import { resolveColor } from "./colors";
 import { refreshModelColors } from "./model-colors";
 import { parseLDraw } from "./ldraw/parser";
-import { readZip } from "./zip";
 import { Report } from "./FormatDialog";
 import type { ImportedModel } from "./types";
 
@@ -61,15 +59,5 @@ describe("catalog information versus real import warnings", () => {
     expect(model.issues.filter(issue => issue.code === "missing-bl-color")).toHaveLength(0);
     expect(importDiagnostics(model).warnings).toMatchObject([{ code: "missing-color", reference: "1009007" }]);
     expect(JSON.stringify([model.sourceText, model.originalBytes, model.instances.map(i => [i.colorCode, i.matrix])])).toBe(before);
-  });
-  const privateFile = new URL("../../../../../attached_assets/Schild_(1)_1793518004611.io", import.meta.url);
-  it.skipIf(!existsSync(privateFile))("checks the supplied Studio shield source without committing the private upload", () => {
-    const entries = readZip(new Uint8Array(readFileSync(privateFile)), { names: ["model.ldr"], studioEncryption: true });
-    const model = modelFor(new TextDecoder().decode(entries["model.ldr"]));
-    expect(model.instances).toHaveLength(57);
-    expect(new Set(model.instances.map(i => i.colorCode))).toEqual(new Set(["15", "288", "297", "8"]));
-    refreshModelColors(model);
-    expect(model.issues.some(issue => ["missing-color", "missing-bl-color"].includes(issue.code))).toBe(false);
-    expect(model.instances.every(instance => instance.color?.brickLinkId !== undefined)).toBe(true);
   });
 });

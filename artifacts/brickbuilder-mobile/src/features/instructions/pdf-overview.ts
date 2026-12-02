@@ -65,6 +65,7 @@ export async function drawInstructionOverviewModel(
   visibleIds: ReadonlySet<string>,
   rect: [number, number, number, number],
   signal?: AbortSignal,
+  studio = false,
 ): Promise<void> {
   signal?.throwIfAborted();
   const [x, y, width, height] = rect;
@@ -77,6 +78,7 @@ export async function drawInstructionOverviewModel(
   }, undefined, width / height, [], undefined, {
     transparentBackground: true,
     studioEdges: true,
+    ...(studio ? { studioDarkPartLift: true } : {}),
   });
   signal?.throwIfAborted();
   pdf.addImage(image, "PNG", x, y, width, height, undefined, "FAST");

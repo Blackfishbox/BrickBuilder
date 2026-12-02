@@ -190,26 +190,6 @@ local samples, but per-ID metadata/bounds still scale with the instance count.
 Beyond the limit, some instances may have no displayed triangles. This does not
 remove any source instance or alter saved data.
 
-## Measured reference
-
-The supplied encrypted Studio reference was imported through the verified
-same-origin archive resolver. No private upload is checked into this repository.
-
-| Measurement | Previous renderer estimate | Optimized renderer |
-| --- | ---: | ---: |
-| Parsed external model instances | 8,590 | 8,590 |
-| Instances with available complete geometry | 8,536 | 8,536 |
-| Imported drawing objects | 9,814 | 1,002 |
-| Geometry and instancing buffers | 82.5 MiB | 51.8 MiB |
-
-The previous columns are reconstructed from the previous reference/color
-batching rules, without allocating that crash-prone scene. The optimized scene
-was actually constructed. Its setup took approximately 0.4 seconds in the
-workspace's Node benchmark; this is **not** a phone frame-rate measurement.
-The complete scene contains approximately 4.95 million rendered triangles.
-Missing references remain reported by their original part numbers; this change
-does not invent geometry for the 54 unavailable instances.
-
 A separate 10,000-instance, multicolor synthetic model uses four drawing
 objects and about 1.81 MiB of buffers. Its two-million-triangle software input
 is bounded to a 30,000-triangle preview. These are structural regression tests,
@@ -223,18 +203,7 @@ pnpm --filter @workspace/brickbuilder-mobile typecheck
 PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile build
 ```
 
-The optional private benchmark requires the original reference upload in its
-local fixture location, a running frontend and the configured approved archive
-resolver. Set a local preview origin, not a third-party service:
-
-```sh
-BRICKBUILDER_BENCH_URL="https://your-development-preview/" \
-  pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
-  src/features/engine/performance.test.ts --reporter=verbose --silent=false
-```
-
-The private case skips when its upload or explicit benchmark origin is absent.
-Ordinary tests do not require a network service. Tests cover typed geometry
+Tests cover typed geometry
 sharing, instanced edges, original/fixed/translucent colors, partial-build
 cancellation, memory-budget rejection, instance-buffer disposal, bounded
 software preparation, worker payloads, summary backfill and summary deletion.

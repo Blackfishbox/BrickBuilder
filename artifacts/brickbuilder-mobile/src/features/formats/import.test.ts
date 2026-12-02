@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { gunzipSync } from "fflate";
@@ -19,12 +18,8 @@ import manifest from "./geometry-manifest.json";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 const ref = "1 4 10 20 30 1 0 0 0 1 0 0 0 1 3001.dat";
-const privateReference = new URL("../../../../../attached_assets/ford_mxCopy_Copy-1_1793477649199.io", import.meta.url);
 // Use a part in the reviewed import snapshot; 3001 requires the optional bricks package.
 const syntheticIO = () => writeZip({ "model.ldr": encode(`0 FILE main.ldr\n${ref.replace("3001.dat", "11211.dat")}`) });
-async function referenceBytes() {
-  return new Uint8Array(await readFile(privateReference));
-}
 describe("bounded ZIP and model parser", () => {
   it("roundtrips stored/deflated data and rejects corrupt CRC, encryption and unsafe paths", () => {
     const bytes = writeZip({ "model.ldr": encode(ref) });
@@ -66,7 +61,7 @@ describe("bounded ZIP and model parser", () => {
   });
 });
 
-describe("geometry, formats and storage (private-reference cases are optional)", () => {
+describe("geometry, formats and storage", () => {
   beforeEach(async () => {
     await builderDatabase.open();
     const bytes = await readFile(new URL(`../../../public/${manifest.url}`, import.meta.url));
@@ -92,33 +87,6 @@ describe("geometry, formats and storage (private-reference cases are optional)",
       expect(file.content).toMatch(/0 !LICENSE Licensed under CC (?:BY (?:2\.0 and CC BY )?4\.0|0) : see CAreadme.txt/);
     }
     expect(snapshot.legalDocuments.some((doc: { name: string }) => doc.name === "CAlicense4.txt")).toBe(true);
-  });
-  it.skipIf(!existsSync(privateReference))("imports the optional private reference with 429 instances, 74 references and eight effective colors", async () => {
-    const bytes = await referenceBytes();
-    const doc = await importIO(bytes, "ford.io");
-    const model = doc.imported!;
-    expect(model.instances).toHaveLength(429);
-    expect(Object.keys(model.sections)).toHaveLength(9);
-    expect(new Set(model.instances.map(i => i.reference)).size).toBe(74);
-    expect(Object.fromEntries([...new Set(model.instances.map(i => i.colorCode))].map(code => [code, model.instances.filter(i => i.colorCode === code).length])))
-      .toEqual({ "0": 305, "72": 68, "19": 4, "4": 12, "1": 2, "15": 21, "179": 4, "47": 13 });
-    expect(model.originalBytes).toEqual(Array.from(bytes));
-    expect(model.instances.every(i => i.color?.brickLinkId !== undefined)).toBe(true);
-    expect(model.instances.every(i => i.part.studioId === undefined)).toBe(true);
-    expect(new Set(model.instances.filter(i => i.part.brickLinkId).map(i => i.reference)).size).toBe(8);
-    expect(model.instances.find(i => i.reference === "60897.dat")?.part.brickLinkId).toBe("4085d");
-    expect(model.instances.find(i => i.reference === "6141.dat")?.part.brickLinkId).toBe("4073");
-    let vertices = 0;
-    for (const i of model.instances) {
-      if (i.part.status === "resolved") {
-        const surfaces = compilePart(model, i.reference, i.colorCode);
-        vertices += surfaces.reduce((n, s) => n + s.positions.length / 3, 0);
-        expect(surfaces.some(s => s.positions.length > 0)).toBe(true);
-      } else expect(model.issues.some(issue => issue.reference === i.reference.toLowerCase())).toBe(true);
-    }
-    expect(vertices).toBeGreaterThan(10000);
-    expect(model.instances.filter(i => i.part.status === "resolved").length).toBe(429);
-    expect(model.issues.some(i => i.code === "missing-bl-part")).toBe(true);
   });
   it("keeps old projects and active pointer untouched on parse/storage failure, saves and reopens offline", async () => {
     const previous = createEmptyDocument("Unverändert");
@@ -181,21 +149,6 @@ describe("geometry, formats and storage (private-reference cases are optional)",
     expect(new TextDecoder().decode(exportMPD(doc))).toBe(doc.imported?.sourceText);
     const io = await importIO(exportIO(doc), "synthetic-roundtrip.io");
     expect(io.imported?.instances.map(i => [i.reference, i.colorCode, i.matrix])).toEqual(expected);
-    expect(() => importInternal(encode('{"schemaVersion":2}'))).toThrow();
-    expect(() => importInternal(encode(JSON.stringify({ ...createEmptyDocument(), bricks: [{ type: "fake" }] })))).toThrow();
-  });
-  it.skipIf(!existsSync(privateReference))("roundtrips the optional private reference through all format adapters", async () => {
-    const doc = await importIO(await referenceBytes(), "ford.io");
-    doc.metadata = { extra: { retained: true } };
-    const json = importInternal(exportInternal(doc));
-    expect(json.metadata).toEqual(doc.metadata);
-    expect(json.imported?.sections).toEqual(doc.imported?.sections);
-    expect(json.imported?.instances.map(i => i.part)).toEqual(doc.imported?.instances.map(i => i.part));
-    const flat = parseLDraw(new TextDecoder().decode(exportLDR(doc)));
-    expect(flat.instances.map(i => [i.reference, i.colorCode, i.matrix])).toEqual(doc.imported!.instances.map(i => [i.reference, i.colorCode, i.matrix]));
-    expect(new TextDecoder().decode(exportMPD(doc))).toBe(doc.imported?.sourceText);
-    const io = await importIO(exportIO(doc), "roundtrip.io");
-    expect(io.imported?.instances.map(i => [i.reference, i.colorCode, i.matrix])).toEqual(doc.imported!.instances.map(i => [i.reference, i.colorCode, i.matrix]));
     expect(() => importInternal(encode('{"schemaVersion":2}'))).toThrow();
     expect(() => importInternal(encode(JSON.stringify({ ...createEmptyDocument(), bricks: [{ type: "fake" }] })))).toThrow();
   });

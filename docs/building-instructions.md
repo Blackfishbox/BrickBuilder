@@ -147,22 +147,15 @@ above avoids that regeneration when no construction edits are combined with it.
 
 ## Verification scope
 
-Automated tests cover occurrence-specific assignment, empty steps, live-model
-reconciliation, JSON ID remapping, PDF generation/cancellation and IO/MPD
-reimport. The locally supplied shield and vehicle IO files verify source
-archive preservation and effective part counts after instruction export.
-Private models are not committed or used as public fixtures.
-See the separate [hierarchical export evidence](instruction-export-evidence.md)
-for executed checks and the still-blocked actual-Studio acceptance.
+Automated synthetic tests cover occurrence-specific assignment, empty steps,
+live-model reconciliation, JSON ID remapping, PDF generation/cancellation and
+IO/MPD reimport. They do not establish compatibility with arbitrary Studio
+projects or actual-Studio acceptance.
 
 Hierarchical-export regressions additionally compare effective world-space leaf
 multisets, complete reachable type-2/3/4/5 geometry, BFC winding/clipping/inversion,
 repeated occurrences, singular transforms, geometry-only sections, repeated
-exports, deliberate empty steps and original archive members. Private checks
-cover the shield, vehicle, 40649 and raised-base source IOs. The 8,590-leaf 40649
-source resolves to 4,340 source steps: its geometry roundtrip uses three explicit
-construction groups followed by reordering, **not** a successful reversal of
-all 4,340 steps (that exceeds the unchanged section budget).
+exports, deliberate empty steps and original archive members.
 
 #### Reproducible Studio acceptance handoff
 

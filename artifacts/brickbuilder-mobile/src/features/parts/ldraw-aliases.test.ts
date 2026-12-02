@@ -1,18 +1,14 @@
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { afterEach, expect, it, vi } from "vitest";
-import { builderDatabase } from "@/storage/database";
+import { afterEach, expect, it } from "vitest";
 import { installCatalogIndex } from "../catalog/state";
-import { decodeCatalog, indexCatalog, type CatalogIndex } from "../catalog/data";
+import type { CatalogIndex } from "../catalog/data";
 import { resolvePartMapping } from "./bricklink-evidence";
 import snapshot from "./ldraw-aliases.json";
 import { createEmptyDocument } from "../editor/model";
 import { IDENTITY } from "../formats/ldraw/parser";
 import { exportBrickLink } from "../formats/bricklink/export";
-import { importIO } from "../formats/io/import";
 import { parseInventory } from "../inventory/import";
-import geometry from "../formats/geometry-manifest.json";
-import catalog from "../catalog/manifest.json";
+
+afterEach(() => installCatalogIndex());
 
 function installTargets() {
   installCatalogIndex({
@@ -23,8 +19,6 @@ function installTargets() {
     }, colors: {}, allColors: [], coverage: {} as CatalogIndex["coverage"],
   });
 }
-afterEach(async () => { installCatalogIndex(); vi.unstubAllGlobals(); await builderDatabase.delete(); });
-
 it("follows explicit official moved-to aliases and retains both evidence sources", () => {
   installTargets();
   for (const id of ["60481", "2654", "3665"]) {
@@ -80,24 +74,3 @@ it("exports the seven reported placed instances with the right IDs, colors and q
     ["2654", "7", 1], ["3665", "1", 4], ["60481", "5", 2],
   ]);
 });
-
-it.skipIf(!process.env.BRICKBUILDER_IO_REFERENCE || !process.env.BRICKBUILDER_CATALOG_REFERENCE)(
-  "exports the complete optional private IO with real catalog data, without changing its source", async () => {
-    const catalogBytes = new Uint8Array(readFileSync(process.env.BRICKBUILDER_CATALOG_REFERENCE!));
-    expect(createHash("sha256").update(catalogBytes).digest("hex")).toBe(catalog.sha256);
-    installCatalogIndex(indexCatalog(decodeCatalog(catalogBytes)));
-    await builderDatabase.open();
-    const bundle = new Uint8Array(readFileSync(new URL(`../../../public/${geometry.url}`, import.meta.url)));
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(bundle)));
-    const bytes = new Uint8Array(readFileSync(process.env.BRICKBUILDER_IO_REFERENCE!));
-    const document = await importIO(bytes, "private-reference.io", { online: false });
-    const before = JSON.stringify(document);
-    const rows = parseInventory(new TextDecoder().decode(exportBrickLink(document)), "private-wanted.xml").rows;
-    for (const [partId, colorId, quantity] of [["60481", "153", 2], ["2654", "7", 1], ["3665", "1", 4]] as const) {
-      expect(rows.find(row => row.partId === partId && row.colorId === colorId)?.quantity).toBe(quantity);
-    }
-    expect(rows.reduce((sum, row) => sum + row.quantity, 0)).toBe(document.imported!.instances.length);
-    expect(JSON.stringify(document)).toBe(before);
-    expect(document.imported!.originalBytes).toEqual(Array.from(bytes));
-  }, 60000,
-);
