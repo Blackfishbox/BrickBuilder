@@ -108,6 +108,10 @@ overrides:
   fast-uri@^3: ^3.1.9
   # Orval's older exact js-yaml pin needs the CVE fix (>=4.3.2).
   js-yaml: 4.3.2
+  # Capacitor CLI's tar range still resolves the vulnerable 7.x line.
+  tar: ^8.0.0
+  # Vite's compatible range allows the patched Terser release.
+  terser: ^5.51.3
   lightningcss>lightningcss-android-arm64: '-'
   lightningcss>lightningcss-darwin-arm64: '-'
   lightningcss>lightningcss-darwin-x64: '-'

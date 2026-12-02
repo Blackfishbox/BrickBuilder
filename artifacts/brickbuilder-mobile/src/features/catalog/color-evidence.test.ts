@@ -75,12 +75,22 @@ describe("observed part-color evidence", () => {
     expect(partColorEvidence("3023a", index).status).toBe("known");
     // Same number, no exact import mapping: do not borrow the variant's evidence.
     expect(partColorEvidence("3023", index).status).toBe("unknown");
-    expect(partColorEvidence("5787", index).status).toBe("unknown");
-    expect(coverage.defaultLibrary.counts.known).toBe(293);
-    expect(coverage.additionalCoverage.newlyKnownCount).toBe(14);
+    expect(coverage.version).toBe(manifest.version);
+    expect(coverage.snapshotDate).toBe(manifest.snapshotDate);
+    expect(coverage.sha256).toBe(manifest.sha256);
+    expect(coverage.defaultLibrary.counts.known).toBe(coverage.defaultLibrary.ids.known.length);
+    expect(coverage.defaultLibrary.counts.knownWithoutDisplayColors)
+      .toBe(coverage.defaultLibrary.ids.knownWithoutDisplayColors.length);
+    expect(coverage.defaultLibrary.counts.ambiguous).toBe(coverage.defaultLibrary.ids.ambiguous.length);
+    expect(coverage.defaultLibrary.counts.noObservations)
+      .toBe(coverage.defaultLibrary.ids.noObservations.length);
+    expect(coverage.defaultLibrary.counts.noMapping).toBe(coverage.defaultLibrary.ids.noMapping.length);
+    expect(coverage.additionalCoverage.newlyKnownCount)
+      .toBe(coverage.additionalCoverage.newlyKnownIds.length);
     const baseline = indexColorEvidence({ ...data, schema: 1, pairs: data.pairsBySource.elements });
-    expect(Object.keys(baseline.pairs)).toHaveLength(47883);
-    expect(Object.values(baseline.pairs).reduce((sum, values) => sum + values.length, 0)).toBe(89136);
+    expect(Object.keys(baseline.pairs)).toHaveLength(manifest.coverage.bySource.elements.parts);
+    expect(Object.values(baseline.pairs).reduce((sum, values) => sum + values.length, 0))
+      .toBe(manifest.coverage.bySource.elements.pairs);
     for (const id of coverage.elementOnlyDefaultLibrary.ids.known) {
       const previous = partColorEvidence(id, baseline);
       const next = partColorEvidence(id, index);

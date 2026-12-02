@@ -3,9 +3,12 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BRICKLINK_EVIDENCE, MAPPING_SET, resolvePartMapping } from "./bricklink-evidence";
+import {
+  BRICKLINK_EVIDENCE, MAPPING_SET, PRINTED_GEOMETRY_EVIDENCE, resolvePartMapping,
+} from "./bricklink-evidence";
 import type { LibraryPart, PackagePayload } from "./types";
 import manifest from "../formats/geometry-manifest.json";
+import catalogManifest from "../catalog/manifest.json";
 import { validatePayload } from "./library";
 import { PART_PACKAGES } from "./library";
 import { Report } from "../formats/FormatDialog";
@@ -19,6 +22,47 @@ const localPart = (id: string, brickLinkId: string): LibraryPart => ({
 });
 
 describe("separately licensed explicit BrickLink evidence", () => {
+  it("pins each printed geometry alias to its LDraw source and exact catalog evidence", () => {
+    expect(PRINTED_GEOMETRY_EVIDENCE).toHaveLength(6);
+    for (const evidence of PRINTED_GEOMETRY_EVIDENCE) {
+      expect(evidence.sourceUrl).toBe(`${OFFICIAL}parts/${evidence.ldrawId}.dat`);
+      expect(evidence.sourceSha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(evidence.author).toBeTruthy();
+      expect(evidence.license).toBe("CC-BY-4.0");
+      expect(evidence.version).toBe(catalogManifest.version);
+      expect(evidence.catalogSha256).toBe(catalogManifest.sources.part_mappings.decodedSha256);
+      expect(evidence.catalogSnapshotSha256).toBe(catalogManifest.sha256);
+      expect(evidence.catalogRows).toContain(
+        `${evidence.rebrickableId},BL,${evidence.brickLinkId},True,True`,
+      );
+      for (const row of evidence.catalogRows) expect(row.startsWith(`${evidence.rebrickableId},`)).toBe(true);
+    }
+    const torso = PRINTED_GEOMETRY_EVIDENCE.find(evidence => evidence.brickLinkId === "973pb0322")!;
+    expect(torso.ldrawId).toBe("973p9y");
+    expect(torso.sourceLine).toBe("0 !KEYWORDS Bricklink 973pb0322, Set 10158");
+    expect(torso.catalogRows).toEqual(["973pb0322,BL,973pb0322,True,True"]);
+  });
+
+  it("maps only printed variants with an exact pinned catalog association", () => {
+    for (const evidence of PRINTED_GEOMETRY_EVIDENCE) {
+      expect(resolvePartMapping(`bl_${evidence.brickLinkId}.dat`)).toMatchObject({
+        status: "confirmed",
+        candidates: [expect.objectContaining({
+          brickLinkId: evidence.brickLinkId,
+          rebrickableId: evidence.rebrickableId,
+          license: "Rebrickable-Attribution",
+        })],
+      });
+    }
+    expect(resolvePartMapping("bl_973pb0322.dat").candidates).toContainEqual(expect.objectContaining({
+      brickLinkId: "973pb0322", rebrickableId: "973pb0322",
+      variant: "Exact BrickLink print; official LDraw geometry 973p9y",
+    }));
+    for (const unknown of ["bl_85984pb176.dat", "bl_973pb3863.dat", "bl_3626cpb2914.dat"]) {
+      expect(resolvePartMapping(unknown).status).toBe("unknown");
+    }
+  });
+
   it("pins every name, author, license, source line and hash to the shipped original", async () => {
     const bytes = await readFile(new URL(`../../../public/${manifest.url}`, import.meta.url));
     const snapshot = JSON.parse(new TextDecoder().decode(gunzipSync(bytes))) as PackagePayload;

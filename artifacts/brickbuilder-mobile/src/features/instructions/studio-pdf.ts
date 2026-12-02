@@ -34,6 +34,7 @@ import type { ProjectedPartBounds } from "./part-projection";
 import { drawStudioSizeGuide } from "./studio-size-guide";
 import { PdfPageBudget } from "./pdf-page-budget";
 import { drawInstructionOverviewBackground, drawInstructionOverviewModel } from "./pdf-overview";
+import { appendSavedCredits } from "./pdf-credits";
 
 type XmlRecord = Record<string, unknown>;
 type ComponentPlacement = "LeftTop" | "LeftBottom" | "RightTop" | "RightBottom" | "None";
@@ -1264,6 +1265,10 @@ export async function exportStudioLayoutPdfChunks(
     if (!budget.truncated) await budget.render(async () => {
       await appendAxleGuidePages(pdf, document, axleGuides, locale, options.signal, () => budget.beforeNextPage(pdf));
     });
+    if (options.previewPageIndex === undefined) {
+      appendSavedCredits(pdf, document.imported?.resources ?? {},
+        document.imported?.legalDocuments ?? [], locale);
+    }
     budget.appendNotice(pdf, locale, options.signal);
     if (options.previewPageIndex === undefined && !options.omitBranding) {
       const count = pdf.getNumberOfPages();

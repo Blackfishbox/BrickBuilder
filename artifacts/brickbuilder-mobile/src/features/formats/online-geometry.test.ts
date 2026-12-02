@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { URL as FileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Resvg } from "@resvg/resvg-js";
 import { candidates, inspectFile, normalizePath, normalizeReference } from "@workspace/ldraw-source";
 import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { createEmptyDocument } from "@/features/editor/model";
@@ -19,6 +20,11 @@ import { acquireThumbnailGeometry } from "../parts/thumbnails/acquire";
 import { cachedThumbnailSource } from "../parts/thumbnails/snapshot-source";
 import { thumbnailModel } from "../parts/thumbnails/model";
 import { importDiagnostics } from "./import-diagnostics";
+import { sourceInstructionPlan } from "@/features/instructions/model";
+import { writeStudioInstructions, readStudioInstructions } from "@/features/instructions/studio";
+import { exportInstructionPDF } from "@/features/instructions/pdf";
+import { exportStudioLayoutPDF } from "@/features/instructions/studio-pdf";
+import type { InstructionImageRenderer } from "@/features/instructions/render";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const licensed = (body = "3 16 0 0 0 20 0 0 0 20 0") =>
@@ -242,6 +248,133 @@ describe("approved recursive acquisition", () => {
     expect(compilePart(reopened.imported!, instance.reference, instance.colorCode)[0].positions.length).toBeGreaterThan(0);
     const roundtrip = importInternal(exportInternal(reopened)).imported!;
     expect(compilePart(roundtrip, instance.reference, instance.colorCode)[0].positions.length).toBeGreaterThan(0);
+  });
+  it("uses a catalog-confirmed printed LDraw file before trying the unprinted base", async () => {
+    const calls: string[] = [];
+    const printed = licensed("1 16 0 0 0 1 0 0 0 1 0 0 0 1 printed-child.dat");
+    vi.stubGlobal("fetch", serve({
+      "parts/25269p02.dat": printed,
+      "parts/printed-child.dat": licensed(),
+      "parts/25269.dat": licensed("3 16 0 0 0 40 0 0 0 40 0"),
+    }, calls));
+    const doc = await importLDraw(encode(ref("bl_25269pb003.dat")), "printed-reference.ldr");
+    const model = doc.imported!;
+    expect(model.instances[0].part.status).toBe("resolved");
+    expect(model.geometryFallbacks).toEqual({ "bl_25269pb003.dat": "25269p02.dat" });
+    expect(calls).toContain("parts/bl_25269pb003.dat");
+    expect(calls).toContain("parts/25269p02.dat");
+    expect(calls).toContain("parts/printed-child.dat");
+    expect(calls).not.toContain("parts/25269.dat");
+    expect(model.resources["parts/25269p02.dat"]).toMatchObject({
+      sourceUrl: "https://library.ldraw.org/library/official/parts/25269p02.dat",
+      author: "Test Author", license: "CC-BY-4.0", content: printed,
+    });
+    expect(model.resources["parts/printed-child.dat"]).toMatchObject({
+      sourceUrl: "https://library.ldraw.org/library/official/parts/printed-child.dat",
+      author: "Test Author", license: "CC-BY-4.0",
+    });
+    expect(model.retrievalSnapshots?.[0]).toMatchObject({
+      roots: ["25269p02.dat"],
+      graph: {
+        "parts/25269p02.dat": ["parts/printed-child.dat"],
+      },
+    });
+    expect(model.legalDocuments.some(document => document.name === "CAlicense4.txt")).toBe(true);
+    expect(model.legalDocuments.some(document =>
+      document.name === "ldraw-printed-bricklink-2026-11-01.1-Rebrickable-attribution.txt" &&
+      document.content.includes("25269pr0004,LD,25269p02,True,True"),
+    )).toBe(true);
+    expect(importDiagnostics(model).information.some(issue => issue.code === "geometry-fallback")).toBe(false);
+    const printedSurfaces = compilePart(model, "bl_25269pb003.dat", "4")
+      .map(surface => [...surface.positions]);
+    await saveProject(doc);
+    builderDatabase.close(); await builderDatabase.open();
+    const offline = vi.fn(() => { throw new Error("saved printed geometry must reopen without network"); });
+    vi.stubGlobal("fetch", offline);
+    const reopened = (await loadProject(doc.id))!;
+    const restored = reopened.imported!;
+    expect(restored.geometryFallbacks).toEqual({ "bl_25269pb003.dat": "25269p02.dat" });
+    expect(restored.instances[0].reference).toBe("bl_25269pb003.dat");
+    expect(compilePart(restored, restored.instances[0].reference, restored.instances[0].colorCode)
+      .map(surface => [...surface.positions])).toEqual(printedSurfaces);
+    expect(Object.keys(restored.resources).sort()).toEqual([
+      "parts/25269p02.dat", "parts/printed-child.dat",
+    ]);
+    for (const [path, file] of Object.entries(model.resources)) {
+      expect(restored.resources[path]).toMatchObject({
+        path, sourceUrl: file.sourceUrl, author: file.author, license: file.license, content: file.content,
+      });
+    }
+    expect(restored.retrievalSnapshots?.[0].graph).toEqual(model.retrievalSnapshots?.[0].graph);
+    expect(restored.legalDocuments).toEqual(model.legalDocuments);
+    expect(offline).not.toHaveBeenCalled();
+
+    const roundtrip = importInternal(exportInternal(reopened));
+    expect(roundtrip.imported?.geometryFallbacks).toEqual({ "bl_25269pb003.dat": "25269p02.dat" });
+    expect(compilePart(roundtrip.imported!, "bl_25269pb003.dat", "4")
+      .map(surface => [...surface.positions])).toEqual(printedSurfaces);
+
+    const attribution = structuredClone(restored.legalDocuments);
+    const renderedSurfaces: number[][][] = [];
+    const createRenderer = async (pdfDocument: typeof reopened): Promise<InstructionImageRenderer> => {
+      const imported = pdfDocument.imported!;
+      const surfaces = compilePart(imported, "bl_25269pb003.dat", "4");
+      renderedSurfaces.push(surfaces.map(surface => [...surface.positions]));
+      const vertices = surfaces.flatMap(surface => Array.from(surface.positions));
+      const xs = vertices.filter((_, index) => index % 3 === 0);
+      const ys = vertices.filter((_, index) => index % 3 === 1);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const scale = 240 / Math.max(maxX - minX, maxY - minY, 1);
+      const polygons = surfaces.map(surface => {
+        const points = Array.from({ length: surface.positions.length / 3 }, (_, index) =>
+          `${8 + (surface.positions[index * 3] - minX) * scale},${248 - (surface.positions[index * 3 + 1] - minY) * scale}`,
+        ).join(" ");
+        return `<polygon points="${points}" fill="#e03030" stroke="#171717" stroke-width="2"/>`;
+      }).join("");
+      const png = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">${polygons}</svg>`)
+        .render().asPng();
+      const image = `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
+      return { image: () => image, dispose: vi.fn() };
+    };
+    const instructions = sourceInstructionPlan(restored);
+    const standardPdf = await exportInstructionPDF(reopened, instructions, { locale: "en" }, createRenderer);
+    expect(Buffer.from(standardPdf).toString("latin1")).toMatch(/\/Subtype\s*\/Image/);
+    expect(renderedSurfaces.at(-1)).toEqual(printedSurfaces);
+    expect(restored.legalDocuments).toEqual(attribution);
+
+    const studioPlan = readStudioInstructions(writeStudioInstructions(instructions), instructions);
+    reopened.imported!.format = "io";
+    reopened.instructions = studioPlan;
+    const studioPdf = await exportStudioLayoutPDF(reopened, studioPlan, { locale: "en" }, createRenderer);
+    expect(Buffer.from(studioPdf).toString("latin1")).toMatch(/\/Subtype\s*\/Image/);
+    expect(renderedSurfaces.at(-1)).toEqual(printedSurfaces);
+    expect(restored.resources["parts/25269p02.dat"]).toMatchObject({
+      author: "Test Author", license: "CC-BY-4.0",
+    });
+    expect(restored.legalDocuments).toEqual(attribution);
+    expect(offline).not.toHaveBeenCalled();
+  });
+  it("uses the exact 973pb0322 print before its generic torso base", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", serve({
+      "parts/973p9y.dat": licensed(),
+      "parts/973.dat": licensed("3 16 0 0 0 40 0 0 0 40 0"),
+    }, calls));
+    const doc = await importLDraw(encode(ref("bl_973pb0322.dat")), "printed-torso.ldr");
+    const model = doc.imported!;
+    expect(model.instances[0].part.status).toBe("resolved");
+    expect(model.geometryFallbacks).toEqual({ "bl_973pb0322.dat": "973p9y.dat" });
+    expect(calls).toContain("parts/973p9y.dat");
+    expect(calls).not.toContain("parts/973.dat");
+    expect(model.resources["parts/973p9y.dat"]).toMatchObject({
+      sourceUrl: "https://library.ldraw.org/library/official/parts/973p9y.dat",
+      author: "Test Author", license: "CC-BY-4.0",
+    });
+    expect(model.legalDocuments.some(document =>
+      document.name === "ldraw-printed-bricklink-2026-11-01.1-Rebrickable-attribution.txt" &&
+      document.content.includes("973pb0322,BL,973pb0322,True,True") &&
+      document.content.includes("0 !KEYWORDS Bricklink 973pb0322, Set 10158"),
+    )).toBe(true);
   });
   it("uses only the reviewed sprue-mark fallback for 4079b", async () => {
     const calls: string[] = [];

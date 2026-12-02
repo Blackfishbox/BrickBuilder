@@ -16,6 +16,7 @@ import { appendAxleGuidePages, collectAxleGuides, type AxleGuideCollection } fro
 import { drawInstructionPdfFooter } from "./pdf-footer";
 import { PdfPageBudget } from "./pdf-page-budget";
 import { drawInstructionOverviewBackground, drawInstructionOverviewModel } from "./pdf-overview";
+import { appendSavedCredits } from "./pdf-credits";
 
 const A4_PAGE_WIDTH_MM = 210;
 const A4_PAGE_HEIGHT_MM = 297;
@@ -159,6 +160,8 @@ export async function exportInstructionPdfChunks(
     }
     await appendAxleGuidePages(pdf, document, axleGuides, locale, options.signal, () => budget.beforeNextPage(pdf));
     });
+    appendSavedCredits(pdf, document.imported?.resources ?? {},
+      document.imported?.legalDocuments ?? [], locale);
     pdf.setPage(pdf.getNumberOfPages());
     budget.appendNotice(pdf, locale, options.signal);
     const count = pdf.getNumberOfPages();

@@ -6,12 +6,14 @@ import manifest from "./geometry-manifest.json";
 import { resolveColor } from "./colors";
 import { refreshModelColors } from "./model-colors";
 import { compilePart, invalidateGeometry } from "../engine/ldraw-geometry";
-import { MAPPING_LEGAL_DOCUMENT, resolvePartMapping } from "../parts/bricklink-evidence";
+import {
+  MAPPING_LEGAL_DOCUMENT, PRINTED_GEOMETRY_LEGAL_DOCUMENT, resolvePartMapping,
+} from "../parts/bricklink-evidence";
 import { candidates, dependencies, inspectFile, normalizeReference, OFFICIAL, UNOFFICIAL } from "@workspace/ldraw-source";
 import { findOnline, hashBytes, OnlineGeometry, type ResolveOptions } from "./online-geometry";
 import type { RetrievalSnapshot } from "./types";
 import { ensureCatalog, catalogManifest, getCatalogState } from "../catalog/client";
-import { baseGeometryFallback } from "./geometry-fallback";
+import { baseGeometryFallback, printedGeometryReference } from "./geometry-fallback";
 
 interface Snapshot {
   files: LibraryFile[];
@@ -113,24 +115,33 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   for (const reference of needed) {
     let error: string | undefined;
     let usedFallback: string | undefined;
+    let usedPrintedGeometry = false;
     try {
       const closure = new Set<string>();
       await collect(await locate(reference), [], closure);
       for (const path of closure) included.add(path);
     } catch (caught) {
       const originalError = caught instanceof Error ? caught.message : String(caught);
+      const printed = printedGeometryReference(reference);
       const fallback = baseGeometryFallback(reference);
-      if (fallback) {
+      const alternatives = [...new Set([printed, fallback].filter((candidate): candidate is string => Boolean(candidate)))];
+      let fallbackFailure: string | undefined;
+      for (const alternative of alternatives) {
         try {
           const closure = new Set<string>();
-          await collect(await locate(fallback), [], closure);
+          await collect(await locate(alternative), [], closure);
           for (const path of closure) included.add(path);
-          usedFallback = fallback;
-          model.geometryFallbacks[key(reference)] = key(fallback);
+          usedFallback = alternative;
+          usedPrintedGeometry = alternative === printed;
+          model.geometryFallbacks[key(reference)] = key(alternative);
+          break;
         } catch (fallbackError) {
-          error = `${originalError} Grundform ${fallback}: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`;
+          fallbackFailure = `${alternative}: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`;
         }
-      } else error = originalError;
+      }
+      if (!usedFallback) error = fallbackFailure
+        ? `${originalError} geprüfte Alternative ${fallbackFailure}`
+        : originalError;
     }
     completed++; progress(reference);
     const matching = model.instances.filter(i => key(i.reference) === reference);
@@ -154,7 +165,7 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
       message: `${reference}: widersprüchliche BrickLink-Nachweise (${[...new Set(mapping.candidates.map(c => c.brickLinkId))].join(", ")}). Keine Teilenummer ausgewählt; Varianten und Quellen im Zuordnungsbericht.`,
     });
     if (error) model.issues.push({ code: "missing-part", reference, count: matching.length, message: `${reference}: ${error}. Nicht gerendert, Quelldaten erhalten.` });
-    if (usedFallback) model.issues.push({
+    if (usedFallback && !usedPrintedGeometry) model.issues.push({
       code: "geometry-fallback", reference, fallbackReference: usedFallback, count: matching.length,
       message: `${reference}: Unbedruckte Grundform ${usedFallback} wird angezeigt; Quelldaten und Teilenummer bleiben unverändert.`,
     });
@@ -181,7 +192,9 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     try { onlineLegal = await online.documents(); } catch { /* Failed legal validation never admits a downloaded file. */ }
   }
   model.legalDocuments = [...model.legalDocuments, ...cached.flatMap(p => p.legalDocuments),
-    ...packages.flatMap(p => p.legalDocuments), ...(snapshot?.legalDocuments ?? []), ...onlineLegal, MAPPING_LEGAL_DOCUMENT]
+    ...packages.flatMap(p => p.legalDocuments), ...(snapshot?.legalDocuments ?? []), ...onlineLegal,
+    MAPPING_LEGAL_DOCUMENT,
+    ...(needed.some(reference => printedGeometryReference(reference)) ? [PRINTED_GEOMETRY_LEGAL_DOCUMENT] : [])]
     .filter((doc, index, all) => all.findIndex(d =>
       d.name === doc.name && d.sourceUrl === doc.sourceUrl && d.content === doc.content) === index);
   refreshModelColors(model);

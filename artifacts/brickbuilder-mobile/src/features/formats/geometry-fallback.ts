@@ -1,5 +1,20 @@
 import type { ImportedModel } from "./types";
 import { normalizeReference } from "@workspace/ldraw-source";
+import { PRINTED_GEOMETRY_EVIDENCE } from "../parts/bricklink-evidence";
+
+const printedGeometryByBrickLinkId = new Map(
+  PRINTED_GEOMETRY_EVIDENCE.map(evidence => [evidence.brickLinkId, `${evidence.ldrawId}.dat`]),
+);
+
+/** Exact, reviewed printed geometry; never derive a filename from a part number. */
+export function printedGeometryReference(reference: string): string | undefined {
+  let normalized: string;
+  try { normalized = normalizeReference(reference); } catch { return undefined; }
+  const partPath = normalized.replace(/^(?:parts|p)\//, "");
+  if (partPath.includes("/")) return undefined;
+  const id = partPath.replace(/\.dat$/i, "").replace(/^bl_/, "");
+  return printedGeometryByBrickLinkId.get(id);
+}
 
 /**
  * Return only shape-preserving fallbacks supported by BrickLink's explicit
@@ -17,6 +32,10 @@ export function baseGeometryFallback(reference: string): string | undefined {
   if (id.toLowerCase() === "4079b") return "4079.dat";
   const printedPart = /^(\d+[a-z]?)pb\d+(?:c\d+)?$/i.exec(id);
   return printedPart ? `${printedPart[1]}.dat` : undefined;
+}
+
+export function isKnownGeometryRemapping(reference: string, mapped: string): boolean {
+  return printedGeometryReference(reference) === mapped || baseGeometryFallback(reference) === mapped;
 }
 
 export function geometryReferenceFor(model: ImportedModel, reference: string): string {

@@ -17,6 +17,102 @@ export const MAPPING_SET = {
   licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
 } as const;
 
+/**
+ * Exact printed-part identities supported by both the original LDraw file and
+ * the pinned Rebrickable part-mappings catalog. This is intentionally an
+ * explicit allowlist: catalog IDs are never converted to LDraw filenames.
+ */
+export const PRINTED_GEOMETRY_EVIDENCE = [
+  {
+    brickLinkId: "3070pb001",
+    ldrawId: "3070bph0",
+    rebrickableId: "3070bpr0042",
+    name: "Tile 1 x 1 with Spider Print",
+    author: "Michael Heidemann [mikeheide]",
+    sourceLine: "0 !KEYWORDS BrickLink 3070pb001, Rebrickable 3070bpr0042, set 4727",
+    sourceSha256: "1a8c9d145c12024f70615d2e3be7e99b2272e32d34f50a5f28c5cbff7f43b538",
+    catalogRows: [
+      "3070bpr0042,BL,3070pb001,True,True",
+      "3070bpr0042,LD,3070bph0,True,True",
+    ],
+  },
+  {
+    brickLinkId: "25269pb003",
+    ldrawId: "25269p02",
+    rebrickableId: "25269pr0004",
+    name: "Tile Round 1 x 1 Quarter with Pizza Print",
+    author: "Evert-Jan Boer [ejboer]",
+    sourceLine: "0 !KEYWORDS Bricklink 25269pb003, Rebrickable 25269pr0004, Set 21319, Set 41311",
+    sourceSha256: "e21738039aedf20eaef11e6dd59592bedce535c34a9425fd55ab89ffa478f58f",
+    catalogRows: [
+      "25269pr0004,BL,25269pb003,True,True",
+      "25269pr0004,LD,25269p02,True,True",
+    ],
+  },
+  {
+    brickLinkId: "98138pb085",
+    ldrawId: "98138p09",
+    rebrickableId: "98138pr0089",
+    name: "Tile Round 1 x 1 with Mustang Logo",
+    author: "Ulrich Röder [UR]",
+    sourceLine: "0 !KEYWORDS BrickLink 98138pb085, Car, Ford, Rebrickable 98138pr0089, Set 10265",
+    sourceSha256: "7a6b202bdb1da5d3a96209293c5eda063fa628bfc6f2ea3ad7262b5939ea3158",
+    catalogRows: [
+      "98138pr0089,BL,98138pb085,True,True",
+      "98138pr0089,LD,98138p09,True,True",
+    ],
+  },
+  {
+    brickLinkId: "29685pb01",
+    ldrawId: "29685p01",
+    rebrickableId: "29685pr0001",
+    name: "Animal Bunny with Black Eyes and Pink Nose Pattern",
+    author: "Philippe Hurbain [Philo]",
+    sourceLine: "0 !KEYWORDS BrickLink 29685pb01, Rabbit, Rebrickable 29685pr0001, Set 10264",
+    sourceSha256: "cb030450e255424bf8c4b1057e6291ad5435660cdb0548b51f150320ef1d77a8",
+    catalogRows: [
+      "29685pr0001,BL,29685pb01,True,True",
+      "29685pr0001,LD,29685p01,True,True",
+    ],
+  },
+  {
+    brickLinkId: "85984pb127",
+    ldrawId: "85984ps1",
+    rebrickableId: "85984pr0006",
+    name: "Slope Brick 31 1 x 2 x 0.667 with SW Reddish Console Pattern",
+    author: "Bertrand Lequy [Berth]",
+    sourceLine: "0 !KEYWORDS BrickLink 85984pb127, Rebrickable 85984pr0006, Set 0241357594",
+    sourceSha256: "84ec353eeffddc23e7f61d168144ab1de338f52404e2e11ad734c7d163641aa2",
+    catalogRows: [
+      "85984pr0006,BL,85984pb127,True,True",
+      "85984pr0006,LD,85984ps1,True,True",
+    ],
+  },
+  {
+    brickLinkId: "973pb0322",
+    ldrawId: "973p9y",
+    rebrickableId: "973pb0322",
+    name: "Torso Suit with 2 Buttons, Gray Sides, Gray Centerline and Tie Print",
+    author: "Evert-Jan Boer [ejboer]",
+    sourceLine: "0 !KEYWORDS Bricklink 973pb0322, Set 10158",
+    sourceSha256: "8d57bf33e0874d936590e4d7a41b8decc765d367c8c0b25fb36d65bd2e2e57ff",
+    // This pinned catalog row confirms the explicit LDraw BrickLink keyword.
+    // There is no LD row for this Rebrickable part in the reviewed snapshot.
+    catalogRows: [
+      "973pb0322,BL,973pb0322,True,True",
+    ],
+  },
+].map(entry => ({
+  ...entry,
+  sourceUrl: `https://library.ldraw.org/library/official/parts/${entry.ldrawId}.dat`,
+  license: "CC-BY-4.0" as const,
+  mappingSet: "ldraw-printed-bricklink",
+  version: catalogManifest.version,
+  catalogUrl: catalogManifest.sources.part_mappings.url,
+  catalogSha256: catalogManifest.sources.part_mappings.decodedSha256,
+  catalogSnapshotSha256: catalogManifest.sha256,
+}));
+
 type Row = [string, string, string, string, string, string, string];
 const rows: Row[] = [
   ["3023a", "3023old", "Plate 1 x 2 with Flat Pin", "Flat Pin; nicht 3023b",
@@ -65,6 +161,25 @@ export const MAPPING_LEGAL_DOCUMENT = {
   ].join("\n\n"),
 };
 
+export const PRINTED_GEOMETRY_LEGAL_DOCUMENT = {
+  name: `ldraw-printed-bricklink-${catalogManifest.version}-Rebrickable-attribution.txt`,
+  sourceUrl: catalogManifest.termsUrl,
+  content: [
+    catalogManifest.attribution,
+    `Printed geometry identities use part_mappings.csv from the pinned ${catalogManifest.version} catalog.`,
+    `Catalog source: ${catalogManifest.sources.part_mappings.url}`,
+    `part_mappings.csv SHA-256: ${catalogManifest.sources.part_mappings.sha256}`,
+    `Decoded part_mappings.csv SHA-256: ${catalogManifest.sources.part_mappings.decodedSha256}`,
+    `Complete catalog snapshot SHA-256: ${catalogManifest.sha256}`,
+    "Each geometry file remains separately licensed under its original LDraw header; catalog data does not license geometry.",
+    ...PRINTED_GEOMETRY_EVIDENCE.map(e =>
+      `${e.ldrawId} → BrickLink ${e.brickLinkId} / Rebrickable ${e.rebrickableId}: ${e.name}\n` +
+      `${e.author}; ${e.license}\n${e.sourceUrl}\nSHA-256 ${e.sourceSha256}\n${e.sourceLine}\n` +
+      `Rebrickable part_mappings.csv rows:\n${e.catalogRows.join("\n")}`,
+    ),
+  ].join("\n\n"),
+};
+
 export function resolvePartMapping(reference: string, local: LibraryPart[] = [], prior: PartMappingEvidence[] = [], trail: string[] = []): PartMappingResult {
   // Never strip suffixes, paths or print codes. Follow only pinned explicit aliases.
   const id = reference.toLowerCase().replace(/\.dat$/, "");
@@ -80,6 +195,18 @@ export function resolvePartMapping(reference: string, local: LibraryPart[] = [],
     author: "Rebrickable community", license: "Rebrickable-Attribution",
     mappingSet: "rebrickable-complete-catalog", version: catalogManifest.version,
   })));
+  const printed = PRINTED_GEOMETRY_EVIDENCE.find(e =>
+    e.brickLinkId === id.replace(/^bl_/, ""));
+  const printedCatalogEvidence: PartMappingEvidence[] = printed ? [{
+    ldrawId: id, brickLinkId: printed.brickLinkId, rebrickableId: printed.rebrickableId,
+    name: printed.name,
+    variant: `Exact BrickLink print; official LDraw geometry ${printed.ldrawId}`,
+    sourceUrl: printed.catalogUrl,
+    sourceLine: `part_mappings.csv: ${printed.catalogRows.join("\npart_mappings.csv: ")}\nLDraw source: ${printed.sourceUrl}\n${printed.sourceLine}`,
+    sourceSha256: catalogManifest.sources.part_mappings.sha256,
+    author: "Rebrickable community", license: "Rebrickable-Attribution",
+    mappingSet: printed.mappingSet, version: printed.version,
+  }] : [];
   const alias = aliases.get(id);
   const inherited: PartMappingEvidence[] = alias && !trail.includes(id) && trail.length < 48
     ? resolvePartMapping(`${alias.to}.dat`, local, [], [...trail, id]).candidates.map(evidence => ({
@@ -89,7 +216,7 @@ export function resolvePartMapping(reference: string, local: LibraryPart[] = [],
       // alias evidence rather than claiming an absent catalog LD row exists.
       sourceLine: `${evidence.sourceLine}\n${alias.header}\n${alias.referenceLine}\nAlias source: ${alias.sourceUrl}\nSHA-256: ${alias.sha256}\nAuthor: ${alias.author}; license: ${alias.license}`,
     })) : [];
-  const candidates = [...BRICKLINK_EVIDENCE, ...complete, ...inherited, ...prior, ...local.flatMap(p =>
+  const candidates = [...BRICKLINK_EVIDENCE, ...complete, ...printedCatalogEvidence, ...inherited, ...prior, ...local.flatMap(p =>
     p.ldrawId.toLowerCase() === id ? p.mappings ?? [] : [])]
     .filter(e => e.ldrawId.toLowerCase() === id)
     .filter(e => {

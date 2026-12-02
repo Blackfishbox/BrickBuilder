@@ -6,7 +6,7 @@ import { inventorySchema, allocationSchema } from "@/features/inventory/types";
 import { validateInventory } from "@/features/inventory/accounting";
 import { instructionPlanSchema } from "@/features/instructions/types";
 import { IO_GEOMETRY_LIMITS } from "../io/assemblies";
-import { baseGeometryFallback } from "../geometry-fallback";
+import { isKnownGeometryRemapping } from "../geometry-fallback";
 
 const finite = z.number().finite().min(-1e9).max(1e9);
 const legalDocument = z.object({
@@ -115,7 +115,7 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
     // An internal JSON import must be just as safe as an IO import before storage.
     const model = parsed.imported as NonNullable<BuilderDocument["imported"]>;
     for (const [reference, fallback] of Object.entries(model.geometryFallbacks ?? {})) {
-      if (baseGeometryFallback(reference) !== fallback) throw new Error("Ungültige Grundform-Zuordnung.");
+      if (!isKnownGeometryRemapping(reference, fallback)) throw new Error("Ungültige Geometriezuordnung.");
     }
     for (const instance of model.instances) {
       if (instance.part.status === "resolved") compilePart(model, instance.reference, instance.colorCode);

@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync, unzlibSync, zlibSync } from "fflate";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmptyDocument, normalizeDocument } from "../editor/model";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { readZip, writeZip } from "../formats/zip";
 import { exportIO } from "../formats/io/export";
 import { exportInternal, importInternal } from "../formats/internal/adapter";
+import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { effectiveInstructions, instructionView, sourceInstructionPlan, updateInstructions } from "./model";
 import { readStudioInstructions, writeStudioInstructions } from "./studio";
 import { exportInstructionPDF } from "./pdf";
@@ -26,6 +27,22 @@ import { applyPdfStepCamera } from "./camera";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const fullLDrawLicense = `LDraw attribution: Example Author\n${readFileSync(
+  new URL("../../../public/licenses/connections/calicense4.txt", import.meta.url), "utf8",
+).trim()}`;
+const longSourceNoticeLines = Array.from({ length: 140 }, (_, index) =>
+  `NOTICE-LINE-${String(index + 1).padStart(3, "0")}: source terms remain complete and readable.`);
+
+function expectNoticeLinesOnce(pages: string[], lines: string[]) {
+  const pageIndexes = lines.map(line => {
+    const matches = pages.flatMap((page, index) => page.includes(line) ? [index] : []);
+    expect(matches).toHaveLength(1);
+    return matches[0];
+  });
+  expect(new Set(pageIndexes).size).toBeGreaterThan(1);
+  expect(pageIndexes).toEqual([...pageIndexes].sort((a, b) => a - b));
+}
+
 function pdfPageTextStreams(bytes: Uint8Array): string[] {
   const output = Buffer.from(bytes).toString("latin1");
   const objects = new Map([...output.matchAll(/(\d+)\s+0\s+obj([\s\S]*?)endobj/g)]
@@ -33,9 +50,11 @@ function pdfPageTextStreams(bytes: Uint8Array): string[] {
   return [...objects.values()].filter(body => /\/Type\s*\/Page\b/.test(body)).map(page => {
     const reference = page.match(/\/Contents\s+(\d+)\s+0\s+R/)?.[1];
     const body = reference ? objects.get(Number(reference)) ?? "" : "";
-    const stream = body.match(/<<([\s\S]*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/);
-    if (!stream) return "";
-    const content = Buffer.from(stream[2], "latin1");
+    const stream = body.match(/<<([\s\S]*?)>>\s*stream\r?\n/);
+    const length = Number(stream?.[1].match(/\/Length\s+(\d+)\b/)?.[1]);
+    if (!stream || !Number.isFinite(length)) return "";
+    const start = stream.index! + stream[0].length;
+    const content = Buffer.from(body.slice(start, start + length), "latin1");
     return Buffer.from(stream[1].includes("/FlateDecode") ? unzlibSync(content) : content).toString("latin1");
   });
 }
@@ -357,6 +376,76 @@ describe("local construction instructions", () => {
     expect(progress).toHaveBeenLastCalledWith(2, 2);
   });
 
+  it("includes saved LDraw attribution and license records without changing the project", async () => {
+    const doc = fixture();
+    const records = [{
+      name: "LDraw license record",
+      sourceUrl: "https://library.ldraw.org/library/official/CAlicense4.txt",
+      content: fullLDrawLicense,
+    }, {
+      name: "Extended source notice",
+      sourceUrl: "",
+      content: longSourceNoticeLines.join("\n"),
+    }];
+    doc.imported!.legalDocuments = structuredClone(records);
+    doc.imported!.resources["parts/3004.dat"] = {
+      path: "parts/3004.dat",
+      sourceUrl: "https://library.ldraw.org/library/official/parts/3004.dat",
+      author: "Part Author",
+      license: "CC-BY-4.0",
+      content: "0 part geometry",
+    };
+    const savedRecords = structuredClone(doc.imported!.legalDocuments);
+    const savedResources = structuredClone(doc.imported!.resources);
+    await builderDatabase.open();
+    await saveProject(doc);
+    builderDatabase.close();
+    await builderDatabase.open();
+    const stored = (await loadProject(doc.id))!;
+    expect(stored.imported!.legalDocuments).toEqual(savedRecords);
+    expect(stored.imported!.resources).toEqual(savedResources);
+    const restored = importInternal(exportInternal(stored));
+    expect(restored.imported!.legalDocuments).toContainEqual(savedRecords[0]);
+    expect(restored.imported!.resources).toEqual(savedResources);
+    const restoredRecords = structuredClone(restored.imported!.legalDocuments);
+    const restoredResources = structuredClone(restored.imported!.resources);
+    const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const bytes = await exportInstructionPDF(restored, restored.instructions!, { locale: "de" },
+      async () => ({ image: () => png, dispose: vi.fn() }));
+    const pages = pdfPageTextStreams(bytes);
+    const creditPages = pages.filter(page => page.includes("Gespeicherte Quellen und Lizenzen"));
+
+    expect(creditPages.length).toBeGreaterThan(1);
+    expect(creditPages[0]).toContain("Gespeicherte Quellen und Lizenzen");
+    expect(creditPages.slice(1).every(page =>
+      page.includes("Gespeicherte Quellen und Lizenzen \\(Fortsetzung\\)"))).toBe(true);
+    expect(creditPages[0]).toContain("Herkunft der Geometriedateien");
+    expect(creditPages[0]).toContain("LDraw license record");
+    expect(creditPages[0]).toContain("https://library.ldraw.org/library/official/CAlicense4.txt");
+    expect(creditPages[0]).toContain("Example Author");
+    expect(creditPages.some(page =>
+      page.includes("Quelle:") && page.includes("https://library.ldraw.org/library/official/CAlicense4.txt"))).toBe(true);
+    expect(creditPages.some(page =>
+      page.includes("Quelle:") && page.includes("https://library.ldraw.org/library/official/parts/3004.dat"))).toBe(true);
+    expect(pages.join("\n")).toContain("LDraw license record");
+    expect(pages.join("\n")).toContain("https://library.ldraw.org/library/official/CAlicense4.txt");
+    expect(pages.join("\n")).toContain("Example Author");
+    expect(pages.join("\n")).toContain("Attribution 4.0 International");
+    expect(creditPages.some(page =>
+      page.includes("Creative Commons Attribution 4.0 International Public License"))).toBe(true);
+    expect(creditPages.some(page => page.includes("Section 1 -- Definitions."))).toBe(true);
+    expect(creditPages.some(page => page.includes("Section 5 -- Disclaimer of Warranties"))).toBe(true);
+    expect(creditPages.some(page => page.includes("Creative Commons may be contacted at"))).toBe(true);
+    expect(creditPages.some(page => page.includes("creativecommons.org."))).toBe(true);
+    expectNoticeLinesOnce(creditPages, longSourceNoticeLines);
+    expect(pages.join("\n")).toContain("Part Author");
+    expect(pages.join("\n")).toContain("CC-BY-4.0");
+    expect(pages.join("\n")).toContain("parts/3004.dat");
+    expect(pages.join("\n")).toContain("https://library.ldraw.org/library/official/parts/3004.dat");
+    expect(restored.imported!.legalDocuments).toEqual(restoredRecords);
+    expect(restored.imported!.resources).toEqual(restoredResources);
+  });
+
   it("omits footer branding from all normal PDF pages when requested", async () => {
     const doc = fixture();
     const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
@@ -624,7 +713,7 @@ describe("local construction instructions", () => {
       expect(glass.content).toContain("0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt");
       expect(decode(pdf.slice(0, 8))).toContain("%PDF-1.");
       expect(output).toContain("/Subtype /Image");
-      expect(output).toContain("/Count 4");
+      expect(Number(output.match(/\/Count\s+(\d+)/)?.[1])).toBeGreaterThanOrEqual(4);
       expect(canvases.length).toBeGreaterThanOrEqual(2);
       expect(canvases[0].filledTriangles).toBeGreaterThan(0);
       expect(canvases[0].triangleAlphas).toContain(128 / 255);
@@ -771,6 +860,8 @@ describe("local construction instructions", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+afterEach(async () => { await builderDatabase.delete(); });
 
 for (const filename of ["Schild_(1)_1793518004611.io", "ford_mxCopy_Copy-1_1793477649199.io"]) {
   const path = new URL(`../../../../../attached_assets/${filename}`, import.meta.url);

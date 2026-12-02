@@ -133,6 +133,12 @@ describe.skipIf(!existsSync(fullPath))("complete approved source snapshot", () =
     expect(index.coverage).toMatchObject({ parts: 64914, colors: 275, partRows: 183263, colorRows: 846 });
     expect(index.coverage.confirmedParts + index.coverage.ambiguousParts + index.coverage.unknownParts).toBe(index.coverage.ldrawParts);
     expect(index.coverage.confirmedColors + index.coverage.ambiguousColors + index.coverage.unknownColors).toBe(index.coverage.ldrawColors);
+    expect(data.part_mappings.filter(row =>
+      row[1] === "BL" && row[2] === "973pb0322" && row[3] === "True",
+    )).toEqual([["973pb0322", "BL", "973pb0322", "True", "True"]]);
+    expect(data.part_mappings.some(row =>
+      row[1] === "LD" && row[2].toLowerCase() === "973p9y" && row[4] === "True",
+    )).toBe(false);
     expect(resolvePartMapping("3001.dat").status).toBe("confirmed");
     expect(resolveColor("14")?.brickLinkId).toBe(3);
     expect(resolveColor("288")?.brickLinkId).toBe(80);

@@ -1,11 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Resvg } from "@resvg/resvg-js";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { jsPDF } from "jspdf";
 import { unzlibSync } from "fflate";
 import { createEmptyDocument } from "../editor/model";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { writeZip } from "../formats/zip";
+import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { readStudioInstructions } from "./studio";
 import { sourceInstructionPlan } from "./model";
 import { exportStudioLayoutPDF, orderStudioPageObjects, partListRect, studioPartCellLayout } from "./studio-pdf";
@@ -24,6 +25,21 @@ const sourceText = [
   "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3003.dat",
   "0 STEP",
 ].join("\n");
+const fullLDrawLicense = `LDraw attribution: Example Author\n${readFileSync(
+  new URL("../../../public/licenses/connections/calicense4.txt", import.meta.url), "utf8",
+).trim()}`;
+const longSourceNoticeLines = Array.from({ length: 140 }, (_, index) =>
+  `NOTICE-LINE-${String(index + 1).padStart(3, "0")}: source terms remain complete and readable.`);
+
+function expectNoticeLinesOnce(pages: string[], lines: string[]) {
+  const pageIndexes = lines.map(line => {
+    const matches = pages.flatMap((page, index) => page.includes(line) ? [index] : []);
+    expect(matches).toHaveLength(1);
+    return matches[0];
+  });
+  expect(new Set(pageIndexes).size).toBeGreaterThan(1);
+  expect(pageIndexes).toEqual([...pageIndexes].sort((a, b) => a - b));
+}
 
 function nativeFixture(calloutAttributes = "", arrowAttributes = "", extra = "", globalAttributes = "") {
   const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
@@ -82,6 +98,78 @@ it("omits an empty Studio parts list instead of drawing its frame or empty-step 
   expect(commands).not.toContain("Keine neuen Teile");
 });
 
+it("includes saved source and license records in Studio PDFs but not page previews", async () => {
+  const { document, renderer } = nativeFixture();
+  const records = [{
+    name: "LDraw license record",
+    sourceUrl: "https://library.ldraw.org/library/official/CAlicense4.txt",
+    content: fullLDrawLicense,
+  }, {
+    name: "Extended source notice",
+    sourceUrl: "",
+    content: longSourceNoticeLines.join("\n"),
+  }];
+  document.imported!.legalDocuments = structuredClone(records);
+  document.imported!.resources["parts/3004.dat"] = {
+    path: "parts/3004.dat",
+    sourceUrl: "https://library.ldraw.org/library/official/parts/3004.dat",
+    author: "Part Author",
+    license: "CC-BY-4.0",
+    content: "0 part geometry",
+  };
+  const savedRecords = structuredClone(document.imported!.legalDocuments);
+  const savedResources = structuredClone(document.imported!.resources);
+  await builderDatabase.open();
+  await saveProject(document);
+  builderDatabase.close();
+  await builderDatabase.open();
+  const restored = (await loadProject(document.id))!;
+  expect(restored.imported!.legalDocuments).toEqual(savedRecords);
+  expect(restored.imported!.resources).toEqual(savedResources);
+  const restoredRecords = structuredClone(restored.imported!.legalDocuments);
+  const restoredResources = structuredClone(restored.imported!.resources);
+
+  const bytes = await exportStudioLayoutPDF(restored, restored.instructions!, { locale: "de" }, async () => renderer);
+  const pages = pdfPageCommands(bytes);
+  const creditPages = pages.filter(page => page.includes("Gespeicherte Quellen und Lizenzen"));
+  expect(creditPages.length).toBeGreaterThan(1);
+  expect(creditPages[0]).toContain("Gespeicherte Quellen und Lizenzen");
+  expect(creditPages.slice(1).every(page =>
+    page.includes("Gespeicherte Quellen und Lizenzen \\(Fortsetzung\\)"))).toBe(true);
+  expect(creditPages[0]).toContain("Herkunft der Geometriedateien");
+  expect(creditPages[0]).toContain("LDraw license record");
+  expect(creditPages[0]).toContain("https://library.ldraw.org/library/official/CAlicense4.txt");
+  expect(creditPages[0]).toContain("Example Author");
+  expect(creditPages.some(page =>
+    page.includes("Quelle:") && page.includes("https://library.ldraw.org/library/official/CAlicense4.txt"))).toBe(true);
+  expect(creditPages.some(page =>
+    page.includes("Quelle:") && page.includes("https://library.ldraw.org/library/official/parts/3004.dat"))).toBe(true);
+  expect(pages.join("\n")).toContain("LDraw license record");
+  expect(pages.join("\n")).toContain("CAlicense4.txt");
+  expect(pages.join("\n")).toContain("https://library.ldraw.org/library/official/CAlicense4.txt");
+  expect(pages.join("\n")).toContain("Example Author");
+  expect(pages.join("\n")).toContain("Attribution 4.0 International");
+  expect(creditPages.some(page =>
+    page.includes("Creative Commons Attribution 4.0 International Public License"))).toBe(true);
+  expect(creditPages.some(page => page.includes("Section 1 -- Definitions."))).toBe(true);
+  expect(creditPages.some(page => page.includes("Section 5 -- Disclaimer of Warranties"))).toBe(true);
+  expect(creditPages.some(page => page.includes("Creative Commons may be contacted at"))).toBe(true);
+  expect(creditPages.some(page => page.includes("creativecommons.org."))).toBe(true);
+  expectNoticeLinesOnce(creditPages, longSourceNoticeLines);
+  expect(pages.join("\n")).toContain("Part Author");
+  expect(pages.join("\n")).toContain("CC-BY-4.0");
+  expect(pages.join("\n")).toContain("parts/3004.dat");
+  expect(pages.join("\n")).toContain("https://library.ldraw.org/library/official/parts/3004.dat");
+  expect(restored.imported!.legalDocuments).toEqual(restoredRecords);
+  expect(restored.imported!.resources).toEqual(restoredResources);
+
+  const preview = await exportStudioLayoutPDF(restored, restored.instructions!, {
+    locale: "de", previewPageIndex: 0,
+  }, async () => renderer);
+  expect(pdfPageCommands(preview)).toHaveLength(1);
+  expect(pdfPageCommands(preview).join("\n")).not.toContain("Gespeicherte Quellen und Lizenzen");
+});
+
 it("prints per-step Studio part colors without underscores", async () => {
   const { document, renderer } = nativeFixture();
   const part = document.imported!.instances[0];
@@ -128,7 +216,7 @@ it.each(["normal", "studio"])("omits misleading axle lengths and references for 
   expect(commands).not.toContain("Axle measuring references");
   expect(commands).not.toContain("1:1");
   expect(commands).not.toContain(" mm");
-  expect(Buffer.from(bytes).toString("latin1")).toContain(`/Count ${mode === "normal" ? 4 : 3}`);
+  expect(Buffer.from(bytes).toString("latin1")).toContain(`/Count ${mode === "normal" ? 5 : 4}`);
 });
 
 it("omits empty trailing Studio slots but retains an intentional blank separator and content pages", async () => {
@@ -819,4 +907,6 @@ it("exports nested Studio slots, source camera framing, and separately numbered 
   expect(Number(flips[1][1])).toBeGreaterThan(842);
   expect(document.instructions.studioLayout!.sourceXml).toBe(xml);
 });
+
+afterEach(async () => { await builderDatabase.delete(); });
 

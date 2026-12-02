@@ -113,6 +113,53 @@ to resolve new missing files.
 Physical Android/GPU acceptance and a full installed-PWA airplane-mode test
 are not established by these standalone checks.
 
+## Additional exact printed-part evidence
+
+The reviewed model references were checked against the same pinned official
+LDraw archive and Rebrickable catalog snapshot; IDs were not derived by
+stripping print suffixes. One additional exact printed geometry is supported:
+
+| BrickLink reference | Official LDraw geometry | Rebrickable catalog evidence |
+| --- | --- | --- |
+| `973pb0322` | `parts/973p9y.dat` | `973pb0322,BL,973pb0322,True,True` |
+
+The LDraw file's original keyword is
+`0 !KEYWORDS Bricklink 973pb0322, Set 10158`. The pinned catalog maps that
+BrickLink ID to the single Rebrickable part `973pb0322`; this snapshot has no
+`LD` row for it, so the association is retained specifically as the
+LDraw-keyword-to-BrickLink-to-Rebrickable evidence chain, not misreported as
+an LDraw catalog row. The official file is by Evert-Jan Boer [ejboer], licensed
+under CC BY 4.0, at
+https://library.ldraw.org/library/official/parts/973p9y.dat. Its SHA-256 is
+`8d57bf33e0874d936590e4d7a41b8decc765d367c8c0b25fb36d65bd2e2e57ff`.
+
+The recursive geometry closure contains 12 official files, all present in the
+pinned archive and individually licensed CC BY 4.0. Each listed SHA-256 is
+covered by that archive's file manifest; each file retains its own author and
+license header:
+
+```text
+parts/973p9y.dat       8d57bf33e0874d936590e4d7a41b8decc765d367c8c0b25fb36d65bd2e2e57ff
+parts/s/973s01.dat     691c745be6e434210109e13fc2877c847a90a3c1bd767a6e8b77cd5a9a67754b
+p/1-4cyli.dat          5a7168952a5a3570327873b9a5802fa7b3be40967ab78c03b6a2bfd4419a1f10
+p/3-4cyli.dat          4a54732476cf4eaad2c9f7b40a3cef24db025132004328e4e84c0666cd217533
+p/4-4cyli.dat          4a742c2765b6ebf98245baaf8a160a4ff587fc93d36c8ee2b9074712a2f968c4
+p/4-4cylo.dat          d6ca97ee2e75918b3309a5c88aafcd2455b3a316f7cef8963517c19f1d86b38f
+p/4-4disc.dat          a00b5547776f61a7389d303616987c76b3c4de86ad8ec32f22857e1bd5e5e40f
+p/4-4edge.dat          54a52196e421fd1717d291ff52ea57553b1fb238907c1678cc1f1a84c698b1da
+p/4-4ndis.dat          21202dc15823f4336bc2544244d0b539b76745c89f7a59ad18cdd03ad45cc543
+p/rect.dat             ffeb2dd3d9b83c38841f18f1f74800fbba9e90c5fb6badfff2a795f08a96cb71
+p/rect2p.dat           faac2b36241a9de0c0108471e59c45734df6c79813332d9cacf97f6391886acc
+p/tri3a4.dat           8c1cf47d85e2d2b429c0ac404108a9e91048fe7c9501b527dda55e75ad11bc4e
+```
+
+Other print-like references were not inferred from a shared base shape. For
+example, the official `14718p01.dat` and `69729p00.dat` identify different
+BrickLink prints than `14718pb059` and `69729pb067`; the snapshot therefore
+does not justify substituting those files. The exact printed-geometry lookup
+uses six explicit reviewed entries. When an entry is available it is attempted
+before any separate generic base-shape fallback.
+
 ## Persistent resolver source verification
 
 The API defaults to the explicitly pinned official archive in App Storage,
