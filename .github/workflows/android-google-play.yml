@@ -156,7 +156,7 @@ jobs:
             exit 1
           fi
           if timeout --signal=TERM --kill-after=30s 1800s \
-            bash gradlew --no-daemon --max-workers=2 dependencyCheckAggregate; then
+            bash gradlew --no-daemon --max-workers=2 --stacktrace dependencyCheckAggregate; then
             echo "OWASP dependency scan completed; the CVE gate passed."
           else
             status=$?
@@ -177,7 +177,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           path: |
-            artifacts/brickbuilder-mobile/android/**/build/reports/dependency-check/**
+            artifacts/brickbuilder-mobile/android/**/build/reports/dependency-check*
       - name: Restore the upload keystore
         env:
           UPLOAD_KEY_BASE64: ${{ secrets.ANDROID_UPLOAD_KEY_BASE64 }}
