@@ -124,16 +124,18 @@ export function planStudioBom(
     ...pdf.splitTextToSize(part.number.replace(/^LDraw\s+/, ""), cellWidth - 2) as string[],
     ...pdf.splitTextToSize(instructionColorLabel(part.colorName), cellWidth - 2) as string[],
   ];
-  // If one part cannot fit the page, reduce the ENTIRE inventory, across every
-  // continuation page. Never enlarge small pins or shrink long beams separately.
+  // Readability takes precedence over exact physical scale in the inventory.
+  // A huge plate must not shrink every small pin on every continuation page.
   const maxLabelHeight = entries.reduce((maximum, entry) => Math.max(maximum,
     labels(entry.part, Math.min(width, 22)).length * lineHeight + 2), lineHeight * 3 + 2);
   if (maxLabelHeight + 4 > height) throw new Error(translate(locale, "instruction.pdf.bomTooSmall"));
-  const commonScale = entries.reduce((fit, entry) => Math.min(fit,
-    (width - 2) / entry.imageWidth, (height - maxLabelHeight) / entry.imageHeight), 1);
   for (const entry of entries) {
     signal?.throwIfAborted();
-    const imageWidth = entry.imageWidth * commonScale, imageHeight = entry.imageHeight * commonScale;
+    const longest = Math.max(entry.imageWidth, entry.imageHeight);
+    const readableScale = Math.max(18, Math.min(70, longest)) / longest;
+    const fitScale = Math.min(readableScale,
+      (width - 2) / entry.imageWidth, (height - maxLabelHeight) / entry.imageHeight);
+    const imageWidth = entry.imageWidth * fitScale, imageHeight = entry.imageHeight * fitScale;
     const cellWidth = Math.min(width, Math.max(22, imageWidth + 2));
     const lines = labels(entry.part, cellWidth);
     const labelHeight = lines.length * lineHeight + 2;
@@ -186,7 +188,7 @@ export async function drawStudioBom(
       const imageX = cell.x + (cell.width - cell.imageWidth) / 2;
       try {
         const data = await renderPart(document, cell.part, signal ?? new AbortController().signal,
-          studioBomRasterSize(cell.imageWidth, cell.imageHeight));
+          { ...studioBomRasterSize(cell.imageWidth, cell.imageHeight), fitContent: true });
         signal?.throwIfAborted();
         const image = pdf.getImageProperties(data);
         const ratio = Math.min(cell.imageWidth / image.width, cell.imageHeight / image.height);

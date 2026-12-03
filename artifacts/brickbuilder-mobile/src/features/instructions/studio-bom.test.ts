@@ -86,7 +86,7 @@ it("combines matching occurrences even when one lacks geometry and separates col
   expect(groups[0].kind === "imported" && groups[0].part.part.status).toBe("resolved");
 });
 
-it.each(["True", "False"])("uses one physical scale for tiny and oversized parts on every page (rows %s)", row => {
+it.each(["True", "False"])("keeps tiny inventory parts readable beside oversized parts on every page (rows %s)", row => {
   const markup = bomXml.replace('IsShownAsRow="False"', `IsShownAsRow="${row}"`)
     .replace('<PartSize Scale="1"/>', '<PartSize Scale="1" EnableLargeBrickScale="True" LargeBrickScale="0.5"/>');
   const { doc, nodes, bom } = fixture(0, markup);
@@ -106,17 +106,14 @@ it.each(["True", "False"])("uses one physical scale for tiny and oversized parts
   expect(pages.length).toBeGreaterThan(1);
   const cells = pages.flatMap(page => page.cells);
   expect(cells).toHaveLength(3);
-  const factors = cells.map(cell => {
+  cells.forEach(cell => {
     const projected = partProjectedSize(doc, cell.part)!;
     expect(cell.imageWidth / projected[0]).toBeCloseTo(cell.imageHeight / projected[1], 8);
-    return cell.imageWidth / projected[0];
+    expect(Math.max(cell.imageWidth, cell.imageHeight)).toBeGreaterThanOrEqual(18 - 1e-6);
+    expect(cell.x + cell.width).toBeLessThanOrEqual(48.0001);
+    expect(cell.y + cell.height).toBeLessThanOrEqual(48.0001);
   });
-  expect(factors[0]).toBeLessThan(1);
-  expect(factors[1]).toBeCloseTo(factors[0], 8);
-  expect(factors[2]).toBeCloseTo(factors[0], 8);
-  // No nine-millimetre minimum that enlarges the smallest part.
-  expect(cells[1].imageWidth / cells[0].imageWidth).toBeCloseTo(4, 6);
-  expect(cells[2].imageWidth / cells[0].imageWidth).toBeCloseTo(400, 6);
+  expect(cells[2].imageWidth).toBeGreaterThan(cells[0].imageWidth);
 });
 
 it("measures local inventory parts in their canonical pose instead of assigning the same thumbnail size", () => {
@@ -128,8 +125,9 @@ it("measures local inventory parts in their canonical pose instead of assigning 
   expect(cells[1].imageWidth).toBeGreaterThan(cells[0].imageWidth);
   for (const cell of cells) {
     const [width, height] = partProjectedSize(doc, cell.part)!;
-    expect(cell.imageWidth).toBeCloseTo(width);
-    expect(cell.imageHeight).toBeCloseTo(height);
+    const scale = Math.max(18, Math.min(70, Math.max(width, height))) / Math.max(width, height);
+    expect(cell.imageWidth).toBeCloseTo(width * scale);
+    expect(cell.imageHeight).toBeCloseTo(height * scale);
   }
 });
 
@@ -157,7 +155,9 @@ it("passes the print-sized raster dimensions to Studio inventory thumbnails", as
 
   await drawStudioBom(pdf, doc, page, "en", undefined, renderPart);
 
-  expect(renderPart.mock.calls[0][3]).toEqual(studioBomRasterSize(page.cells[0].imageWidth, page.cells[0].imageHeight));
+  expect(renderPart.mock.calls[0][3]).toEqual({
+    ...studioBomRasterSize(page.cells[0].imageWidth, page.cells[0].imageHeight), fitContent: true,
+  });
 });
 
 it("keeps color names readable and validates tiny custom list rectangles", () => {

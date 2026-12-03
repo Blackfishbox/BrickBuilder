@@ -61,7 +61,10 @@ export async function drawInstructionPartBox(
     signal?.throwIfAborted();
     const x = 15 + index % 6 * 30, top = y + 8 + calloutHeight + Math.floor(index / 6) * 33;
     try {
-      const image = await renderImage(document, entry, signal ?? new AbortController().signal);
+      const image = heading === "instruction.pdf.totalParts"
+        ? await renderImage(document, entry, signal ?? new AbortController().signal, false,
+          { width: 360, height: 273, fitContent: true })
+        : await renderImage(document, entry, signal ?? new AbortController().signal);
       signal?.throwIfAborted();
       pdf.addImage(image, image.startsWith("data:image/png") ? "PNG" : "JPEG", x + 4, top + 1, 22, 16.7, undefined, "FAST");
     } catch {

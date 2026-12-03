@@ -55,6 +55,31 @@ function fixture() {
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe("step parts illustrations", () => {
+  it("enlarges small inventory images without reusing the shared-scale thumbnail cache", async () => {
+    const doc = fixture();
+    const entry = instructionPartGroups(doc, [doc.imported!.instances[0].id])[0];
+    const points: number[] = [];
+    const context = {
+      fillStyle: "", strokeStyle: "", globalAlpha: 1,
+      clearRect() {}, fillRect() {}, beginPath() {}, closePath() {}, fill() {}, stroke() {},
+      moveTo: (x: number, y: number) => points.push(x, y),
+      lineTo: (x: number, y: number) => points.push(x, y),
+    };
+    const toDataURL = vi.fn(() => `data:image/png;base64,image-${points.length}`);
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => context, toDataURL }) });
+    const signal = new AbortController().signal;
+    const width = () => {
+      const xs = points.filter((_, index) => index % 2 === 0);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    await instructionPartImage(doc, entry, signal, true, { width: 240, height: 182 });
+    const sharedWidth = width();
+    points.length = 0;
+    await instructionPartImage(doc, entry, signal, true, { width: 240, height: 182, fitContent: true });
+    expect(toDataURL).toHaveBeenCalledTimes(2);
+    expect(width()).toBeGreaterThan(sharedWidth * 1.2);
+  });
+
   it("removes underscores from displayed part color names", () => {
     expect(instructionColorLabel("Dark_Green")).toBe("Dark Green");
     expect(instructionColorLabel("Dark_Bluish_Grey")).toBe("Dark Bluish Grey");

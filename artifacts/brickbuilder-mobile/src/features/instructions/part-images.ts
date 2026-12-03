@@ -9,7 +9,11 @@ import {
   PART_PREVIEW_DIRECTION, PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL,
 } from "../parts/thumbnails/camera";
 
-export interface InstructionPartImageSize { width: number; height: number }
+export interface InstructionPartImageSize {
+  width: number; height: number;
+  /** Inventory layout already determines physical size; do not add shared-scale margins again. */
+  fitContent?: boolean;
+}
 type Input = { document: BuilderDocument; entry: InstructionPart; studio?: boolean; size?: InstructionPartImageSize };
 const sources = new WeakMap<object, number>();
 let nextSource = 0;
@@ -27,7 +31,7 @@ const queue = new ThumbnailQueue<Input>(async ({ document: doc, entry: item, stu
       if (isolated.imported && item.kind === "imported") {
         try {
           return renderThumbnail(isolated.imported, item.part.colorCode,
-            studio ? configureStudioEdges : undefined, size, studio, true);
+            studio ? configureStudioEdges : undefined, size, studio, !size?.fitContent);
         }
         catch { currentSignal.throwIfAborted(); }
       }
@@ -35,7 +39,7 @@ const queue = new ThumbnailQueue<Input>(async ({ document: doc, entry: item, stu
         {
           ...(size ?? { width: 240, height: 182 }),
           // Imported and local software surfaces both use stud-space world coordinates.
-          minRadius: PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL / 2.24,
+          minRadius: size?.fitContent ? 0.01 : PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL / 2.24,
         });
       try {
         currentSignal.throwIfAborted();
@@ -56,6 +60,6 @@ export function instructionPartImage(
   if (!source) return Promise.reject(new Error("Projektgeometrie fehlt."));
   let id = sources.get(source);
   if (id === undefined) { id = nextSource++; sources.set(source, id); }
-  return queue.request(`${id}:${entry.key}:${studio}:${size ? `${size.width}x${size.height}` : "default"}`,
+  return queue.request(`${id}:${entry.key}:${studio}:${size ? `${size.width}x${size.height}:${!!size.fitContent}` : "default"}`,
     { document, entry, studio, size }, signal);
 }
