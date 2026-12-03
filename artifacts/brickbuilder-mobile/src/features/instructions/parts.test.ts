@@ -10,6 +10,7 @@ import { exportInstructionPDF } from "./pdf";
 import type { InstructionPlan, InstructionStep } from "./types";
 import { sourceInstructionPlan } from "./model";
 import { readFileSync } from "node:fs";
+import { PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL } from "../parts/thumbnails/camera";
 
 const { pdfTexts } = vi.hoisted(() => ({ pdfTexts: [] as unknown[] }));
 vi.mock("jspdf", () => ({
@@ -99,7 +100,9 @@ describe("step parts illustrations", () => {
     // Render an independently neutral occurrence, so a cache hit cannot hide an incorrect first image.
     const neutral = createEmptyDocument("Neutral reference");
     neutral.bricks = [{ ...doc.bricks[0], x: 0, y: 0, z: 0, rotation: 0, tiltX: 0, tiltZ: 0 }];
-    const renderer = await createSoftwareInstructionRenderer(neutral, undefined, { width: 240, height: 182, minRadius: 0.01 });
+    const renderer = await createSoftwareInstructionRenderer(neutral, undefined, {
+      width: 240, height: 182, minRadius: PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL / 2.24,
+    });
     try {
       renderer.image(new Set(["first"]), { id: "part", title: "", notes: "", partIds: ["first"] });
     } finally { renderer.dispose(); }
