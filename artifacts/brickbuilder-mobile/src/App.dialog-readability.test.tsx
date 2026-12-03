@@ -11,6 +11,7 @@ import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { parseInventory } from "@/features/inventory/import";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
 import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
+import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "@/platform/android-back";
 const premium = vi.hoisted(() => ({ active: false, status: "ready" }));
 vi.mock("@/features/premium/usePremium", () => ({ usePremium: () => premium }));
 const soundPreference = vi.hoisted(() => ({ enabled: true, changed: vi.fn() }));
@@ -203,6 +204,30 @@ async function mount(
 }
 
 const documentRef = globalThis.document;
+
+it("closes help and editor menus on Android back before permitting an exit request", async () => {
+  const container = await mount("light", true);
+  const uninstall = installAndroidBackNavigation();
+  const back = () => {
+    const event = new Event(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => { window.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  try {
+    for (const [opener, surface] of [
+      ["button-gesture-help", '[data-testid="dialog-gesture-help"]'],
+      ["button-project-menu", ".project-popover"],
+      ["mobile-button-parts", '[data-testid="drawer-parts"]'],
+      ["mobile-button-colors", '[data-testid="drawer-colors"]'],
+    ]) {
+      await act(async () => container.querySelector<HTMLButtonElement>(`[data-testid="${opener}"]`)!.click());
+      expect(documentRef.querySelector(surface)).not.toBeNull();
+      expect(back()).toBe(true);
+      expect(documentRef.querySelector(surface)).toBeNull();
+      expect(back()).toBe(false);
+    }
+  } finally { uninstall(); }
+});
 
 function cssRule(css: string, selector: string) {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

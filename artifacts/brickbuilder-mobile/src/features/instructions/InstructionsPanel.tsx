@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
 import { ChevronLeft, ChevronRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
@@ -79,6 +80,15 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const [retryingShare, setRetryingShare] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const autoAbortRef = useRef<AbortController | null>(null);
+  useAndroidBackLayer(true, () => {
+    if (showHelp) setShowHelp(false);
+    else if (confirmDelete) setConfirmDelete(false);
+    else if (confirmDeleteAll) setConfirmDeleteAll(false);
+    else if (showAutoConfirm) setShowAutoConfirm(false);
+    else if (exporting) abortRef.current?.abort();
+    else if (autoProgress) autoAbortRef.current?.abort();
+    else onClose();
+  }, 20);
   useEffect(() => () => {
     abortRef.current?.abort();
     autoAbortRef.current?.abort();

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useAndroidBackLayer } from "@/platform/android-back";
 import { ViewExportError, type ViewExporter, type ViewFormat, type ViewExportProgress } from '../engine/view-export';
 import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle, X } from 'lucide-react';
 import type { BuilderDocument } from '@/features/editor/model';
@@ -169,6 +170,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   }, []);
 
   const close = () => { viewController.current?.abort(); onClose(); };
+  useAndroidBackLayer(true, () => { if (!creating) close(); }, 20);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !creating) { viewController.current?.abort(); onClose(); } };

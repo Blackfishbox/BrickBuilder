@@ -57,6 +57,7 @@ import type { InstructionPart } from '@/features/instructions/parts';
 import type { PreparedExport } from '@/platform/export-file';
 import { sharePreparedExport } from '@/platform/export-file';
 import { watchForOpenedIOFiles } from '@/platform/io-file-open';
+import { useAndroidBackLayer } from '@/platform/android-back';
 import PremiumDialog from '@/features/premium/PremiumDialog';
 import { usePremium } from '@/features/premium/usePremium';
 import { nextEdgeMode, readEdgeModePreference, type EdgeMode } from '@/features/engine/edge-mode';
@@ -153,6 +154,17 @@ function App() {
   const [additionalSelectionIds, setAdditionalSelectionIds] = useState<string[]>([]);
   const [rotationTargetQuery, setRotationTargetQuery] = useState("");
   const selectionMenuAnchorUpdateRef = useRef(false);
+  useAndroidBackLayer(projectNameEditing, () => { setProjectNameEditing(false); setProjectNameDraft(editor.projectName); });
+  useAndroidBackLayer(projectMenu, () => { setProjectMenu(false); projectMenuOpenerRef.current?.focus(); });
+  useAndroidBackLayer(languageMenuOpen, () => { setLanguageMenuOpen(false); languageMenuTriggerRef.current?.focus(); });
+  useAndroidBackLayer(partsOpen, () => { setPartsOpen(false); partsDrawerOpenerRef.current?.focus(); });
+  useAndroidBackLayer(colorsOpen, () => { setColorsOpen(false); colorDrawerOpenerRef.current?.focus(); });
+  useAndroidBackLayer(finePositionOpen, () => setFinePositionOpen(false));
+  useAndroidBackLayer(groupSelectionOpen, () => setGroupSelectionOpen(false));
+  useAndroidBackLayer(tiltControlsOpen, () => setTiltControlsOpen(false));
+  useAndroidBackLayer(confirmNew, () => setConfirmNew(false), 10);
+  // Also cover the lazy panel's loading state, before its own handler mounts.
+  useAndroidBackLayer(instructionsOpen, () => setInstructionsOpen(false));
   useEffect(() => { setFinePositionOpen(false); }, [editor.selectedId, editor.toolMode]);
   useEffect(() => {
     if (selectionMenuAnchorUpdateRef.current) {

@@ -1,5 +1,28 @@
 # Standalone Android and Google Play preparation
 
+## System Back navigation
+
+The Android system Back button/gesture dismisses the topmost help, menu, drawer
+or dialog before leaving the instruction view or requesting app exit. Nested
+dialogs retain their existing busy-state guards. In-progress instruction exports
+and automatic step generation receive cancellation instead of terminating the app.
+
+At the editor root, Back shows a native toast in the selected app language.
+A second press within two seconds closes the activity. Dismissing a UI layer,
+pausing the activity or letting the window expire resets this exit sequence.
+Browser history and PWA navigation are unchanged.
+
+Regression checks cover actual help dismissal, editor menu/drawer state,
+nested modal guards and the native exit-window state machine:
+
+```sh
+python3 -m unittest scripts/android/test_back_navigation.py
+pnpm --filter @workspace/brickbuilder-mobile exec vitest run src/platform/android-back.test.tsx src/App.dialog-readability.test.tsx src/features/instructions/preview.test.tsx
+```
+
+These checks do not replace device verification of both gesture Back and
+three-button navigation, including the toast and activity exit.
+
 ## Background instruction PDF exports
 
 Both instruction PDF exports use the app-local `PdfExport` Capacitor plugin and

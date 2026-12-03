@@ -10,6 +10,7 @@ import { LANGUAGE_STORAGE_KEY } from "../../i18n/I18nProvider";
 import InstructionsPanel from "./InstructionsPanel";
 import { sourceInstructionPlan, updateInstructions } from "./model";
 import { parseLDraw } from "../formats/ldraw/parser";
+import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "../../platform/android-back";
 import { readStudioInstructions } from "./studio";
 import {
   DEFAULT_INSTRUCTION_PHI,
@@ -24,6 +25,30 @@ vi.mock("./StepPartsBox", () => ({ default: () => <div data-testid="mock-instruc
 
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
+
+it("uses Android back to close instruction help before leaving the instruction view", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument("Synthetic back navigation");
+  const close = vi.fn();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  const uninstall = installAndroidBackNavigation();
+  const back = () => {
+    const event = new Event(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => { window.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  try {
+    act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={close} onExportPDF={async () => {}} />));
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-help"]')!.click());
+    expect(document.querySelector('[data-testid="dialog-instructions-help"]')).not.toBeNull();
+    expect(back()).toBe(true);
+    expect(document.querySelector('[data-testid="dialog-instructions-help"]')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="panel-instructions"]')).not.toBeNull();
+    expect(back()).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+  } finally { uninstall(); }
+});
 afterEach(() => {
   if (root) act(() => root!.unmount());
   host?.remove(); localStorage.removeItem(LANGUAGE_STORAGE_KEY); vi.unstubAllGlobals(); vi.clearAllMocks();
