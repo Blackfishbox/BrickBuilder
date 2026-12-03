@@ -7,7 +7,7 @@ import type { ImportedModel } from "../../formats/types";
 import { reuseGeometryCache } from "../../engine/ldraw-geometry";
 import { THUMBNAIL_LIGHTING } from "../../engine/lighting";
 import {
-  PART_PREVIEW_DIRECTION, PRINT_PART_REFERENCE_VIEW_HEIGHT_LDU,
+  PART_PREVIEW_DIRECTION, PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL,
 } from "./camera";
 import { configureStudioEdges, configureStudioPartLighting } from "../../instructions/studio-edges";
 
@@ -103,7 +103,8 @@ export function renderThumbnail(
       const modelSize = bounds.getSize(new Vector3());
       const radius = modelSize.length() / 2;
       if (!Number.isFinite(radius) || radius <= 0) throw new Error("Ungültige Vorschaugeometrie.");
-      const minimumViewHeight = preservePrintScale ? PRINT_PART_REFERENCE_VIEW_HEIGHT_LDU : 0;
+      // createImportedGroup applies worldMatrix: rendered bounds are in studs, not LDU.
+      const minimumViewHeight = preservePrintScale ? PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL : 0;
       const cameraRadius = Math.max(radius, minimumViewHeight / 2.22);
       const camera = createThumbnailCamera(cameraRadius, size.width, size.height);
       camera.position.copy(center).add(new Vector3(...PART_PREVIEW_DIRECTION).normalize().multiplyScalar(cameraRadius * 4));

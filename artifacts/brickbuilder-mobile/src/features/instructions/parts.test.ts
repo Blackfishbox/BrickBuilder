@@ -167,6 +167,12 @@ describe("step parts illustrations", () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
     await instructionPartImage(doc, groups[0], new AbortController().signal);
     expect(styles).toHaveLength(2);
+    // Imported fallback vertices are already converted from LDU to studs.
+    // A second conversion in the camera made these triangles nearly invisible.
+    const imageX = points.filter((_, index) => index % 2 === 0);
+    const imageY = points.filter((_, index) => index % 2 === 1);
+    expect(Math.max(...imageX) - Math.min(...imageX)).toBeGreaterThan(30);
+    expect(Math.max(...imageY) - Math.min(...imageY)).toBeGreaterThan(30);
     const red = [...styles]; styles.length = 0;
     await instructionPartImage(doc, groups[1], new AbortController().signal);
     expect(styles).not.toEqual(red);

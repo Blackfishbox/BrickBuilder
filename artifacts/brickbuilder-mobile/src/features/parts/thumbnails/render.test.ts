@@ -2,6 +2,9 @@ import { Box3, BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial,
 import { expect, it } from "vitest";
 import { configurePrintThumbnail, configureThumbnailEdges, createThumbnailCamera, fitThumbnailCamera } from "./render";
 import { wideLineMaterial } from "../../engine/wide-lines";
+import { createImportedGroup, disposeImportedScene } from "../../engine/imported-scene";
+import { parseLDraw } from "../../formats/ldraw/parser";
+import { PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL, PART_PREVIEW_DIRECTION } from "./camera";
 
 it("preserves part proportions for print-sized landscape and portrait thumbnails", () => {
   const defaultCamera = createThumbnailCamera(10, 160, 120);
@@ -88,4 +91,35 @@ it("keeps print contours wide enough and prevents coincident faces from covering
     surface.geometry.dispose(); surface.material.dispose();
     edge.geometry.dispose(); edge.material.dispose();
   }
+});
+
+it("keeps actual imported brick geometry readable at the shared stud-space print scale", () => {
+  const source = "1 0 0 0 0 1 0 0 0 1 0 0 0 1 synthetic.dat";
+  const model = {
+    version: 1 as const, format: "ldr" as const, sourceName: "synthetic.ldr", sourceText: source,
+    originalBytes: [], ...parseLDraw(source), legalDocuments: [],
+    resources: {
+      "parts/synthetic.dat": {
+        path: "parts/synthetic.dat", source: "synthetic",
+        content: "0 Synthetic brick\n4 16 -10 0 -20 10 0 -20 10 24 20 -10 24 20",
+        license: "CC BY 4.0", authors: [], legalTextRefs: [],
+      },
+    },
+  };
+  model.instances.forEach(instance => { instance.part.status = "resolved"; });
+  const root = createImportedGroup(model);
+  try {
+    const bounds = new Box3().setFromObject(root);
+    bounds.getSize(new Vector3()).toArray().forEach((value, index) => {
+      expect(value).toBeCloseTo([1, 1.2, 2][index], 6);
+    });
+    const camera = createThumbnailCamera(4, 240, 240);
+    const center = bounds.getCenter(new Vector3());
+    camera.position.copy(center).add(new Vector3(...PART_PREVIEW_DIRECTION).multiplyScalar(4));
+    camera.lookAt(center);
+    fitThumbnailCamera(camera, bounds, 240, 240, PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL);
+    const projected = bounds.clone().applyMatrix4(camera.matrixWorldInverse).getSize(new Vector3());
+    expect(projected.y / (camera.top - camera.bottom)).toBeGreaterThan(0.35);
+    expect(projected.y / (camera.top - camera.bottom)).toBeLessThan(0.9);
+  } finally { disposeImportedScene(root); }
 });
