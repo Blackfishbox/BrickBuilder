@@ -728,7 +728,7 @@ export function studioPartCellLayout(
   const gap = 1;
   const numberHeight = numberLineHeight * numberLineCount;
   const colorHeight = colorLineHeight * colorLineCount;
-  const imageSize = Math.max(1, Math.min(20, cellWidth - 2, rowHeight - numberHeight - colorHeight - 2 * gap));
+  const imageSize = Math.max(0.5, Math.min(20, cellWidth - 2, rowHeight - numberHeight - colorHeight - 2 * gap));
   const imageX = cellX + (cellWidth - imageSize) / 2;
   const imageY = cellY + numberHeight + gap;
   return {
@@ -737,6 +737,30 @@ export function studioPartCellLayout(
     numberY: cellY + numberLineHeight,
     colorY: imageY + imageSize + gap + colorLineHeight,
   };
+}
+
+/** Pick a dense parts-box grid without hiding entries when the native box is short. */
+export function studioPartGridLayout(count: number, availableWidth: number, availableHeight: number) {
+  const gap = 1;
+  const maxColumns = Math.max(1, Math.min(count,
+    Math.floor((availableWidth + gap) / 13)));
+  let best = { columns: 1, rows: Math.max(1, count), gap, cellWidth: availableWidth,
+    rowHeight: availableHeight / Math.max(1, count), score: Number.NEGATIVE_INFINITY };
+  for (let columns = 1; columns <= maxColumns; columns++) {
+    const rows = Math.ceil(count / columns);
+    const cellWidth = Math.max(1, (availableWidth - gap * (columns - 1)) / columns);
+    const rowHeight = Math.max(0.25, (availableHeight - gap * (rows - 1)) / rows);
+    const numberFontSize = Math.max(2, Math.min(12, cellWidth * 0.4, rowHeight * 0.2));
+    const colorFontSize = Math.max(2, Math.min(8, cellWidth * 0.3, rowHeight * 0.13));
+    const lineHeight = 1.15 * 25.4 / 72;
+    const estimatedColorLines = cellWidth < 18 ? 2 : 1;
+    const imageSize = Math.min(20, cellWidth - 2,
+      rowHeight - numberFontSize * lineHeight - colorFontSize * lineHeight * estimatedColorLines - gap * 3);
+    if (imageSize > best.score || (imageSize === best.score && cellWidth > best.cellWidth)) {
+      best = { columns, rows, gap, cellWidth, rowHeight, score: imageSize };
+    }
+  }
+  return best;
 }
 
 async function renderStudioPartList(
@@ -754,7 +778,7 @@ async function renderStudioPartList(
   renderPart = studioPartImage,
 ): Promise<void> {
   const groups = instructionPartGroups(document, step.partIds);
-  if (height < 4 || groups.length === 0) return;
+  if (height <= 0 || groups.length === 0) return;
   drawStyledBox(pdf, x, y, width, height, style, unitScale,
     style.useBackground === undefined ? { rgb: [250, 249, 244], alpha: 1 } : undefined);
   const [padLeft, padRight, padBottom, padTop] = paddingOf(style, unitScale);
@@ -767,27 +791,29 @@ async function renderStudioPartList(
     return;
   }
   const innerWidth = Math.max(1, width - left + x - right);
-  const columns = Math.max(1, Math.min(groups.length, Math.floor(innerWidth / 28)));
-  const gap = 1;
-  const minRowHeight = 34;
-  const maxRows = Math.max(1, Math.floor((contentHeight + gap) / (minRowHeight + gap)));
-  const totalRows = Math.ceil(groups.length / columns);
-  const rows = Math.min(totalRows, maxRows);
-  const rowHeight = Math.max(1, (contentHeight - gap * (rows - 1)) / rows);
-  const cellWidth = (innerWidth - gap * (columns - 1)) / columns;
-  const shown = Math.min(groups.length, rows * columns);
-  for (let index = 0; index < shown; index++) {
+  const grid = studioPartGridLayout(groups.length, innerWidth, contentHeight);
+  const { columns, rows, gap, rowHeight, cellWidth } = grid;
+  for (let index = 0; index < groups.length; index++) {
     signal?.throwIfAborted();
     const entry: InstructionPart = groups[index];
     const col = Math.floor(index / rows);
     const row = index % rows;
     const cellX = left + col * (cellWidth + gap);
     const cellY = contentTop + row * (rowHeight + gap);
-    const labelFontSize = 9;
+    const countFontSize = Math.max(2, Math.min(14, style.font.size ?? 12, cellWidth * 0.4, rowHeight * 0.2));
+    const labelFontSize = Math.max(2, Math.min(9, cellWidth * 0.5, rowHeight * 0.25));
     pdf.setFont(style.font.family, "normal");
     pdf.setFontSize(labelFontSize);
-    const colorLines = pdf.splitTextToSize(instructionColorLabel(entry.colorName), Math.max(1, cellWidth - 2)) as string[];
-    const countFontSize = Math.max(5, Math.min(14, style.font.size ?? 12));
+    const allColorLines = pdf.splitTextToSize(instructionColorLabel(entry.colorName),
+      Math.max(1, cellWidth - 2)) as string[];
+    const lineHeight = labelFontSize * 1.15 * 25.4 / 72;
+    const countHeight = countFontSize * 1.15 * 25.4 / 72;
+    const maxColorLines = Math.max(1, Math.floor((rowHeight - countHeight - 0.5 - gap * 2) / lineHeight));
+    const colorLines = allColorLines.slice(0, maxColorLines);
+    if (colorLines.length < allColorLines.length && colorLines.length) {
+      const last = colorLines.length - 1;
+      colorLines[last] = `${colorLines[last].replace(/[.…]+$/, "")}…`;
+    }
     const cell = studioPartCellLayout(cellX, cellY, cellWidth, rowHeight, 1, colorLines.length,
       countFontSize, labelFontSize);
     try {
@@ -805,7 +831,8 @@ async function renderStudioPartList(
         { align: "center", maxWidth: cell.imageSize });
     }
 
-    applyFont(pdf, style.font, unitScale, 5, 14);
+    applyFont(pdf, style.font, unitScale, 2, 14);
+    pdf.setFontSize(countFontSize);
     const axle = entry.kind === "imported" && instructionAxle(document, entry.part.reference);
     withTextOpacity(pdf, style.font.color, () =>
       pdf.text(`${entry.count}x${axle && axle.length ? ` · ${axle.length}` : ""}`,
@@ -815,14 +842,6 @@ async function renderStudioPartList(
     withTextOpacity(pdf, style.font.color, () =>
       pdf.text(colorLines, cell.textCenterX, cell.colorY,
         { align: "center", maxWidth: cell.textWidth, lineHeightFactor: 1.15 }));
-  }
-  const overflow = groups.length - shown;
-  if (overflow > 0) {
-    pdf.setFont(style.font.family, "normal");
-    pdf.setFontSize(5);
-    withTextOpacity(pdf, style.font.color, () =>
-      pdf.text(translate(locale, "instruction.pdf.more", { count: overflow }),
-        x + width - right, y + height - Math.max(1, padBottom), { align: "right" }));
   }
   pdf.setTextColor(0);
 }

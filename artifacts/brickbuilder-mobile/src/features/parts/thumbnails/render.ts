@@ -6,7 +6,9 @@ import { setWideLineResolution } from "../../engine/wide-lines";
 import type { ImportedModel } from "../../formats/types";
 import { reuseGeometryCache } from "../../engine/ldraw-geometry";
 import { THUMBNAIL_LIGHTING } from "../../engine/lighting";
-import { PART_PREVIEW_DIRECTION } from "./camera";
+import {
+  PART_PREVIEW_DIRECTION, PRINT_PART_REFERENCE_VIEW_HEIGHT_LDU,
+} from "./camera";
 import { configureStudioEdges, configureStudioPartLighting } from "../../instructions/studio-edges";
 
 let renderer: WebGLRenderer | undefined;
@@ -32,12 +34,14 @@ export function configureThumbnailEdges(root: Group, width: number, height: numb
 }
 
 /** Fit the projected box, rather than a sphere that wastes print-resolution pixels. */
-export function fitThumbnailCamera(camera: OrthographicCamera, bounds: Box3, width: number, height: number): void {
+export function fitThumbnailCamera(
+  camera: OrthographicCamera, bounds: Box3, width: number, height: number, minimumViewHeight = 0,
+): void {
   camera.updateMatrixWorld(true);
   const projected = bounds.clone().applyMatrix4(camera.matrixWorldInverse);
   const extent = projected.getSize(new Vector3());
   const center = projected.getCenter(new Vector3());
-  const halfHeight = Math.max(extent.y, extent.x * height / width) * 0.52;
+  const halfHeight = Math.max(extent.y, extent.x * height / width, minimumViewHeight) * 0.52;
   const halfWidth = halfHeight * width / height;
   camera.left = center.x - halfWidth;
   camera.right = center.x + halfWidth;
@@ -76,6 +80,7 @@ export function renderThumbnail(
   configureEdges: (root: Group, width: number, height: number) => void = configureThumbnailEdges,
   size = DEFAULT_RENDER_SIZE,
   studio = false,
+  preservePrintScale = false,
 ): string {
   if (idle) clearTimeout(idle);
   if (Date.now() < unavailableUntil) throw new Error("3D-Vorschau derzeit nicht verfügbar.");
@@ -98,11 +103,13 @@ export function renderThumbnail(
       const modelSize = bounds.getSize(new Vector3());
       const radius = modelSize.length() / 2;
       if (!Number.isFinite(radius) || radius <= 0) throw new Error("Ungültige Vorschaugeometrie.");
-      const camera = createThumbnailCamera(radius, size.width, size.height);
-      camera.position.copy(center).add(new Vector3(...PART_PREVIEW_DIRECTION).normalize().multiplyScalar(radius * 4));
+      const minimumViewHeight = preservePrintScale ? PRINT_PART_REFERENCE_VIEW_HEIGHT_LDU : 0;
+      const cameraRadius = Math.max(radius, minimumViewHeight / 2.22);
+      const camera = createThumbnailCamera(cameraRadius, size.width, size.height);
+      camera.position.copy(center).add(new Vector3(...PART_PREVIEW_DIRECTION).normalize().multiplyScalar(cameraRadius * 4));
       camera.lookAt(center);
-      if (studio) {
-        fitThumbnailCamera(camera, bounds, size.width, size.height);
+      if (studio || preservePrintScale) {
+        fitThumbnailCamera(camera, bounds, size.width, size.height, minimumViewHeight);
         // Source faces and edge quads share depths. Bias faces away so both
         // halves of the print-width edge survive, including stud rims.
         configurePrintThumbnail(group, size.width, size.height);

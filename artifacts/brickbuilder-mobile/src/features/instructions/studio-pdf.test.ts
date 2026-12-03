@@ -11,7 +11,8 @@ import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { readStudioInstructions } from "./studio";
 import { sourceInstructionPlan } from "./model";
 import {
-  exportStudioLayoutPDF, orderStudioPageObjects, partListRect, studioPartCellLayout, studioStepNumberLayout,
+  exportStudioLayoutPDF, orderStudioPageObjects, partListRect, studioPartCellLayout,
+  studioPartGridLayout, studioStepNumberLayout,
 } from "./studio-pdf";
 import type { InstructionImageRenderer } from "./render";
 import { editStudioLayout, inspectStudioLayout, studioNodes } from "./studio-layout";
@@ -370,8 +371,27 @@ it("renders per-step Studio color names centered beneath readable part previews"
 
   const commands = pdfPageCommands(await exportStudioLayoutPDF(document, document.instructions!, {},
     async () => renderer))[0];
-  expect(commands).toMatch(/\/F\d+ 9 Tf[\s\S]*\(Dark Green\) Tj/);
+  expect(commands).toMatch(/\/F\d+ [6-9](?:\.\d+)? Tf[\s\S]*\(Dark Green\) Tj/);
   expect(commands).not.toContain("(D) Tj");
+});
+
+it("renders every part group in a compact Studio parts box", async () => {
+  const { document, renderer } = nativeFixture();
+  const instances = document.imported!.instances;
+  document.instructions!.steps[0].partIds = instances.map(part => part.id);
+  document.instructions!.steps[1].partIds = [];
+  document.instructions!.studioLayout!.sourceXml = document.instructions!.studioLayout!.sourceXml
+    .replace('<PartsList IsVisible="False"/>', '<PartsList IsVisible="True"/>');
+  const image = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+  const renderPart = vi.fn(async (..._args: Parameters<typeof studioPartImage>) => image);
+
+  const commands = pdfCommands(await exportStudioLayoutPDF(
+    document, document.instructions!, {}, async () => renderer, renderPart,
+  ), true);
+
+  const firstStepPartIds = renderPart.mock.calls.slice(0, instances.length).map(([, entry]) => entry.part.id).sort();
+  expect(firstStepPartIds).toEqual(instances.map(part => part.id).sort());
+  expect(commands).not.toContain("+1 more");
 });
 
 it("renders Studio step-box parts at print resolution within the shared pixel budget", async () => {
@@ -1043,6 +1063,14 @@ it("centers Studio color labels beneath the part preview and reserves enough hei
   expect(cell.numberY).toBeCloseTo(20 + numberLineHeight, 8);
   expect(cell.textX).toBe(11);
   expect(cell.textWidth).toBe(34);
+});
+
+it("chooses a denser Studio parts grid instead of discarding overflow rows", () => {
+  const grid = studioPartGridLayout(2, 42, 36);
+  expect(grid.columns * grid.rows).toBeGreaterThanOrEqual(2);
+  expect(grid.columns).toBe(2);
+  expect(grid.cellWidth).toBeGreaterThan(0);
+  expect(grid.rowHeight).toBeGreaterThan(0);
 });
 
 it("fits large Studio step numbers inside their layout box using top-aligned text", () => {

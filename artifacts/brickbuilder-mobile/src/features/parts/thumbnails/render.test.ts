@@ -51,6 +51,25 @@ it.each([[8, 1, 1], [1, 8, 1], [1, 1, 8]])("fills print thumbnails for elongated
   expect((camera.right - camera.left) / (camera.top - camera.bottom)).toBeCloseTo(2);
 });
 
+it("keeps a shared print camera scale so smaller parts do not grow to brick size", () => {
+  const bounds = [
+    new Box3(new Vector3(-10, -8, -20), new Vector3(10, 8, 20)),
+    new Box3(new Vector3(-10, -12, -20), new Vector3(10, 12, 20)),
+  ];
+  const projectedHeights = bounds.map(partBounds => {
+    const camera = createThumbnailCamera(40, 200, 200);
+    camera.position.set(56, 42, 64);
+    camera.lookAt(0, 0, 0);
+    fitThumbnailCamera(camera, partBounds, 200, 200, 80);
+    return {
+      viewHeight: camera.top - camera.bottom,
+      partHeight: partBounds.clone().applyMatrix4(camera.matrixWorldInverse).getSize(new Vector3()).y,
+    };
+  });
+  expect(projectedHeights[0].viewHeight).toBeCloseTo(projectedHeights[1].viewHeight);
+  expect(projectedHeights[1].partHeight).toBeGreaterThan(projectedHeights[0].partHeight);
+});
+
 it("keeps print contours wide enough and prevents coincident faces from covering them", () => {
   const root = new Group();
   const surface = new Mesh(new BoxGeometry(), new MeshLambertMaterial());

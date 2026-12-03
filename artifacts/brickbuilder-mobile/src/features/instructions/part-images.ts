@@ -5,7 +5,9 @@ import { renderThumbnail } from "../parts/thumbnails/render";
 import { createSoftwareInstructionRenderer } from "./software-render";
 import { instructionPartDocument, type InstructionPart } from "./parts";
 import { configureStudioEdges } from "./studio-edges";
-import { PART_PREVIEW_DIRECTION } from "../parts/thumbnails/camera";
+import {
+  PART_PREVIEW_DIRECTION, PRINT_PART_REFERENCE_VIEW_HEIGHT_LDU, PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL,
+} from "../parts/thumbnails/camera";
 
 export interface InstructionPartImageSize { width: number; height: number }
 type Input = { document: BuilderDocument; entry: InstructionPart; studio?: boolean; size?: InstructionPartImageSize };
@@ -25,12 +27,17 @@ const queue = new ThumbnailQueue<Input>(async ({ document: doc, entry: item, stu
       if (isolated.imported && item.kind === "imported") {
         try {
           return renderThumbnail(isolated.imported, item.part.colorCode,
-            studio ? configureStudioEdges : undefined, size, studio);
+            studio ? configureStudioEdges : undefined, size, studio, true);
         }
         catch { currentSignal.throwIfAborted(); }
       }
       const renderer = await createSoftwareInstructionRenderer(isolated, currentSignal,
-        { ...(size ?? { width: 240, height: 182 }), minRadius: 0.01 });
+        {
+          ...(size ?? { width: 240, height: 182 }),
+          minRadius: (item.kind === "imported"
+            ? PRINT_PART_REFERENCE_VIEW_HEIGHT_LDU
+            : PRINT_PART_REFERENCE_VIEW_HEIGHT_LOCAL) / 2.24,
+        });
       try {
         currentSignal.throwIfAborted();
         const [x, y, z] = PART_PREVIEW_DIRECTION;
