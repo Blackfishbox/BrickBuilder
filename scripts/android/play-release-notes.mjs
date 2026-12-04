@@ -2,8 +2,11 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const workflowName = "Build and publish closed Google Play test";
+const workflowName = "Build Android App and Deploy to Google Play Store";
+const alphaPublishJobName = "Publish closed test (alpha)";
 const outputDirectory = "generated-artifacts/google-play/whatsnew";
+const githubPageSize = 100;
+const githubMaxPages = 10;
 
 const LANGUAGES = {
   de: { locale: "de-DE", label: "German", trailer: "Release-Notes-DE", completeTrailer: "Release-Notes-DE-Complete" },
@@ -98,34 +101,68 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
     throw new Error("GitHub Actions context and GH_TOKEN are required to identify the previous release.");
   }
   const base = env.GITHUB_API_URL || "https://api.github.com";
-  for (let page = 1; page <= 10; page += 1) {
-    const url = new URL(`${base}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/android-google-play.yml/runs`);
-    url.search = new URLSearchParams({
-      branch: "main", status: "success", per_page: "100", page: String(page),
-    }).toString();
+  const headers = {
+    Authorization: `Bearer ${env.GH_TOKEN}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const fetchJson = async (url, description) => {
     const response = await fetchImpl(url, {
-      headers: {
-        Authorization: `Bearer ${env.GH_TOKEN}`,
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-      },
+      headers,
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error(`Cannot identify previous published release: GitHub HTTP ${response.status}.`);
-    const { workflow_runs: runs } = await response.json();
+    const result = await response.json();
+    if (!result || typeof result !== "object") {
+      throw new Error(`Unexpected GitHub ${description} response.`);
+    }
+    return result;
+  };
+  for (let page = 1; page <= githubMaxPages; page += 1) {
+    const url = new URL(`${base}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/android-google-play.yml/runs`);
+    url.search = new URLSearchParams({
+      branch: "main", per_page: String(githubPageSize), page: String(page),
+      sort: "created", direction: "desc",
+    }).toString();
+    const { workflow_runs: runs } = await fetchJson(url, "workflow");
     if (!Array.isArray(runs)) throw new Error("Unexpected GitHub workflow response.");
     for (const run of runs) {
-      // Old build-only workflow successes are not published releases.
       if (run.name !== workflowName || String(run.id) === env.GITHUB_RUN_ID) continue;
+      if (!/^\d+$/.test(String(run.id)) || !Number.isSafeInteger(Number(run.run_number))) {
+        throw new Error("Unexpected GitHub workflow run metadata.");
+      }
+
+      // The alpha job is the publication boundary. The workflow may still be
+      // waiting for production approval, or production may later fail/cancel.
+      let alphaPublished = false;
+      for (let jobsPage = 1; jobsPage <= githubMaxPages; jobsPage += 1) {
+        const jobsUrl = new URL(
+          `${base}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${run.id}/jobs`,
+        );
+        jobsUrl.search = new URLSearchParams({
+          per_page: String(githubPageSize), page: String(jobsPage),
+        }).toString();
+        const { jobs } = await fetchJson(jobsUrl, "job");
+        if (!Array.isArray(jobs)) throw new Error("Unexpected GitHub job response.");
+        if (jobs.some(job => job.name === alphaPublishJobName && job.conclusion === "success")) {
+          alphaPublished = true;
+          break;
+        }
+        if (jobs.length < githubPageSize) break;
+        if (jobsPage === githubMaxPages) {
+          throw new Error("Closed-alpha publish job not found within 1,000 jobs. Review the release baseline.");
+        }
+      }
+      if (!alphaPublished) continue;
       if (Number(run.run_number) > Number(env.GITHUB_RUN_NUMBER)) {
         throw new Error("A newer workflow has already published. Refusing to publish an older version.");
       }
       if (!/^[0-9a-f]{40}$/.test(run.head_sha)) throw new Error("Invalid previous release commit.");
       return run.head_sha;
     }
-    if (runs.length < 100) return null;
+    if (runs.length < githubPageSize) return null;
   }
-  throw new Error("Previous published release not found within 1,000 successful runs. Review the release baseline.");
+  throw new Error("Previous published release not found within 1,000 workflow runs. Review the release baseline.");
 }
 
 export function releaseNotesSince(base, git = (...args) => execFileSync("git", args, { encoding: "utf8" }), language = "de") {

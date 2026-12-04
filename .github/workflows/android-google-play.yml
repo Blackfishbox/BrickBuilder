@@ -1,4 +1,4 @@
-name: Build and publish closed Google Play test
+name: Build Android App and Deploy to Google Play Store
 
 on:
   push:

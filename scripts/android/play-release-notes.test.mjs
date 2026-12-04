@@ -98,28 +98,136 @@ const env = {
   GITHUB_RUN_NUMBER: "20", GITHUB_RUN_ID: "200",
 };
 const release = {
-  id: 190, run_number: 19, name: "Build and publish closed Google Play test", head_sha: "a".repeat(40),
+  id: 190, run_number: 19, name: "Build Android App and Deploy to Google Play Store",
+  head_sha: "a".repeat(40), status: "completed", conclusion: "success",
 };
-const response = (runs) => ({ ok: true, json: async () => ({ workflow_runs: runs }) });
+const apiResponse = payload => ({ ok: true, json: async () => payload });
+const githubApi = ({ runs = [], jobs = {} } = {}) => async url => {
+  if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
+    return apiResponse({ workflow_runs: runs });
+  }
+  const runId = url.pathname.match(/\/actions\/runs\/(\d+)\/jobs$/)?.[1];
+  if (runId) return apiResponse({ jobs: jobs[runId] ?? [] });
+  throw new Error(`Unexpected GitHub API URL: ${url}`);
+};
+const successfulAlpha = [{ name: "Publish closed test (alpha)", conclusion: "success" }];
 
-test("ignores build-only runs and uses the last successful release from main", async () => {
-  const sha = await previousPublishedCommit(env, async (url, options) => {
-    assert.equal(url.searchParams.get("branch"), "main");
-    assert.equal(url.searchParams.get("status"), "success");
-    assert.equal(options.headers.Authorization, "Bearer test-only");
-    return response([{ ...release, id: 195, name: "Build signed Google Play AAB" }, release]);
-  });
+test("uses alpha publication even if production is waiting, cancelled or failed", async () => {
+  const productionOutcomes = [
+    { status: "in_progress", conclusion: null },
+    { status: "completed", conclusion: "cancelled" },
+    { status: "completed", conclusion: "failure" },
+  ];
+  for (const [index, production] of productionOutcomes.entries()) {
+    const run = {
+      ...release,
+      id: 190 + index,
+      status: production.status,
+      conclusion: production.conclusion,
+    };
+    const sha = await previousPublishedCommit(env, async (url, options) => {
+      assert.equal(options.headers.Authorization, "Bearer test-only");
+      if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
+        assert.equal(url.searchParams.get("branch"), "main");
+        assert.equal(url.searchParams.get("status"), null);
+        assert.equal(url.searchParams.get("sort"), "created");
+        assert.equal(url.searchParams.get("direction"), "desc");
+        return apiResponse({ workflow_runs: [run] });
+      }
+      if (url.pathname.endsWith(`/actions/runs/${run.id}/jobs`)) {
+        return apiResponse({ jobs: [
+          ...successfulAlpha,
+          { name: "Publish production release", conclusion: production.conclusion },
+        ] });
+      }
+      throw new Error(`Unexpected GitHub API URL: ${url}`);
+    });
+    assert.equal(sha, release.head_sha);
+  }
+});
+
+test("does not treat an unsuccessful alpha job as a published baseline", async () => {
+  const run = { ...release, id: 191, run_number: 19, conclusion: "failure" };
+  const sha = await previousPublishedCommit(env, githubApi({
+    runs: [run],
+    jobs: { [run.id]: [{ name: "Publish closed test (alpha)", conclusion: "failure" }] },
+  }));
+  assert.equal(sha, null);
+});
+
+test("ignores build-only runs and retains the successful alpha commit provenance", async () => {
+  const buildOnly = { ...release, id: 195, name: "Build signed Google Play AAB" };
+  const sha = await previousPublishedCommit(env, githubApi({
+    runs: [buildOnly, release],
+    jobs: { [release.id]: successfulAlpha },
+  }));
   assert.equal(sha, release.head_sha);
 });
 
-test("first successful release has no invented history baseline", async () => {
-  assert.equal(await previousPublishedCommit(env, async () => response([])), null);
+test("first release has no invented history baseline", async () => {
+  assert.equal(await previousPublishedCommit(env, githubApi()), null);
 });
 
-test("API failures and stale runs cannot silently publish", async () => {
+test("rejects a newer alpha publication but ignores a newer unpublished run", async () => {
+  const newer = { ...release, id: 210, run_number: 21, head_sha: "b".repeat(40) };
+  await assert.rejects(previousPublishedCommit(env, githubApi({
+    runs: [newer],
+    jobs: { [newer.id]: successfulAlpha },
+  })), /newer/);
+
+  const failedNewer = { ...newer, id: 211 };
+  assert.equal(await previousPublishedCommit(env, githubApi({
+    runs: [failedNewer, release],
+    jobs: {
+      [failedNewer.id]: [{ name: "Publish closed test (alpha)", conclusion: "failure" }],
+      [release.id]: successfulAlpha,
+    },
+  })), release.head_sha);
+});
+
+test("paginates workflow runs and alpha publishing jobs", async () => {
+  const irrelevantRuns = Array.from({ length: 100 }, (_, index) => ({
+    ...release, id: 300 + index, name: "Build signed Google Play AAB",
+  }));
+  const calls = [];
+  const sha = await previousPublishedCommit(env, async url => {
+    calls.push(url.toString());
+    if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
+      return apiResponse({
+        workflow_runs: url.searchParams.get("page") === "1" ? irrelevantRuns : [release],
+      });
+    }
+    if (url.pathname.endsWith(`/actions/runs/${release.id}/jobs`)) {
+      const jobs = url.searchParams.get("page") === "1"
+        ? Array.from({ length: 100 }, (_, index) => ({ name: `Unrelated job ${index}`, conclusion: "success" }))
+        : successfulAlpha;
+      return apiResponse({ jobs });
+    }
+    throw new Error(`Unexpected GitHub API URL: ${url}`);
+  });
+  assert.equal(sha, release.head_sha);
+  assert(calls.some(url => new URL(url).searchParams.get("page") === "2" &&
+    new URL(url).pathname.endsWith("/actions/workflows/android-google-play.yml/runs")));
+  assert(calls.some(url => new URL(url).searchParams.get("page") === "2" &&
+    new URL(url).pathname.endsWith(`/actions/runs/${release.id}/jobs`)));
+});
+
+test("API failures and invalid GitHub responses fail closed", async () => {
   await assert.rejects(previousPublishedCommit(env, async () => ({ ok: false, status: 403 })), /403/);
-  await assert.rejects(previousPublishedCommit(env, async () => response([{ ...release, run_number: 21 }])), /newer/);
-  await assert.rejects(previousPublishedCommit({}, async () => response([])), /context/);
+  await assert.rejects(previousPublishedCommit(env, async () => apiResponse({ workflow_runs: {} })), /workflow response/);
+  await assert.rejects(previousPublishedCommit(env, async url => {
+    if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
+      return apiResponse({ workflow_runs: [release] });
+    }
+    return { ok: false, status: 503 };
+  }), /503/);
+  await assert.rejects(previousPublishedCommit(env, async url => {
+    if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
+      return apiResponse({ workflow_runs: [release] });
+    }
+    return apiResponse({ jobs: {} });
+  }), /job response/);
+  await assert.rejects(previousPublishedCommit({}, githubApi()), /context/);
 });
 
 test("reads first-parent messages since the last release, including merge notes and failed attempts", () => {

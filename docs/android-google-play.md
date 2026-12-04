@@ -208,7 +208,7 @@ or Play's internal testing to exercise a signed AAB.
 Workflow: `.github/workflows/android-google-play.yml`.
 Every push to `main` starts the signed build and closed-track publication.
 To start a manual run with optional version or release-note overrides, use
-**Actions → Build and publish closed Google Play test → Run workflow** and select
+**Actions → Build Android App and Deploy to Google Play Store → Run workflow** and select
 `main`. A run selected on another branch fails its explicit branch guard and
 cannot publish.
 
