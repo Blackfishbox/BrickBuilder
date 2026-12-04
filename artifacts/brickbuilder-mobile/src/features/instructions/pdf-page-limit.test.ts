@@ -48,6 +48,20 @@ function pageCommands(bytes: Uint8Array): string[] {
 }
 
 for (const mode of ["normal", "studio"] as const) {
+  it(`${mode}: awaits the durable checkpoint before reporting completed render work`, async () => {
+    const { document, renderer, renderPart } = fixture(2);
+    const committed = new Set<number>();
+    await exports[mode](document, document.instructions!, {
+      locale: "en",
+      onCheckpoint: async done => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        committed.add(done);
+      },
+      onProgress: done => { if (done) expect(committed.has(done)).toBe(true); },
+    }, async () => renderer, renderPart);
+    expect(committed.size).toBeGreaterThanOrEqual(2);
+  });
+
   it.each([9, 10, 12])(`${mode}: budgets all content pages and adds a notice only when truncated (%s)`, async count => {
     const { document, renderer, renderPart } = fixture(count);
     const onProgress = vi.fn();

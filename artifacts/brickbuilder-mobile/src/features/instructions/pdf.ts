@@ -24,6 +24,8 @@ const A4_PAGE_HEIGHT_MM = 297;
 export interface InstructionPdfOptions {
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
+  /** Commit finished render work before proceeding to the next instruction page. */
+  onCheckpoint?: (done: number, total: number) => Promise<void>;
   highlight?: boolean;
   fadePreviousParts?: boolean;
   locale?: Locale;
@@ -136,6 +138,7 @@ export async function exportInstructionPdfChunks(
           renderPart, [], calloutImage, locale) + 4;
       }
       completedSteps = index + 1;
+      await options.onCheckpoint?.(Math.min(completedSteps, progressTotal), progressTotal);
       options.onProgress?.(Math.min(completedSteps, progressTotal), progressTotal);
       // Give Android a chance to repaint progress and deliver cancellation.
       await yieldPdfExecution();

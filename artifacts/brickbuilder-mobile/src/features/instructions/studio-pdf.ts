@@ -1031,6 +1031,7 @@ export async function exportStudioLayoutPdfChunks(
           new Set([...document.bricks.map(part => part.id), ...(document.imported?.instances.map(part => part.id) ?? [])]),
           [left + 5, top + 5, Math.max(10, contentWidth - 10), Math.max(10, contentHeight - 10)],
           options.signal, true);
+        await options.onCheckpoint?.(pageIndex + 1, progressTotal);
         options.onProgress?.(pageIndex + 1, progressTotal);
         await yieldPdfExecution();
         continue;
@@ -1041,6 +1042,7 @@ export async function exportStudioLayoutPdfChunks(
         pdf.text(translate(locale, "instruction.pdf.totalParts"), contentX, top + 7);
         await drawStudioBom(pdf, document, sourcePage.automaticInventoryPage, locale, options.signal, renderPart);
         pdf.setTextColor(0);
+        await options.onCheckpoint?.(pageIndex + 1, progressTotal);
         options.onProgress?.(pageIndex + 1, progressTotal);
         await yieldPdfExecution();
         continue;
@@ -1296,6 +1298,7 @@ export async function exportStudioLayoutPdfChunks(
         options.signal?.throwIfAborted();
         await draw();
       }
+      await options.onCheckpoint?.(pageIndex + 1, progressTotal);
       options.onProgress?.(pageIndex + 1, progressTotal);
       await yieldPdfExecution();
     }

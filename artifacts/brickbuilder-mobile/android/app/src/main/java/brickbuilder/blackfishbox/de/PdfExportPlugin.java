@@ -14,6 +14,8 @@ import android.provider.Settings;
 import android.webkit.WebView;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -25,6 +27,10 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 @CapacitorPlugin(name = "PdfExport", permissions = {
     @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
@@ -34,9 +40,80 @@ public final class PdfExportPlugin extends Plugin implements PdfExportService.Li
     private boolean foreground;
     private boolean permissionPending;
     private boolean rendererAdjusted;
+    private volatile boolean savingDocument;
     private int previousPriority;
     private boolean previousWaiveVisibility;
     private final Map<String, PluginCall> waits = new HashMap<>();
+
+    @PluginMethod public void resumeVersion(PluginCall call) {
+        try {
+            android.content.pm.PackageInfo info = getContext().getPackageManager()
+                .getPackageInfo(getContext().getPackageName(), 0);
+            JSObject result = new JSObject();
+            result.put("version", info.versionName);
+            result.put("build", Long.toString(Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode));
+            call.resolve(result);
+        } catch (Exception error) { call.reject("PDF_VERSION_UNAVAILABLE", error); }
+    }
+
+    /** A share chooser cannot confirm a save; use the system document picker. */
+    @PluginMethod public void saveDocument(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (savingDocument) { call.reject("PDF_SAVE_BUSY"); return; }
+            try {
+                checkedExportFile(call.getString("uri", ""));
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/pdf");
+                intent.putExtra(Intent.EXTRA_TITLE, call.getString("filename", "instructions.pdf"));
+                savingDocument = true;
+                startActivityForResult(call, intent, "documentSelected");
+            } catch (Exception error) {
+                savingDocument = false;
+                call.reject("PDF_SAVE_UNAVAILABLE", error);
+            }
+        });
+    }
+
+    private File checkedExportFile(String value) throws Exception {
+        Uri uri = Uri.parse(value);
+        if (!"file".equals(uri.getScheme()) || uri.getPath() == null) throw new IllegalArgumentException("Invalid export URI");
+        File file = new File(uri.getPath()).getCanonicalFile();
+        String root = new File(getContext().getCacheDir(), "exports").getCanonicalPath() + File.separator;
+        if (!file.getPath().startsWith(root) || !file.isFile() || file.length() == 0) {
+            throw new IllegalArgumentException("Invalid export file");
+        }
+        return file;
+    }
+
+    @ActivityCallback private void documentSelected(PluginCall call, ActivityResult result) {
+        if (call == null) { savingDocument = false; return; }
+        Intent data = result.getData();
+        Uri destination = data == null ? null : data.getData();
+        if (result.getResultCode() != android.app.Activity.RESULT_OK || destination == null) {
+            savingDocument = false;
+            JSObject answer = new JSObject(); answer.put("saved", false); call.resolve(answer);
+            return;
+        }
+        new Thread(() -> {
+            try {
+                File source = checkedExportFile(call.getString("uri", ""));
+                long copied = 0;
+                try (InputStream input = new FileInputStream(source);
+                     OutputStream output = getContext().getContentResolver().openOutputStream(destination, "wt")) {
+                    if (output == null) throw new IllegalStateException("No writable document stream");
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) { output.write(buffer, 0, count); copied += count; }
+                    output.flush();
+                }
+                if (copied != source.length()) throw new IllegalStateException("Incomplete document write");
+                JSObject answer = new JSObject(); answer.put("saved", true); call.resolve(answer);
+            } catch (Exception error) {
+                call.reject("PDF_SAVE_FAILED", error);
+            } finally { savingDocument = false; }
+        }, "brickbuilder-pdf-save").start();
+    }
     private final BroadcastReceiver unlocked = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { resolveForegroundWaits(); }
     };

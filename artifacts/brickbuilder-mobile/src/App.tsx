@@ -1189,16 +1189,16 @@ function App() {
       {gestureHelpOpen && <GestureHelpDialog onClose={() => setGestureHelpOpen(false)} />}
       {instructionsOpen && <Suspense fallback={<div role="status" className="canvas-loading">{t("editor.instructionsLoading")}</div>}>
         <InstructionsPanel document={editor.document} darkMode={theme === 'dark'} onChange={editor.setInstructionPlan} onClose={() => setInstructionsOpen(false)}
-          onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding) => {
+          onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart) => {
             const { exportInstructionPdfFile } = await import('@/platform/instruction-pdf-export');
             instructionExportRef.current = null;
-            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, omitBranding,
+            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, omitBranding, restart,
               onPrepared: file => { instructionExportRef.current = file; } });
           }}
-          onExportStudioPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding) => {
+          onExportStudioPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart) => {
             const { exportInstructionPdfFile } = await import('@/platform/instruction-pdf-export');
             instructionExportRef.current = null;
-            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, studio: true, omitBranding,
+            await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, studio: true, omitBranding, restart,
               onPrepared: file => { instructionExportRef.current = file; } });
           }}
           onRetryExport={async () => {

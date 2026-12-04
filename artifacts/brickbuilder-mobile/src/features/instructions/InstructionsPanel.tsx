@@ -20,14 +20,15 @@ import "./instructions.css";
 import { useI18n } from "@/i18n/I18nProvider";
 import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
 import { usePremium } from "../premium/usePremium";
+import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
 
 interface Props {
   document: BuilderDocument;
   darkMode?: boolean;
   onChange: (plan: InstructionPlan) => void;
   onClose: () => void;
-  onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean) => Promise<void>;
-  onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean) => Promise<void>;
+  onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean) => Promise<void>;
+  onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean) => Promise<void>;
   onRetryExport?: () => Promise<boolean>;
 }
 
@@ -78,6 +79,22 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
   const [exportError, setExportError] = useState<string | null>(null);
   const [retryStudioExport, setRetryStudioExport] = useState(false);
   const [retryingShare, setRetryingShare] = useState(false);
+  const [resumeStatus, setResumeStatus] = useState<{ id: string; available: boolean } | null>(null);
+  const resumeCache = resumeStatus?.id === document.id && resumeStatus.available;
+  const [restartExport, setRestartExport] = useState(false);
+  useEffect(() => { setRestartExport(false); }, [document.id]);
+  useEffect(() => {
+    let disposed = false;
+    setResumeStatus(null);
+    if (supportsPdfResume() && !exporting && !retryingShare) {
+      void hasPdfResumeCache(document.id).then(value => {
+        if (!disposed) setResumeStatus({ id: document.id, available: value });
+      }).catch(() => {
+        if (!disposed) setExportError(t("instruction.resume.unavailable"));
+      });
+    }
+    return () => { disposed = true; };
+  }, [document.id, exporting, retryingShare, t]);
   const abortRef = useRef<AbortController | null>(null);
   const autoAbortRef = useRef<AbortController | null>(null);
   useAndroidBackLayer(true, () => {
@@ -259,12 +276,13 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
       const exportHandler = studioLayout ? onExportStudioPDF : onExportPDF;
       if (!exportHandler) throw new Error(t("instruction.studioPdfUnavailable"));
       await exportHandler(exportPlan, (done, total) => setExporting({ done, total }), controller.signal,
-        highlight, fadePreviousParts, !showBranding && canCustomizeBranding);
+        highlight, fadePreviousParts, !showBranding && canCustomizeBranding, resumeCache && restartExport);
     } catch (error) {
       if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : t("format.exportError"));
     } finally {
       abortRef.current = null;
       setExporting(null);
+      setRestartExport(false);
     }
   };
   const retryShare = async () => {
@@ -317,6 +335,16 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
               <button className="ins-icon" onClick={onClose} aria-label={t("instruction.close")} data-testid="button-instructions-close"><X size={18} /></button>
             </div>
           </div>
+          {resumeCache && (
+            <div className="ins-resume-cache" data-testid="instructions-resume-cache">
+              <p role="status">{t("instruction.resume.available")}</p>
+              <label>
+                <input type="checkbox" checked={restartExport} onChange={event => setRestartExport(event.target.checked)}
+                  disabled={!!exporting || retryingShare} data-testid="checkbox-instructions-restart-export" />
+                {t("instruction.resume.restart")}
+              </label>
+            </div>
+          )}
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
             title={t("instruction.highlightLabel")}

@@ -1,12 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "../features/editor/model";
+import type { PreparedExport } from "./export-file";
 const mocks = vi.hoisted(() => ({
   normal: vi.fn(async () => new Uint8Array([1, 2])),
   studio: vi.fn(async () => new Uint8Array([3, 4])),
-  prepare: vi.fn(async () => ({ share: vi.fn(async () => {}) })),
-  share: vi.fn(async () => {}),
+  prepare: vi.fn(async (..._args: unknown[]): Promise<PreparedExport> => ({ share: vi.fn(async () => {}) })),
+  share: vi.fn(async (_prepared: PreparedExport) => {}),
   protect: vi.fn(),
+  resume: vi.fn(),
+  clearCache: vi.fn(async () => {}),
 }));
+const resumePlatform = vi.hoisted(() => ({ enabled: false }));
+vi.mock("./pdf-resume-cache", async original => ({
+  ...await original<typeof import("./pdf-resume-cache")>(),
+  supportsPdfResume: () => resumePlatform.enabled,
+  clearPdfResumeCache: mocks.clearCache,
+}));
+vi.mock("./pdf-render-resume", () => ({ createPdfRenderResume: mocks.resume }));
 vi.mock("../features/instructions/pdf", () => ({ exportInstructionPdfChunks: mocks.normal }));
 vi.mock("../features/instructions/studio-pdf", () => ({ exportStudioLayoutPdfChunks: mocks.studio }));
 vi.mock("./export-file", () => ({ prepareExportFile: mocks.prepare, sharePreparedExport: mocks.share }));
@@ -14,7 +24,15 @@ vi.mock("./pdf-background", () => ({ withPdfBackgroundExport: mocks.protect }));
 import { exportInstructionPdfFile } from "./instruction-pdf-export";
 const premium = vi.hoisted(() => ({ active: false }));
 vi.mock("../features/premium/store", () => ({ premiumActive: () => premium.active }));
-beforeEach(() => { vi.clearAllMocks(); premium.active = false; });
+beforeEach(() => {
+  vi.clearAllMocks(); premium.active = false; resumePlatform.enabled = false;
+  mocks.share.mockReset();
+  mocks.prepare.mockImplementation(async () => ({ share: vi.fn(async () => {}) }));
+  mocks.resume.mockResolvedValue({
+    cache: { completed: 2, checkpoint: vi.fn(async () => {}) },
+    createRenderer: vi.fn(), normalPart: vi.fn(), studioPart: vi.fn(),
+  });
+});
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
@@ -91,4 +109,83 @@ it("does not prepare or share a zero-byte file after serialization fails", async
   })).rejects.toThrow("Invalid string length");
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.share).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("clears only the current model after confirmed native saving, Studio=%s", async studio => {
+  resumePlatform.enabled = true;
+  const source = createEmptyDocument();
+  const saved = vi.fn(async () => {
+    expect(mocks.clearCache).not.toHaveBeenCalled();
+    return true;
+  });
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: saved });
+  mocks.protect.mockImplementationOnce(async (_l, signal, progress, operation) => operation(signal, progress));
+  mocks.share.mockImplementationOnce(async prepared => prepared.share());
+  await exportInstructionPdfFile({
+    document: source, plan: { version: 1, steps: [] }, locale: "en", studio,
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: vi.fn(),
+  });
+  expect(saved).toHaveBeenCalledOnce();
+  expect(mocks.clearCache).toHaveBeenCalledExactlyOnceWith(source.id);
+  expect(mocks.resume).toHaveBeenCalledOnce();
+});
+
+it("keeps render work on save cancellation and retries the same prepared PDF", async () => {
+  resumePlatform.enabled = true;
+  const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const retained = vi.fn();
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: save });
+  mocks.protect.mockImplementationOnce(async (_l, signal, progress, operation) => operation(signal, progress));
+  mocks.share.mockImplementation(async prepared => prepared.share());
+  await expect(exportInstructionPdfFile({
+    document: createEmptyDocument(), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: retained,
+  })).rejects.toThrow("retained");
+  expect(mocks.clearCache).not.toHaveBeenCalled();
+  await retained.mock.calls[0]![0].share();
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(mocks.clearCache).toHaveBeenCalledOnce();
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+});
+
+it("keeps progress on a real save failure", async () => {
+  resumePlatform.enabled = true;
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: vi.fn().mockRejectedValue(Error("Provider failed")) });
+  mocks.protect.mockImplementationOnce(async (_l, signal, progress, operation) => operation(signal, progress));
+  mocks.share.mockImplementationOnce(async prepared => prepared.share());
+  await expect(exportInstructionPdfFile({
+    document: createEmptyDocument(), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: vi.fn(),
+  })).rejects.toThrow("retained");
+  expect(mocks.clearCache).not.toHaveBeenCalled();
+});
+
+it("only discards old progress before rendering when restart was explicitly chosen", async () => {
+  resumePlatform.enabled = true;
+  const source = createEmptyDocument();
+  mocks.protect.mockImplementationOnce(async () => {
+    expect(mocks.clearCache).toHaveBeenCalledExactlyOnceWith(source.id);
+    throw Error("interrupted");
+  });
+  await expect(exportInstructionPdfFile({
+    document: source, plan: { version: 1, steps: [] }, locale: "en", restart: true,
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: vi.fn(),
+  })).rejects.toThrow("interrupted");
+  expect(mocks.clearCache).toHaveBeenCalledOnce();
+});
+
+it("retries cache cleanup without saving an already confirmed document twice", async () => {
+  resumePlatform.enabled = true;
+  const save = vi.fn(async () => true), retained = vi.fn();
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: save });
+  mocks.clearCache.mockRejectedValueOnce(Error("Temporary delete failure"));
+  mocks.protect.mockImplementationOnce(async (_l, signal, progress, operation) => operation(signal, progress));
+  mocks.share.mockImplementationOnce(async prepared => prepared.share());
+  await expect(exportInstructionPdfFile({
+    document: createEmptyDocument(), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: retained,
+  })).rejects.toThrow("PDF was saved");
+  await retained.mock.calls[0]![0].share();
+  expect(save).toHaveBeenCalledOnce();
+  expect(mocks.clearCache).toHaveBeenCalledTimes(2);
 });

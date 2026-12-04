@@ -2,6 +2,8 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor
 import { translate, type Locale } from "../i18n/messages";
 
 interface PdfExportPlugin {
+  resumeVersion(): Promise<{ version: string; build: string }>;
+  saveDocument(options: { uri: string; filename: string; mime: string }): Promise<{ saved: boolean }>;
   yieldExecution(): Promise<void>;
   start(options: { jobId: string; title: string; text: string; channel: string; cancel: string }): Promise<void>;
   openBatteryOptimizationSettings(): Promise<void>;
@@ -14,6 +16,12 @@ interface PdfExportPlugin {
 const native = registerPlugin<PdfExportPlugin>("PdfExport");
 let active = false;
 let rendering = false;
+
+export const pdfResumeVersion = () => native.resumeVersion();
+
+export async function savePdfDocument(options: { uri: string; filename: string; mime: string }): Promise<boolean> {
+  return (await native.saveDocument(options)).saved === true;
+}
 
 /** Open Android's user-controlled exemption list; no special exemption permission is requested. */
 export async function openBatteryOptimizationSettings(): Promise<void> {

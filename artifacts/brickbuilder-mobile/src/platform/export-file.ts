@@ -4,6 +4,8 @@ import { byteChunks, isByteArray, type ByteSource } from "../types/byte-source";
 export interface PreparedExport {
   /** Re-open the share sheet for the already-written file or browser Blob. */
   share(): Promise<void>;
+  /** Android document picker: true only after the destination stream closed successfully. */
+  saveDocument?(): Promise<boolean>;
 }
 
 /** Recognize the Android share sheet's dismissal result, not file-write failures. */
@@ -72,6 +74,10 @@ export async function prepareExportFile(bytes: ByteSource, filename: string, mim
     }
     const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache });
     return {
+      saveDocument: Capacitor.getPlatform() === "android" && mime === "application/pdf" ? async () => {
+        const { savePdfDocument } = await import("./pdf-background");
+        return savePdfDocument({ uri, filename: name, mime });
+      } : undefined,
       share: async () => {
         await Share.share({ title: name, files: [uri], dialogTitle: "Projekt speichern oder teilen" });
       },

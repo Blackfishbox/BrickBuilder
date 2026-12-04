@@ -8,6 +8,10 @@
 .ins-head-title small { color: #a24935; font: 500 9px var(--app-font-mono); letter-spacing: .12em; text-transform: uppercase; }
 .ins-head-title strong { font-size: 14px; color: #243d37; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ins-head-controls { grid-column: 1; display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+.ins-resume-cache { flex: 1 0 100%; font-size: 12px; line-height: 1.4; padding: 6px 0; }
+.ins-resume-cache p { margin: 0 0 6px; }
+.ins-resume-cache label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.ins-resume-cache input { flex-shrink: 0; margin-top: 2px; }
 .ins-head-actions { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ins-head-right-actions { display: flex; align-items: center; gap: 8px; }
 .ins-head-pdf-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

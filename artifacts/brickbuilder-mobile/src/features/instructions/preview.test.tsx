@@ -5,7 +5,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createEmptyDocument, type BuilderDocument } from "../editor/model";
 const premium = vi.hoisted(() => ({ active: false }));
+const resume = vi.hoisted(() => ({ native: false, ids: new Set<string>() }));
 vi.mock("../premium/usePremium", () => ({ usePremium: () => premium }));
+vi.mock("../../platform/pdf-resume-cache", () => ({
+  supportsPdfResume: () => resume.native,
+  hasPdfResumeCache: async (id: string) => resume.ids.has(id),
+}));
 import { LANGUAGE_STORAGE_KEY } from "../../i18n/I18nProvider";
 import InstructionsPanel from "./InstructionsPanel";
 import { sourceInstructionPlan, updateInstructions } from "./model";
@@ -50,9 +55,34 @@ it("uses Android back to close instruction help before leaving the instruction v
   } finally { uninstall(); }
 });
 afterEach(() => {
+  resume.native = false; resume.ids.clear();
   if (root) act(() => root!.unmount());
   host?.remove(); localStorage.removeItem(LANGUAGE_STORAGE_KEY); vi.unstubAllGlobals(); vi.clearAllMocks();
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+});
+
+it("shows restart only for this Android model's existing cache and passes explicit consent", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  resume.native = true;
+  const source = createEmptyDocument("Synthetic resume controls");
+  source.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  resume.ids.add(source.id);
+  const save = vi.fn(async (..._args: unknown[]) => {});
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  const restart = host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
+  expect(restart).not.toBeNull();
+  expect(restart.checked).toBe(false);
+  act(() => restart.click());
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0]![6]).toBe(true);
+  const other = { ...source, id: "another-model" };
+  await act(async () => root!.render(<InstructionsPanel document={other} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
 });
 
 it("hides editable step names and keeps the singular instruction summary", () => {
