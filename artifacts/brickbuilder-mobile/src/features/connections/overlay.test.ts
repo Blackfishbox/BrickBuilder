@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Box3, PerspectiveCamera, Vector3 } from "three";
 import { ConnectionOverlay, MARKER_LIMIT } from "./overlay";
 import type { Contact } from "./types";
@@ -7,6 +7,8 @@ import { PartOutlines } from "../engine/part-outlines";
 import { Matrix4 } from "three";
 
 afterEach(() => vi.restoreAllMocks());
+// Contour timing is tested with an injected clock in part-outlines.test.ts.
+beforeEach(() => { vi.spyOn(PartOutlines.prototype, "canDraw").mockReturnValue(true); });
 it("keeps every warning and selection marked when a large frame exhausts its contour budget", () => {
   const context = { clearRect: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);

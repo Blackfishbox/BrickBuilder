@@ -1003,6 +1003,7 @@ it("draws thin black edges only when the thin edge mode is selected", () => {
 });
 
 it("outlines every selected local part in the compatibility renderer", () => {
+  vi.spyOn(PartOutlines.prototype, "canDraw").mockReturnValue(true);
   const outlines = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
   const bricks: Brick[] = [
     { id: "outline-first", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 },
@@ -2485,6 +2486,7 @@ describe("frame-coalesced drag transactions", () => {
     expect(GESTURE_GUIDE_SECTIONS.flatMap(section => section.gestures).some(line => line.title === title)).toBe(true);
   }
   it("outlines every selected imported part in the WebGL scene", async () => {
+    vi.spyOn(PartOutlines.prototype, "canDraw").mockReturnValue(true);
     const outlines = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
     observed.webglEnabled = true;
     const model = engineFixture(2, 3), selectedIds = model.instances.slice(0, 2).map(instance => instance.id);
