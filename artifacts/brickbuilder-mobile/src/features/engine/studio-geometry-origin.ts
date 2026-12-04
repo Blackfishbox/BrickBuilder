@@ -1,6 +1,11 @@
 import type { ImportedModel } from "../formats/types";
 import type { Surface } from "./ldraw-geometry";
 
+/** Keep connection metadata in the same local frame as converted geometry. */
+export function studioGeometryOriginOffset(surfaces: Surface[]) {
+  return surfaces[0]?.studioOriginOffset;
+}
+
 /**
  * Studio locates 70681 at the center of its three-stud footprint. The official
  * LDraw definition instead locates it at the stud-bearing end (local Z = 0).
@@ -28,5 +33,6 @@ export function alignStudioGeometryOrigin(model: ImportedModel, root: string, su
   for (const surface of surfaces) {
     for (let i = 2; i < surface.positions.length; i += 3) surface.positions[i] += 20;
     for (let i = 2; i < surface.edges.length; i += 3) surface.edges[i] += 20;
+    surface.studioOriginOffset = [0, 0, 20];
   }
 }

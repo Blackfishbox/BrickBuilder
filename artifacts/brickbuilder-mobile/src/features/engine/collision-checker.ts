@@ -10,6 +10,7 @@ interface Response {
   error?: { name: string; message: string };
   boxes?: [string, [number, number, number], [number, number, number]][];
   uncertain?: boolean;
+  uncertainIds?: string[];
 }
 const aborted = () => new DOMException("Aborted", "AbortError");
 
@@ -38,6 +39,7 @@ export function createCollisionChecker() {
       else if (data.boxes) request.finish(undefined, {
         boxes: new Map(data.boxes.map(([id, min, max]) => [id, new Box3(new Vector3(...min), new Vector3(...max))])),
         uncertain: Boolean(data.uncertain),
+        uncertainIds: data.uncertainIds ?? [],
       });
       else request.finish(new Error("Collision worker returned no result"));
     };

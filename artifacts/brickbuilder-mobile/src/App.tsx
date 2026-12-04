@@ -860,6 +860,10 @@ function App() {
                 toolMode={editor.toolMode}
                 onPlace={editor.place}
                 onSelect={editor.select}
+                onInspectPart={id => {
+                  setAdditionalSelectionIds([]);
+                  editor.select(id, true);
+                }}
                 onToggleSelection={toggleCanvasSelection}
                 onViewPartTap={(id) => {
                   editor.setToolMode('select');

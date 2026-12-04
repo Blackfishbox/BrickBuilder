@@ -7,6 +7,7 @@ import { localPartBounds } from "./stacking";
 import { worldMatrix } from "./ldraw-geometry";
 import { CollisionPairIndex, type CollisionEntry } from "./collision-pairs";
 import { collisionSourceSignature } from "./collision-sources";
+import { diagnosticMatingRegions } from "../connections/engine";
 import { candidates } from "@workspace/ldraw-source";
 import { referenceLine } from "../formats/ldraw/parser";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
@@ -14,6 +15,7 @@ import { geometryReferenceFor } from "../formats/geometry-fallback";
 export interface CollisionWarnings {
   boxes: Map<string, Box3>;
   uncertain: boolean;
+  uncertainIds: string[];
 }
 
 export interface CollisionProgress {
@@ -50,7 +52,8 @@ export async function collisionWarnings(
   const total = new Box3();
   const entries: CollisionEntry[] = [];
   const signatures = new Map<string, string>();
-  let incomplete = false, slice = performance.now(), prepared = 0;
+  const incompleteIds = new Set<string>();
+  let slice = performance.now(), prepared = 0;
   for (const instance of model?.instances ?? []) {
     if (signal.aborted) throw abortError();
     if (++prepared % 32 === 0 || performance.now() - slice > 8) {
@@ -59,7 +62,7 @@ export async function collisionWarnings(
       signal.throwIfAborted();
       onProgress?.({ phase: "preparing", percent: 100 * prepared / model!.instances.length });
     }
-    if (instance.part.status !== "resolved") { incomplete = true; continue; }
+    if (instance.part.status !== "resolved") { incompleteIds.add(instance.id); continue; }
     let source = signatures.get(instance.reference);
     if (!source) {
       source = collisionSourceSignature(model!, instance.reference);
@@ -69,10 +72,10 @@ export async function collisionWarnings(
     try {
       const box = index.cachedBounds(instance.id, signature) ??
         localPartBounds(model!, instance.reference).clone().applyMatrix4(worldMatrix(instance.matrix));
-      if (box.isEmpty()) { incomplete = true; continue; }
+      if (box.isEmpty()) { incompleteIds.add(instance.id); continue; }
       entries.push({ id: instance.id, signature, box });
       total.union(box);
-    } catch { incomplete = true; }
+    } catch { incompleteIds.add(instance.id); }
   }
   const offset = model ? importedOffset ?? (total.isEmpty() ? 0 : Math.max(0, -total.min.y)) : 0;
   const volumes = new Map(bricks.map(brick => [brick.id, warningVolume(brick)]));
@@ -87,10 +90,17 @@ export async function collisionWarnings(
   }
   const instances = new Map(model?.instances.map(instance => [instance.id, instance]));
   const query = model ? importedWarningQuery(model) : null;
+  const matingRegions = model ? diagnosticMatingRegions(model) : null;
   const brickQuery = model ? importedBrickWarningQuery(model) : null;
   const result = await index.update(entries, (id, otherId) => {
     const a = instances.get(id), b = instances.get(otherId);
-    if (a && b && query) return query(a.reference, a.matrix, b.reference, b.matrix);
+    if (a && b && query) {
+      let allowed: ((point: Vector3) => boolean) | undefined;
+      return query(a.reference, a.matrix, b.reference, b.matrix, point => {
+        allowed ??= matingRegions!(a.reference, a.matrix, b.reference, b.matrix);
+        return allowed(point);
+      });
+    }
     if (a && volumes.has(otherId) && brickQuery) return brickQuery(a.reference, a.matrix, volumes.get(otherId)!.solid);
     if (b && volumes.has(id) && brickQuery) return brickQuery(b.reference, b.matrix, volumes.get(id)!.solid);
     if (volumes.has(id) && volumes.has(otherId)) {
@@ -98,12 +108,14 @@ export async function collisionWarnings(
     }
     return "unknown";
   }, signal, percent => onProgress?.({ phase: "checking", percent }));
-  return { boxes: result.boxes, uncertain: incomplete || result.uncertain };
+  const uncertainIds = [...new Set([...incompleteIds, ...result.uncertainIds])].sort();
+  return { boxes: result.boxes, uncertain: uncertainIds.length > 0, uncertainIds };
 }
 
 interface WorkerCollisionResult {
   boxes: [string, [number, number, number], [number, number, number]][];
   uncertain: boolean;
+  uncertainIds: string[];
 }
 
 function abortError(): DOMException {
@@ -169,7 +181,10 @@ export async function collisionModelSnapshot(
     const source = model.resources[path];
     // Source licensing distinguishes authoritative project meshes from library
     // geometry with a format-specific local origin.
-    resources[path] = { content: source.content, license: source.license } as ImportedModel["resources"][string];
+    resources[path] = {
+      content: source.content, license: source.license,
+      ...(source.sha256 ? { sha256: source.sha256 } : {}),
+    } as ImportedModel["resources"][string];
     let start = 0;
     while (start < source.content.length) {
       const newline = source.content.indexOf("\n", start);
@@ -241,6 +256,7 @@ export async function collisionWarningsInWorker(
       finish(() => resolve({
         boxes: new Map(result.boxes.map(([id, min, max]) => [id, new Box3(new Vector3(...min), new Vector3(...max))])),
         uncertain: result.uncertain,
+        uncertainIds: result.uncertainIds ?? [],
       }));
     };
     worker.onerror = event => finish(() => reject(new Error(event.message || "Collision worker failed")));

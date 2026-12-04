@@ -67,11 +67,16 @@ describe("incremental collision neighborhoods", () => {
   });
   it("retains genuinely ambiguous pairs until their geometry changes or is removed", async () => {
     const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1), entry("far", 30)];
-    await index.update(entries, () => "unknown", signal());
+    const initial = await index.update(entries, () => "unknown", signal());
+    expect(initial.uncertainIds).toEqual(["a", "b"]);
     const query = vi.fn(() => "clear" as const);
-    expect((await index.update([...entries.slice(0, 2), entry("far", 40)], query, signal())).uncertain).toBe(true);
+    const unchanged = await index.update([...entries.slice(0, 2), entry("far", 40)], query, signal());
+    expect(unchanged.uncertain).toBe(true);
+    expect(unchanged.uncertainIds).toEqual(["a", "b"]);
     expect(query).not.toHaveBeenCalled();
-    expect((await index.update(entries.slice(1), query, signal())).uncertain).toBe(false);
+    const deleted = await index.update(entries.slice(1), query, signal());
+    expect(deleted.uncertain).toBe(false);
+    expect(deleted.uncertainIds).toEqual([]);
   });
   it("does not commit an interrupted update or its partially changed results", async () => {
     const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1)];

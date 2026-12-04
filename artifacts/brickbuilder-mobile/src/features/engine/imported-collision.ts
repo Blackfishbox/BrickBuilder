@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Plane, Ray, Triangle, Vector3 } from "three";
+import { Box3, Line3, Matrix4, Plane, Ray, Triangle, Vector3 } from "three";
 import { OBB } from "three/examples/jsm/math/OBB.js";
 import type { Affine, ImportedModel } from "../formats/types";
 import { compilePart, getCompiledPart, worldMatrix, type Surface } from "./ldraw-geometry";
@@ -12,6 +12,14 @@ interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Nod
 const shapes = new WeakMap<Surface[], Shape | null>();
 const diagnosticShapes = new WeakMap<Surface[], Shape | null>();
 const EPS = 0.0001; // Studs; matches the automatic stacking contact tolerance.
+// Diagnostic contact precision: 0.05 LDU (0.02 mm), also used to recognize
+// committed connectors. Rounded, nested Studio transforms must not turn a
+// nominal face contact into a warning. Interactive placement keeps EPS.
+const WARNING_CONTACT_TOLERANCE = 0.05 / 20;
+// Nominal LDraw contact surfaces do not model manufacturing clearance.
+// An open-shell crossing needs a witness inside both materials, not a sliver
+// at a nominal contact: 0.05 mm per body, 0.1 mm combined contact allowance.
+const WARNING_MATERIAL_MARGIN = 0.05 / 8;
 const MAX_FACES = 20000, MAX_WORK = 100000;
 const directions = [[0.37139, 0.55709, 0.74278], [-0.613, 0.217, 0.76], [0.433, -0.821, 0.372]]
   .map(v => new Vector3(...v).normalize());
@@ -125,11 +133,12 @@ function worldFace(body: Body, face: Face): Triangle {
 /** Strict interior, never counting a face/edge/vertex as solid penetration.
  * Ray hits on triangulation seams are retried rather than double-counted.
  */
-function inside(point: Vector3, body: Body, budget: Budget, consensus = false): boolean {
+function inside(point: Vector3, body: Body, budget: Budget, consensus = false,
+  rays = directions): boolean {
   const p = point.clone().applyMatrix4(body.inverse);
   const tolerance = EPS * Math.max(...[0, 1, 2].map(i => new Vector3().setFromMatrixColumn(body.inverse, i).length()));
   let interiorVotes = 0;
-  for (const direction of directions) {
+  for (const direction of rays) {
     const ray = new Ray(p, direction), hits: number[] = [], hit = new Vector3();
     let ambiguous = false;
     const visit = (node: Node) => {
@@ -164,7 +173,7 @@ function inside(point: Vector3, body: Body, budget: Budget, consensus = false): 
     };
     if (near(body.shape.root)) return false;
   }
-  if (consensus && interiorVotes === directions.length) return true;
+  if (consensus && interiorVotes === rays.length) return true;
   throw new Error("Ambiguous solid parity");
 }
 
@@ -172,7 +181,7 @@ function inside(point: Vector3, body: Body, budget: Budget, consensus = false): 
  * coplanar overlap polygon. Testing both sides handles coincident solids while
  * rejecting face-only contact, independent of LDraw winding/BFC conventions.
  */
-function intersection(a: Triangle, b: Triangle): Vector3 | null {
+function intersection(a: Triangle, b: Triangle, endpoints?: Vector3[]): Vector3 | null {
   const na = a.getNormal(new Vector3()), nb = b.getNormal(new Vector3());
   const pa = new Plane().setFromNormalAndCoplanarPoint(na, a.a);
   const pb = new Plane().setFromNormalAndCoplanarPoint(nb, b.a);
@@ -209,11 +218,15 @@ function intersection(a: Triangle, b: Triangle): Vector3 | null {
   const range = (vs: Vector3[]) => vs.map(v => v.dot(axis)).sort((x, y) => x - y);
   const ar = range(aa), br = range(bb), low = Math.max(ar[0], br[0]), high = Math.min(ar.at(-1)!, br.at(-1)!);
   if (high < low - 1e-9) return null;
+  if (endpoints) {
+    endpoints.push(aa[0].clone().addScaledVector(axis, low - aa[0].dot(axis)));
+    endpoints.push(aa[0].clone().addScaledVector(axis, high - aa[0].dot(axis)));
+  }
   return aa[0].clone().addScaledVector(axis, (low + high) / 2 - aa[0].dot(axis));
 }
 
-function overlaps(a: Body, b: Body, budget: Budget): boolean {
-  const commonInterior = (p: Vector3) => inside(p, a, budget) && inside(p, b, budget);
+function overlaps(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean): boolean {
+  const commonInterior = (p: Vector3) => !allowed?.(p) && inside(p, a, budget) && inside(p, b, budget);
   const probes = (p: Vector3, normals: Vector3[]): boolean => {
     for (const n of normals) for (const sign of [-1, 1]) {
       if (n.lengthSq() <= 1e-16) continue;
@@ -244,33 +257,80 @@ function overlaps(a: Body, b: Body, budget: Budget): boolean {
   for (const [source, target] of [[a, b], [b, a]]) for (const face of source.shape.faces) {
     budget.spend();
     const t = worldFace(source, face), center = t.getMidpoint(new Vector3());
-    if (inside(center, target, budget)) return true;
+    if (!allowed?.(center) && inside(center, target, budget)) return true;
     if (probes(center, [t.getNormal(new Vector3())])) return true;
   }
   return false;
+}
+
+/** Reject nominal surface slivers and require unambiguous material evidence. */
+function warningMaterial(point: Vector3, part: Body, budget: Budget): boolean {
+  try {
+    const nearSurface = (node: Node): boolean => {
+      budget.spend();
+      if (bounds(part, node).distanceToPoint(point) > WARNING_MATERIAL_MARGIN) return false;
+      if (node.children) return node.children.some(nearSurface);
+      return node.faces!.some(face => {
+        budget.spend();
+        return worldFace(part, face).closestPointToPoint(point, new Vector3())
+          .distanceTo(point) <= WARNING_MATERIAL_MARGIN;
+      });
+    };
+    if (nearSurface(part.shape.root)) return false;
+    return part.shape.closed ? inside(point, part, budget) :
+      inside(point, part, budget, true) &&
+      inside(point, part, budget, true, directions.map(direction => direction.clone().negate()));
+  } catch {
+    // An ambiguous witness does not skip later faces in this pair.
+    return false;
+  }
 }
 
 /** A transverse crossing of face interiors proves surface penetration even
  * when an LDraw shell is open. Coplanar faces, shared edges and tangencies do
  * not. Absence of a crossing cannot prove clearance for an open mesh.
  */
-function surfacesCross(a: Body, b: Body, budget: Budget): boolean {
+function surfacesCross(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean,
+  tolerance = EPS, requireMaterial = false): boolean {
   const crosses = (at: Triangle, bt: Triangle): boolean => {
     const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
-    if (new Vector3().crossVectors(na, nb).lengthSq() < 1e-10) return false;
+    const sine = new Vector3().crossVectors(na, nb).length();
+    if (sine < 1e-5) return false;
     const straddles = (triangle: Triangle, plane: Plane) => {
       const distances = [triangle.a, triangle.b, triangle.c].map(v => plane.distanceToPoint(v));
-      return Math.min(...distances) < -EPS && Math.max(...distances) > EPS;
+      return Math.min(...distances) < -tolerance && Math.max(...distances) > tolerance;
     };
     if (!straddles(at, new Plane().setFromNormalAndCoplanarPoint(nb, bt.a)) ||
         !straddles(bt, new Plane().setFromNormalAndCoplanarPoint(na, at.a))) return false;
-    const point = intersection(at, bt);
+    const endpoints: Vector3[] = [];
+    const point = intersection(at, bt, allowed ? endpoints : undefined);
     if (!point) return false;
+    if (allowed?.(point) && endpoints.every(p => allowed(p))) return false;
     const interior = (triangle: Triangle) => {
       const bary = triangle.getBarycoord(point, new Vector3());
-      return bary !== null && Math.min(bary.x, bary.y, bary.z) > 1e-6;
+      if (!bary || Math.min(bary.x, bary.y, bary.z) <= 0) return false;
+      // Barycentric fractions are not distances: on a large face, a rounded
+      // Studio transform can move mere face contact past the old 1e-6 cutoff.
+      // Apply the existing world-space contact tolerance at the crossing too,
+      // not just to vertices straddling the other face's infinite plane.
+      const vertices = [triangle.a, triangle.b, triangle.c];
+      return vertices.every((v, i) => new Line3(v, vertices[(i + 1) % 3])
+        .closestPointToPoint(point, true, new Vector3()).distanceTo(point) * (requireMaterial ? sine : 1) > tolerance);
     };
-    return interior(at) && interior(bt);
+    if (!interior(at) || !interior(bt)) return false;
+    if (!requireMaterial) return true;
+    // An open LDraw shell may include internal/cavity surfaces. Their crossing
+    // alone does not establish shared plastic. Require a common material
+    // witness, enclosed in both directions of all three independent rays.
+    for (const normal of [na, nb, na.clone().add(nb), na.clone().sub(nb)]) {
+      if (normal.lengthSq() < 1e-16) continue;
+      normal.normalize();
+      for (const distance of [WARNING_MATERIAL_MARGIN * 2, WARNING_MATERIAL_MARGIN * 4]) for (const sign of [-1, 1]) {
+        const probe = point.clone().addScaledVector(normal, distance * sign);
+        if (!allowed?.(probe) && warningMaterial(probe, a, budget) && warningMaterial(probe, b, budget)) return true;
+      }
+    }
+    return false;
   };
   const visit = (an: Node, bn: Node): boolean => {
     budget.spend();
@@ -285,6 +345,40 @@ function surfacesCross(a: Body, b: Body, budget: Budget): boolean {
     return false;
   };
   return visit(a.shape.root, b.shape.root);
+}
+
+/** Positive containment evidence only. Disconnected open sheets contribute no
+ * volume. Nor can an independently closed boundary be filled in isolation when
+ * another closed boundary overlaps it: nested shells could describe a cavity.
+ * A single connected watertight cavity boundary retains its actual parity.
+ */
+function closedMaterialContainment(a: Body, b: Body, budget: Budget,
+  allowed?: (point: Vector3) => boolean): boolean {
+  const components = (part: Body): Body[] => {
+    if (part.shape.closed) return [part];
+    const solids = part.shape.solids ?? [];
+    return solids.filter(shape => !solids.some(other =>
+      other !== shape && shape.root.box.intersectsBox(other.root.box)))
+      .map(shape => bodyFromMatrix(shape, part.matrix)!);
+  };
+  for (const ac of components(a)) for (const bc of components(b)) {
+    budget.spend();
+    if (!bounds(ac, ac.shape.root).intersectsBox(bounds(bc, bc.shape.root))) continue;
+    for (const source of [ac, bc]) for (const face of source.shape.faces) {
+      const triangle = worldFace(source, face), center = triangle.getMidpoint(new Vector3());
+      const normal = triangle.getNormal(new Vector3());
+      // Both sides handle winding and coincident surfaces. The same material
+      // margin as transverse crossings rejects nominal contact/sliver overlap.
+      for (const distance of [WARNING_MATERIAL_MARGIN * 2, WARNING_MATERIAL_MARGIN * 4]) {
+        for (const sign of [-1, 1]) {
+          const probe = center.clone().addScaledVector(normal, distance * sign);
+          if (!allowed?.(probe) && warningMaterial(probe, ac, budget) &&
+              warningMaterial(probe, bc, budget)) return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 function brickShape(): Shape {
@@ -311,10 +405,11 @@ function bodyForBox(box: OBB): Body | null {
   return bodyFromMatrix(localBrickShape, matrix);
 }
 
-function warningResult(a: Body, b: Body, budget: Budget): CollisionResult {
+function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean): CollisionResult {
   if (!bounds(a, a.shape.root).intersectsBox(bounds(b, b.shape.root))) return "clear";
-  if (a.shape.closed && b.shape.closed) return overlaps(a, b, budget) ? "overlap" : "clear";
-  return surfacesCross(a, b, budget) ? "overlap" : "unknown";
+  if (a.shape.closed && b.shape.closed) return overlaps(a, b, budget, allowed) ? "overlap" : "clear";
+  return surfacesCross(a, b, budget, allowed, WARNING_CONTACT_TOLERANCE, true) ||
+    closedMaterialContainment(a, b, budget, allowed) ? "overlap" : "unknown";
 }
 
 /** Editing imported LDraw surfaces must not turn an entire open shell's box
@@ -376,13 +471,14 @@ export function importedWarningQuery(model: ImportedModel) {
   // A model diagnostic must not spend the allowance for later pairs. Interactive
   // placement keeps its separate bounded queries; diagnostics run in a worker.
   const budget = new Budget(Infinity);
-  return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine): CollisionResult => {
+  return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine,
+    allowed?: (point: Vector3) => boolean): CollisionResult => {
     try {
       const sa = shapeFor(model, referenceA, budget), sb = shapeFor(model, referenceB, budget);
       if (!sa || !sb) return "unknown";
       const a = body(sa, matrixA), b = body(sb, matrixB);
       if (!a || !b) return "unknown";
-      return warningResult(a, b, budget);
+      return warningResult(a, b, budget, allowed);
     } catch {
       return "unknown";
     }

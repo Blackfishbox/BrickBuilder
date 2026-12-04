@@ -10,6 +10,7 @@ import { affine, describeConnections, matrix4, transformConnector } from "./desc
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import { activeConnections, constructionTransform, magneticConstructionTransform, snapConnection } from "./engine";
 import { connectionFixture, partLine } from "./fixtures";
+import { transformContacts } from "../engine/collision-contact-fixtures";
 
 const plates = JSON.parse(readFileSync(new URL("../../../public/parts/ldraw-plates-2026-10-31.json", import.meta.url), "utf8"));
 const plateResources = Object.fromEntries(plates.files.map((f: { path: string }) => [f.path, f])) as ImportedModel["resources"];
@@ -363,6 +364,19 @@ describe("tilted construction contacts", () => {
     const rejected = constructionTransform(model, pair.id, pair.desired);
     expect(rejected.contacts.some(c => c.movingConnectorId === pair.movingConnectorId &&
       c.targetConnectorId === pair.targetConnectorId)).toBe(false);
+    const rounded = transformContacts(model, "rounded");
+    const roundedMoving = rounded.instances.find(instance => instance.id === pair.id)!;
+    const roundedTarget = rounded.instances.find(instance => instance.id === pair.targetId)!;
+    const roundedPin = describeConnections(`${movingPart}.dat`, rounded).connectors
+      .map(c => transformConnector(c, roundedMoving.matrix)).find(c => c?.id === pair.movingConnectorId)!;
+    const roundedHole = describeConnections(`${targetPart}.dat`, rounded).connectors
+      .map(c => transformConnector(c, roundedTarget.matrix)).find(c => c?.id === pair.targetConnectorId)!;
+    const roundedAxes = axes(roundedPin), roundedHoleAxes = axes(roundedHole);
+    expect(profileOverlap(roundedPin, roundedHole,
+      roundedAxes.position.clone().sub(roundedHoleAxes.position).dot(roundedHoleAxes.y),
+      roundedAxes.y.dot(roundedHoleAxes.y) > 0 ? 1 : -1,
+      roundedAxes.x.dot(roundedHoleAxes.x), 0.05)).toBe(false);
+    expect(activeConnections(rounded, pair.id)).toHaveLength(0);
     expect(basis(rejected.matrix)).toEqual(basis(model.instances[1].matrix));
     const delta = bb.position.clone().sub(aa.position), freePosition = { x: 14.137, y: 9.432, z: -7.283 };
     const desired = {

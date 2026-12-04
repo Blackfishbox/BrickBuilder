@@ -60,9 +60,12 @@ job ends. Automated web tests do not establish this native-device behavior.
 
 The GitHub **`main` branch is the only Android release source**. Every push to
 `main` starts the Google Play workflow; after the required checks, it builds a
-signed AAB and submits it only to the **closed `alpha` test** using the Google
-Play API. The workflow never targets production. Manual runs remain available
-from `main` for version and localized release-note overrides.
+signed AAB and submits it to the **closed `alpha` test** using the Google Play
+API. When alpha publication succeeds, the workflow waits at the GitHub
+**`production` environment**. Its required reviewers must approve before the
+workflow can publish to the production track. Manual runs remain available
+from `main` for version and localized release-note overrides and use the same
+alpha-then-approved-production sequence.
 
 ## What runs locally
 
@@ -80,12 +83,14 @@ disabled for the native build; Android updates replace its packaged assets.
 The web/PWA keeps its normal behavior and precaches the same shared part
 packages.
 
-Each release run retains only the signed AAB and matching
-ProGuard/R8 `mapping.txt` as downloadable GitHub artifacts, and uploads both to
-Google Play with German and English release notes. It does not change store
-listing text or graphics; those are managed separately in Play Console. The
-one-time emulator screen-measurement and screenshot workflow has been removed;
-signing, privacy and ordinary regression checks remain.
+Each release run retains the signed AAB and matching ProGuard/R8 `mapping.txt`
+as downloadable GitHub artifacts. After alpha succeeds, it also keeps a
+same-run payload with those files and the generated German and English notes
+for 14 days, so the approved production job uses the exact alpha release. The
+workflow passes the build's version metadata to both uploads. It does not change
+store listing text or graphics; those are managed separately in Play Console.
+The one-time emulator screen-measurement and screenshot workflow has been
+removed; signing, privacy and ordinary regression checks remain.
 
 Native status/navigation bar, display-cutout and keyboard bounds are handled
 by the activity's content container, verified by one-time emulator checks. See
@@ -213,9 +218,9 @@ cannot publish.
    project containing your service account.
 2. In Play Console, invite the service account's email under **Users and
    permissions**. Grant access to `brickbuilder.blackfishbox.de`, permission to
-   view app information and **Release apps to testing tracks**. Do not grant
-   production-release permissions for this workflow. Ensure the closed track's
-   exact API identifier is `alpha`, with its testers/countries configured.
+   view app information, **Release apps to testing tracks**, and **Release to
+   production, excluding testing tracks**. Ensure the closed track's exact API
+   identifier is `alpha`, with its testers/countries configured.
 3. The app listing must already exist. If no binary has ever been uploaded,
    perform the first signed AAB upload manually in Play Console; the API cannot
    create the initial app listing. Complete required declarations, Play App
@@ -254,9 +259,22 @@ cannot publish.
    the current commit unless localized notes are supplied.
 4. The pinned upload action sends the AAB, R8 mapping and both sets of notes to
    app `brickbuilder.blackfishbox.de`, track **`alpha`**, with release status
-   **`completed`** and `changesNotSentForReview: false`. The workflow does not
-   modify store listing text or graphics, including a manually maintained
-   English (`en-US`) listing.
+   **`completed`** and `changesNotSentForReview: false`. Only after that upload
+   succeeds does the workflow preserve this run's AAB, mapping and notes for
+   production; its version metadata is passed from the build job.
+5. The production job targets GitHub Environment **`production`**. GitHub holds
+   the job before its steps until the environment's required reviewers approve.
+   After approval, it downloads that same run's preserved release payload and
+   publishes the same version and localized notes to the **`production`** track.
+   Failed builds or alpha publication never make the production job eligible.
+   The workflow does not modify store listing text or graphics, including a
+   manually maintained English (`en-US`) listing.
+
+Configure the GitHub environment at **Settings → Environments → production**,
+and set the required reviewers there. Keep the `production` job attached to
+that environment; the approval gate is enforced by GitHub before its upload
+steps run. Alpha publication does not use this environment and remains
+automatic.
 
 The notes are precise, hand-written German and English commit trailers, not an AI
 translation or a claim that every changed area contains a verified bug fix.
@@ -267,10 +285,10 @@ override the generated notes with `release_notes_de` and/or `release_notes_en`;
 the optional `version_name` input overrides the displayed version. The GitHub
 Actions step summary shows both localized notes.
 
-`completed` requests rollout to all eligible testers of this closed track.
-Google review, managed publishing, incomplete declarations or account
-restrictions can delay/prevent availability; the workflow cannot bypass them.
-It does not create a production release or change the tester list.
+`completed` requests rollout to all eligible testers on alpha and, after
+production approval, a production rollout. Google review, managed publishing,
+incomplete declarations or account restrictions can delay/prevent availability;
+the workflow cannot bypass them. It does not change the tester list.
 If Google rejects the submission, the job fails explicitly; it does not silently
 retry as a draft or leave the changes unsubmitted for review.
 

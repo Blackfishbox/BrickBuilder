@@ -50,9 +50,12 @@ describe("pinned source expansion", () => {
     const axle = describeConnections("3705.dat").connectors[0];
     const mirrored = transformConnector(axle, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
     expect(mirrored).not.toBeNull();
+    expect(transformConnector(axle, [0.707, 0, 0.707, 0, 0, 1, 0, 0, -0.707, 0, 0.707, 0])).not.toBeNull();
     expect(transformConnector(axle, [1, 0.2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])).toBeNull();
+    expect(transformConnector(axle, [1, 0.0003, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])).toBeNull();
     const scaled = transformConnector({ ...axle, scale: "YOnly" }, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0]);
     expect(scaled).toBeNull();
+    expect(transformConnector(axle, [1.0003, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])).toBeNull();
   });
 });
 

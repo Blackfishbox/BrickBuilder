@@ -45,10 +45,75 @@ shows this limitation even alongside confirmed collisions. Full candidate
 coverage does not certify physical LEGO connection validity or simulate flexible
 parts, tolerances or continuous motion.
 
-Worker snapshots retain source licensing so authoritative embedded meshes do not
-receive a library-only coordinate conversion. Raw archives and source geometry
-remain unchanged.
+Worker snapshots retain source licensing and review hashes so authoritative
+embedded meshes do not receive a library-only coordinate conversion, and
+reviewed connector evidence survives transport. Changes to those hashes
+invalidate affected pair results even when mesh text is unchanged. Diagnostic
+mating frames include any applied IO geometry-origin conversion. Raw archives
+and source geometry remain unchanged.
 
 Synthetic tests cover complete initial coverage, local updates, deletion,
 restoration, old/new neighborhoods, large spatial entries, cancellation,
 worker reuse, stale messages, dependency changes and project isolation.
+
+## Contact and material evidence
+
+A minimal reproduction uses original licensed 3003/3001 meshes stacked at
+24 LDU, rotated together by Euler angles (0.31, 0.22, -0.24), with the resulting
+Studio-style affine values rounded to four decimal places. Before the fix,
+the direct diagnostic reported `overlap` for this legal connection.
+The candidate bounds correctly overlap because they include stud engagement;
+excluding that candidate would hide real penetrations too.
+
+The defect was in the open-surface narrow phase. Vertex straddling was tested
+against the existing world-space contact tolerance, but the intersection point
+was tested against a dimensionless barycentric cutoff (`1e-6`). A long side
+triangle could therefore cross that cutoff after rounding a touching underside
+by less than the physical contact tolerance. It incorrectly established a
+collision despite representing edge contact.
+
+The diagnostic uses a 0.05-LDU serialization/contact tolerance, measured in
+world-space distances rather than barycentric fractions. At a shallow crossing,
+the edge margin is projected by the sine of the angle between the faces.
+
+An open shell can contain cavity or internal surfaces: a transverse crossing
+alone does not prove shared material. A diagnostic witness must be enclosed in
+both directions along three independent rays and farther than 0.05 mm from
+either body's surfaces. This provides a combined 0.1-mm allowance at nominal
+contacts, rather than treating tiny representation slivers as solid collisions.
+If material cannot be established, the pair remains uncertain, not certified
+clear. Closed-solid tests retain their existing precision.
+
+Actually engaged, compatible connector profiles define local insertion volumes
+in which nominal geometry can intentionally intersect. Only those volumes are
+exempt: all other material in the counterpart pair, and all third-party
+obstacles, remain subject to collision checks. No entire connected pair is
+exempted. These diagnostic rules are not selectable settings and do not change
+interactive placement's conservative tolerances or work limits.
+
+Regression fixtures cover all combinations of licensed 3001, 3003 and 3022
+bricks/plates, straight, tilted and rounded. Each legal case is paired with a
+0.02-LDU nominal contact sliver and a 0.5-LDU body penetration. Pin, axle, clip and
+hinge fixtures are also sent through the real worker message handler with
+structured-cloned snapshots. Synthetic solid fixtures verify that penetration
+outside a mating volume is still detected. Direct and worker results agree through
+cold/warm checks, repeated occurrences, old/new neighborhoods, deletion and
+restoration, including the distinct-part count. The canvas status regression
+checks legal contact, penetration and return to legal contact.
+
+Open meshes without positive material evidence remain `unknown`, not certified
+clear. This correction does not reconstruct missing solids, certify arbitrary
+Studio assemblies, simulate interference fits or prove every possible
+containment inside a non-watertight mesh. No uploaded model was used as a public
+fixture. Automated fixtures and desktop preview are not an on-device
+verification of private assemblies on a physical device.
+
+## Inspecting the notice
+
+The notice has the same draggable grip as the fine-position panel. Its pointer
+and scroll interactions must not rotate or zoom the construction canvas.
+Visible uncertainty buttons contain only the part number, with separate
+occurrence IDs and accessible occurrence labels. Activating a button selects
+that exact occurrence, clears additional selection and switches to selection
+mode without invoking the delete tool. During collision inspection, imported
+selection outlines are cyan so they remain distinguishable from orange warnings.

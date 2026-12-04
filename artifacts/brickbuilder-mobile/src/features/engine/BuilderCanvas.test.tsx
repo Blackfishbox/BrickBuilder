@@ -29,6 +29,7 @@ import { moveImported, tiltImported, placePreparedPart } from "../editor/ldraw-e
 import { brickTransformMatrix } from "../editor/brick-transform";
 import type { PreparedPart } from "../editor/ldraw-editing";
 import { localPartBounds, stackingBounds } from "./stacking";
+import { contactStack } from "./collision-contact-fixtures";
 import { commit, createHistory, redo, undo } from "../editor/history";
 import type { Affine } from "../formats/types";
 import { connectionFixture, partLine } from "../connections/fixtures";
@@ -1422,11 +1423,61 @@ describe("frame-coalesced drag transactions", () => {
     await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
     await act(async () => root.render(<BuilderCanvas {...props} bricks={[brick, { ...brick, id: "b", x: 10 }]} />));
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toBe("Keine Kollisionen erkannt");
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent).toBe("Keine Kollisionen erkannt");
     await act(async () => root.render(<BuilderCanvas {...props} bricks={[brick]} />));
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toBe("Keine Kollisionen erkannt");
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent).toBe("Keine Kollisionen erkannt");
     act(() => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
     expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+  });
+  it("keeps rounded legal imported contacts out of the collision count after edits", async () => {
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
+      selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onInspectPart: vi.fn(), onPlace: vi.fn() };
+    const model = contactStack("3003", "3001", "rounded");
+    await act(async () => root.render(<BuilderCanvas {...props} imported={model} />));
+    await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
+      .toBe("Keine Kollisionen nachgewiesen · einige Geometrien nicht eindeutig prüfbar");
+    const uncertainParts = [...element.querySelectorAll<HTMLButtonElement>("[data-testid='uncertain-collision-part']")];
+    expect(uncertainParts).toHaveLength(2);
+    expect(uncertainParts.map(button => button.textContent).sort()).toEqual(["3001", "3003"]);
+    expect(element.querySelector("[data-testid='collision-uncertain-parts']")?.textContent).toContain("2 Teile");
+    await act(async () => uncertainParts[0].click());
+    expect(props.onInspectPart).toHaveBeenCalledWith(uncertainParts[0].dataset.uncertainPartId);
+    await act(async () => uncertainParts[1].click());
+    expect(props.onInspectPart).toHaveBeenLastCalledWith(uncertainParts[1].dataset.uncertainPartId);
+    expect(props.onSelect).not.toHaveBeenCalled();
+    await act(async () => root.render(<BuilderCanvas {...props} imported={contactStack("3003", "3001", "rounded", .5)} />));
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
+    await act(async () => root.render(<BuilderCanvas {...props} imported={contactStack("3003", "3001", "rounded")} />));
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
+      .toBe("Keine Kollisionen nachgewiesen · einige Geometrien nicht eindeutig prüfbar");
+  });
+  it("drags the collision notice by its grip without capturing a canvas gesture", async () => {
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
+      selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    await act(async () => root.render(<BuilderCanvas {...props} />));
+    await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
+    const panel = element.querySelector<HTMLElement>("[data-testid='collision-warning']")!;
+    panel.getBoundingClientRect = () => ({ left: 100, top: 120, width: 300, height: 170 } as DOMRect);
+    const host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    const capture = vi.fn();
+    host.setPointerCapture = capture;
+    const grip = panel.querySelector<HTMLElement>("[data-testid='button-move-collision-panel']")!;
+    const pointer = (type: string, x: number, y: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { pointerId: { value: 7 }, clientX: { value: x }, clientY: { value: y } });
+      (type === "pointerdown" ? grip : window).dispatchEvent(event);
+    };
+    await act(async () => {
+      pointer("pointerdown", 100, 120);
+      pointer("pointermove", 200, 220);
+      pointer("pointerup", 200, 220);
+    });
+    expect(panel.classList.contains("is-positioned")).toBe(true);
+    expect(panel.style.left).toBe("200px");
+    expect(panel.style.top).toBe("220px");
+    expect(capture).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
   });
   it("retains a project worker and ignores stale requests after edits, disabling or project changes", async () => {
     const workers: {
@@ -1476,12 +1527,15 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
     await act(async () => workers[0].onmessage?.({ data: {
       requestId: 3, uncertain: true, boxes: bricks.map(part => [part.id, [-0.5, 0, -1], [0.5, 1.2, 1]]),
+      uncertainIds: ["new"],
     } } as MessageEvent));
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("Einige Geometrien nicht eindeutig prüfbar");
+    expect(element.querySelector("[data-testid='uncertain-collision-part']")?.getAttribute("data-uncertain-part-id")).toBe("new");
     act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="another-project" />));
     expect(workers).toHaveLength(2);
     expect(workers[0].terminated).toBe(true);
+    expect(element.querySelector("[data-testid='uncertain-collision-part']")).toBeNull();
     sendProgress(workers[0], 87, 3);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
     sendProgress(workers[1], 25);
@@ -1520,13 +1574,13 @@ describe("frame-coalesced drag transactions", () => {
       } as MessageEvent);
     });
     expect(worker.terminated).toBe(false);
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
     expect(element.querySelector("progress[aria-label='Fortschritt der Kollisionsprüfung']")).toBeNull();
 
     act(() => worker.onmessage?.({
       data: { requestId: 1, progress: { phase: "checking", percent: 91 } },
     } as MessageEvent));
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
     expect(element.querySelector("progress[aria-label='Fortschritt der Kollisionsprüfung']")).toBeNull();
   });
   it("can hide the construction status controls while another overlay is open", () => {

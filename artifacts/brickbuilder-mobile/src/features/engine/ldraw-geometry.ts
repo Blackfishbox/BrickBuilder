@@ -11,6 +11,8 @@ export interface Surface {
   positions: Float32Array;
   normals: Float32Array;
   edges: Float32Array;
+  /** Actual local-origin conversion; travels with worker buffers and color wrappers. */
+  studioOriginOffset?: readonly [number, number, number];
 }
 export interface VisibleEdgeData {
   positions: Float32Array;

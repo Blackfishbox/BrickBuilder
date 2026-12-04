@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { OBB } from "three/examples/jsm/math/OBB.js";
 import type { Brick } from "../editor/model";
+import { engineFixture } from "./engine-fixtures";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -16,11 +17,11 @@ it("retains actual worker results across add, move, delete, restore and canceled
   await import("./collision-warning.worker");
   const query = vi.spyOn(OBB.prototype, "intersectsOBB");
   let sequence = 0;
-  function ask(bricks: Brick[], cancel = false): Promise<any> {
+  function ask(bricks: Brick[], cancel = false, model?: ReturnType<typeof engineFixture>): Promise<any> {
     const requestId = ++sequence;
     return new Promise(resolve => {
       waiting.set(requestId, resolve);
-      scope.onmessage!({ data: { requestId, bricks } } as MessageEvent);
+      scope.onmessage!({ data: { requestId, bricks, model } } as MessageEvent);
       if (cancel) scope.onmessage!({ data: { cancel: requestId } } as MessageEvent);
     });
   }
@@ -52,4 +53,13 @@ it("retains actual worker results across add, move, delete, restore and canceled
   expect((await ask([{ ...moved, x: 300 }, b, c, d, added], true)).error.name).toBe("AbortError");
   expect(keys(await ask(latest))).toEqual(["a", "c", "d", "e"]);
   expect(query).not.toHaveBeenCalled();
+
+  const ambiguous = engineFixture(2, 1);
+  ambiguous.instances[1].matrix = [...ambiguous.instances[0].matrix];
+  const uncertain = await ask([], false, ambiguous);
+  expect(uncertain.uncertain).toBe(true);
+  expect(uncertain.uncertainIds).toEqual(ambiguous.instances.map(instance => instance.id).sort());
+  const resolved = await ask([], false, { ...ambiguous, instances: ambiguous.instances.slice(1) });
+  expect(resolved.uncertain).toBe(false);
+  expect(resolved.uncertainIds).toEqual([]);
 });

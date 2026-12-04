@@ -17,8 +17,9 @@ export function affine(m: Matrix4): Affine {
 }
 const numberList = (s: string) => s.trim().split(/\s+/).map(Number);
 // Official matrices often contain rounded sin/cos values (e.g. 0.707).
-// Normalize that documented numerical precision, not meaningful scale/shear.
-const close = (a: number, b: number) => Math.abs(a - b) < 0.001;
+// Allow their sub-0.0002 unit/orthogonality error, not meaningful scale/shear.
+const FRAME_PRECISION_TOLERANCE = 0.0002;
+const close = (a: number, b: number) => Math.abs(a - b) <= FRAME_PRECISION_TOLERANCE;
 const caches = new WeakMap<ImportedModel["resources"], Map<string, Description>>();
 const snapshotCache = new Map<string, Description>();
 const FAMILY: Record<string, Family> = { SNAP_CYL: "cylinder", SNAP_CLP: "clip", SNAP_FGR: "fingers", SNAP_GEN: "generic" };
@@ -32,7 +33,9 @@ export function transformConnector(source: Connector, parent: Affine): Connector
   const [x, y, z] = axes.map(a => a.length());
   if (![x, y, z].every(n => Number.isFinite(n) && n > 1e-8)) return null;
   axes.forEach(a => a.normalize());
-  if (Math.abs(axes[0].dot(axes[1])) > 0.001 || Math.abs(axes[0].dot(axes[2])) > 0.001 || Math.abs(axes[1].dot(axes[2])) > 0.001) return null;
+  if (Math.abs(axes[0].dot(axes[1])) > FRAME_PRECISION_TOLERANCE ||
+    Math.abs(axes[0].dot(axes[2])) > FRAME_PRECISION_TOLERANCE ||
+    Math.abs(axes[1].dot(axes[2])) > FRAME_PRECISION_TOLERANCE) return null;
   const radial = close(x, z), unitR = close(x, 1) && close(z, 1), unitY = close(y, 1);
   if (!unitR || !unitY) {
     if (!(source.scale === "YOnly" && unitR ||

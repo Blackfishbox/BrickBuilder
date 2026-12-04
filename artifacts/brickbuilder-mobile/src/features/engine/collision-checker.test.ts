@@ -5,6 +5,7 @@ import type { Brick } from "../editor/model";
 import { engineFixture } from "./engine-fixtures";
 import { collisionSourceSignature, stabilizeCollisionSources } from "./collision-sources";
 import { localPartBounds } from "./stacking";
+import { collisionModelSnapshot } from "./collision-warning";
 
 class WorkerStub {
   static all: WorkerStub[] = [];
@@ -21,6 +22,18 @@ const signal = () => new AbortController().signal;
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); WorkerStub.all = []; });
 
 describe("project-scoped collision checker", () => {
+  it("preserves and invalidates reviewed connection evidence without changing mesh text", async () => {
+    const previous = engineFixture(1, 1);
+    previous.resources["parts/test.dat"].sha256 = "a".repeat(64);
+    const before = collisionSourceSignature(previous, "test.dat");
+    const snapshot = await collisionModelSnapshot(previous, signal());
+    expect(snapshot.resources["parts/test.dat"].sha256).toBe("a".repeat(64));
+    const next = structuredClone(previous);
+    next.resources["parts/test.dat"].sha256 = "b".repeat(64);
+    stabilizeCollisionSources(previous, next);
+    expect(next.resources["parts/test.dat"].sha256).toBe("b".repeat(64));
+    expect(collisionSourceSignature(next, "test.dat")).not.toBe(before);
+  });
   it("keeps one worker and request identity across completed edits", async () => {
     vi.stubGlobal("Worker", WorkerStub);
     const checker = createCollisionChecker();
@@ -46,8 +59,10 @@ describe("project-scoped collision checker", () => {
     worker.reply({ requestId: 1, progress: { phase: "checking", percent: 90 } });
     worker.reply({ requestId: 1, boxes: [], uncertain: true });
     expect(progress).not.toHaveBeenCalled();
-    worker.reply({ requestId: 2, boxes: [["a", [0, 0, 0], [1, 1, 1]]], uncertain: false });
-    expect((await current).boxes.has("a")).toBe(true);
+    worker.reply({ requestId: 2, boxes: [["a", [0, 0, 0], [1, 1, 1]]], uncertain: true, uncertainIds: ["a"] });
+    const result = await current;
+    expect(result.boxes.has("a")).toBe(true);
+    expect(result.uncertainIds).toEqual(["a"]);
     checker.dispose();
   });
   it("disposes project state and can restart after React's setup/cleanup cycle", async () => {

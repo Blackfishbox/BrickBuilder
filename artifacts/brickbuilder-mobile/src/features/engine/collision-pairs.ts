@@ -60,7 +60,7 @@ export class CollisionPairIndex {
   async update(
     entries: CollisionEntry[], query: (a: string, b: string) => CollisionResult,
     signal: AbortSignal, progress?: (percent: number) => void,
-  ): Promise<{ boxes: Map<string, Box3>; uncertain: boolean }> {
+  ): Promise<{ boxes: Map<string, Box3>; uncertain: boolean; uncertainIds: string[] }> {
     signal.throwIfAborted();
     const next = new Map(entries.map(entry => [entry.id, entry]));
     const changed = new Set<string>();
@@ -99,13 +99,16 @@ export class CollisionPairIndex {
     }
     signal.throwIfAborted();
     const boxes = new Map<string, Box3>();
-    let uncertain = false;
+    const uncertainIds = new Set<string>();
     for (const pair of pairs.values()) {
-      if (pair.result === "unknown") uncertain = true;
+      if (pair.result === "unknown") {
+        uncertainIds.add(pair.a);
+        uncertainIds.add(pair.b);
+      }
       else { boxes.set(pair.a, next.get(pair.a)!.box.clone()); boxes.set(pair.b, next.get(pair.b)!.box.clone()); }
     }
     this.entries = next; this.pairs = pairs;
     progress?.(100);
-    return { boxes, uncertain };
+    return { boxes, uncertain: uncertainIds.size > 0, uncertainIds: [...uncertainIds].sort() };
   }
 }

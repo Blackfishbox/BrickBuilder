@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { Box3, Euler, Matrix4, Vector3 } from "three";
+import { OBB } from "three/examples/jsm/math/OBB.js";
 import { BRICK_HEIGHT, type Brick } from "../editor/model";
 import type { Affine, ImportedModel } from "../formats/types";
 import { engineFixture } from "./engine-fixtures";
 import { collisionWarnings, collisionWarningsInWorker } from "./collision-warning";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { activeConnections, snapConnection } from "../connections/engine";
-import { importedWarningQuery } from "./imported-collision";
+import { importedBrickWarningQuery, importedWarningQuery } from "./imported-collision";
 import { worldMatrix } from "./ldraw-geometry";
 import { stackingBounds } from "./stacking";
+import { containmentCases, containmentExpected, containmentFixture } from "./collision-containment-fixtures";
 
 const brick: Brick = { id: "a", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };
 function rotateAssemblyMatrix(matrix: Affine, rotation: Matrix4): Affine {
@@ -52,6 +54,32 @@ function tiltedBrickAt(center: Vector3, tiltZ: number, importedOffset: number): 
   };
 }
 describe("optional collision diagnostics", () => {
+  it.each(containmentCases)("uses closed material within compound open meshes: %s", async kind => {
+    const model = containmentFixture(kind), [a, b] = model.instances;
+    const query = importedWarningQuery(model), expected = containmentExpected(kind);
+    for (let warm = 0; warm < 2; warm++) {
+      expect(query(a.reference, a.matrix, b.reference, b.matrix)).toBe(expected);
+      expect(query(b.reference, b.matrix, a.reference, a.matrix)).toBe(expected);
+    }
+    const warnings = await collisionWarnings([], model, new AbortController().signal);
+    expect([...warnings.boxes.keys()].sort()).toEqual(expected === "overlap" ? [a.id, b.id].sort() : []);
+    // A separate open sheet still prevents a clearance guarantee.
+    expect(warnings.uncertain).toBe(expected === "unknown");
+    expect(warnings.uncertainIds).toEqual(expected === "unknown" ? [a.id, b.id].sort() : []);
+  });
+  it("recognizes a local brick enclosed by a closed component with an open appendage", () => {
+    const model = containmentFixture("contained"), outer = model.instances[0];
+    const local = new OBB(new Vector3(0, 1, 0), new Vector3(.2, .2, .2));
+    expect(importedBrickWarningQuery(model)(outer.reference, outer.matrix, local)).toBe("overlap");
+    const cavity = containmentFixture("cavity");
+    expect(importedBrickWarningQuery(cavity)(outer.reference, outer.matrix, local)).toBe("unknown");
+  });
+  it("limits containment exemptions to their actual material region", () => {
+    const model = containmentFixture("contained"), [a, b] = model.instances;
+    const query = importedWarningQuery(model);
+    expect(query(a.reference, a.matrix, b.reference, b.matrix, () => true)).toBe("unknown");
+    expect(query(a.reference, a.matrix, b.reference, b.matrix, p => p.x > 1)).toBe("overlap");
+  });
   it("does not exhaust later diagnostic pairs or share interactive placement face limits", () => {
     const model = boxModel([0.5, 0.5, 0.5]);
     model.resources["parts/test.dat"].content += "\n" + "3 16 0 0 0 0 0 0 0 0 0\n".repeat(20_001);
@@ -72,6 +100,15 @@ describe("optional collision diagnostics", () => {
     const warnings = await collisionWarnings([], model, new AbortController().signal);
     expect(warnings.boxes.size).toBe(0);
     expect(warnings.uncertain).toBe(true);
+    expect(warnings.uncertainIds).toEqual(model.instances.map(instance => instance.id).sort());
+  });
+  it("identifies an imported part whose geometry is missing", async () => {
+    const model = engineFixture(1, 1);
+    model.instances[0].part.status = "missing";
+    const warnings = await collisionWarnings([], model, new AbortController().signal);
+    expect(warnings.uncertain).toBe(true);
+    expect(warnings.uncertainIds).toEqual([model.instances[0].id]);
+    expect(warnings.boxes.size).toBe(0);
   });
   it("does not warn about legitimate stud engagement on standard bricks", async () => {
     const model = connectionFixture([partLine("3001", 0, -24), partLine("3003", 0, -48)].join("\n"));
@@ -92,14 +129,14 @@ describe("optional collision diagnostics", () => {
       expect((await collisionWarnings([], neighbours, new AbortController().signal)).boxes.size).toBe(0);
     },
   );
-  it("detects actual transverse intersections in open geometry, but not edge contact", async () => {
+  it("does not mistake crossing open sheets or edge contact for proven solid penetration", async () => {
     const model = engineFixture(2, 1);
     model.resources["parts/test.dat"].content = "3 16 -20 0 -20 20 0 -20 0 0 20";
     model.instances[0].matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
     model.instances[1].matrix = [0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
     const crossing = await collisionWarnings([], model, new AbortController().signal);
-    expect(crossing.boxes.size).toBe(2);
-    expect(crossing.uncertain).toBe(false);
+    expect(crossing.boxes.size).toBe(0);
+    expect(crossing.uncertain).toBe(true);
     const touching = {
       ...model, instances: model.instances.map((instance, index) => index === 0 ? instance : {
         ...instance, matrix: [0, -1, 0, 20, 1, 0, 0, 0, 0, 0, 1, 0] as typeof instance.matrix,
@@ -138,18 +175,18 @@ describe("optional collision diagnostics", () => {
     }
   });
   it.each([
-    ["pin", "3700", "2780"],
-    ["axle", "32064", "3705"],
-    ["clip", "4085a", "30374"],
-  ] as const)("reports proven penetration in coincident licensed %s parts", async (_name, target, moving) => {
-    const model = connectionFixture([partLine(target), partLine(moving)].join("\n"));
+    ["pin", "3700", "2780", 0],
+    ["axle", "32064", "3705", 0],
+    ["clip", "4085a", "30374", 4],
+  ] as const)("reports proven material penetration in licensed %s parts", async (_name, target, moving, offset) => {
+    const model = connectionFixture([partLine(target), partLine(moving, offset)].join("\n"));
     const [a, b] = model.instances;
     const result = importedWarningQuery(model)(a.reference, a.matrix, b.reference, b.matrix);
     expect(result).toBe("overlap");
     const warnings = await collisionWarnings([], model, new AbortController().signal);
     expect([...warnings.boxes.keys()].sort()).toEqual([a.id, b.id].sort());
   });
-  it("still warns when a connected real pin pair has additional proven penetration", async () => {
+  it("does not mislabel engaged pin surfaces as additional solid penetration", async () => {
     const source = connectionFixture([partLine("3700"), partLine("2780", 160, 10)].join("\n"));
     const original = source.instances[1], snap = snapConnection(source, original.id, { x: 0.03, y: -0.5, z: 0.5 });
     expect(snap).not.toBeNull();
@@ -168,7 +205,18 @@ describe("optional collision diagnostics", () => {
     }
     expect(found).toBeDefined();
     const warnings = await collisionWarnings([], found!.model, new AbortController().signal);
-    expect([...warnings.boxes.keys()].sort()).toEqual([found!.target.id, found!.moving.id].sort());
+    expect(warnings.boxes.size).toBe(0);
+  });
+  it("still detects body penetration outside a pair's verified connector volume", async () => {
+    const model = boxModel([.5, .5, .5]);
+    const a = model.instances[0];
+    const b = { ...a, id: "second" };
+    // Small, explicitly supplied mating cylinder inside two intersecting
+    // solids. Excusing that volume must never excuse their remaining bodies.
+    const allowed = (point: Vector3) => Math.hypot(point.x, point.z) <= .1 && Math.abs(point.y) <= .2;
+    expect(allowed(new Vector3(0, .1, 0))).toBe(true);
+    expect(allowed(new Vector3(.4, .4, .4))).toBe(false);
+    expect(importedWarningQuery(model)(a.reference, a.matrix, b.reference, b.matrix, allowed)).toBe("overlap");
   });
   it("warns when a real imported brick penetrates a local brick", async () => {
     const model = connectionFixture([partLine("3001", 0, -12)].join("\n"));
@@ -301,6 +349,7 @@ describe("optional collision diagnostics", () => {
     expect(result.boxes.get("a")?.min.toArray()).toEqual([0, 0, 0]);
     expect(result.boxes.get("b")?.max.toArray()).toEqual([2, 1, 1]);
     expect(result.uncertain).toBe(true);
+    expect(result.uncertainIds).toEqual([]);
     expect(progress).toContainEqual({ phase: "checking", percent: 42 });
   });
   it("reports progress while snapshotting a large recursive imported model", async () => {

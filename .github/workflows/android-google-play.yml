@@ -18,8 +18,9 @@ on:
         required: false
         type: string
 
-# Every main push builds and publishes to closed testing alpha; manual runs can
-# still override the displayed version and localized release notes.
+# Every main push publishes to closed testing alpha, then waits for production
+# environment approval before publishing that same release to production.
+# Manual runs can still override the displayed version and localized notes.
 permissions:
   contents: read
 
@@ -312,6 +313,50 @@ jobs:
           releaseFiles: generated-artifacts/google-play/aab/app-release.aab
           mappingFile: generated-artifacts/google-play/mapping/mapping.txt
           tracks: alpha
+          status: completed
+          changesNotSentForReview: "false"
+          releaseName: ${{ needs.android.outputs.version_name }} (${{ needs.android.outputs.version_code }})
+          whatsNewDirectory: generated-artifacts/google-play/whatsnew
+      - name: Preserve this successful release for production
+        uses: actions/upload-artifact@v4
+        with:
+          name: brickbuilder-play-release-${{ needs.android.outputs.version_code }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            generated-artifacts/google-play/aab/app-release.aab
+            generated-artifacts/google-play/mapping/mapping.txt
+            generated-artifacts/google-play/whatsnew/whatsnew-de-DE
+            generated-artifacts/google-play/whatsnew/whatsnew-en-US
+
+  production:
+    name: Publish production release
+    needs: [android, publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+    # Keep production edits serialized independently from closed-test uploads.
+    concurrency:
+      group: brickbuilder-google-play-production
+      cancel-in-progress: false
+    steps:
+      - name: Download the release payload from this successful alpha run
+        uses: actions/download-artifact@v4
+        with:
+          name: brickbuilder-play-release-${{ needs.android.outputs.version_code }}-${{ github.run_attempt }}
+          path: generated-artifacts/google-play
+      - name: Publish the approved release to production
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: brickbuilder.blackfishbox.de
+          releaseFiles: generated-artifacts/google-play/aab/app-release.aab
+          mappingFile: generated-artifacts/google-play/mapping/mapping.txt
+          tracks: production
           status: completed
           changesNotSentForReview: "false"
           releaseName: ${{ needs.android.outputs.version_name }} (${{ needs.android.outputs.version_code }})

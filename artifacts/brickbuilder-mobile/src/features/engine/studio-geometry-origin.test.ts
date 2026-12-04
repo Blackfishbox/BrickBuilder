@@ -4,6 +4,7 @@ import { compilePart, reuseGeometryCache, sameSceneSources, worldMatrix } from "
 import { IDENTITY } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { prepareGeometry } from "./prepare-geometry";
+import { studioGeometryOriginOffset } from "./studio-geometry-origin";
 import { localPartBounds, stackingBounds } from "./stacking";
 
 function model(format: ImportedModel["format"] = "io"): ImportedModel {
@@ -39,8 +40,10 @@ describe("Studio and LDraw part-origin alignment", () => {
     expect(surface.edges.length).toBe(6);
     expect(source).toEqual(original);
     expect(compilePart(source, "70681.dat", "16")[0]).toBe(surface);
+    expect(studioGeometryOriginOffset(compilePart(source, "70681.dat", "16"))).toEqual([0, 0, 20]);
   });
   it.each(["ldr", "mpd"] as const)("does not change ordinary %s coordinate conventions", format => {
+    expect(studioGeometryOriginOffset(compilePart(model(format), "70681.dat", "16"))).toBeUndefined();
     expect(bounds(model(format)).min.z).toBe(-50);
     expect(bounds(model(format)).max.z).toBe(10);
   });

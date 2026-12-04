@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefO
 import { renderView, ViewExportError, type ViewExporter } from "./view-export";
 import { type CollisionProgress } from "./collision-warning";
 import { createCollisionChecker } from "./collision-checker";
+import DraggablePanel from "../editor/DraggablePanel";
 import {
   BoxGeometry,
   Box3,
@@ -128,6 +129,7 @@ interface BuilderCanvasProps {
   toolMode: ToolMode;
   onPlace: (position: Position3, transform?: Affine, options?: { stayInBuildMode?: boolean; floorSnap?: boolean }) => void;
   onSelect: (id: string | null) => void;
+  onInspectPart?: (id: string) => void;
   /** When enabled, stationary select-mode taps toggle parts in a multi-selection. */
   onToggleSelection?: (id: string | null) => void;
   onViewPartTap?: (id: string) => void;
@@ -595,6 +597,7 @@ export function BuilderCanvas({
   toolMode,
   onPlace,
   onSelect,
+  onInspectPart,
   onToggleSelection,
   onViewPartTap,
   onOpenRotationControls,
@@ -701,8 +704,8 @@ export function BuilderCanvas({
   const collisionChecker = useMemo(() => createCollisionChecker(), [projectId]);
   useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
   const [collisionState, setCollisionState] = useState<{
-    count: number; uncertain: boolean; pending: boolean; failed: boolean; progress: CollisionProgress | null;
-  }>({ count: 0, uncertain: false, pending: false, failed: false, progress: null });
+    count: number; uncertain: boolean; uncertainIds: string[]; pending: boolean; failed: boolean; progress: CollisionProgress | null;
+  }>({ count: 0, uncertain: false, uncertainIds: [], pending: false, failed: false, progress: null });
   const [toggleToast, setToggleToast] = useState("");
   const [autoSelectOnTap, setAutoSelectOnTap] = useState(true);
   const autoSelectOnTapRef = useRef(true);
@@ -769,10 +772,13 @@ export function BuilderCanvas({
       const existing = previous.get(id);
       if (existing) {
         existing.box.copy(bounds);
+        for (const material of Array.isArray(existing.material) ? existing.material : [existing.material]) {
+          if (material instanceof LineBasicMaterial) material.color.setHex(showCollisions ? 0x00b8d9 : 0xe45e32);
+        }
         next.push(existing);
         previous.delete(id);
       } else {
-        const outline = new Box3Helper(bounds, 0xe45e32);
+        const outline = new Box3Helper(bounds, showCollisions ? 0x00b8d9 : 0xe45e32);
         for (const material of Array.isArray(outline.material) ? outline.material : [outline.material]) material.depthTest = false;
         outline.renderOrder = 100;
         outline.userData.selectionId = id;
@@ -1707,7 +1713,7 @@ export function BuilderCanvas({
     const controller = new AbortController();
     if (overlayRef.current) overlayRef.current.collisions = new Map();
     setCollisionState({
-      count: 0, uncertain: false, pending: showCollisions, failed: false,
+      count: 0, uncertain: false, uncertainIds: [], pending: showCollisions, failed: false,
       progress: showCollisions ? { phase: "preparing", percent: 0 } : null,
     });
     invalidatorRef.current?.();
@@ -1719,11 +1725,14 @@ export function BuilderCanvas({
       }).then(result => {
         if (controller.signal.aborted) return;
         if (overlayRef.current) overlayRef.current.collisions = result.boxes;
-        setCollisionState({ count: result.boxes.size, uncertain: result.uncertain, pending: false, failed: false, progress: null });
+        setCollisionState({
+          count: result.boxes.size, uncertain: result.uncertain, uncertainIds: result.uncertainIds,
+          pending: false, failed: false, progress: null,
+        });
         invalidatorRef.current?.();
       }).catch(error => {
         if (!controller.signal.aborted) {
-          setCollisionState({ count: 0, uncertain: true, pending: false, failed: true, progress: null });
+          setCollisionState({ count: 0, uncertain: true, uncertainIds: [], pending: false, failed: true, progress: null });
           setToggleToast(translateRef.current("canvas.collisionFailedToast"));
           console.error(error);
         }
@@ -1732,7 +1741,7 @@ export function BuilderCanvas({
     return () => controller.abort();
   }, [showCollisions, bricks, imported, projectId, buildAttempt, collisionChecker]);
 
-  useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds]);
+  useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds, showCollisions]);
   useEffect(() => { refreshFloating(); }, [bricks]);
   useEffect(() => { refreshFloating(); }, [showFloating]);
 
@@ -1905,7 +1914,7 @@ export function BuilderCanvas({
         : null;
     };
     const onWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest("button, input, select, textarea")) return;
+      if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status")) return;
       event.preventDefault();
       if (!event.deltaY) return;
 
@@ -2265,7 +2274,7 @@ export function BuilderCanvas({
     const onPointerDown = (event: PointerEvent) => {
       // Overlay form controls (especially the range slider) must keep their
       // pointer gestures instead of starting a camera drag on the canvas host.
-      if (event.target instanceof Element && event.target.closest("button, input, select, textarea")) return;
+      if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status")) return;
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
       event.preventDefault();
@@ -2683,6 +2692,15 @@ export function BuilderCanvas({
   const edgeDetailHint = edgeMode === "thick" && (edgeStyle === "thin" || edgeStyle === "none")
     ? t("canvas.reducedEdges")
     : null;
+  const uncertainPartNumbers = new Map<string, number>();
+  const uncertainParts = collisionState.uncertainIds.map(id => {
+    const brick = bricks.find(part => part.id === id);
+    const instance = imported?.instances.find(part => part.id === id);
+    const ldrawId = brick ? BRICK_DEFINITIONS[brick.type].ldrawId : instance?.part.ldrawId ?? instance?.reference ?? id;
+    const number = (uncertainPartNumbers.get(ldrawId) ?? 0) + 1;
+    uncertainPartNumbers.set(ldrawId, number);
+    return { id, number, label: ldrawId.replace(/^(?:parts[\\/])?/i, "").replace(/\.dat$/i, "") };
+  });
   return <div ref={hostRef} className="builder-canvas" data-testid="canvas-3d" style={{ position: "relative" }}>
     <div className="absolute bottom-2 right-2 z-10">
       <button type="button" data-testid="button-fit-model"
@@ -2716,8 +2734,10 @@ export function BuilderCanvas({
         {t("sound.enable")}
       </button>
     </div>}
-    {showCollisions && showConstructionControls && toolMode !== "view" && <div role="status" className="canvas-collision-status" data-testid="collision-warning">
-      {collisionState.pending ? <>
+    {showCollisions && showConstructionControls && toolMode !== "view" && <DraggablePanel
+      className="canvas-collision-status" testId="collision-warning" title={t("canvas.collisionTitle")}
+      headingClassName="canvas-collision-heading" handleTestId="button-move-collision-panel">
+      <div role="status">{collisionState.pending ? <>
         {collisionState.progress?.phase === "snapshot" ? t("canvas.collisionPreparingModel")
           : collisionState.progress?.phase === "preparing" ? t("canvas.collisionPreparing") : t("canvas.collisionChecking")}
         {collisionState.progress && <> · {Math.floor(collisionState.progress.percent)} %</>}
@@ -2729,8 +2749,21 @@ export function BuilderCanvas({
           {collisionState.uncertain && <> · {t("canvas.collisionPartial")}</>}</>
         : collisionState.failed ? t("canvas.collisionFailed")
         : collisionState.uncertain ? t("canvas.collisionUncertain")
-        : t("canvas.noCollision")}
-    </div>}
+        : t("canvas.noCollision")}</div>
+      {!collisionState.pending && uncertainParts.length > 0 && <div className="canvas-collision-uncertain-parts" data-testid="collision-uncertain-parts">
+        <span>{t("canvas.collisionUncertainParts", { count: uncertainParts.length })}</span>
+        <div className="canvas-collision-uncertain-list">
+          {uncertainParts.map(part => <button key={part.id} type="button" data-testid="uncertain-collision-part"
+            data-uncertain-part-id={part.id} aria-label={t("canvas.selectUncertainPart", { part: `${part.label} · ${part.number}` })}
+            aria-pressed={selectedId === part.id || Boolean(selectedIds?.includes(part.id))}
+            title={`${part.label} · ${part.number}`}
+            onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+            onClick={() => (onInspectPart ?? onSelect)(part.id)}>
+            {part.label}
+          </button>)}
+        </div>
+      </div>}
+    </DraggablePanel>}
     {showFloating && floatingCount > 0 && <div role="status" aria-live="polite" data-testid="floating-warning"
       className="absolute left-2 right-2 top-2 z-10 rounded-lg border border-red-300 bg-red-50/95 p-3 text-xs text-red-900 shadow"
       style={{ pointerEvents: "none", top: sceneStatus || renderWarning || compatibilityHint || edgeDetailHint ? 100 : 8 }}>

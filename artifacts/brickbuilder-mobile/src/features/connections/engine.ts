@@ -3,7 +3,8 @@ import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import type { Position3 } from "../editor/model";
 import { stackingBounds, localPartBounds, stackedPosition } from "../engine/stacking";
 import { importedCollisionQuery, importedDragCollisionQuery } from "../engine/imported-collision";
-import { worldMatrix } from "../engine/ldraw-geometry";
+import { compilePart, worldMatrix } from "../engine/ldraw-geometry";
+import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
 import { affine, describeConnections, matrix4, transformConnector } from "./description";
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import type { Connector, Contact, ConnectionTransform } from "./types";
@@ -25,6 +26,31 @@ const lduPoint = (p: Vector3): [number, number, number] => [p.x / 20, -p.y / 20,
 // Studio stores transforms as rounded decimal floats. A few thousandths of an
 // LDU are serialization noise, not a physically meaningful connector gap.
 const CONTACT_POSITION_TOLERANCE = 0.05;
+const localConnectorCaches = new WeakMap<ImportedModel, Map<string, Connector[]>>();
+/** Source descriptions stay in LDraw coordinates. Apply only a conversion
+ * actually performed on this model's geometry, before the occurrence matrix.
+ * Missing meshes must not suppress independently available connector evidence.
+ */
+function localConnections(model: ImportedModel, reference: string): Connector[] {
+  const cache = localConnectorCaches.get(model) ?? new Map<string, Connector[]>();
+  localConnectorCaches.set(model, cache);
+  const cached = cache.get(reference); if (cached) return cached;
+  let connectors = describeConnections(reference, model).connectors;
+  if (model.format === "io" && connectors.length) {
+    let offset: ReturnType<typeof studioGeometryOriginOffset>;
+    try { offset = studioGeometryOriginOffset(compilePart(model, reference, "16")); }
+    catch {
+      // No successful render conversion exists when geometry is unavailable.
+      // Keep source-backed connectors in their original local frame.
+    }
+    if (offset) {
+      const translation = affine(new Matrix4().makeTranslation(...offset));
+      connectors = connectors.map(c => transformConnector(c, translation)).filter((c): c is Connector => !!c);
+    }
+  }
+  cache.set(reference, connectors);
+  return connectors;
+}
 function buckets(box: Box3, visit: (key: string) => void): void {
   for (let x = Math.floor(box.min.x / CELL); x <= Math.floor(box.max.x / CELL); x++)
     for (let y = Math.floor(box.min.y / CELL); y <= Math.floor(box.max.y / CELL); y++)
@@ -37,7 +63,7 @@ function indexFor(model: ImportedModel): Index {
     // Connector descriptions can come from the pinned LDraw/Shadow data even
     // when the visible part mesh is not installed. Keep those independent:
     // missing render geometry must not erase verified IO connections.
-    const connectors = describeConnections(instance.reference, model).connectors
+    const connectors = localConnections(model, instance.reference)
       .map(c => transformConnector(c, instance.matrix)).filter((c): c is Connector => !!c);
     const box = new Box3();
     for (const c of connectors) {
@@ -162,8 +188,13 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
         const ext = bound[0] === "box" ? ns : bound[0] === "cyl" ? [ns[0], ns[1] / 2, ns[0]] : [ns[0], ns[0], ns[0]];
         return ext.length === 3 && ext.every(Number.isFinite) && local.min.toArray().every((n, i) => n >= -ext[i] - EPS) && local.max.toArray().every((n, i) => n <= ext[i] + EPS);
       }
-      return local.min.y >= low - EPS && local.max.y <= high + EPS &&
-        (stud || local.min.x >= -radius && local.max.x <= radius && local.min.z >= -radius && local.max.z <= radius);
+      // Four-decimal Studio transforms can leave the transformed body bounds
+      // a few thousandths outside an otherwise verified connector's mating
+      // slab. Keep that serialization allowance local to the mating volume;
+      // it does not change profile matching or magnetic capture distance.
+      return local.min.y >= low - CONTACT_POSITION_TOLERANCE && local.max.y <= high + CONTACT_POSITION_TOLERANCE &&
+        (stud || local.min.x >= -radius - CONTACT_POSITION_TOLERANCE && local.max.x <= radius + CONTACT_POSITION_TOLERANCE &&
+          local.min.z >= -radius - CONTACT_POSITION_TOLERANCE && local.max.z <= radius + CONTACT_POSITION_TOLERANCE);
     });
     if (!slabs.some(Boolean)) {
       const volumes = allowed.map(c => matingVolume(moving.find(v => v.id === c.movingConnectorId)!,
@@ -330,6 +361,34 @@ export function activeConnections(model: ImportedModel, id: string): Contact[] {
     obstructed(model, id, instance.matrix, result, entry.connectors, near)) result.length = 0;
   cache.set(id, result); return result;
 }
+
+/** Only declared, actually engaged connector volumes may excuse penetration.
+ * The caller must still test every surface outside these small regions.
+ */
+export function diagnosticMatingRegions(model: ImportedModel) {
+  const cache = new WeakMap<Affine, Map<string, Connector[]>>();
+  const connectors = (reference: string, matrix: Affine): Connector[] => {
+    const refs = cache.get(matrix) ?? new Map<string, Connector[]>();
+    cache.set(matrix, refs);
+    let result = refs.get(reference);
+    if (!result) {
+      result = localConnections(model, reference).map(c => transformConnector(c, matrix))
+        .filter((c): c is Connector => Boolean(c));
+      refs.set(reference, result);
+    }
+    return result;
+  };
+  return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine) => {
+    const volumes: Array<(point: Vector3) => boolean> = [];
+    for (const a of connectors(referenceA, matrixA)) for (const b of connectors(referenceB, matrixB)) {
+      if (contact(a, b, "a", "b", "verified")) volumes.push(matingVolume(a, b));
+    }
+    return (point: Vector3) => {
+      const ldu = point.clone().multiply(new Vector3(20, -20, 20));
+      return volumes.some(contains => contains(ldu));
+    };
+  };
+}
 export function hasUsableConnections(model: ImportedModel, id: string): boolean {
   return !!indexFor(model).entries.get(id)?.connectors.length;
 }
@@ -344,7 +403,7 @@ export function previewConnections(
   const reach = Math.max(0, Number.isFinite(rangeStuds) ? rangeStuds : CONNECTION_PREVIEW_STUDS) * 20;
   const matrix = [...instance.matrix] as Affine;
   matrix[3] = desired.x * 20; matrix[7] = -desired.y * 20; matrix[11] = desired.z * 20;
-  const moving = describeConnections(instance.reference, model).connectors
+  const moving = localConnections(model, instance.reference)
     .map(c => transformConnector(c, matrix)).filter((c): c is Connector => !!c);
   const query = original.box.clone()
     .translate(new Vector3(matrix[3] - instance.matrix[3], matrix[7] - instance.matrix[7], matrix[11] - instance.matrix[11]))
@@ -394,7 +453,7 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
   if (!original?.connectors.length) return null;
   const desiredMatrix = [...instance.matrix] as Affine;
   desiredMatrix[3] = desired.x * 20; desiredMatrix[7] = -desired.y * 20; desiredMatrix[11] = desired.z * 20;
-  const local = describeConnections(instance.reference, model).connectors;
+  const local = localConnections(model, instance.reference);
   let floor = -Infinity, hasMovingGeometry = false;
   try {
     const bounds = localPartBounds(model, instance.reference);
@@ -464,7 +523,7 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
         const anchor = new Vector3(sourceConnector.frame[3], sourceConnector.frame[7], sourceConnector.frame[11]).applyMatrix4(transform);
         // Cancel connector-local offsets before adding the target's original
         // translation. (3.4 + 10) - 10 must not mutate an exact imported 3.4.
-        const targetSource = describeConnections(entry.instance.reference, model).connectors.find(c => c.id === b.id)!;
+        const targetSource = localConnections(model, entry.instance.reference).find(c => c.id === b.id)!;
         const targetAnchor = new Vector3(targetSource.frame[3], targetSource.frame[7], targetSource.frame[11])
           .applyMatrix4(matrix4(entry.instance.matrix).setPosition(0, 0, 0));
         transform.setPosition(targetAnchor.addScaledVector(bb.y, offset).sub(anchor)

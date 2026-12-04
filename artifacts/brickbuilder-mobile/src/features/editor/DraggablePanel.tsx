@@ -9,6 +9,7 @@ export default function DraggablePanel({
   panelId,
   headingClassName,
   handleTestId,
+  testId,
   hidden = false,
   portalOnMobile = false,
   children,
@@ -18,6 +19,7 @@ export default function DraggablePanel({
   panelId?: string;
   headingClassName: string;
   handleTestId: string;
+  testId?: string;
   hidden?: boolean;
   portalOnMobile?: boolean;
   children: ReactNode;
@@ -31,7 +33,8 @@ export default function DraggablePanel({
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
   const { panelRef, position, onPointerDown } = useDraggablePanel<HTMLDivElement>();
-  const panel = <div ref={panelRef} id={panelId}
+  const panel = <div ref={panelRef} id={panelId} data-testid={testId}
+    onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
     className={`${className}${position ? " is-positioned" : ""}${portalOnMobile && mobileViewport ? " draggable-panel-portal" : ""}`}
     style={position ? { left: position.left, top: position.top } : undefined}
     hidden={hidden} role="group" aria-label={title}>

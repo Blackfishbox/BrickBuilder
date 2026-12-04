@@ -15,6 +15,7 @@ interface CollisionWorkerRequest {
 interface SerializedCollisionResult {
   boxes: [string, [number, number, number], [number, number, number]][];
   uncertain: boolean;
+  uncertainIds: string[];
 }
 
 const workerScope = self as unknown as {
@@ -47,6 +48,7 @@ workerScope.onmessage = event => {
       post({
         boxes: [...result.boxes].map(([id, box]) => [id, box.min.toArray(), box.max.toArray()]),
         uncertain: result.uncertain,
+        uncertainIds: result.uncertainIds,
       });
     } catch (error) {
       post({ error: {

@@ -889,11 +889,12 @@ export function useBuilder() {
   const changeHeight = useCallback((delta: number, ids?: readonly string[]) => nudgeSelected({ x: 0, y: delta, z: 0 }, ids), [nudgeSelected]);
 
   const select = useCallback(
-    (id: string | null) => {
-      if (toolMode === "delete" && id) {
+    (id: string | null, inspect = false) => {
+      if (toolMode === "delete" && id && !inspect) {
         remove(id);
         return;
       }
+      if (inspect) setToolMode("select");
       setSelectedId(id);
       setPartError(null);
       const instance = historyRef.current.document.imported?.instances.find(item => item.id === id);
@@ -905,7 +906,7 @@ export function useBuilder() {
         if (brick) { setSelectedColorValue(brick.color); setSelectedColorCode(`0x2${brick.color.replace("#", "").toUpperCase()}`); }
       }
     },
-    [remove, toolMode],
+    [remove, toolMode, setToolMode],
   );
 
   useEffect(() => {

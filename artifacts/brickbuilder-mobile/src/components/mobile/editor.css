@@ -250,7 +250,23 @@
   color: hsl(var(--primary-foreground)); font-size: 11px; font-weight: 700; cursor: pointer;
 }
 .model-sound-prompt button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
-.canvas-collision-status { right: 8px; bottom: 112px; max-width: calc(100% - 16px); }
+.canvas-collision-status { right: 8px; bottom: 112px; width: min(420px, calc(100vw - 64px)); max-width: calc(100% - 16px); box-sizing: border-box; pointer-events: auto; }
+.canvas-collision-status.is-positioned {
+  position: fixed; inset: auto; z-index: 120; transform: none; margin: 0;
+  max-height: calc(100dvh - 16px); overflow-y: auto;
+}
+.canvas-collision-heading { margin-bottom: 4px; }
+.canvas-collision-uncertain-list button[aria-pressed="true"] {
+  outline: 2px solid #00b8d9; outline-offset: -2px; background: hsl(var(--accent));
+}
+.canvas-collision-uncertain-parts { margin-top: 5px; font-size: 11px; }
+.canvas-collision-uncertain-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 64px; margin-top: 4px; overflow-y: auto; }
+.canvas-collision-uncertain-list button {
+  pointer-events: auto; min-height: 28px; border: 1px solid hsl(var(--border)); border-radius: 7px;
+  padding: 3px 7px; background: hsl(var(--background)); color: hsl(var(--foreground));
+  font-size: 10px; line-height: 1.2; cursor: pointer;
+}
+.canvas-collision-uncertain-list button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
 .canvas-control-toggle {
   box-sizing: border-box;
   border-width: 1px;

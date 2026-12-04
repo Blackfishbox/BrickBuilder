@@ -1,8 +1,10 @@
 # Android / Google Play releases
 
 Every commit pushed to `main` starts the Android release workflow. After the
-required checks pass, it builds a signed bundle and publishes only to the closed
-Google Play `alpha` test track, never production. Manual runs remain available
+required checks pass, it builds a signed bundle and publishes to the closed
+Google Play `alpha` test track. A successful alpha publication is followed by a
+production job that waits for approval from the protected GitHub `production`
+environment before uploading that same release. Manual runs remain available
 for version and release-note overrides. See
 [the Android build and release guide](docs/android-google-play.md) for offline
 coverage, local APK/AAB builds, release setup and remaining

@@ -10,10 +10,12 @@ The full mapping catalog needs an initial download, then uses IndexedDB offline.
 For hardware/disk estimates and a complete independent-host example, see the
 [root README self-hosting instructions](../README.md#self-hosting-requirements-and-sizing).
 The API serves only the pinned public object at the exact path in
-`artifacts/brickbuilder-mobile/src/features/catalog/manifest.json`. Existing
-App Storage service identity is used; no Rebrickable API key or paid catalog
-subscription is needed. Start the existing API alongside the frontend, or serve
-the approved bytes statically at that path.
+`artifacts/brickbuilder-mobile/src/features/catalog/manifest.json`. In
+development, the API reads the matching verified file from this checkout so the
+Replit preview does not depend on cloud project discovery. Managed production
+uses the existing App Storage identity. Independent hosts can serve the approved
+bytes statically at that path; no Rebrickable API key or paid catalog
+subscription is needed.
 
 For independent static hosting, first reproduce/obtain the approved snapshot
 as described in the [catalog guide](../artifacts/brickbuilder-mobile/docs/complete-catalog.md).

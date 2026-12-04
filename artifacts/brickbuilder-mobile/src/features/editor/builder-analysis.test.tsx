@@ -67,6 +67,34 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it("inspects a diagnostic occurrence without deleting it in delete mode", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const worker = new ControlledAnalysisWorker();
+  vi.stubGlobal("Worker", class { constructor() { return worker; } });
+  await builderDatabase.open();
+  const source = createEmptyDocument();
+  source.bricks = [{ id: "inspected", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 }];
+  await saveProject(source);
+  let editor!: ReturnType<typeof useBuilder>;
+  function Probe() { editor = useBuilder(source.id); return null; }
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await act(async () => root!.render(<Probe />));
+    await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+    await act(async () => editor.setToolMode("delete"));
+    await act(async () => editor.select("inspected", true));
+    expect(editor.toolMode).toBe("select");
+    expect(editor.selectedId).toBe("inspected");
+    expect(editor.bricks.map(brick => brick.id)).toEqual(["inspected"]);
+  } finally {
+    await act(async () => root!.unmount());
+    root = undefined;
+    host.remove();
+  }
+});
+
 it.each(["x", "z"] as const)(
   "keeps collision analysis current across %s tilt edits, undo, redo and late worker responses",
   async axis => {
