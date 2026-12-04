@@ -178,17 +178,17 @@ describe("bounded large-model rendering", () => {
       prepareMilliseconds: Math.round(performance.now() - started),
     } }));
   });
-  it("sends only source resources and unique references to the compiler worker", async () => {
+  it("sends only source resources, format and unique references to the compiler worker", async () => {
     const model = fixture(100);
     const terminate = vi.fn(), payloads: unknown[] = [];
     class CompilerWorker {
       onmessage?: (event: MessageEvent) => void;
       onerror?: (event: ErrorEvent) => void;
       terminate = terminate;
-      postMessage(payload: { references: string[]; resources: ImportedModel["resources"] }) {
+      postMessage(payload: { references: string[]; resources: ImportedModel["resources"]; format: ImportedModel["format"] }) {
         payloads.push(payload);
         queueMicrotask(() => {
-          const workerModel = { resources: payload.resources } as ImportedModel;
+          const workerModel = { resources: payload.resources, format: payload.format } as ImportedModel;
           for (const reference of payload.references) this.onmessage?.({
             data: { kind: "part", reference, surfaces: compilePart(workerModel, reference, "16") },
           } as MessageEvent);
@@ -198,7 +198,7 @@ describe("bounded large-model rendering", () => {
     }
     vi.stubGlobal("Worker", CompilerWorker);
     await prepareGeometry(model);
-    expect(Object.keys(payloads[0] as object).sort()).toEqual(["references", "resources"]);
+    expect(Object.keys(payloads[0] as object).sort()).toEqual(["format", "references", "resources"]);
     expect((payloads[0] as { references: string[] }).references).toEqual(["test.dat"]);
     expect(hasCompiledPart(model, "test.dat")).toBe(true);
     expect(terminate).toHaveBeenCalledOnce();

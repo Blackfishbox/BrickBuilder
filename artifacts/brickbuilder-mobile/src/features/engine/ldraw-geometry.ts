@@ -4,6 +4,7 @@ import { IDENTITY, multiply, referenceLine } from "../formats/ldraw/parser";
 import { candidates, normalizeReference } from "@workspace/ldraw-source";
 import { deriveLineNormalPairs } from "./wide-lines";
 import { geometryReferenceFor, sameGeometryFallbacks } from "../formats/geometry-fallback";
+import { alignStudioGeometryOrigin } from "./studio-geometry-origin";
 
 export interface Surface {
   colorCode: string;
@@ -99,13 +100,14 @@ export function visibleEdgeData(surfaces: readonly Surface[]): VisibleEdgeData {
 }
 /** Undo may remove newly acquired but now unused files without invalidating live parts. */
 export function sameSceneSources(previous: ImportedModel, next: ImportedModel): boolean {
+  if ((previous.format === "io") !== (next.format === "io")) return false;
   if (previous.originalBytes !== next.originalBytes || previous.sourceText !== next.sourceText || previous.root !== next.root) return false;
   if (!sameGeometryFallbacks(previous, next)) return false;
   if (previous.resources === next.resources) return true;
   const removed = new Set<string>();
   for (const [path, file] of Object.entries(previous.resources)) {
     if (!next.resources[path]) removed.add(path);
-    else if (next.resources[path].content !== file.content) return false;
+    else if (next.resources[path].content !== file.content || next.resources[path].license !== file.license) return false;
   }
   if (!removed.size) return true;
   const visited = new Set<string>();
@@ -127,13 +129,15 @@ export function sameSceneSources(previous: ImportedModel, next: ImportedModel): 
 export function invalidateGeometry(model: ImportedModel) { cache.delete(model); }
 export function reuseGeometryCache(previous: ImportedModel | undefined, next: ImportedModel): void {
   if (!previous || previous === next || cache.has(next)) return;
+  if ((previous.format === "io") !== (next.format === "io")) return;
   if (!sameGeometryFallbacks(previous, next)) return;
   const compiled = cache.get(previous);
   if (compiled && previous.resources === next.resources) {
     cache.set(next, compiled);
     return;
   }
-  if (compiled && Object.entries(previous.resources).every(([path, file]) => next.resources[path]?.content === file.content)) {
+  if (compiled && Object.entries(previous.resources).every(([path, file]) =>
+    next.resources[path]?.content === file.content && next.resources[path]?.license === file.license)) {
     cache.set(next, new Map(compiled));
   }
 }
@@ -219,6 +223,7 @@ export function compilePart(model: ImportedModel, reference: string, color: stri
     }
     return { colorCode: surface.colorCode, positions, normals, edges: new Float32Array(surface.edges) };
   });
+  alignStudioGeometryOrigin(model, root, result);
   modelCache.set(key, result);
   return resolveSurfaces(result, color);
 }

@@ -49,3 +49,27 @@ transforms, cyclic data, upright rotations, unchanged source occurrences,
 cross-step conflicts, recoloring, ordinary and Studio PDF warning text, and
 complete inventory labels. A local-only additional check reads the approved
 LDraw sources when available; public synthetic coverage does not require them.
+
+## Studio part-coordinate alignment
+
+IO placement matrices use Studio's part-local origins. These are not guaranteed
+to match the origin of a same-numbered official LDraw definition.
+
+For 70681, Studio uses the center of the three-stud footprint, whereas the
+reviewed official LDraw part uses the stud-bearing end as its local Z origin.
+When official library geometry is used in an IO project, BrickBuilder translates
+that compiled geometry by +20 LDraw units along local Z. Each occurrence's
+original rotation then places the geometry at the correct position. Opposed
+arches are actually farther apart; no edges, surfaces or overlaps are hidden.
+
+The conversion is guarded by the IO format, official part identity and reviewed
+geometry extents. Embedded project meshes, already-centered definitions and
+ordinary LDraw/MPD projects are not offset. Acquired geometry files, provenance,
+source matrices and original archive bytes remain unchanged.
+
+The shared compiler applies this alignment to both interactive and PDF
+rendering, including the background geometry worker and software fallback.
+Compiled geometry cannot be reused across incompatible source conventions.
+Existing IO projects saved as JSON receive the correction when compiled again.
+Regression tests use synthetic geometry and verify actual positions, retained
+edges, rotations, cache isolation and worker propagation.

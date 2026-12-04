@@ -5,7 +5,7 @@ import { compilePart, reuseGeometryCache, worldMatrix } from "./ldraw-geometry";
 import { importedCollisionQuery } from "./imported-collision";
 import type { Affine } from "../formats/types";
 
-const instanceBounds = new WeakMap<ImportedInstance, { resources: ImportedModel["resources"]; box: Box3 }>();
+const instanceBounds = new WeakMap<ImportedInstance, { resources: ImportedModel["resources"]; studio: boolean; box: Box3 }>();
 const modelBounds = new WeakMap<ImportedModel, Map<string, Box3>>();
 const localBounds = new WeakMap<ImportedModel["resources"], Map<string, Box3>>();
 
@@ -13,12 +13,13 @@ const localBounds = new WeakMap<ImportedModel["resources"], Map<string, Box3>>()
 export function localPartBounds(model: ImportedModel, reference: string): Box3 {
   const cache = localBounds.get(model.resources) ?? new Map<string, Box3>();
   localBounds.set(model.resources, cache);
-  const old = cache.get(reference); if (old) return old;
+  const key = `${model.format === "io" ? "studio" : "ldraw"}:${reference}`;
+  const old = cache.get(key); if (old) return old;
   const box = new Box3(), point = new Vector3();
   for (const surface of compilePart(model, reference, "16")) {
     for (let i = 0; i < surface.positions.length; i += 3) box.expandByPoint(point.fromArray(surface.positions, i));
   }
-  cache.set(reference, box); return box;
+  cache.set(key, box); return box;
 }
 
 /** Conservative broad-phase bounds, cached independently of temporary drag previews. */
@@ -29,7 +30,7 @@ export function stackingBounds(model: ImportedModel): Map<string, Box3> {
   for (const instance of model.instances) {
     if (instance.part.status !== "resolved") continue;
     let entry = instanceBounds.get(instance);
-    if (!entry || entry.resources !== model.resources) {
+    if (!entry || entry.resources !== model.resources || entry.studio !== (model.format === "io")) {
       let box: Box3;
         try { box = localPartBounds(model, instance.reference); }
         catch {
@@ -37,7 +38,7 @@ export function stackingBounds(model: ImportedModel): Map<string, Box3> {
           // supply a collision volume and must not prevent editing valid parts.
           continue;
         }
-      entry = { resources: model.resources, box: box.clone().applyMatrix4(worldMatrix(instance.matrix)) };
+      entry = { resources: model.resources, studio: model.format === "io", box: box.clone().applyMatrix4(worldMatrix(instance.matrix)) };
       instanceBounds.set(instance, entry);
     }
     if (!entry.box.isEmpty()) result.set(instance.id, entry.box);
@@ -48,12 +49,12 @@ export function stackingBounds(model: ImportedModel): Map<string, Box3> {
 
 /** Placement only extends validated resources; keep existing bounds and geometry warm. */
 export function inheritStackingBounds(previous: ImportedModel | undefined, next: ImportedModel): void {
-  if (!previous) return;
+  if (!previous || (previous.format === "io") !== (next.format === "io")) return;
   reuseGeometryCache(previous, next);
   const boxes = stackingBounds(previous);
   for (const instance of previous.instances) {
     const box = boxes.get(instance.id);
-    if (box) instanceBounds.set(instance, { resources: next.resources, box });
+    if (box) instanceBounds.set(instance, { resources: next.resources, studio: next.format === "io", box });
   }
 }
 
