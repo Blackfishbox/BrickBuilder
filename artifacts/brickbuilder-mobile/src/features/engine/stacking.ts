@@ -3,6 +3,7 @@ import type { ImportedInstance, ImportedModel } from "../formats/types";
 import type { Position3 } from "../editor/model";
 import { compilePart, reuseGeometryCache, worldMatrix } from "./ldraw-geometry";
 import { importedCollisionQuery } from "./imported-collision";
+import { geometryReferenceFor } from "../formats/geometry-fallback";
 import type { Affine } from "../formats/types";
 
 const instanceBounds = new WeakMap<ImportedInstance, { resources: ImportedModel["resources"]; studio: boolean; box: Box3 }>();
@@ -13,7 +14,7 @@ const localBounds = new WeakMap<ImportedModel["resources"], Map<string, Box3>>()
 export function localPartBounds(model: ImportedModel, reference: string): Box3 {
   const cache = localBounds.get(model.resources) ?? new Map<string, Box3>();
   localBounds.set(model.resources, cache);
-  const key = `${model.format === "io" ? "studio" : "ldraw"}:${reference}`;
+  const key = `${model.format === "io" ? "studio" : "ldraw"}:${geometryReferenceFor(model, reference)}`;
   const old = cache.get(key); if (old) return old;
   const box = new Box3(), point = new Vector3();
   for (const surface of compilePart(model, reference, "16")) {

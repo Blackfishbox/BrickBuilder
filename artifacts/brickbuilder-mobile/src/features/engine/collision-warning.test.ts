@@ -52,6 +52,12 @@ function tiltedBrickAt(center: Vector3, tiltZ: number, importedOffset: number): 
   };
 }
 describe("optional collision diagnostics", () => {
+  it("does not exhaust later diagnostic pairs or share interactive placement face limits", () => {
+    const model = boxModel([0.5, 0.5, 0.5]);
+    model.resources["parts/test.dat"].content += "\n" + "3 16 0 0 0 0 0 0 0 0 0\n".repeat(20_001);
+    const query = importedWarningQuery(model), matrix = model.instances[0].matrix;
+    for (let i = 0; i < 1600; i++) expect(query("test.dat", matrix, "test.dat", matrix)).toBe("overlap");
+  });
   it("marks both intersecting bricks, but not touching or separated bricks", async () => {
     const controller = new AbortController();
     const colliding = await collisionWarnings([brick, { ...brick, id: "b" }], undefined, controller.signal);

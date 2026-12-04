@@ -1428,7 +1428,7 @@ describe("frame-coalesced drag transactions", () => {
     act(() => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
     expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
   });
-  it("shows worker progress and ignores stale progress after model changes or disabling", () => {
+  it("retains a project worker and ignores stale requests after edits, disabling or project changes", async () => {
     const workers: {
       onmessage: ((event: MessageEvent) => void) | null;
       terminated: boolean;
@@ -1450,29 +1450,42 @@ describe("frame-coalesced drag transactions", () => {
     act(() => toggle.click());
     expect(workers).toHaveLength(1);
 
-    const sendProgress = (worker: typeof workers[number], percent: number) => {
-      act(() => worker.onmessage?.({ data: { progress: { phase: "checking", percent } } } as MessageEvent));
+    const sendProgress = (worker: typeof workers[number], percent: number, requestId = 1) => {
+      act(() => worker.onmessage?.({ data: { requestId, progress: { phase: "checking", percent } } } as MessageEvent));
     };
     sendProgress(workers[0], 42);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("42 %");
     expect(element.querySelector<HTMLProgressElement>("progress[aria-label='Fortschritt der Kollisionsprüfung']")?.value).toBe(42);
 
-    act(() => root.render(<BuilderCanvas {...props} bricks={[{ id: "new", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 }]} />));
-    expect(workers).toHaveLength(2);
-    expect(workers[0].terminated).toBe(true);
+    const bricks = ["new", "peer"].map(id => ({ id, type: "brick-1x2" as const, color: "#fff", x: 0, y: 0, z: 0, rotation: 0 as const }));
+    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} />));
+    expect(workers).toHaveLength(1);
+    expect(workers[0].terminated).toBe(false);
     sendProgress(workers[0], 91);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
-    sendProgress(workers[1], 18);
+    sendProgress(workers[0], 18, 2);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("18 %");
 
     act(() => toggle.click());
     expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
-    expect(workers[1].terminated).toBe(true);
+    expect(workers[0].terminated).toBe(false);
     act(() => toggle.click());
-    expect(workers).toHaveLength(3);
+    expect(workers).toHaveLength(1);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
-    sendProgress(workers[1], 99);
+    sendProgress(workers[0], 99, 2);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
+    await act(async () => workers[0].onmessage?.({ data: {
+      requestId: 3, uncertain: true, boxes: bricks.map(part => [part.id, [-0.5, 0, -1], [0.5, 1.2, 1]]),
+    } } as MessageEvent));
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("Einige Geometrien nicht eindeutig prüfbar");
+    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="another-project" />));
+    expect(workers).toHaveLength(2);
+    expect(workers[0].terminated).toBe(true);
+    sendProgress(workers[0], 87, 3);
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
+    sendProgress(workers[1], 25);
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("25 %");
   });
   it("clears worker progress after failure and ignores later messages from that worker", async () => {
     const workers: {
@@ -1497,21 +1510,21 @@ describe("frame-coalesced drag transactions", () => {
 
     const worker = workers[0];
     act(() => worker.onmessage?.({
-      data: { progress: { phase: "checking", percent: 42 } },
+      data: { requestId: 1, progress: { phase: "checking", percent: 42 } },
     } as MessageEvent));
     expect(element.querySelector<HTMLProgressElement>("progress[aria-label='Fortschritt der Kollisionsprüfung']")?.value).toBe(42);
 
     await act(async () => {
       worker.onmessage?.({
-        data: { error: { name: "Error", message: "simulated worker failure" } },
+        data: { requestId: 1, error: { name: "Error", message: "simulated worker failure" } },
       } as MessageEvent);
     });
-    expect(worker.terminated).toBe(true);
+    expect(worker.terminated).toBe(false);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
     expect(element.querySelector("progress[aria-label='Fortschritt der Kollisionsprüfung']")).toBeNull();
 
     act(() => worker.onmessage?.({
-      data: { progress: { phase: "checking", percent: 91 } },
+      data: { requestId: 1, progress: { phase: "checking", percent: 91 } },
     } as MessageEvent));
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
     expect(element.querySelector("progress[aria-label='Fortschritt der Kollisionsprüfung']")).toBeNull();

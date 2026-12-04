@@ -116,6 +116,10 @@ frames. See `coverage.json` for exact source paths and lines.
 
 ## Matching and collision limits
 
+The bounds below apply to interactive snapping/placement. The optional
+[whole-model collision diagnostic](collision-diagnostics.md) does not use a
+shared work allowance and retains results for unchanged neighborhoods.
+
 Enabled families are cylindrical R/A/S and flexible `_L`/`L_` sections,
 female clips against cylindrical bars, interlocking finger sequences, and
 generic group/explicit-size connectors. Genuine examples cover ordinary

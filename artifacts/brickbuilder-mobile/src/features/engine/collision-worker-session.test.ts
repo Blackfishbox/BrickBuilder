@@ -1,0 +1,55 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { OBB } from "three/examples/jsm/math/OBB.js";
+import type { Brick } from "../editor/model";
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("retains actual worker results across add, move, delete, restore and canceled transactions", async () => {
+  const waiting = new Map<number, (message: any) => void>();
+  const scope = {
+    onmessage: undefined as undefined | ((event: MessageEvent) => void),
+    postMessage(message: any) {
+      if (!message.progress) { waiting.get(message.requestId)?.(message); waiting.delete(message.requestId); }
+    },
+  };
+  vi.stubGlobal("self", scope);
+  await import("./collision-warning.worker");
+  const query = vi.spyOn(OBB.prototype, "intersectsOBB");
+  let sequence = 0;
+  function ask(bricks: Brick[], cancel = false): Promise<any> {
+    const requestId = ++sequence;
+    return new Promise(resolve => {
+      waiting.set(requestId, resolve);
+      scope.onmessage!({ data: { requestId, bricks } } as MessageEvent);
+      if (cancel) scope.onmessage!({ data: { cancel: requestId } } as MessageEvent);
+    });
+  }
+  const brick = (id: string, x: number): Brick => ({
+    id, x, y: 0, z: 0, rotation: 0, type: "brick-1x2", color: "#fff",
+  });
+  const keys = (result: any) => result.boxes.map(([id]: [string]) => id).sort();
+  const a = brick("a", 0), b = brick("b", 0), c = brick("c", 100), d = brick("d", 100);
+  expect(keys(await ask([a, b, c, d]))).toEqual(["a", "b", "c", "d"]);
+  expect(query).toHaveBeenCalledTimes(2); query.mockClear();
+
+  await ask([{ ...a, color: "#000" }, b, c, d]);
+  expect(query).not.toHaveBeenCalled();
+  const moved = { ...a, x: 20 };
+  expect(keys(await ask([moved, b, c, d]))).toEqual(["c", "d"]);
+  expect(query).not.toHaveBeenCalled();
+  const added = brick("e", 20);
+  expect(keys(await ask([moved, b, c, d, added]))).toEqual(["a", "c", "d", "e"]);
+  expect(query).toHaveBeenCalledTimes(1); query.mockClear();
+
+  expect(keys(await ask([moved, b, c, d]))).toEqual(["c", "d"]);
+  expect(query).not.toHaveBeenCalled();
+  await ask([moved, b, c, d, added]);
+  expect(query).toHaveBeenCalledTimes(1); query.mockClear();
+  const latest = [{ ...moved, x: 200 }, b, c, d, { ...added, x: 200.25 }];
+  await ask(latest);
+  expect(query).toHaveBeenCalledTimes(1); query.mockClear();
+
+  expect((await ask([{ ...moved, x: 300 }, b, c, d, added], true)).error.name).toBe("AbortError");
+  expect(keys(await ask(latest))).toEqual(["a", "c", "d", "e"]);
+  expect(query).not.toHaveBeenCalled();
+});

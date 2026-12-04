@@ -1,0 +1,103 @@
+import { Box3, Vector3 } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { CollisionPairIndex, type CollisionEntry } from "./collision-pairs";
+
+function entry(id: string, x: number, signature = `${x}`, size = 2): CollisionEntry {
+  return { id, signature, box: new Box3(new Vector3(x, 0, 0), new Vector3(x + size, 2, 2)) };
+}
+const signal = () => new AbortController().signal;
+const ids = (result: { boxes: Map<string, Box3> }) => [...result.boxes.keys()].sort();
+
+describe("incremental collision neighborhoods", () => {
+  it("checks every initial neighboring pair, including negative cells and very large parts", async () => {
+    const entries = [entry("a", -6), entry("b", -5), entry("c", 20), entry("d", 21),
+      entry("large", -100, "large", 5000), entry("far", 9000)];
+    const expected = new Set<string>();
+    for (let i = 0; i < entries.length; i++) for (let j = i + 1; j < entries.length; j++) {
+      if (Math.min(entries[i].box.max.x, entries[j].box.max.x) -
+        Math.max(entries[i].box.min.x, entries[j].box.min.x) > 0.0001) {
+        expected.add([entries[i].id, entries[j].id].sort().join("/"));
+      }
+    }
+    const query = vi.fn(() => "clear" as const);
+    await new CollisionPairIndex().update(entries, query, signal());
+    expect(new Set(query.mock.calls.map(([a, b]) => [a, b].sort().join("/")))).toEqual(expected);
+    expect(query).toHaveBeenCalledTimes(expected.size);
+  });
+  it("preserves confirmed and clear results without querying unchanged neighborhoods again", async () => {
+    const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1)];
+    const query = vi.fn(() => "overlap" as const);
+    await index.update(entries, query, signal()); query.mockClear();
+    expect(ids(await index.update(entries.map(e => ({ ...e, box: e.box.clone() })), query, signal()))).toEqual(["a", "b"]);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("moves from old to new neighbors without rechecking a distant unchanged collision", async () => {
+    const index = new CollisionPairIndex(), a = entry("a", 0), b = entry("b", 1);
+    const c = entry("c", 20), d = entry("d", 100), e = entry("e", 101);
+    const query = vi.fn(() => "overlap" as const);
+    await index.update([a, b, c, d, e], query, signal()); query.mockClear();
+    expect(ids(await index.update([entry("a", 21), b, c, d, e], query, signal()))).toEqual(["a", "c", "d", "e"]);
+    expect(query.mock.calls.map(pair => [...pair].sort())).toEqual([["a", "c"]]);
+  });
+  it("removes deleted-part warnings without losing other neighbors' remaining collisions", async () => {
+    const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 0.5), entry("c", 1)];
+    const query = vi.fn(() => "overlap" as const);
+    await index.update(entries, query, signal()); query.mockClear();
+    expect(ids(await index.update(entries.slice(1), query, signal()))).toEqual(["b", "c"]);
+    expect(query).not.toHaveBeenCalled();
+    expect(ids(await index.update([entries[2]], query, signal()))).toEqual([]);
+  });
+  it("queries only a new part's neighbors when adding or restoring it", async () => {
+    const index = new CollisionPairIndex(), a = entry("a", 0), b = entry("b", 1), far = entry("far", 100);
+    const query = vi.fn(() => "overlap" as const);
+    await index.update([a, far], query, signal()); query.mockClear();
+    expect(ids(await index.update([a, b, far], query, signal()))).toEqual(["a", "b"]);
+    expect(query).toHaveBeenCalledTimes(1);
+    await index.update([a, far], query, signal()); query.mockClear();
+    await index.update([a, b, far], query, signal());
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+  it("rechecks rotations or geometry changes even if their world bounds are unchanged", async () => {
+    const index = new CollisionPairIndex(), a = entry("a", 0), b = entry("b", 1);
+    await index.update([a, b], () => "unknown", signal());
+    const query = vi.fn(() => "clear" as const);
+    const result = await index.update([{ ...a, signature: "rotated" }, b], query, signal());
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(result.uncertain).toBe(false);
+  });
+  it("retains genuinely ambiguous pairs until their geometry changes or is removed", async () => {
+    const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1), entry("far", 30)];
+    await index.update(entries, () => "unknown", signal());
+    const query = vi.fn(() => "clear" as const);
+    expect((await index.update([...entries.slice(0, 2), entry("far", 40)], query, signal())).uncertain).toBe(true);
+    expect(query).not.toHaveBeenCalled();
+    expect((await index.update(entries.slice(1), query, signal())).uncertain).toBe(false);
+  });
+  it("does not commit an interrupted update or its partially changed results", async () => {
+    const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1)];
+    await index.update(entries, () => "overlap", signal());
+    const controller = new AbortController();
+    await expect(index.update([entry("a", 10), entries[1]], () => "clear", controller.signal,
+      () => controller.abort())).rejects.toHaveProperty("name", "AbortError");
+    const query = vi.fn(() => "clear" as const);
+    expect(ids(await index.update(entries, query, signal()))).toEqual(["a", "b"]);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("keeps cached bounds independent of overlay result mutations", async () => {
+    const index = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1)];
+    const result = await index.update(entries, () => "overlap", signal());
+    result.boxes.get("a")!.translate(new Vector3(100, 0, 0));
+    expect(index.cachedBounds("a", entries[0].signature)!.min.x).toBe(0);
+  });
+  it("does not mistake mere contact for a candidate collision", async () => {
+    const query = vi.fn(() => "overlap" as const);
+    await new CollisionPairIndex().update([entry("a", 0), entry("b", 2)], query, signal());
+    expect(query).not.toHaveBeenCalled();
+  });
+  it("handles thousands of sparse parts without all-pairs geometry queries", async () => {
+    const entries = Array.from({ length: 2000 }, (_, i) => entry(`part-${i}`, i * 10));
+    const query = vi.fn(() => "overlap" as const);
+    await new CollisionPairIndex().update(entries, query, signal());
+    expect(query).not.toHaveBeenCalled();
+  });
+});

@@ -10,12 +10,13 @@ interface Node { box: Box3; children?: [Node, Node]; faces?: Face[] }
 interface Shape { root: Node; faces: Face[]; closed: boolean; solids?: Shape[] }
 interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Node, Box3> }
 const shapes = new WeakMap<Surface[], Shape | null>();
+const diagnosticShapes = new WeakMap<Surface[], Shape | null>();
 const EPS = 0.0001; // Studs; matches the automatic stacking contact tolerance.
 const MAX_FACES = 20000, MAX_WORK = 100000;
 const directions = [[0.37139, 0.55709, 0.74278], [-0.613, 0.217, 0.76], [0.433, -0.821, 0.372]]
   .map(v => new Vector3(...v).normalize());
 class Budget {
-  left = MAX_WORK;
+  constructor(public left = MAX_WORK) {}
   spend(amount = 1) { this.left -= amount; if (this.left < 0) throw new Error("Collision work budget exhausted"); }
 }
 
@@ -36,10 +37,11 @@ function tree(faces: Face[]): Node {
  */
 function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shape | null {
   const surfaces = getCompiledPart(model, reference) ?? compilePart(model, reference, "16");
-  if (shapes.has(surfaces)) return shapes.get(surfaces)!;
+  const cache = budget.left === Infinity ? diagnosticShapes : shapes;
+  if (cache.has(surfaces)) return cache.get(surfaces)!;
   const faceCount = surfaces.reduce((n, s) => n + s.positions.length / 9, 0);
-  if (faceCount > MAX_FACES) {
-    shapes.set(surfaces, null); return null;
+  if (budget.left !== Infinity && faceCount > MAX_FACES) {
+    cache.set(surfaces, null); return null;
   }
   // Cold preparation is part of the same per-placement budget too. A crowd
   // of previously unseen parts must not each receive a fresh build allowance.
@@ -99,7 +101,7 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
   const solids = closed ? undefined : [...groups].filter(([root]) => !open.has(root))
     .map(([, component]) => ({ root: tree([...component]), faces: component, closed: true }));
   const shape = faces.length ? { root: tree([...faces]), faces, closed, solids } : null;
-  shapes.set(surfaces, shape); return shape;
+  cache.set(surfaces, shape); return shape;
 }
 
 function body(shape: Shape, affine: Affine): Body | null {
@@ -371,7 +373,9 @@ export function importedDragCollisionQuery(model: ImportedModel) {
  * This intentionally does not change conservative placement/stacking queries.
  */
 export function importedWarningQuery(model: ImportedModel) {
-  const budget = new Budget();
+  // A model diagnostic must not spend the allowance for later pairs. Interactive
+  // placement keeps its separate bounded queries; diagnostics run in a worker.
+  const budget = new Budget(Infinity);
   return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine): CollisionResult => {
     try {
       const sa = shapeFor(model, referenceA, budget), sb = shapeFor(model, referenceB, budget);
@@ -387,7 +391,7 @@ export function importedWarningQuery(model: ImportedModel) {
 
 /** Diagnostic-only query for imported geometry against a local brick's solid volume. */
 export function importedBrickWarningQuery(model: ImportedModel) {
-  const budget = new Budget();
+  const budget = new Budget(Infinity);
   return (reference: string, matrix: Affine, brick: OBB): CollisionResult => {
     try {
       const shape = shapeFor(model, reference, budget);

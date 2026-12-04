@@ -3,7 +3,10 @@ import type { ImportedModel } from "../formats/types";
 import { Box3, Euler, Matrix3, Matrix4, Vector3 } from "three";
 import { OBB } from "three/examples/jsm/math/OBB.js";
 import { importedBrickWarningQuery, importedWarningQuery } from "./imported-collision";
-import { stackingBounds } from "./stacking";
+import { localPartBounds } from "./stacking";
+import { worldMatrix } from "./ldraw-geometry";
+import { CollisionPairIndex, type CollisionEntry } from "./collision-pairs";
+import { collisionSourceSignature } from "./collision-sources";
 import { candidates } from "@workspace/ldraw-source";
 import { referenceLine } from "../formats/ldraw/parser";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
@@ -34,108 +37,68 @@ function warningVolume(brick: Brick) {
   };
 }
 
-/** Broad-phase sweep with yielding and cancellation between narrow-phase queries.
- * Bounds only select candidate pairs. Only positive geometric evidence can
- * produce a warning; unknown geometry is deliberately left unmarked.
+/** Full initial coverage, then only changed entries and their spatial neighbors.
+ * Bounds select candidates; only positive geometric evidence produces warnings.
  */
 export async function collisionWarnings(
   bricks: Brick[], model: ImportedModel | undefined, signal: AbortSignal, importedOffset?: number,
   onProgress?: (progress: CollisionProgress) => void,
+  index = new CollisionPairIndex(),
 ): Promise<CollisionWarnings> {
+  signal.throwIfAborted();
   onProgress?.({ phase: "preparing", percent: 0 });
-  const importedBoxes = model ? stackingBounds(model) : new Map<string, Box3>();
   const total = new Box3();
-  for (const box of importedBoxes.values()) total.union(box);
+  const entries: CollisionEntry[] = [];
+  const signatures = new Map<string, string>();
+  let incomplete = false, slice = performance.now(), prepared = 0;
+  for (const instance of model?.instances ?? []) {
+    if (signal.aborted) throw abortError();
+    if (++prepared % 32 === 0 || performance.now() - slice > 8) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      slice = performance.now();
+      signal.throwIfAborted();
+      onProgress?.({ phase: "preparing", percent: 100 * prepared / model!.instances.length });
+    }
+    if (instance.part.status !== "resolved") { incomplete = true; continue; }
+    let source = signatures.get(instance.reference);
+    if (!source) {
+      source = collisionSourceSignature(model!, instance.reference);
+      signatures.set(instance.reference, source);
+    }
+    const signature = JSON.stringify(["imported", source, instance.matrix]);
+    try {
+      const box = index.cachedBounds(instance.id, signature) ??
+        localPartBounds(model!, instance.reference).clone().applyMatrix4(worldMatrix(instance.matrix));
+      if (box.isEmpty()) { incomplete = true; continue; }
+      entries.push({ id: instance.id, signature, box });
+      total.union(box);
+    } catch { incomplete = true; }
+  }
   const offset = model ? importedOffset ?? (total.isEmpty() ? 0 : Math.max(0, -total.min.y)) : 0;
   const volumes = new Map(bricks.map(brick => [brick.id, warningVolume(brick)]));
-  // The overlay adds the imported display offset to all diagnostic boxes.
-  // Express local bricks in the same source space, including in mixed builds.
-  for (const volume of volumes.values()) {
+  for (const brick of bricks) {
+    const tilt = brick as Brick & { tiltX?: number; tiltZ?: number };
+    const volume = volumes.get(brick.id)!;
     volume.bounds.translate(new Vector3(0, -offset, 0));
     volume.solid.center.y -= offset;
+    entries.push({ id: brick.id, box: volume.bounds, signature: JSON.stringify([
+      "brick", brick.type, brick.x, brick.y - offset, brick.z, brick.rotation, tilt.tiltX ?? 0, tilt.tiltZ ?? 0,
+    ]) });
   }
-  const entries = [...new Map([...importedBoxes, ...[...volumes].map(([id, volume]) => [id, volume.bounds] as const)])]
-    .filter(([, box]) => !box.isEmpty()).sort((a, b) => a[1].min.x - b[1].min.x);
   const instances = new Map(model?.instances.map(instance => [instance.id, instance]));
   const query = model ? importedWarningQuery(model) : null;
   const brickQuery = model ? importedBrickWarningQuery(model) : null;
-  const boxes = new Map<string, Box3>();
-  let uncertain = false, sliceStart = performance.now(), work = 0;
-  let currentProgress: CollisionProgress = { phase: "preparing", percent: 0 };
-  const checkpoint = async () => {
-    if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-    if (++work % 32 === 0 || performance.now() - sliceStart > 8) {
-      await new Promise(resolve => setTimeout(resolve, 0));
-      sliceStart = performance.now();
-      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-      onProgress?.(currentProgress);
+  const result = await index.update(entries, (id, otherId) => {
+    const a = instances.get(id), b = instances.get(otherId);
+    if (a && b && query) return query(a.reference, a.matrix, b.reference, b.matrix);
+    if (a && volumes.has(otherId) && brickQuery) return brickQuery(a.reference, a.matrix, volumes.get(otherId)!.solid);
+    if (b && volumes.has(id) && brickQuery) return brickQuery(b.reference, b.matrix, volumes.get(id)!.solid);
+    if (volumes.has(id) && volumes.has(otherId)) {
+      return volumes.get(id)!.solid.intersectsOBB(volumes.get(otherId)!.solid) ? "overlap" : "clear";
     }
-  };
-  // Count the x-overlapping pairs cheaply before narrow-phase checks. This
-  // gives the worker an exact denominator without estimating based on all
-  // possible model pairs.
-  let candidatePairs = 0;
-  for (let i = 0; i < entries.length; i++) {
-    const box = entries[i][1];
-    let low = i + 1, high = entries.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (entries[middle][1].min.x < box.max.x - 0.0001) low = middle + 1;
-      else high = middle;
-    }
-    candidatePairs += low - i - 1;
-    currentProgress = { phase: "preparing", percent: entries.length ? ((i + 1) / entries.length) * 100 : 100 };
-    await checkpoint();
-  }
-  currentProgress = { phase: "checking", percent: 0 };
-  onProgress?.(currentProgress);
-  let checkedPairs = 0, checkedEntries = 0;
-  for (let i = 0; i < entries.length; i++) {
-    await checkpoint();
-    const [id, box] = entries[i];
-    for (let j = i + 1; j < entries.length && entries[j][1].min.x < box.max.x - 0.0001; j++) {
-      await checkpoint();
-      checkedPairs++;
-      currentProgress = {
-        phase: "checking",
-        percent: ((checkedPairs + checkedEntries) / (candidatePairs + entries.length)) * 100,
-      };
-      const [otherId, other] = entries[j];
-      if (box.min.y >= other.max.y - 0.0001 || other.min.y >= box.max.y - 0.0001 ||
-          box.min.z >= other.max.z - 0.0001 || other.min.z >= box.max.z - 0.0001) continue;
-      let overlap: boolean;
-      const a = instances.get(id), b = instances.get(otherId);
-      if (a && b && query) {
-        // A verified connector is not a body-wide exemption: the same pair can
-        // still have independently provable solid penetration elsewhere.
-        // Open or ambiguous geometry remains "unknown" and is never warned.
-        const result = query(a.reference, a.matrix, b.reference, b.matrix);
-        overlap = result === "overlap";
-        if (result === "unknown") uncertain = true;
-      } else if (a && volumes.has(otherId) && brickQuery) {
-        const result = brickQuery(a.reference, a.matrix, volumes.get(otherId)!.solid);
-        overlap = result === "overlap";
-        if (result === "unknown") uncertain = true;
-      } else if (b && volumes.has(id) && brickQuery) {
-        const result = brickQuery(b.reference, b.matrix, volumes.get(id)!.solid);
-        overlap = result === "overlap";
-        if (result === "unknown") uncertain = true;
-      } else if (volumes.has(id) && volumes.has(otherId)) {
-        overlap = volumes.get(id)!.solid.intersectsOBB(volumes.get(otherId)!.solid);
-      } else {
-        overlap = false;
-        uncertain = true;
-      }
-      if (overlap) { boxes.set(id, box); boxes.set(otherId, other); }
-    }
-    checkedEntries++;
-    currentProgress = {
-      phase: "checking",
-      percent: ((checkedPairs + checkedEntries) / (candidatePairs + entries.length)) * 100,
-    };
-  }
-  onProgress?.({ phase: "checking", percent: 100 });
-  return { boxes, uncertain };
+    return "unknown";
+  }, signal, percent => onProgress?.({ phase: "checking", percent }));
+  return { boxes: result.boxes, uncertain: incomplete || result.uncertain };
 }
 
 interface WorkerCollisionResult {
@@ -150,12 +113,15 @@ function abortError(): DOMException {
 /** Keep only the geometry dependencies the checker needs before transferring
  * the model. This avoids cloning unrelated archive data and library resources.
  */
-async function collisionModelSnapshot(
+export async function collisionModelSnapshot(
   model: ImportedModel,
   signal: AbortSignal,
   onProgress?: (progress: CollisionProgress) => void,
+  previous?: { model: ImportedModel; snapshot: ImportedModel },
 ): Promise<ImportedModel> {
-  const resources: ImportedModel["resources"] = {};
+  const resources: ImportedModel["resources"] = previous?.model.resources === model.resources &&
+    JSON.stringify(previous.model.geometryFallbacks) === JSON.stringify(model.geometryFallbacks)
+    ? { ...previous.snapshot.resources } : {};
   const pending: string[] = [];
   const instances: ImportedModel["instances"] = [];
   let work = 0, sliceStart = performance.now(), progressUnits = 0, totalWork = 1;
@@ -201,8 +167,9 @@ async function collisionModelSnapshot(
     catch { continue; }
     if (!path || Object.hasOwn(resources, path)) continue;
     const source = model.resources[path];
-    // Geometry compilation and connector descriptions only read `content`.
-    resources[path] = { content: source.content } as ImportedModel["resources"][string];
+    // Source licensing distinguishes authoritative project meshes from library
+    // geometry with a format-specific local origin.
+    resources[path] = { content: source.content, license: source.license } as ImportedModel["resources"][string];
     let start = 0;
     while (start < source.content.length) {
       const newline = source.content.indexOf("\n", start);

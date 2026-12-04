@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { renderView, ViewExportError, type ViewExporter } from "./view-export";
-import { collisionWarningsInWorker, type CollisionProgress } from "./collision-warning";
+import { type CollisionProgress } from "./collision-warning";
+import { createCollisionChecker } from "./collision-checker";
 import {
   BoxGeometry,
   Box3,
@@ -697,6 +698,8 @@ export function BuilderCanvas({
   const overlayRef = useRef<ConnectionOverlay | null>(null);
   const [showConnections, setShowConnections] = useState(true);
   const [showCollisions, setShowCollisions] = useState(false);
+  const collisionChecker = useMemo(() => createCollisionChecker(), [projectId]);
+  useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
   const [collisionState, setCollisionState] = useState<{
     count: number; uncertain: boolean; pending: boolean; failed: boolean; progress: CollisionProgress | null;
   }>({ count: 0, uncertain: false, pending: false, failed: false, progress: null });
@@ -1710,7 +1713,7 @@ export function BuilderCanvas({
     invalidatorRef.current?.();
     if (showCollisions) {
       const offset = sceneModelRef.current && sceneProjectRef.current === projectId ? importedOffsetRef.current : undefined;
-      void collisionWarningsInWorker(bricks, imported, controller.signal, offset, progress => {
+      void collisionChecker.check(bricks, imported, controller.signal, offset, progress => {
         if (controller.signal.aborted) return;
         setCollisionState(current => current.pending ? { ...current, progress } : current);
       }).then(result => {
@@ -1727,7 +1730,7 @@ export function BuilderCanvas({
       });
     }
     return () => controller.abort();
-  }, [showCollisions, bricks, imported, projectId, buildAttempt]);
+  }, [showCollisions, bricks, imported, projectId, buildAttempt, collisionChecker]);
 
   useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds]);
   useEffect(() => { refreshFloating(); }, [bricks]);
@@ -2722,7 +2725,8 @@ export function BuilderCanvas({
           max={100} value={collisionState.progress.percent} />}
         {!collisionState.progress && " …"}
       </> : collisionState.count
-        ? t("canvas.colliding", { count: collisionState.count })
+        ? <>{t("canvas.colliding", { count: collisionState.count })}
+          {collisionState.uncertain && <> · {t("canvas.collisionPartial")}</>}</>
         : collisionState.failed ? t("canvas.collisionFailed")
         : collisionState.uncertain ? t("canvas.collisionUncertain")
         : t("canvas.noCollision")}
