@@ -38,6 +38,17 @@ function pdfText(bytes: Uint8Array): string {
   }).join("\n");
 }
 
+it("marks both underside variants in the complete inventory without merging them", () => {
+  const { doc, nodes, bom } = fixture(0);
+  const source = "1 15 0 0 0 1 0 0 0 1 0 0 0 1 3794b.dat\n1 15 40 0 0 1 0 0 0 1 0 0 0 1 15573.dat";
+  doc.imported = { version: 1, format: "ldr", sourceName: "synthetic.ldr", sourceText: source,
+    originalBytes: [], ...parseLDraw(source), resources: {}, legalDocuments: [] };
+  const pages = planStudioBom(new jsPDF(), doc, bom, nodes, [10, 20, 160, 200], 1, "en");
+  const cells = pages.flatMap(page => page.cells);
+  expect(cells).toHaveLength(2);
+  expect(cells.map(cell => cell.lines[1]).sort()).toEqual(["! 15573", "! 3794b"]);
+});
+
 it.each(["True", "False"])("flows all groups across pages without overlap or truncation in row mode %s", row => {
   const { doc, nodes, bom } = fixture(35, bomXml.replace('IsShownAsRow="False"', `IsShownAsRow="${row}"`));
   doc.bricks.push({ ...doc.bricks[0], id: "duplicate" });

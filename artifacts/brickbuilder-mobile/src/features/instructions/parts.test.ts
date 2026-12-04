@@ -55,6 +55,34 @@ function fixture() {
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe("step parts illustrations", () => {
+  it("prints the warning, exact variant number and underside hint in both PDF languages", async () => {
+    const doc = fixture();
+    const [first, second] = doc.imported!.instances;
+    first.reference = "3794b.dat"; first.part.ldrawId = "3794b"; first.part.brickLinkId = "3794b";
+    second.reference = "15573.dat"; second.part.ldrawId = "15573"; second.part.brickLinkId = "15573";
+    const entries = instructionPartGroups(doc, [first.id]);
+    expect(entries[0].undersideWarning).toBe(true);
+    for (const [locale, hint] of [["de", "Unterseite prüfen"], ["en", "Check underside"]] as const) {
+      pdfTexts.length = 0;
+      await drawInstructionPartBox(new jsPDF(), doc, entries, 20, undefined, async () => "data:image/png;base64,test",
+        [], undefined, locale);
+      expect(pdfTexts.flat()).toContain("! 3794b");
+      expect(pdfTexts.flat()).toContain(hint);
+    }
+  });
+
+  it("passes the upright, reversed presentation to the real GPU thumbnail path", async () => {
+    const doc = fixture(), part = doc.imported!.instances[0];
+    part.reference = "22885.dat"; part.part.ldrawId = "22885"; part.part.brickLinkId = "22885";
+    doc.imported!.resources["parts/22885.dat"] = { ...doc.imported!.resources["parts/3004.dat"], path: "parts/22885.dat" };
+    gpu.mockReturnValueOnce("data:image/png;base64,presentation");
+    const entry = instructionPartGroups(doc, [part.id])[0];
+    await instructionPartImage(doc, entry, new AbortController().signal, true);
+    const model = gpu.mock.calls[0][0] as NonNullable<typeof doc.imported>;
+    expect(model.instances[0].matrix).toEqual([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0]);
+    expect(part.matrix).not.toEqual(model.instances[0].matrix);
+  });
+
   it("enlarges small inventory images without reusing the shared-scale thumbnail cache", async () => {
     const doc = fixture();
     const entry = instructionPartGroups(doc, [doc.imported!.instances[0].id])[0];

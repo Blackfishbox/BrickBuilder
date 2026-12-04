@@ -76,11 +76,16 @@ export async function drawInstructionPartBox(
     pdf.text(`${entry.count}×`, x + 27, top + 4, { align: "right" });
     pdf.setFontSize(7);
     const axle = entry.kind === "imported" && instructionAxle(document, entry.part.reference);
-    const number = (pdf.splitTextToSize(axle && axle.length ? `${axle.length} · ${entry.number}` : entry.number, 26) as string[]).slice(0, 2);
+    const partNumber = `${entry.undersideWarning ? "! " : ""}${entry.number}`;
+    const number = (pdf.splitTextToSize(axle && axle.length ? `${axle.length} · ${partNumber}` : partNumber, 26) as string[]).slice(0, 2);
     pdf.text(number, x + 15, top + 21, { align: "center" });
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(6.5);
     const color = (pdf.splitTextToSize(instructionColorLabel(entry.colorName), 26) as string[]).slice(0, 2);
     pdf.text(color, x + 15, top + 28, { align: "center" });
+    if (entry.undersideWarning) {
+      pdf.setFontSize(5);
+      pdf.text(translate(locale, "instruction.checkUnderside"), x + 15, top + 32, { align: "center", maxWidth: 26 });
+    }
   }
   pdf.setTextColor(0);
   return height;

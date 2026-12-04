@@ -4,6 +4,7 @@ import { compilePart } from "../engine/ldraw-geometry";
 import { createLocalBrickGeometry } from "../engine/local-brick-geometry";
 import type { InstructionPart } from "./parts";
 import { PART_PREVIEW_DIRECTION } from "../parts/thumbnails/camera";
+import { instructionPartPresentation } from "./part-presentation";
 
 /** Normalized image bounds before the Studio PDF's optional horizontal mirror. */
 export type ProjectedPartBounds = ReadonlyMap<string, readonly [number, number, number, number]>;
@@ -24,9 +25,12 @@ export function partProjectedSize(document: BuilderDocument, part: InstructionPa
   const camera = new OrthographicCamera();
   camera.position.fromArray(PART_PREVIEW_DIRECTION); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(true);
   const bounds = new Box3(), vertex = new Vector3();
+  const presentation = part.kind === "imported" && document.imported
+    ? instructionPartPresentation(document.imported, part.part.reference) : undefined;
   const include = (positions: ArrayLike<number>, scale: number, flipY: boolean) => {
     for (let offset = 0; offset < positions.length; offset += 3) {
       vertex.fromArray(positions, offset).multiplyScalar(scale);
+      if (presentation?.[0] === -1) { vertex.x *= -1; vertex.z *= -1; }
       if (flipY) vertex.y *= -1;
       bounds.expandByPoint(vertex.applyMatrix4(camera.matrixWorldInverse));
     }

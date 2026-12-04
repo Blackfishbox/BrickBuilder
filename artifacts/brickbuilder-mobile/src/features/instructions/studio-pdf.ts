@@ -801,20 +801,25 @@ async function renderStudioPartList(
     const cellX = left + col * (cellWidth + gap);
     const cellY = contentTop + row * (rowHeight + gap);
     const countFontSize = Math.max(2, Math.min(14, style.font.size ?? 12, cellWidth * 0.4, rowHeight * 0.2));
-    const labelFontSize = Math.max(2, Math.min(9, cellWidth * 0.5, rowHeight * 0.25));
+    const labelFontSize = Math.max(2, Math.min(9, cellWidth * 0.5,
+      rowHeight * (entry.undersideWarning ? 0.13 : 0.25)));
     pdf.setFont(style.font.family, "normal");
     pdf.setFontSize(labelFontSize);
+    const warningLines = entry.undersideWarning ? [
+      ...pdf.splitTextToSize(`! ${entry.number.replace(/^LDraw\s+/, "")}`, Math.max(1, cellWidth - 2)) as string[],
+      ...pdf.splitTextToSize(translate(locale, "instruction.checkUnderside"), Math.max(1, cellWidth - 2)) as string[],
+    ] : [];
     const allColorLines = pdf.splitTextToSize(instructionColorLabel(entry.colorName),
       Math.max(1, cellWidth - 2)) as string[];
     const lineHeight = labelFontSize * 1.15 * 25.4 / 72;
     const countHeight = countFontSize * 1.15 * 25.4 / 72;
-    const maxColorLines = Math.max(1, Math.floor((rowHeight - countHeight - 0.5 - gap * 2) / lineHeight));
+    const maxColorLines = Math.max(1, Math.floor((rowHeight - countHeight - 0.5 - gap * 2) / lineHeight) - warningLines.length);
     const colorLines = allColorLines.slice(0, maxColorLines);
     if (colorLines.length < allColorLines.length && colorLines.length) {
       const last = colorLines.length - 1;
       colorLines[last] = `${colorLines[last].replace(/[.…]+$/, "")}…`;
     }
-    const cell = studioPartCellLayout(cellX, cellY, cellWidth, rowHeight, 1, colorLines.length,
+    const cell = studioPartCellLayout(cellX, cellY, cellWidth, rowHeight, 1, colorLines.length + warningLines.length,
       countFontSize, labelFontSize);
     try {
       const image = await renderPart(document, entry, signal ?? new AbortController().signal,
@@ -840,7 +845,7 @@ async function renderStudioPartList(
     pdf.setFont(style.font.family, "normal");
     pdf.setFontSize(labelFontSize);
     withTextOpacity(pdf, style.font.color, () =>
-      pdf.text(colorLines, cell.textCenterX, cell.colorY,
+      pdf.text([...warningLines, ...colorLines], cell.textCenterX, cell.colorY,
         { align: "center", maxWidth: cell.textWidth, lineHeightFactor: 1.15 }));
   }
   pdf.setTextColor(0);

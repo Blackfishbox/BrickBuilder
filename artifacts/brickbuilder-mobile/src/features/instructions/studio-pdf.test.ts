@@ -344,6 +344,23 @@ it("preserves PDF-special and escaped characters in source links", async () => {
   expect(await pdfReaderLinkDestinations(bytes)).toEqual(expectedDestinations);
 });
 
+it.each(["de", "en"] as const)("prints same-color underside variant numbers and warnings in Studio step boxes (%s)", async locale => {
+  const { document, renderer } = nativeFixture();
+  const first = document.imported!.instances[0];
+  first.reference = "3794b.dat";
+  first.part = { ...first.part, ldrawId: "3794b", brickLinkId: "3794b" };
+  first.colorCode = "15"; first.color = undefined;
+  document.imported!.instances.push({ ...first, id: "other-step-variant", reference: "15573.dat",
+    part: { ...first.part, ldrawId: "15573", brickLinkId: "15573" } });
+  document.instructions!.studioLayout!.sourceXml = document.instructions!.studioLayout!.sourceXml
+    .replace('<PartsList IsVisible="False"/>', '<PartsList IsVisible="True"/>');
+  const bytes = await exportStudioLayoutPDF(document, document.instructions!, { locale },
+    async () => renderer, async () => renderer.image(new Set(), document.instructions!.steps[0]));
+  const commands = pdfCommands(bytes, true);
+  expect(commands).toContain("! 3794b");
+  expect(commands).toContain(locale === "en" ? "Check underside" : "Unterseite pr");
+});
+
 it("prints per-step Studio part colors without underscores", async () => {
   const { document, renderer } = nativeFixture();
   const part = document.imported!.instances[0];

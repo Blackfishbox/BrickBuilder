@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "../editor/model";
 import StepPartsBox from "./StepPartsBox";
+import { parseLDraw } from "../formats/ldraw/parser";
 
 const { image, calloutImage } = vi.hoisted(() => ({
   image: vi.fn(async () => "data:image/jpeg;base64,thumbnail"),
@@ -17,6 +18,20 @@ vi.mock("./callouts", () => ({
 vi.mock("../parts/thumbnails/visibility", () => ({ observeThumbnail: (_: Element, notify: (value: boolean) => void) => { notify(true); return () => {}; } }));
 let root: ReturnType<typeof createRoot>, host: HTMLDivElement;
 afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+it("marks a step's jumper when its same-color underside variant exists in another step", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const doc = createEmptyDocument();
+  const source = "1 15 0 0 0 1 0 0 0 1 0 0 0 1 3794b.dat\n1 15 40 0 0 1 0 0 0 1 0 0 0 1 15573.dat";
+  doc.imported = { version: 1, format: "ldr", sourceName: "synthetic.ldr", sourceText: source,
+    originalBytes: [], ...parseLDraw(source), resources: {}, legalDocuments: [] };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root.render(<StepPartsBox document={doc} partIds={[doc.imported!.instances[0].id]} paused />));
+  expect(host.textContent).toContain("! LDraw 3794b");
+  expect(host.textContent).toContain("Unterseite prüfen");
+  expect(host.querySelectorAll("li")).toHaveLength(1);
+  expect(host.textContent).not.toContain("15573");
+});
 
 it("shows only this step's shapes, colors and quantities, refreshes on step change, and explains empty steps", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

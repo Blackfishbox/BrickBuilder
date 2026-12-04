@@ -121,7 +121,7 @@ export function planStudioBom(
   const gap = 3;
   const labels = (part: InstructionPart, cellWidth: number): string[] => [
     ...pdf.splitTextToSize(`${new Intl.NumberFormat(locale).format(part.count)}x`, cellWidth - 2) as string[],
-    ...pdf.splitTextToSize(part.number.replace(/^LDraw\s+/, ""), cellWidth - 2) as string[],
+    ...pdf.splitTextToSize(`${part.undersideWarning ? "! " : ""}${part.number.replace(/^LDraw\s+/, "")}`, cellWidth - 2) as string[],
     ...pdf.splitTextToSize(instructionColorLabel(part.colorName), cellWidth - 2) as string[],
   ];
   // Readability takes precedence over exact physical scale in the inventory.

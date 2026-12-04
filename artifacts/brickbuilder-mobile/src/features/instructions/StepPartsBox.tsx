@@ -87,7 +87,10 @@ export default function StepPartsBox({ document, partIds, callouts = [], paused 
       {groups.map(entry => <li key={entry.key} aria-label={`${entry.count} × ${entry.number} · ${entry.colorName}`}>
         <b className="ins-part-count">{entry.count}×</b>
         {!paused && <PartImage document={document} entry={entry} />}
-        <span className="ins-part-number" title={entry.number}>{entry.number}</span>
+        <span className="ins-part-number" title={entry.undersideWarning ? `${entry.number} · ${t("instruction.checkUnderside")}` : entry.number}>
+          {entry.undersideWarning ? `! ${entry.number}` : entry.number}
+        </span>
+        {entry.undersideWarning && <small>{t("instruction.checkUnderside")}</small>}
         <span className="ins-part-color" title={entry.colorName}><i style={{ backgroundColor: entry.colorHex }} />{entry.colorName}</span>
       </li>)}
     </ul> : !callouts.length && <p>{t("instruction.noNewParts")}</p>}
