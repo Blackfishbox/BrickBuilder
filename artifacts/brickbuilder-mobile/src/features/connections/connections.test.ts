@@ -9,6 +9,7 @@ import { moveImported } from "../editor/ldraw-editing";
 import { createHistory, commit, undo, redo } from "../editor/history";
 import { importInternal, exportInternal } from "../formats/internal/adapter";
 import type { Affine } from "../formats/types";
+import { contactCaptureApproach, transformContacts } from "../engine/collision-contact-fixtures";
 
 describe("pinned source expansion", () => {
   it("inherits genuine primitive studs and anti-stud grids without a part whitelist", () => {
@@ -126,6 +127,46 @@ describe("oriented connection transactions", () => {
     expect(snap!.matrix[7]).toBe(-48);
     expect(snap!.matrix[3] % 20).toBeCloseTo(0);
     expect(snap!.matrix[11] % 20).toBeCloseTo(0);
+  });
+  it("keeps the exact capture boundary through shared rotation and four-decimal rounding", () => {
+    const source = connectionFixture([partLine("14417"), partLine("30396", 160, 4, -30)].join("\n"));
+    source.format = "io";
+    source.resources = {};
+    source.instances.forEach(instance => { instance.part.status = "missing"; });
+
+    for (const transform of ["straight", "tilted", "rounded"] as const) {
+      const model = transformContacts(source, transform);
+      const id = model.instances[1].id;
+      const inside = snapConnection(model, id, contactCaptureApproach(model, 14.99));
+      const outside = snapConnection(model, id, contactCaptureApproach(model, 15.01));
+      expect(inside?.contacts.length, `${transform} just inside`).toBeGreaterThan(0);
+      // The miss is only 0.01 LDU beyond the 15-LDU capture radius, less than
+      // the separate 0.05-LDU contact-position tolerance.
+      expect(outside, `${transform} just outside`).toBeNull();
+    }
+  });
+  it("keeps the magnetic release boundary separate from capture and rounding", () => {
+    const source = connectionFixture([partLine("14417"), partLine("30396", 160, 4, -30)].join("\n"));
+    source.format = "io";
+    source.resources = {};
+    source.instances.forEach(instance => { instance.part.status = "missing"; });
+
+    for (const transform of ["straight", "tilted", "rounded"] as const) {
+      const model = transformContacts(source, transform);
+      const id = model.instances[1].id;
+      const initial = magneticConstructionTransform(model, id, contactCaptureApproach(model, 0));
+      expect(initial.latch, `${transform} initial latch`).toBeDefined();
+      const matrix = initial.latch!.transform.matrix;
+      const releasedPosition = (distance: number) => ({
+        x: matrix[3] / 20 + distance,
+        y: initial.latch!.anchor.y,
+        z: matrix[11] / 20,
+      });
+      const held = magneticConstructionTransform(model, id, releasedPosition(0.949), initial.latch);
+      expect(held.latch, `${transform} inside release boundary`).toBe(initial.latch);
+      const released = magneticConstructionTransform(model, id, releasedPosition(0.951), initial.latch);
+      expect(released.latch, `${transform} outside release boundary`).not.toBe(initial.latch);
+    }
   });
   it("holds an acquired stud through pointer jitter, then releases and catches the next stud", () => {
     const model = connectionFixture([partLine("3001", 4.6, -24, 3.4), partLine("3003", 160, -24)].join("\n"));

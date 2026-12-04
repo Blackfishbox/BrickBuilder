@@ -32,5 +32,7 @@ export function containmentFixture(kind: ContainmentCase) {
   return model;
 }
 export function containmentExpected(kind: ContainmentCase) {
-  return ["contained", "coincident", "both-open", "late-component", "cup-wall"].includes(kind) ? "overlap" : "unknown";
+  if (["contained", "coincident", "both-open", "late-component", "cup-wall"].includes(kind)) return "overlap";
+  if (["cavity", "face-contact", "nominal-sliver"].includes(kind)) return "clear";
+  return "unknown";
 }

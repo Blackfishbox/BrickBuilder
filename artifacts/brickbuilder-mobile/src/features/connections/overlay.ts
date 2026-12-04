@@ -1,5 +1,7 @@
 import { Box3, PerspectiveCamera, Vector3 } from "three";
 import type { Contact } from "./types";
+import { PartOutlines, type OutlinePart } from "../engine/part-outlines";
+import { RectangleOutlines } from "../engine/rectangle-outlines";
 
 /** Draw at most 32 suggested and 32 committed markers per frame (64 total). */
 export const MARKER_LIMIT = 32;
@@ -13,20 +15,36 @@ export class ConnectionOverlay {
   previews: Contact[] = [];
   floating = new Map<string, Box3>();
   collisions = new Map<string, Box3>();
+  selection: ReadonlySet<string> = new Set();
+  selectionColor = "#e45e32";
+  private readonly outlines = new PartOutlines();
+  private readonly rectangles: RectangleOutlines;
   visible = true;
   constructor(host: HTMLElement) {
     this.canvas.dataset.testid = "connection-overlay";
     this.canvas.setAttribute("aria-hidden", "true");
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: "2" });
     host.appendChild(this.canvas);
+    this.rectangles = new RectangleOutlines(host);
   }
-  draw(camera: PerspectiveCamera, offset: number, bounds: (id: string) => Box3 | null): void {
-    const context = this.canvas.getContext("2d"); if (!context) return;
+  draw(camera: PerspectiveCamera, offset: number, bounds: (id: string) => Box3 | null,
+    partGeometry?: (id: string, boundsOnly?: boolean) => OutlinePart | null): void {
     const { width, height } = this.canvas.getBoundingClientRect();
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = Math.max(1, width); this.canvas.height = Math.max(1, height);
+    let context: CanvasRenderingContext2D | null = null;
+    try {
+      if (this.canvas.width !== width || this.canvas.height !== height) {
+        this.canvas.width = Math.max(1, width); this.canvas.height = Math.max(1, height);
+      }
+      context = this.canvas.getContext("2d");
+      if (context?.isContextLost?.()) context = null;
+      context?.clearRect(0, 0, width, height);
+    } catch {
+      // SVG rectangles remain available when even the overlay canvas is lost.
+      context = null;
     }
-    context.clearRect(0, 0, width, height);
+    this.canvas.style.visibility = context ? "visible" : "hidden";
+    this.outlines.beginFrame();
+    this.rectangles.beginFrame(camera, width, height);
     camera.updateMatrixWorld();
     const project = (point: Vector3) => {
       const p = point.project(camera);
@@ -62,24 +80,37 @@ export class ConnectionOverlay {
       }
       previews.push({ contact, anchor, marker });
     }
-    // Always show floating warnings, independently of the connection toggle.
-    context.strokeStyle = "#c52236"; context.lineWidth = 2;
-    for (const [id, fallback] of new Map([...this.floating, ...this.collisions])) {
-      const color = this.collisions.has(id) ? "#e87918" : "#c52236";
-      context.strokeStyle = color;
-      const box = bounds(id) ?? fallback;
-      const points = [];
-      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z])
-        points.push(project(new Vector3(x, y + offset, z)));
-      if (points.some(point => !point.visible)) continue;
-      const xs = points.map(point => point.x), ys = points.map(point => point.y);
-      const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
-      if (x + w < 0 || y + h < 0 || x > width || y > height) continue;
-      context.strokeRect(x - 2, y - 2, w + 4, h + 4);
-      context.fillStyle = color; context.fillRect(x - 2, y - 16, 14, 14);
-      context.fillStyle = "#fff"; context.font = "bold 12px sans-serif"; context.fillText("!", x + 3, y - 5);
+    // Diagnostics and selection remain independent of the connection toggle.
+    const marked = new Map<string, string>([
+      ...[...this.floating.keys()].map(id => [id, "#c52236"] as const),
+      ...[...this.collisions.keys()].map(id => [id, "#e87918"] as const),
+    ]);
+    for (const id of this.selection) { marked.delete(id); marked.set(id, this.selectionColor); }
+    const drawPart = (id: string, color: string) => {
+      let part: OutlinePart | null = null;
+      try {
+        const canDraw = context && this.outlines.canDraw();
+        part = partGeometry?.(id, !canDraw) ?? null;
+        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color)) return;
+      } catch {
+        // A failed mask/geometry read must not suppress the remaining markers.
+      }
+      if (!part) {
+        try { part = partGeometry?.(id, true) ?? null; } catch { /* Use diagnostic bounds below. */ }
+      }
+      let box = part?.bounds;
+      if (!box || box.isEmpty()) {
+        let fallback = this.collisions.get(id) ?? this.floating.get(id);
+        try { fallback = bounds(id) ?? fallback; } catch { /* Keep the diagnostic snapshot. */ }
+        if (fallback) box = fallback.clone().translate(new Vector3(0, offset, 0));
+      }
+      if (box) this.rectangles.add(box, width, height, color);
+    };
+    for (const [id, color] of marked) {
+      drawPart(id, color);
     }
-    const outlined = new Set<string>();
+    const outlined = new Set(marked.keys());
+    if (!context) { this.rectangles.finishFrame(); return; }
     for (const { contact, anchor, marker } of previews) {
       context.save();
       context.strokeStyle = "#2878c7"; context.fillStyle = "#fff";
@@ -96,6 +127,7 @@ export class ConnectionOverlay {
       context.restore();
       if (outlined.has(contact.targetId)) continue;
       outlined.add(contact.targetId);
+      if (partGeometry) { drawPart(contact.targetId, "#2878c7"); continue; }
       const box = bounds(contact.targetId); if (!box) continue;
       const points = [];
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z])
@@ -118,6 +150,7 @@ export class ConnectionOverlay {
       context.moveTo(p.x, p.y - 8); context.lineTo(p.x, p.y + 8); context.stroke();
       if (outlined.has(contact.targetId)) continue;
       outlined.add(contact.targetId);
+      if (partGeometry) { drawPart(contact.targetId, color); continue; }
       const box = bounds(contact.targetId); if (!box) continue;
       const points = [];
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) points.push(project(new Vector3(x, y + offset, z)));
@@ -127,6 +160,10 @@ export class ConnectionOverlay {
       context.strokeRect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
       context.restore();
     }
+    this.rectangles.finishFrame();
   }
-  dispose(): void { this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear(); this.canvas.remove(); }
+  dispose(): void {
+    this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear();
+    this.selection = new Set(); this.outlines.dispose(); this.rectangles.dispose(); this.canvas.remove();
+  }
 }

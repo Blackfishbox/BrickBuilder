@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { Matrix4, Vector3 } from "three";
 import type { Affine, ImportedModel } from "../formats/types";
-import { compilePart, installCompiledPart } from "../engine/ldraw-geometry";
+import { compilePart, installCompiledPart, worldMatrix } from "../engine/ldraw-geometry";
+import { createEmptyDocument } from "../editor/model";
+import { rotateSelection, setImportedRotation } from "../editor/ldraw-editing";
 import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
 import { affine, describeConnections, matrix4 } from "./description";
 import { activeConnections, diagnosticMatingRegions, magneticConstructionTransform, previewConnections, snapConnection } from "./engine";
+import { rotationAnchors } from "./rotation-anchors";
 
 // Public synthetic geometry and connector evidence only; no uploaded models.
 vi.mock("./dataset", () => ({
@@ -59,6 +62,59 @@ function fixture(source: Source = "converted", yaw = 0, tilt = 0) {
 }
 const position = (matrix: Affine) => ({ x: matrix[3] / 20, y: -matrix[7] / 20, z: matrix[11] / 20 });
 const world = (point: Vector3) => point.clone().multiply(new Vector3(1 / 20, -1 / 20, 1 / 20));
+
+describe("selectable rotation pivots in the rendered local frame", () => {
+  it.each<Source>(["converted", "ldr", "mpd", "embedded", "centered", "unrecognized", "missing", "incomplete"])(
+    "keeps the selected connector fixed when rotating %s geometry", source => {
+      for (const [yaw, tilt] of [[0, 0], [Math.PI / 2, 0], [0.63, 0.4]]) {
+        const { model, connector, matrix } = fixture(source, yaw, tilt);
+        const original = structuredClone(model);
+        const description = structuredClone(describeConnections("70681.dat", model));
+        const anchors = rotationAnchors("70681.dat", model);
+        const expected: [number, number, number] = [0, -4, source === "converted" ? -20 : -40];
+        expect(anchors).toHaveLength(1);
+        const anchor = anchors[0];
+        expect(anchor.position).toEqual(expected);
+        expect(anchor.evidencePath).toBe(description.connectors[0].evidence.path);
+        expect(anchor.evidenceLine).toBe(description.connectors[0].evidence.line);
+        expect(anchor.id).toBe(expected.join(","));
+        // The fixture's independent visible connector calculation includes the
+        // actual mesh conversion, not the unconverted Shadow frame.
+        const before = new Vector3(...expected).applyMatrix4(worldMatrix(matrix));
+        expect(before.distanceTo(world(connector))).toBeLessThan(1e-8);
+        const document = { ...createEmptyDocument(), imported: model };
+        const rotated = rotateSelection(document, ["arch"], "arch", 73, 0, anchor.position);
+        expect(rotated.imported!.instances[0].rotationPivot).toEqual(expected);
+        expect(rotated.imported!.instances[0].matrix).not.toEqual(matrix);
+        for (const edited of [rotated, setImportedRotation(rotated, "arch", 143)]) {
+          const instance = edited.imported!.instances[0];
+          const after = new Vector3(...expected).applyMatrix4(worldMatrix(instance.matrix));
+          expect(after.distanceTo(before)).toBeLessThan(1e-8);
+          expect(instance.rotationBaseMatrix).toEqual(matrix);
+          expect(edited.imported!.sourceText).toBe(original.sourceText);
+          expect(edited.imported!.originalBytes).toEqual(original.originalBytes);
+          expect(edited.imported!.resources).toEqual(original.resources);
+          expect(edited.imported!.instances[1]).toEqual(original.instances[1]);
+          expect(rotationAnchors("70681.dat", edited.imported)).toEqual(anchors);
+        }
+        expect(setImportedRotation(rotated, "arch", 0).imported!.instances[0].matrix).toEqual(matrix);
+        // Looking up or selecting pivots never rewrites authoritative source
+        // descriptions, occurrence transforms, or project-owned metadata.
+        expect(describeConnections("70681.dat", model)).toEqual(description);
+        expect(model).toEqual(original);
+      }
+    },
+  );
+
+  it("uses the conversion retained by worker-prepared geometry for anchors too", () => {
+    const { model } = fixture();
+    const surfaces = structuredClone(compilePart(model, "70681.dat", "16"));
+    const restored = structuredClone(model);
+    installCompiledPart(restored, "70681.dat", surfaces);
+    expect(rotationAnchors("70681.dat", restored)[0].position).toEqual([0, -4, -20]);
+    expect(activeConnections(restored, "arch")).toHaveLength(1);
+  });
+});
 
 describe("connection frames after an actual Studio geometry conversion", () => {
   it.each([

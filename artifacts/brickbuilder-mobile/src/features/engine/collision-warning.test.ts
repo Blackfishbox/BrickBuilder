@@ -72,7 +72,7 @@ describe("optional collision diagnostics", () => {
     const local = new OBB(new Vector3(0, 1, 0), new Vector3(.2, .2, .2));
     expect(importedBrickWarningQuery(model)(outer.reference, outer.matrix, local)).toBe("overlap");
     const cavity = containmentFixture("cavity");
-    expect(importedBrickWarningQuery(cavity)(outer.reference, outer.matrix, local)).toBe("unknown");
+    expect(importedBrickWarningQuery(cavity)(outer.reference, outer.matrix, local)).toBe("clear");
   });
   it("limits containment exemptions to their actual material region", () => {
     const model = containmentFixture("contained"), [a, b] = model.instances;

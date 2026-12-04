@@ -3,9 +3,9 @@ import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import type { Position3 } from "../editor/model";
 import { stackingBounds, localPartBounds, stackedPosition } from "../engine/stacking";
 import { importedCollisionQuery, importedDragCollisionQuery } from "../engine/imported-collision";
-import { compilePart, worldMatrix } from "../engine/ldraw-geometry";
-import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
-import { affine, describeConnections, matrix4, transformConnector } from "./description";
+import { worldMatrix } from "../engine/ldraw-geometry";
+import { affine, matrix4, transformConnector } from "./description";
+import { localConnections } from "./local-connections";
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import type { Connector, Contact, ConnectionTransform } from "./types";
 import { matingVolume, surfacesObstruct } from "./obstruction";
@@ -16,7 +16,7 @@ import { snapFloorCoordinate } from "../engine/floor-snapping";
 export const MAGNET_CAPTURE_STUDS = 0.75;
 export const MAGNET_RELEASE_STUDS = 0.95;
 export const CONNECTION_PREVIEW_STUDS = 1.5;
-const CELL = 80, REACH = MAGNET_CAPTURE_STUDS * 20, EPS = 1e-4, MAX_CONTACTS = 64;
+const CELL = 80, CAPTURE_REACH_LDU = MAGNET_CAPTURE_STUDS * 20, EPS = 1e-4, MAX_CONTACTS = 64;
 const MAX_PREVIEWS = 12;
 interface Entry { id: string; instance: ImportedInstance; connectors: Connector[]; box: Box3 }
 interface Index { entries: Map<string, Entry>; cells: Map<string, Set<Entry>>; wide: Entry[] }
@@ -26,31 +26,7 @@ const lduPoint = (p: Vector3): [number, number, number] => [p.x / 20, -p.y / 20,
 // Studio stores transforms as rounded decimal floats. A few thousandths of an
 // LDU are serialization noise, not a physically meaningful connector gap.
 const CONTACT_POSITION_TOLERANCE = 0.05;
-const localConnectorCaches = new WeakMap<ImportedModel, Map<string, Connector[]>>();
-/** Source descriptions stay in LDraw coordinates. Apply only a conversion
- * actually performed on this model's geometry, before the occurrence matrix.
- * Missing meshes must not suppress independently available connector evidence.
- */
-function localConnections(model: ImportedModel, reference: string): Connector[] {
-  const cache = localConnectorCaches.get(model) ?? new Map<string, Connector[]>();
-  localConnectorCaches.set(model, cache);
-  const cached = cache.get(reference); if (cached) return cached;
-  let connectors = describeConnections(reference, model).connectors;
-  if (model.format === "io" && connectors.length) {
-    let offset: ReturnType<typeof studioGeometryOriginOffset>;
-    try { offset = studioGeometryOriginOffset(compilePart(model, reference, "16")); }
-    catch {
-      // No successful render conversion exists when geometry is unavailable.
-      // Keep source-backed connectors in their original local frame.
-    }
-    if (offset) {
-      const translation = affine(new Matrix4().makeTranslation(...offset));
-      connectors = connectors.map(c => transformConnector(c, translation)).filter((c): c is Connector => !!c);
-    }
-  }
-  cache.set(reference, connectors);
-  return connectors;
-}
+const withinCaptureReach = (distance: number, reach = CAPTURE_REACH_LDU) => distance <= reach;
 function buckets(box: Box3, visit: (key: string) => void): void {
   for (let x = Math.floor(box.min.x / CELL); x <= Math.floor(box.max.x / CELL); x++)
     for (let y = Math.floor(box.min.y / CELL); y <= Math.floor(box.max.y / CELL); y++)
@@ -112,7 +88,7 @@ function contact(a: Connector, b: Connector, movingId: string, targetId: string,
     state, evidence: [a.evidence, b.evidence] };
 }
 function occupied(index: Index, target: Connector, targetId: string, movingId: string, proposed?: Connector): boolean {
-  const query = new Box3().setFromPoints([axes(target).position]).expandByScalar(target.length + REACH);
+  const query = new Box3().setFromPoints([axes(target).position]).expandByScalar(target.length + CAPTURE_REACH_LDU);
   for (const entry of neighbours(index, query, targetId)) {
     if (entry.id === movingId) continue;
     for (const c of entry.connectors) if (contact(c, target, entry.id, targetId, "verified")) {
@@ -149,7 +125,7 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
   // remain obstacles, without walking every part on each pointer event.
   const obstacleIndex = boundsIndex(model);
   const candidates = new Set<string>(obstacleIndex.wide);
-  const lduBox = moved.clone().applyMatrix4(toLdu).expandByScalar(REACH);
+  const lduBox = moved.clone().applyMatrix4(toLdu).expandByScalar(CAPTURE_REACH_LDU);
   const size = lduBox.getSize(new Vector3()).divideScalar(CELL).addScalar(2);
   if (size.x * size.y * size.z > 1024) return true;
   buckets(lduBox, key => { for (const other of obstacleIndex.cells.get(key) ?? []) candidates.add(other); });
@@ -346,7 +322,7 @@ export function activeConnections(model: ImportedModel, id: string): Contact[] {
   const old = cache.get(id); if (old) return old;
   const index = indexFor(model), entry = index.entries.get(id);
   if (!entry || !entry.connectors.length) return [];
-  const near = neighbours(index, entry.box.clone().expandByScalar(REACH), id);
+  const near = neighbours(index, entry.box.clone().expandByScalar(CAPTURE_REACH_LDU), id);
   const matched = allContacts(entry.connectors, near, id, "verified");
   const result = matched.filter(c => {
     const target = near.find(e => e.id === c.targetId)!.connectors.find(v => v.id === c.targetConnectorId)!;
@@ -416,7 +392,7 @@ export function previewConnections(
     if (!genericFree && Math.abs(aa.y.dot(bb.y)) < Math.cos(Math.PI / 12)) continue;
     const planar = aa.position.clone().sub(bb.position);
     planar.addScaledVector(bb.y, -planar.dot(bb.y));
-    if (planar.length() > reach) continue;
+    if (!withinCaptureReach(planar.length(), reach)) continue;
 
     const ai = intervals(a), bi = intervals(b), offsets = new Set<number>();
     if (a.family === "generic") offsets.add(0);
@@ -429,7 +405,7 @@ export function previewConnections(
       if (!profileOverlap(a, b, offset, direction, roll)) continue;
       const wanted = bb.position.clone().addScaledVector(bb.y, offset);
       const delta = wanted.clone().sub(aa.position);
-      if (Math.hypot(delta.x, delta.z) > reach || Math.abs(delta.y) > reach) continue;
+      if (!withinCaptureReach(Math.hypot(delta.x, delta.z), reach) || !withinCaptureReach(Math.abs(delta.y), reach)) continue;
       const distance = Math.abs(offset - currentOffset) + delta.length() * 0.001;
       if (distance < bestDistance) { bestOffset = offset; bestDistance = distance; }
     }
@@ -468,12 +444,12 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
   }
   const moving = local.map(c => transformConnector(c, desiredMatrix)).filter((c): c is Connector => !!c);
   const shift = new Vector3(desiredMatrix[3] - instance.matrix[3], desiredMatrix[7] - instance.matrix[7], desiredMatrix[11] - instance.matrix[11]);
-  const query = original.box.clone().translate(shift).expandByScalar(REACH);
+  const query = original.box.clone().translate(shift).expandByScalar(CAPTURE_REACH_LDU);
   // Preserve collision-driven lifting for ordinary top-down dragging. Search
   // the raised destination as well, but never an unrelated overhead assembly.
   const raised = localStackedPosition(model, id, desired);
   query.union(original.box.clone().translate(shift)
-    .translate(new Vector3(0, -(raised.y - desired.y) * 20, 0)).expandByScalar(REACH));
+    .translate(new Vector3(0, -(raised.y - desired.y) * 20, 0)).expandByScalar(CAPTURE_REACH_LDU));
   const near = neighbours(index, query, id);
   // Explicit editor tilt is an orientation constraint, not an invitation to
   // flatten the part onto the nearest stud. Translate matching rotated frames
@@ -485,8 +461,8 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
     if (!potentialPair(a, b)) continue;
     const aa = axes(a), bb = axes(b), distance = aa.position.distanceTo(bb.position);
     const planar = aa.position.clone().sub(bb.position); planar.addScaledVector(bb.y, -planar.dot(bb.y));
-    if (planar.length() > REACH) continue;
-    if (distance > Math.max(a.length, b.length) + REACH + Math.abs(raised.y - desired.y) * 20) continue;
+    if (!withinCaptureReach(planar.length())) continue;
+    if (!withinCaptureReach(distance, Math.max(a.length, b.length) + CAPTURE_REACH_LDU + Math.abs(raised.y - desired.y) * 20)) continue;
     for (const direction of [1, -1]) {
       let rotation: Matrix4;
       if (preserveOrientation) {
@@ -516,7 +492,8 @@ export function snapConnection(model: ImportedModel, id: string, desired: Positi
         const wanted = bb.position.clone().addScaledVector(bb.y, offset);
         const delta = wanted.clone().sub(aa.position);
         const horizontal = Math.hypot(delta.x, delta.z), vertical = Math.abs(delta.y);
-        if (horizontal > REACH || vertical > REACH + Math.abs(raised.y - desired.y) * 20) continue;
+        if (!withinCaptureReach(horizontal) ||
+          !withinCaptureReach(vertical, CAPTURE_REACH_LDU + Math.abs(raised.y - desired.y) * 20)) continue;
         // Rotate about the moving connector, never the model origin.
         const sourceConnector = local.find(c => c.id === a.id)!;
         const transform = rotation.clone().multiply(matrix4(desiredMatrix).setPosition(0, 0, 0));

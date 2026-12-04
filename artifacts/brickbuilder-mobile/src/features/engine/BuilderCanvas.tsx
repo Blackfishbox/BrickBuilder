@@ -6,10 +6,8 @@ import DraggablePanel from "../editor/DraggablePanel";
 import {
   BoxGeometry,
   Box3,
-  Box3Helper,
   BufferGeometry,
   Color,
-  EdgesGeometry,
   Group,
   InstancedMesh,
   Matrix4,
@@ -30,7 +28,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import { createLocalBrickGeometry, localBrickEdges, localBrickEdgeNormals, localBrickShape, localBrickTriangles } from "./local-brick-geometry";
+import { createLocalBrickGeometry, localBrickEdges, localBrickEdgeNormals, localBrickTriangles } from "./local-brick-geometry";
 import {
   applyInstructionCameraRotation,
   DEFAULT_INSTRUCTION_PHI,
@@ -52,6 +50,7 @@ import { connectedPartsAbove } from "../connections/connected-move";
 import type { MagneticLatch } from "../connections/engine";
 import { placementSnapModel, PLACEMENT_SNAP_ID } from "./placement-snapping";
 import { ConnectionOverlay } from "../connections/overlay";
+import { partOutlineGeometry } from "./part-outline-geometry";
 import type { InstructionCamera } from "../instructions/types";
 import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlightOccurrences, instructionGroupBounds } from "../instructions/outlines";
 import { floatingParts, legacyBrickBounds } from "./floating";
@@ -229,7 +228,6 @@ export class FallbackRenderer {
   ): void {
     const context = this.context;
     if (!context) return;
-    const selectionIds = new Set(selectedIds?.length ? selectedIds : selectedId ? [selectedId] : []);
     camera.updateMatrixWorld(true);
     const forward = target.clone().sub(camera.position).normalize();
     const right = new Vector3().crossVectors(forward, camera.up).normalize();
@@ -287,7 +285,7 @@ export class FallbackRenderer {
 
     // Bounded, pretransformed source triangles; never traverse the full model
     // or allocate millions of world-space vectors for a camera movement.
-    const importedFaces: { points: ProjectedPoint[]; depth: number; color: string; alpha: number; opacity: number; selected: boolean }[] = [];
+    const importedFaces: { points: ProjectedPoint[]; depth: number; color: string; alpha: number; opacity: number }[] = [];
     if (imported) {
       const stride = interactive ? Math.max(1, Math.ceil(imported.triangleCount / INTERACTIVE_TRIANGLE_BUDGET)) : 1;
       for (let triangle = 0; triangle < imported.triangleCount; triangle += stride) {
@@ -297,9 +295,8 @@ export class FallbackRenderer {
             if (points.some(p => p.depth < 0.1)) continue;
             const area = (points[1].x - points[0].x) * (points[2].y - points[0].y) - (points[1].y - points[0].y) * (points[2].x - points[0].x);
             if (Math.abs(area) < 0.08) continue;
-            const id = imported.triangleIds[triangle];
             const color = imported.instructionColors?.[triangle] ?? imported.colors[triangle];
-            importedFaces.push({ points, depth: points.reduce((s, p) => s + p.depth, 0) / 3, color, alpha: imported.alpha[triangle], opacity: 1, selected: selectionIds.has(id) });
+            importedFaces.push({ points, depth: points.reduce((s, p) => s + p.depth, 0) / 3, color, alpha: imported.alpha[triangle], opacity: 1 });
       }
     }
     if (placementGeometry) {
@@ -323,7 +320,7 @@ export class FallbackRenderer {
           importedFaces.push({
             points, depth: points.reduce((sum, point) => sum + point.depth, 0) / 3,
             color: base.clone().multiplyScalar(softwareLightIntensity(normal.dot(light))).getStyle(),
-            alpha, opacity: 1, selected: false,
+            alpha, opacity: 1,
           });
         }
       }
@@ -335,10 +332,6 @@ export class FallbackRenderer {
         context.globalAlpha = face.alpha * face.opacity;
         context.fillStyle = face.color;
         context.fill();
-        if (face.selected) {
-          context.globalAlpha = 1;
-          context.strokeStyle = "#e45e32"; context.lineWidth = 1.5; context.stroke();
-        }
       }
       context.globalAlpha = 1;
     }
@@ -431,7 +424,6 @@ export class FallbackRenderer {
       const center = project(brick.x, brick.y, brick.z);
       if (center.depth < 0.1 || center.x < -96 || center.x > this.width + 96 || center.y < -96 || center.y > this.height + 96) continue;
       if (visibleBricks++ >= (interactive ? 300 : 1200) && brick.id !== selectedId) continue;
-      const definition = BRICK_DEFINITIONS[brick.type];
       const transform = brickTransformMatrix(brick);
       const color = new Color(brick.color);
       if (instructionFocusIds !== undefined && instructionFadePreviousParts && !instructionFocusIds.has(brick.id)) {
@@ -473,24 +465,6 @@ export class FallbackRenderer {
         );
       }
 
-      if (selectionIds.has(brick.id)) {
-        const selectionTop = [
-          [-definition.studsX / 2, -definition.studsZ / 2],
-          [definition.studsX / 2, -definition.studsZ / 2],
-          [definition.studsX / 2, definition.studsZ / 2],
-          [-definition.studsX / 2, definition.studsZ / 2],
-        ].map(([x, z]) => {
-          const shape = localBrickShape(brick.type);
-          const point = new Vector3(x, shape.bodyHeight + shape.studHeight, z).applyMatrix4(transform);
-          return project(point.x, point.y, point.z);
-        });
-        polygonPath(context, selectionTop);
-        context.strokeStyle = "#b84e37";
-        context.lineWidth = 2;
-        context.setLineDash([4, 3]);
-        context.stroke();
-        context.setLineDash([]);
-      }
     }
   }
 }
@@ -628,7 +602,6 @@ export function BuilderCanvas({
   const placementSourceMatrixRef = useRef<Affine | null>(null);
   const sceneModelRef = useRef<ImportedModel | undefined>(undefined);
   const sceneProjectRef = useRef<string | undefined>(undefined);
-  const selectionOutlineRef = useRef<Box3Helper[]>([]);
   const importedBoundsRef = useRef<Box3 | null>(null);
   const constructionAreaRef = useRef<ConstructionArea>(constructionArea(new Box3()));
   const constructionBoundsRef = useRef(new Box3());
@@ -701,6 +674,21 @@ export function BuilderCanvas({
   const overlayRef = useRef<ConnectionOverlay | null>(null);
   const [showConnections, setShowConnections] = useState(true);
   const [showCollisions, setShowCollisions] = useState(false);
+  const showCollisionsRef = useRef(showCollisions);
+  showCollisionsRef.current = showCollisions;
+  const [collisionNoticeDismissed, setCollisionNoticeDismissed] = useState(false);
+  useEffect(() => {
+    setCollisionNoticeDismissed(false);
+  }, [showCollisions, bricks, imported, projectId]);
+  useEffect(() => {
+    if (!showCollisions) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-testid='collision-warning']")) return;
+      setCollisionNoticeDismissed(true);
+    };
+    window.addEventListener("pointerdown", outside, true);
+    return () => window.removeEventListener("pointerdown", outside, true);
+  }, [showCollisions]);
   const collisionChecker = useMemo(() => createCollisionChecker(), [projectId]);
   useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
   const [collisionState, setCollisionState] = useState<{
@@ -761,37 +749,6 @@ export function BuilderCanvas({
       instance && model ? hasUsableConnections(model, instance.id) ? translateRef.current("canvas.noConnection") : translateRef.current("canvas.connectionDataUnavailable") : "");
   };
   const updateImportedSelection = () => {
-    const props = propsRef.current;
-    const root = sceneProjectRef.current === props.projectId ? importedRootRef.current : null;
-    const ids = props.selectedIds?.length ? props.selectedIds : props.selectedId ? [props.selectedId] : [];
-    const previous = new Map(selectionOutlineRef.current.map(outline => [outline.userData.selectionId as string, outline]));
-    const next: Box3Helper[] = [];
-    for (const id of ids) {
-      const bounds = root ? importedSelectionBounds(root, id) : null;
-      if (!bounds) continue;
-      const existing = previous.get(id);
-      if (existing) {
-        existing.box.copy(bounds);
-        for (const material of Array.isArray(existing.material) ? existing.material : [existing.material]) {
-          if (material instanceof LineBasicMaterial) material.color.setHex(showCollisions ? 0x00b8d9 : 0xe45e32);
-        }
-        next.push(existing);
-        previous.delete(id);
-      } else {
-        const outline = new Box3Helper(bounds, showCollisions ? 0x00b8d9 : 0xe45e32);
-        for (const material of Array.isArray(outline.material) ? outline.material : [outline.material]) material.depthTest = false;
-        outline.renderOrder = 100;
-        outline.userData.selectionId = id;
-        sceneRef.current?.add(outline);
-        next.push(outline);
-      }
-    }
-    for (const outline of previous.values()) {
-      sceneRef.current?.remove(outline);
-      outline.geometry.dispose();
-      disposeMaterial(outline.material);
-    }
-    selectionOutlineRef.current = next;
     invalidatorRef.current?.();
   };
   const invalidatorRef = useRef<(() => void) | null>(null);
@@ -865,12 +822,6 @@ export function BuilderCanvas({
     placementTargetRef.current = null;
     placementMatrixRef.current = null;
 
-    for (const outline of selectionOutlineRef.current) {
-      sceneRef.current?.remove(outline);
-      outline.geometry.dispose();
-      disposeMaterial(outline.material);
-    }
-    selectionOutlineRef.current = [];
     if (overlayRef.current) {
       overlayRef.current.contacts = [];
       overlayRef.current.previews = [];
@@ -1295,10 +1246,18 @@ export function BuilderCanvas({
         } else if (marker) {
           marker.style.display = "none";
         }
+        const current = propsRef.current;
+        const outlineSceneMatches = sceneProjectRef.current === current.projectId && sceneModelRef.current === current.imported;
+        overlay.selection = new Set(current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : []);
+        overlay.selectionColor = showCollisionsRef.current ? "#00b8d9" : "#e45e32";
         overlay.draw(camera, importedOffsetRef.current, id => {
-          const box = importedRootRef.current ? instanceIndex(importedRootRef.current)?.records.get(id)?.bounds : softwareSceneRef.current?.instanceBounds.get(id);
-          return box ?? null;
-        });
+          const box = !outlineSceneMatches ? null : importedRootRef.current
+            ? instanceIndex(importedRootRef.current)?.records.get(id)?.bounds : softwareSceneRef.current?.instanceBounds.get(id);
+          if (box) return box;
+          const local = brickRootRef.current ? importedSelectionBounds(brickRootRef.current, id) : null;
+          return local?.translate(new Vector3(0, -importedOffsetRef.current, 0)) ?? null;
+        }, (id, boundsOnly) => partOutlineGeometry(id, outlineSceneMatches ? importedRootRef.current : null, brickRootRef.current,
+          outlineSceneMatches ? softwareSceneRef.current : undefined, importedOffsetRef.current, boundsOnly));
         const focus = propsRef.current.instructionFocusIds;
         if (focus?.size && propsRef.current.instructionHighlightEnabled) {
           const { bricks, imported } = propsRef.current;
@@ -1764,7 +1723,6 @@ export function BuilderCanvas({
     const nextRoot = new Group();
     nextRoot.visible = sceneProjectRef.current === projectId;
     const groups = new Map<string, Brick[]>();
-    const selectedBrickIds = new Set(selectedIds?.length ? selectedIds : selectedId ? [selectedId] : []);
     for (const brick of bricks) {
       const key = `${brick.type}|${brick.color.toLowerCase()}`;
       const group = groups.get(key) ?? [];
@@ -1798,29 +1756,6 @@ export function BuilderCanvas({
       for (const edgeBatch of createLocalBrickEdgeBatches(bricks, profile === "legacy")) nextRoot.add(edgeBatch);
     }
 
-    const selectedBricks = bricks.filter(brick => selectedBrickIds.has(brick.id));
-    for (const selected of selectedBricks) {
-      const { studsX: width, studsZ: depth } = BRICK_DEFINITIONS[selected.type];
-      const outlineHeight = BRICK_HEIGHT + 0.24;
-      const outlineGeometry = new EdgesGeometry(
-        new BoxGeometry(width + 0.1, outlineHeight, depth + 0.1),
-      );
-      outlineGeometry.translate(0, outlineHeight / 2, 0);
-      const outline = new LineSegments(
-        outlineGeometry,
-        new LineBasicMaterial({ color: "#b84e37", transparent: true, opacity: 0.9 }),
-      );
-      outline.position.set(selected.x, selected.y, selected.z);
-      outline.rotation.set(
-        (selected.tiltX ?? 0) * Math.PI / 180,
-        selected.rotation * Math.PI / 180,
-        (selected.tiltZ ?? 0) * Math.PI / 180,
-        "XYZ",
-      );
-      outline.userData.isSelectionOutline = true;
-      outline.userData.selectionId = selected.id;
-      nextRoot.add(outline);
-    }
 
     scene.add(nextRoot);
     brickRootRef.current = nextRoot;
@@ -2048,9 +1983,6 @@ export function BuilderCanvas({
         if (child instanceof InstancedMesh) {
           const index = (child.userData.brickIds as string[]).indexOf(brick.id);
           if (index >= 0) { child.setMatrixAt(index, dummy.matrix); child.instanceMatrix.needsUpdate = true; child.boundingSphere = null; }
-        } else if (child.userData.isSelectionOutline && brick.id === child.userData.selectionId) {
-          child.position.set(brick.x, brick.y, brick.z);
-          child.rotation.set((brick.tiltX ?? 0) * Math.PI / 180, brick.rotation * Math.PI / 180, (brick.tiltZ ?? 0) * Math.PI / 180, "XYZ");
         }
       }
     };
@@ -2734,7 +2666,7 @@ export function BuilderCanvas({
         {t("sound.enable")}
       </button>
     </div>}
-    {showCollisions && showConstructionControls && toolMode !== "view" && <DraggablePanel
+    {showCollisions && !collisionNoticeDismissed && showConstructionControls && toolMode !== "view" && <DraggablePanel
       className="canvas-collision-status" testId="collision-warning" title={t("canvas.collisionTitle")}
       headingClassName="canvas-collision-heading" handleTestId="button-move-collision-panel">
       <div role="status">{collisionState.pending ? <>
@@ -2771,7 +2703,7 @@ export function BuilderCanvas({
       <p>{t("canvas.floatingInfo")}</p>
     </div>}
     {showConstructionControls && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
-      <button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
+      {toolMode !== "delete" && <><button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
         aria-pressed={showConnections} aria-label={t("canvas.showConnections")}
         onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
         title={t(showConnections ? "canvas.connectionsOn" : "canvas.connectionsOff")}
@@ -2791,7 +2723,7 @@ export function BuilderCanvas({
         title={t(showFloating ? "canvas.floatingOn" : "canvas.floatingOff")}
         onClick={() => { setShowFloating(!showFloating); setToggleToast(t(showFloating ? "canvas.floatingOff" : "canvas.floatingOn")); }}>
         <CONTROL_SYMBOLS.floatingParts size={20} aria-hidden="true" />
-      </button>
+      </button></>}
       {toolMode === "build" && <button type="button" data-testid="button-auto-select-after-placement"
         className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectAfterPlacement
           ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"

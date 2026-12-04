@@ -1,4 +1,4 @@
-import { describeConnections } from "./description";
+import { localConnections } from "./local-connections";
 import { shadowRecords } from "./dataset";
 import type { ImportedModel } from "../formats/types";
 import type { Family } from "./types";
@@ -13,12 +13,13 @@ export interface RotationAnchor {
 
 /**
  * Shadow Library connector frames describe explicit connection locations,
- * not a universal pivot. Expose only distinct positions backed by that source.
+ * not a universal pivot. Expose only distinct positions backed by that source,
+ * in the same geometry-local frame used by snapping and occurrence rotation.
  */
 export function rotationAnchors(reference: string, model?: ImportedModel): RotationAnchor[] {
   const shadow = shadowRecords();
   const byPosition = new Map<string, RotationAnchor>();
-  for (const connector of describeConnections(reference, model).connectors) {
+  for (const connector of localConnections(model, reference)) {
     if (!Object.hasOwn(shadow, connector.evidence.path)) continue;
     const position: [number, number, number] = [
       connector.frame[3], connector.frame[7], connector.frame[11],

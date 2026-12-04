@@ -36,6 +36,7 @@ import { connectionFixture, partLine } from "../connections/fixtures";
 import { affine, describeConnections, matrix4, transformConnector } from "../connections/description";
 import { axes, intervals, potentialPair, profileOverlap } from "../connections/profiles";
 import { ConnectionOverlay } from "../connections/overlay";
+import { PartOutlines } from "./part-outlines";
 import {
   MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
   MODEL_SOUND_AUTOPLAY_CLEARED_EVENT,
@@ -1002,18 +1003,17 @@ it("draws thin black edges only when the thin edge mode is selected", () => {
 });
 
 it("outlines every selected local part in the compatibility renderer", () => {
+  const outlines = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
   const bricks: Brick[] = [
     { id: "outline-first", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 },
     { id: "outline-second", type: "brick-1x2", color: "#1E5AA8", x: 5, y: 0, z: 0, rotation: 0 },
   ];
-  const renderer = new FallbackRenderer();
-  renderer.setSize(600, 600);
-  const camera = new PerspectiveCamera(42, 1, 0.1, 4000);
-  camera.position.set(10, 10, 10);
-  camera.lookAt(0, 0, 0);
-  renderer.render(camera, new Vector3(), bricks, bricks[0].id, undefined, 0, false, undefined,
-    constructionArea(new Box3()), false, null, null, false, bricks.map(brick => brick.id));
-  expect(observedStrokes.filter(stroke => stroke.color === "#b84e37")).toHaveLength(2);
+  act(() => root.render(<BuilderCanvas bricks={bricks} selectedId={bricks[0].id} selectedIds={bricks.map(brick => brick.id)}
+    selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+    onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+  flushFrame();
+  expect(outlines.mock.calls.filter(call => call[5] === "#e45e32")).toHaveLength(2);
+  expect(outlines.mock.calls.every(call => call[2].geometry.length > 0)).toBe(true);
 });
 
 describe("frame-coalesced drag transactions", () => {
@@ -1436,6 +1436,14 @@ describe("frame-coalesced drag transactions", () => {
     await act(async () => root.render(<BuilderCanvas {...props} imported={model} />));
     await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
     expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
+      .toBe("Keine Kollisionen erkannt");
+    expect(element.querySelector("[data-testid='collision-uncertain-parts']")).toBeNull();
+    // Genuinely missing geometry must still expose selectable uncertain parts.
+    const incomplete = { ...model, instances: model.instances.map(instance => ({
+      ...instance, part: { ...instance.part, status: "missing" as const },
+    })) };
+    await act(async () => root.render(<BuilderCanvas {...props} imported={incomplete} />));
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
       .toBe("Keine Kollisionen nachgewiesen · einige Geometrien nicht eindeutig prüfbar");
     const uncertainParts = [...element.querySelectorAll<HTMLButtonElement>("[data-testid='uncertain-collision-part']")];
     expect(uncertainParts).toHaveLength(2);
@@ -1450,7 +1458,7 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
     await act(async () => root.render(<BuilderCanvas {...props} imported={contactStack("3003", "3001", "rounded")} />));
     expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
-      .toBe("Keine Kollisionen nachgewiesen · einige Geometrien nicht eindeutig prüfbar");
+      .toBe("Keine Kollisionen erkannt");
   });
   it("drags the collision notice by its grip without capturing a canvas gesture", async () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
@@ -1478,6 +1486,54 @@ describe("frame-coalesced drag transactions", () => {
     expect(panel.style.top).toBe("220px");
     expect(capture).not.toHaveBeenCalled();
     expect(props.onSelect).not.toHaveBeenCalled();
+  });
+  it("dismisses the collision notice outside without disabling marks and reopens only for toggles or edits", async () => {
+    const brick: Brick = { id: "a", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };
+    const props = { bricks: [brick, { ...brick, id: "b" }], selectedId: null,
+      selectedType: "brick-1x2" as const, selectedColor: "#fff", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    const toggle = () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!;
+    const notice = () => element.querySelector<HTMLElement>("[data-testid='collision-warning']");
+    await act(async () => toggle().click());
+    expect(notice()?.textContent).toContain("2 Teile kollidieren");
+    pointerOn(notice()!, "pointerdown", 30, 30);
+    expect(notice()).not.toBeNull();
+    pointerOn(document.body, "pointerdown", 10, 10);
+    expect(notice()).toBeNull();
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => root.render(<BuilderCanvas {...props} selectedId="a" darkMode />));
+    expect(notice()).toBeNull();
+    await act(async () => root.render(<BuilderCanvas {...props} bricks={[brick, { ...brick, id: "b", x: 10 }]} />));
+    expect(notice()?.textContent).toContain("Keine Kollisionen erkannt");
+    pointerOn(document.body, "pointerdown", 10, 10);
+    expect(notice()).toBeNull();
+    await act(async () => toggle().click());
+    await act(async () => toggle().click());
+    expect(notice()).not.toBeNull();
+  });
+  it("keeps a dismissed pending collision notice closed when worker progress and results arrive", async () => {
+    const workers: WorkerStub[] = [];
+    class WorkerStub {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror = null; onmessageerror = null; requestId = 0;
+      constructor() { workers.push(this); }
+      postMessage(data: { requestId: number }) { this.requestId = data.requestId; }
+      terminate() {}
+    }
+    vi.stubGlobal("Worker", WorkerStub);
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
+      selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
+    expect(element.querySelector("[data-testid='collision-warning']")).not.toBeNull();
+    pointerOn(document.body, "pointerdown", 10, 10);
+    const worker = workers[0];
+    await act(async () => {
+      worker.onmessage?.({ data: { requestId: worker.requestId, progress: { phase: "checking", percent: 50 } } } as MessageEvent);
+      worker.onmessage?.({ data: { requestId: worker.requestId, boxes: [], uncertain: false, uncertainIds: [] } } as MessageEvent);
+    });
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
   });
   it("retains a project worker and ignores stale requests after edits, disabling or project changes", async () => {
     const workers: {
@@ -1592,6 +1648,17 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[aria-label='Verbindungsvorschau anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Kollisionswarnung anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Schwebewarnung anzeigen']")).toBeNull();
+  });
+  it("hides diagnostic buttons only while deleting and restores them afterwards", () => {
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
+      toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    const labels = ["Verbindungen anzeigen", "Kollisionswarnung anzeigen", "Schwebewarnung anzeigen"];
+    act(() => root.render(<BuilderCanvas {...props} />));
+    for (const label of labels) expect(element.querySelector(`[aria-label='${label}']`)).not.toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} toolMode="delete" />));
+    for (const label of labels) expect(element.querySelector(`[aria-label='${label}']`)).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} />));
+    for (const label of labels) expect(element.querySelector(`[aria-label='${label}']`)).not.toBeNull();
   });
   it("hides construction controls in view-only mode", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
@@ -2366,6 +2433,7 @@ describe("frame-coalesced drag transactions", () => {
     });
   }
   it("drags a selected secondary member and reports one shared group offset", () => {
+    const overlayDraw = vi.spyOn(ConnectionOverlay.prototype, "draw");
     const bricks: Brick[] = [
       { id: "group-primary", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 35 },
       { id: "group-secondary", type: "brick-1x2", color: "#B40000", x: 8, y: 0, z: 0, rotation: 90 },
@@ -2377,11 +2445,7 @@ describe("frame-coalesced drag transactions", () => {
     act(() => root.render(<BuilderCanvas {...props} />));
     host = element.querySelector("[data-testid='canvas-3d']")!;
     flushFrame();
-    const outlinedIds: string[] = [];
-    observed.scene3d!.traverse(object => {
-      if (object.userData.isSelectionOutline) outlinedIds.push(object.userData.selectionId);
-    });
-    expect(outlinedIds.sort()).toEqual(bricks.map(brick => brick.id).sort());
+    expect([...overlayDraw.mock.contexts.at(-1)!.selection].sort()).toEqual(bricks.map(brick => brick.id).sort());
     observed.camera!.updateMatrixWorld(true);
     const project = (point: Vector3) => {
       const projected = point.project(observed.camera!);
@@ -2421,6 +2485,7 @@ describe("frame-coalesced drag transactions", () => {
     expect(GESTURE_GUIDE_SECTIONS.flatMap(section => section.gestures).some(line => line.title === title)).toBe(true);
   }
   it("outlines every selected imported part in the WebGL scene", async () => {
+    const outlines = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
     observed.webglEnabled = true;
     const model = engineFixture(2, 3), selectedIds = model.instances.slice(0, 2).map(instance => instance.id);
     const props = { projectId: "multi-selected-import", bricks: [], imported: model,
@@ -2433,11 +2498,8 @@ describe("frame-coalesced drag transactions", () => {
       await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
     });
     flushFrame();
-    const outlinedIds: string[] = [];
-    observed.scene3d!.traverse(object => {
-      if (typeof object.userData.selectionId === "string") outlinedIds.push(object.userData.selectionId);
-    });
-    expect(outlinedIds.sort()).toEqual(selectedIds.sort());
+    expect(outlines.mock.calls.filter(call => call[5] === "#e45e32")).toHaveLength(2);
+    expect(outlines.mock.calls.every(call => call[2].geometry.length > 0)).toBe(true);
   });
   it("selects a part after a short, stationary tap in view mode", async () => {
     const { props, point, model } = await mount("view");

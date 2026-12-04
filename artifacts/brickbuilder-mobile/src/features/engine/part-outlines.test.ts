@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Box3, Matrix4, PerspectiveCamera, Vector3 } from "three";
+import { OUTLINE_TRIANGLE_BUDGET, PartOutlines, type OutlinePart } from "./part-outlines";
+
+const positions = new Float32Array([
+  0, 0, 0, 2, 0, 0, 2, 1, 0,
+  0, 0, 0, 2, 1, 0, 1, 1, 0,
+  0, 0, 0, 1, 1, 0, 1, 2, 0,
+  0, 0, 0, 1, 2, 0, 0, 2, 0,
+]);
+function context() {
+  const filters: string[] = [], operations: string[] = [];
+  let filter = "none";
+  return {
+    clearRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+    closePath: vi.fn(), fill: vi.fn(), drawImage: vi.fn(), filters, operations,
+    get filter() { return filter; },
+    set filter(value: string) { filters.push(value); filter = value; },
+    set globalCompositeOperation(value: string) { operations.push(value); },
+  };
+}
+let canvases: { canvas: HTMLCanvasElement; context: ReturnType<typeof context> }[];
+beforeEach(() => {
+  canvases = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function(this: HTMLCanvasElement) {
+    let record = canvases.find(record => record.canvas === this);
+    if (!record) { record = { canvas: this, context: context() }; canvases.push(record); }
+    return record.context as unknown as CanvasRenderingContext2D;
+  } as HTMLCanvasElement["getContext"]);
+});
+afterEach(() => vi.restoreAllMocks());
+const camera = () => {
+  const camera = new PerspectiveCamera(60, 1, .1, 100);
+  camera.position.set(1, 1, 6); camera.lookAt(1, 1, 0); camera.updateMatrixWorld(true);
+  return camera;
+};
+const part = (matrix = new Matrix4()): OutlinePart => ({
+  bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)).applyMatrix4(matrix),
+  geometry: [{ positions, matrix }],
+});
+describe("actual part silhouettes", () => {
+  it("traces a concave shape from its triangles, not its enclosing rectangle", () => {
+    const target = context(), outlines = new PartOutlines();
+    outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#00b8d9");
+    const mask = canvases[0];
+    expect(mask.context.moveTo).toHaveBeenCalledTimes(4);
+    expect(mask.context.lineTo).toHaveBeenCalledTimes(8);
+    expect(mask.context.fill).toHaveBeenCalledOnce();
+    // The inward corner lies inside the crop, not on its enclosing rectangle.
+    const lines = mask.context.lineTo.mock.calls as number[][];
+    expect(lines.some(([x, y]) => x > 10 && y > 10 && x < mask.canvas.width - 10 && y < mask.canvas.height - 10)).toBe(true);
+    expect(canvases[1].context.filters.some(filter => filter.includes("#00b8d9"))).toBe(true);
+    expect(canvases[1].context.operations).toContain("destination-out");
+    expect(target.drawImage).toHaveBeenCalledOnce();
+    outlines.dispose();
+    expect(canvases.every(record => record.canvas.width === 1 && record.canvas.height === 1)).toBe(true);
+  });
+  it("preserves source buffers and traces indexed, reflected, rotated geometry", () => {
+    const target = context(), outlines = new PartOutlines();
+    const source = positions.slice();
+    const matrix = new Matrix4().makeRotationZ(.4).multiply(new Matrix4().makeScale(-1, 1, 1));
+    const entry = part(matrix);
+    entry.geometry[0].indices = Uint16Array.from({ length: 12 }, (_, i) => i);
+    outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), entry, 200, 200, "#e87918");
+    expect(target.drawImage).toHaveBeenCalledOnce();
+    expect(positions).toEqual(source);
+    expect(canvases[1].context.filters.some(filter => filter.includes("#e87918"))).toBe(true);
+    outlines.dispose();
+  });
+  it("clips a near-plane crossing and never projects non-finite coordinates", () => {
+    const target = context(), outlines = new PartOutlines();
+    const entry: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 5.99)),
+      geometry: [{ matrix: new Matrix4(), positions: new Float32Array([0, 0, 0, 2, 0, 0, 1, 2, 5.99]) }],
+    };
+    outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), entry, 200, 200, "#c52236");
+    expect(target.drawImage).toHaveBeenCalledOnce();
+    for (const record of canvases) {
+      expect([...record.context.moveTo.mock.calls, ...record.context.lineTo.mock.calls].flat().every(Number.isFinite)).toBe(true);
+    }
+    outlines.dispose();
+  });
+  it("skips parts behind the camera without rectangular fallback markers", () => {
+    const target = context(), outlines = new PartOutlines();
+    outlines.draw(target as unknown as CanvasRenderingContext2D, camera(),
+      part(new Matrix4().makeTranslation(0, 0, 30)), 200, 200, "#c52236");
+    expect(target.drawImage).not.toHaveBeenCalled();
+    outlines.dispose();
+  });
+  it("reuses two cropped canvases across repeated colors and occurrences", () => {
+    const target = context(), outlines = new PartOutlines();
+    for (const color of ["#c52236", "#e87918", "#00b8d9"]) {
+      outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, color);
+    }
+    expect(canvases).toHaveLength(2);
+    expect(canvases[0].canvas.width).toBeLessThan(200);
+    expect(target.drawImage).toHaveBeenCalledTimes(3);
+    outlines.dispose();
+  });
+  it("requests fallback before allocating an oversized part mask or exceeding the triangle budget", () => {
+    const target = context(), outlines = new PartOutlines(() => 0);
+    outlines.beginFrame();
+    const oversized = part();
+    oversized.geometry[0].positions = new Float32Array((OUTLINE_TRIANGLE_BUDGET + 1) * 9);
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), oversized, 200, 200, "#fff")).toBe(false);
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 6000, 6000, "#fff")).toBe(false);
+    expect(canvases).toHaveLength(0);
+    expect(target.drawImage).not.toHaveBeenCalled();
+    outlines.dispose();
+  });
+  it("requests fallback when the frame deadline is reached and recovers on a fresh frame", () => {
+    let time = 0;
+    const target = context(), outlines = new PartOutlines(() => time);
+    outlines.beginFrame(); time = 17;
+    expect(outlines.canDraw()).toBe(false);
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(false);
+    outlines.beginFrame();
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(true);
+    outlines.dispose();
+  });
+  it("requests fallback when the browser ignores canvas filters", () => {
+    const outlines = new PartOutlines();
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      ...context(), get filter() { return "none"; }, set filter(_value: string) {},
+    } as unknown as CanvasRenderingContext2D);
+    expect(outlines.draw(context() as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(false);
+    outlines.dispose();
+  });
+});

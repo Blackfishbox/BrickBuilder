@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe.each(contactTransforms)("licensed ordinary connections (%s)", transform => {
   it.each(stackParts.flatMap(bottom => stackParts.map(top => [bottom, top])))(
-    "keeps %s/%s contact uncertain, but detects body penetration", async (bottom, top) => {
+    "certifies %s/%s clearance, but detects body penetration", async (bottom, top) => {
       const baseline = contactStack(bottom, top, "straight");
       const expectedContacts = activeConnections(baseline, baseline.instances[1].id).length;
       const legal = contactStack(bottom, top, transform);
@@ -37,11 +37,13 @@ describe.each(contactTransforms)("licensed ordinary connections (%s)", transform
           .intersectsBox(localPartBounds(model, b.reference).clone().applyMatrix4(worldMatrix(b.matrix)))).toBe(true);
       }
       for (let warm = 0; warm < 2; warm++) {
-        expect(query(legal)).toBe("unknown"); // Open LDraw surfaces do not certify clearance.
-        expect(query(nearContact)).toBe("unknown");
+        expect(query(legal)).toBe("clear");
+        expect(query(nearContact)).toBe("clear");
         expect(query(penetrating)).toBe("overlap");
       }
-      expect(keys(await collisionWarnings([], legal, signal()))).toEqual([]);
+      const clear = await collisionWarnings([], legal, signal());
+      expect(keys(clear)).toEqual([]);
+      expect(clear.uncertainIds).toEqual([]);
       const warnings = await collisionWarnings([], penetrating, signal());
       expect(keys(warnings)).toEqual(ids(penetrating));
       expect(warnings.uncertain).toBe(false);
@@ -115,7 +117,9 @@ it("agrees through snapshots and the actual persistent worker for contact, penet
   }
   for (const transform of contactTransforms) for (const bottom of stackParts) for (const top of stackParts) {
     const legal = contactStack(bottom, top, transform);
-    expect((await ask(legal)).boxes).toEqual([]);
+    const certified = await ask(legal);
+    expect(certified.boxes).toEqual([]);
+    expect(certified.uncertainIds).toEqual([]);
     expect((await ask(legal)).boxes).toEqual([]); // Warm snapshot/pair cache.
     expect((await ask(contactStack(bottom, top, transform, .02))).boxes).toEqual([]);
     expect((await ask(contactStack(bottom, top, transform, .5))).boxes).toHaveLength(2);
