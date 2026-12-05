@@ -654,7 +654,11 @@ export function BuilderCanvas({
         throw new ViewExportError("unavailable");
       }
       const roots = [brickRootRef.current, importedRootRef.current].filter((root): root is Group => root !== null);
-      return renderView(roots, camera, format, options);
+      const area = constructionAreaRef.current;
+      return renderView(roots, camera, format, {
+        ...options,
+        photoFloor: { width: area.width, depth: area.depth, centerX: area.centerX, centerZ: area.centerZ, top: -0.03 },
+      });
     };
     viewExporterRef.current = exporter;
     return () => { if (viewExporterRef.current === exporter) viewExporterRef.current = null; };

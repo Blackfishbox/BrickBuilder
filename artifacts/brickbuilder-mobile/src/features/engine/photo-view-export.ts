@@ -1,5 +1,5 @@
 import {
-  Box3, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, Material, Mesh,
+  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, Material, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PCFShadowMap,
   NoToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShadowMaterial, Sprite, SRGBColorSpace,
   UnsignedByteType, Vector3, WebGLRenderer,
@@ -13,6 +13,9 @@ import { addPhotoBevel, configurePhotoBevel, PHOTO_BEVEL_BUDGET } from "./photo-
 import { configurePhotoWear } from "./photo-wear";
 import { separatePhotoParts } from "./photo-parts";
 import { createPhotoBackdrop } from "./photo-backdrop";
+import { photoBackdropHue, photoShowsWholeModel } from "./photo-palette";
+import { createPhotoWoodTextures } from "./photo-table";
+import { constructionArea } from "./construction-floor";
 
 /** Slightly brighter diffuse light keeps the photographed model readable without bleaching the backdrop. */
 export const PHOTO_LIGHTING = {
@@ -171,11 +174,13 @@ export async function renderPhotoView(
   let room: RoomEnvironment | undefined;
   let pmrem: PMREMGenerator | undefined;
   let occlusion: SSAOPass | undefined;
-  let floor: Mesh<PlaneGeometry, ShadowMaterial> | undefined;
+  let floor: Mesh<BufferGeometry, MeshStandardMaterial | ShadowMaterial> | undefined;
+  let wood: Awaited<ReturnType<typeof createPhotoWoodTextures>> | undefined;
   let key: DirectionalLight | undefined;
   let output: HTMLCanvasElement | undefined;
   try {
-    scene.background = backdrop = createPhotoBackdrop();
+    const backdropHue = photoBackdropHue(model);
+    scene.background = backdrop = createPhotoBackdrop(backdropHue);
     const bounds = new Box3();
     model.traverseVisible(object => {
       if (object instanceof Mesh) bounds.expandByObject(object);
@@ -183,6 +188,7 @@ export async function renderPhotoView(
     if (bounds.isEmpty()) throw new ViewExportError("empty");
     const center = bounds.getCenter(new Vector3());
     const extent = Math.max(...bounds.getSize(new Vector3()).toArray(), 0.01);
+    const showTable = photoShowsWholeModel(bounds, camera);
     renderer = new WebGLRenderer({ antialias: true, alpha: false });
     // Three normally only logs shader failures and can still return a blank PNG.
     // Never report a successful photograph if a device cannot compile its shaders.
@@ -222,10 +228,25 @@ export async function renderPhotoView(
     // Three uses scene intensity (not material.envMapIntensity) when the map
     // comes from scene.environment. Keep this fill below the direct light budget.
     scene.environmentIntensity = PHOTO_LIGHTING.environment;
-    floor = new Mesh(new PlaneGeometry(extent * 200, extent * 200),
-      new ShadowMaterial({ opacity: 0.34 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
+    if (showTable) {
+      wood = await createPhotoWoodTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+      checkCancelled();
+    }
+    const tableArea = options.photoFloor ?? { ...constructionArea(bounds), top: bounds.min.y - extent * 0.0002 };
+    const tableThickness = Math.max(0.14, Math.min(tableArea.width, tableArea.depth) * 0.025);
+    floor = new Mesh(wood
+      ? new BoxGeometry(tableArea.width, tableThickness, tableArea.depth)
+      : new PlaneGeometry(extent * 200, extent * 200),
+      wood ? new MeshStandardMaterial({
+        map: wood.color, normalMap: wood.normal, roughnessMap: wood.roughness,
+        roughness: 0.85, metalness: 0, envMapIntensity: 0.15,
+      }) : new ShadowMaterial({ opacity: 0.34 }));
+    if (wood) {
+      floor.position.set(tableArea.centerX, tableArea.top - tableThickness / 2, tableArea.centerZ);
+    } else {
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
+    }
     floor.receiveShadow = true;
     scene.add(floor);
     key = new DirectionalLight(0xfff0de, PHOTO_LIGHTING.key);
@@ -298,9 +319,8 @@ export async function renderPhotoView(
     occlusion.output = SSAOPass.OUTPUT.Blur;
     occlusion.renderToScreen = true;
     renderer.setSize(aoWidth, aoHeight, false);
-    // The transparent shadow catcher must not become an opaque infinite plane
-    // in the AO normal pass: that creates a visible horizon band at the far clip.
-    // Its contact shadow already comes from the accumulated window light.
+    // Keep the infinite tabletop out of the AO normal pass to avoid horizon
+    // bands. Its contact shadow already comes from accumulated window light.
     floor.visible = false;
     const clearSurfaces: Mesh[] = [];
     model.traverseVisible(object => {
@@ -346,6 +366,7 @@ export async function renderPhotoView(
     pmrem?.dispose();
     floor?.geometry.dispose();
     floor?.material.dispose();
+    wood?.dispose();
     dispose();
     backdrop?.dispose();
     renderer?.dispose();

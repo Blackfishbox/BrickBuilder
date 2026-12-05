@@ -9,6 +9,7 @@
 
 # Private uploads and internal agent context are not deployment inputs.
 /attached_assets/
+/generated-artifacts/
 /.agents/
 .env
 .env.*

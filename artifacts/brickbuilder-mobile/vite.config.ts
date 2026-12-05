@@ -84,7 +84,7 @@ export default defineConfig({
           url: `${basePath}${pkg.url}`, revision: pkg.sha256,
         }))],
         navigateFallback: `${basePath}index.html`,
-        globPatterns: ['**/*.{js,css,html,svg,webmanifest,woff2}', 'licenses/connections/**'],
+        globPatterns: ['**/*.{js,css,html,svg,webmanifest,woff2}', '**/photo-oak-*.jpg', 'licenses/connections/**'],
         // Includes the pinned, compressed offline connection hierarchy chunk.
         // No upstream requests or automatic dataset updates are performed.
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
