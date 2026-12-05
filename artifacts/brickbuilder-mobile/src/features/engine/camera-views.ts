@@ -1,0 +1,77 @@
+import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
+
+export type StandardCameraView = "top" | "front" | "side" | "isometric";
+
+export interface CameraAngles {
+  theta: number;
+  phi: number;
+}
+
+export interface CameraAxisEndpoint {
+  axis: "x" | "y" | "z";
+  x: number;
+  y: number;
+  towardCamera: boolean;
+}
+
+const STANDARD_VIEWS: Record<StandardCameraView, CameraAngles> = {
+  // A small offset avoids the singular straight-up lookAt orientation.
+  top: { theta: 0, phi: 0.08 },
+  front: { theta: 0, phi: Math.PI / 2 },
+  side: { theta: Math.PI / 2, phi: Math.PI / 2 },
+  isometric: { theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI },
+};
+
+export function standardCameraAngles(view: StandardCameraView): CameraAngles {
+  return { ...STANDARD_VIEWS[view] };
+}
+
+/** Project the positive world axes into a compact, camera-facing orientation marker. */
+export function cameraAxisEndpoints(
+  theta: number,
+  phi: number,
+  center = 40,
+  radius = 28,
+): CameraAxisEndpoint[] {
+  const right = { x: Math.cos(theta), y: 0, z: -Math.sin(theta) };
+  const up = {
+    x: -Math.cos(phi) * Math.sin(theta),
+    y: Math.sin(phi),
+    z: -Math.cos(phi) * Math.cos(theta),
+  };
+  const towardCamera = {
+    x: Math.sin(phi) * Math.sin(theta),
+    y: Math.cos(phi),
+    z: Math.sin(phi) * Math.cos(theta),
+  };
+  const axes = [
+    { axis: "x" as const, x: 1, y: 0, z: 0 },
+    { axis: "y" as const, x: 0, y: 1, z: 0 },
+    { axis: "z" as const, x: 0, y: 0, z: 1 },
+  ];
+  return axes.map(({ axis, x, y, z }) => ({
+    axis,
+    x: center + (x * right.x + y * right.y + z * right.z) * radius,
+    y: center - (x * up.x + y * up.y + z * up.z) * radius,
+    towardCamera: x * towardCamera.x + y * towardCamera.y + z * towardCamera.z > 0.01,
+  }));
+}
+
+export function updateCameraAxisIndicator(svg: SVGSVGElement | null, theta: number, phi: number): void {
+  if (!svg) return;
+  for (const endpoint of cameraAxisEndpoints(theta, phi)) {
+    const line = svg.querySelector<SVGLineElement>(`[data-axis-line="${endpoint.axis}"]`);
+    const marker = svg.querySelector<SVGCircleElement>(`[data-axis-marker="${endpoint.axis}"]`);
+    const label = svg.querySelector<SVGTextElement>(`[data-axis-label="${endpoint.axis}"]`);
+    line?.setAttribute("x2", String(endpoint.x));
+    line?.setAttribute("y2", String(endpoint.y));
+    marker?.setAttribute("cx", String(endpoint.x));
+    marker?.setAttribute("cy", String(endpoint.y));
+    label?.setAttribute("x", String(endpoint.x));
+    label?.setAttribute("y", String(endpoint.y));
+    const opacity = endpoint.towardCamera ? "1" : "0.48";
+    line?.setAttribute("opacity", opacity);
+    marker?.setAttribute("opacity", opacity);
+    label?.setAttribute("opacity", opacity);
+  }
+}

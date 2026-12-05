@@ -18,10 +18,33 @@
 .plib-recent-part > span:last-child { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plib-recent-part .plib-thumbnail { width: 46px; height: 31px; flex-basis: 31px; border: 0; background: transparent; }
 .plib-recent-part .plib-thumbnail img { width: 46px; height: 31px; }
+.plib-favorites { min-width: 0; }
+.plib-favorites h4 { margin: 0 0 4px; font-size: 11px; color: hsl(var(--muted-foreground)); }
+.plib-favorite-list { display: flex; gap: 6px; overflow-x: auto; list-style: none; margin: 0; padding: 1px 1px 5px; scrollbar-width: thin; }
+.plib-favorite-entry { display: flex; align-items: center; flex: 0 0 190px; min-width: 0; gap: 4px; padding: 3px; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--card)); }
+.plib-favorite-part { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 48px; padding: 2px; border: 0; border-radius: 6px; background: transparent; color: hsl(var(--foreground)); text-align: left; cursor: pointer; }
+.plib-favorite-part:hover, .plib-favorite-part[aria-pressed="true"] { background: hsl(var(--accent)); }
+.plib-favorite-part:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.plib-favorite-part:disabled { opacity: .5; cursor: progress; }
+.plib-favorite-part .plib-thumbnail { width: 52px; height: 40px; flex: 0 0 52px; border: 0; background: transparent; }
+.plib-favorite-part .plib-thumbnail img { width: 52px; height: 40px; }
+.plib-favorite-copy { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.plib-favorite-copy strong { overflow: hidden; color: #30463d; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.plib-favorite-copy span { color: #5d7064; font: 500 9px var(--app-font-mono); }
+.plib-favorite-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid #dcded3; border-radius: 9px; background: #f8f7ef; color: #718276; cursor: pointer; }
+.plib-favorite-toggle:hover, .plib-favorite-toggle.is-favorite { border-color: #d89d49; background: #fff5d9; color: #9c6419; }
+.plib-favorite-toggle.is-favorite svg { fill: currentColor; }
+.plib-favorite-toggle:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2px; }
+.plib-part-actions { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.plib-part-actions .plib-part { flex: 1; min-width: 0; }
+.plib-part-actions .plib-favorite-toggle { flex: 0 0 48px; width: 48px; min-width: 48px; min-height: 48px; }
 @media (orientation: landscape) and (max-height: 560px) {
   .plib-recent { display: flex; align-items: center; gap: 8px; }
   .plib-recent h4 { flex: 0 0 auto; margin: 0; font-size: 10px; }
   .plib-recent-list { min-width: 0; flex: 1; }
+  .plib-favorites { display: flex; align-items: center; gap: 8px; }
+  .plib-favorites h4 { flex: 0 0 auto; margin: 0; font-size: 10px; }
+  .plib-favorite-list { min-width: 0; flex: 1; }
 }
 .plib-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .plib-head h3 { margin: 0; color: #2d443a; font-size: 16px; letter-spacing: -.4px; }
@@ -99,6 +122,9 @@
 .plib-catalog-row small, .plib-catalog-row label { font-size: 11px; color: #5d7064; overflow-wrap: anywhere; }
 .plib-catalog-row label { display: flex; flex-direction: column; gap: 4px; }
 .plib-catalog-row button, .plib-catalog-row select, .plib-catalog-pager button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; width: 100%; min-width: 0; border: 1px solid #b9c8be; border-radius: 8px; background: #f6f5eb; color: #214a42; font-size: 12px; padding: 6px; }
+.plib-catalog-actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.plib-catalog-actions > button:first-child { flex: 1; }
+.plib-catalog-actions .plib-favorite-toggle { flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; }
 .plib-catalog-row button:disabled, .plib-catalog-pager button:disabled { opacity: .5; }
 .plib-catalog-pager { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .plib-catalog-pager span { flex: 0 0 auto; }

@@ -35,6 +35,12 @@ import StorageManager from '@/features/storage/StorageManager';
 import InventoryPanel from '@/features/inventory/InventoryPanel';
 import PrivacyDialog from '@/features/privacy/PrivacyDialog';
 import GestureHelpDialog from '@/features/engine/GestureHelpDialog';
+import GettingStartedTour from '@/features/engine/GettingStartedTour';
+import {
+  GETTING_STARTED_STEPS,
+  readGettingStartedState,
+  writeGettingStartedState,
+} from '@/features/engine/getting-started';
 import { areSoundEffectsEnabled, setSoundEffectsEnabled } from '@/platform/sound-effects';
 import EvidencedColorPicker from '@/features/catalog/EvidencedColorPicker';
 import { resolveColor } from '@/features/formats/colors';
@@ -150,6 +156,15 @@ function App() {
   const [storageOpen, setStorageOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [gestureHelpOpen, setGestureHelpOpen] = useState(false);
+  const [gettingStartedInitialState] = useState(readGettingStartedState);
+  const [welcomeOpen, setWelcomeOpen] = useState(
+    !gettingStartedInitialState.seen && gettingStartedInitialState.step === null,
+  );
+  const [tourStep, setTourStep] = useState<number | null>(gettingStartedInitialState.step);
+  const [pausedTourStep, setPausedTourStep] = useState<number | null>(null);
+  const [tourSelectionModeChosen, setTourSelectionModeChosen] = useState(false);
+  const tourBrickCountRef = useRef(editor.brickCount);
+  const tourBrickCountInitializedRef = useRef(false);
   const [partsTab, setPartsTab] = useState<'ldraw' | 'inventory'>('ldraw');
   const [additionalSelectionIds, setAdditionalSelectionIds] = useState<string[]>([]);
   const [rotationTargetQuery, setRotationTargetQuery] = useState("");
@@ -448,6 +463,70 @@ function App() {
     if (!partsOpen) editor.cancelPartPreparation();
   }, [partsOpen, editor.cancelPartPreparation]);
 
+  const persistTour = (step: number | null) => writeGettingStartedState({ seen: true, step });
+  const advanceTour = () => {
+    if (tourStep === null) return;
+    const nextStep = tourStep + 1;
+    if (nextStep >= GETTING_STARTED_STEPS) {
+      setTourStep(null);
+      setPausedTourStep(null);
+      persistTour(null);
+      return;
+    }
+    if (nextStep === 2) {
+      tourBrickCountRef.current = editor.brickCount;
+      tourBrickCountInitializedRef.current = true;
+    }
+    if (nextStep === 3) setTourSelectionModeChosen(editor.toolMode === "select");
+    setTourStep(nextStep);
+    setPausedTourStep(null);
+    persistTour(nextStep);
+  };
+  const startTour = () => {
+    const step = pausedTourStep ?? 0;
+    setTourStep(step);
+    setPausedTourStep(null);
+    setWelcomeOpen(false);
+    setGestureHelpOpen(false);
+    if (step === 2) {
+      tourBrickCountRef.current = editor.brickCount;
+      tourBrickCountInitializedRef.current = true;
+    }
+    if (step === 3) setTourSelectionModeChosen(editor.toolMode === "select");
+    persistTour(step);
+  };
+  const dismissWelcome = () => {
+    setWelcomeOpen(false);
+    persistTour(null);
+  };
+  const pauseTour = () => {
+    if (tourStep === null) return;
+    setPausedTourStep(tourStep);
+    setTourStep(null);
+    persistTour(tourStep);
+  };
+  const skipTour = () => {
+    setTourStep(null);
+    setPausedTourStep(null);
+    setWelcomeOpen(false);
+    persistTour(null);
+  };
+
+  useEffect(() => {
+    if (editor.isReady && tourStep === 2 && !tourBrickCountInitializedRef.current) {
+      tourBrickCountRef.current = editor.brickCount;
+      tourBrickCountInitializedRef.current = true;
+    }
+  }, [editor.isReady, editor.brickCount, tourStep]);
+  useEffect(() => {
+    if (editor.isReady && tourStep === 2 && tourBrickCountInitializedRef.current &&
+      editor.brickCount > tourBrickCountRef.current) advanceTour();
+  }, [editor.isReady, editor.brickCount, tourStep]);
+  useEffect(() => {
+    if (editor.isReady && welcomeOpen &&
+      (editor.hasSavedProjectsAtStartup || editor.brickCount > 0)) dismissWelcome();
+  }, [editor.isReady, editor.hasSavedProjectsAtStartup, editor.brickCount, welcomeOpen]);
+
   useEffect(() => {
     const onlineHandler = () => setOnline(true);
     const offlineHandler = () => setOnline(false);
@@ -548,6 +627,7 @@ function App() {
       await editor.save();
       setSaveMessage(t("save.saved"));
       window.setTimeout(() => setSaveMessage(''), 2600);
+      if (tourStep === 5) advanceTour();
     } catch {
       setSaveMessage(t("save.failed"));
     }
@@ -584,7 +664,11 @@ function App() {
     window.setTimeout(() => setRestoreMessage(''), 3000);
   };
 
-  const setMode = (mode: ToolMode) => editor.setToolMode(mode);
+  const setMode = (mode: ToolMode) => {
+    editor.setToolMode(mode);
+    if (tourStep === 3) setTourSelectionModeChosen(mode === "select");
+    if (mode === "build" && tourStep === 1) advanceTour();
+  };
   const selectedBrick = BRICKS.find((brick) => brick.type === editor.selectedType) ?? BRICKS[0];
   const selectedColor = COLORS.find(color => color.ldrawCode === editor.selectedColorCode) ??
     COLORS.find((color) => color.value.toLowerCase() === editor.selectedColor.toLowerCase()) ?? { name: t("color.custom"), value: editor.selectedColor, ldrawCode: "" };
@@ -616,6 +700,7 @@ function App() {
             aria-expanded={projectMenu}
             aria-controls="project-menu"
             data-testid="button-project-menu"
+            data-tour-target={tourStep === 6 ? "true" : undefined}
           >
             <CONTROL_SYMBOLS.appLogo size={18} />
             <span className="project-title" data-testid="text-project-name">{displayedProjectName}</span>
@@ -669,7 +754,11 @@ function App() {
               <button type="button" className="popover-action" onClick={() => { setFormatsMode('export'); setFormatsOpen(true); setProjectMenu(false); }} data-testid="button-open-export">
                 <CONTROL_SYMBOLS.exportProject size={20} aria-hidden="true" /> {t("project.export")}
               </button>
-              <button type="button" className="popover-action" onClick={() => { setInstructionsOpen(true); setProjectMenu(false); }} data-testid="button-open-instructions">
+              <button type="button" className="popover-action" onClick={() => {
+                setInstructionsOpen(true);
+                setProjectMenu(false);
+                if (tourStep === 6) advanceTour();
+              }} data-testid="button-open-instructions" data-tour-target={tourStep === 6 ? "true" : undefined}>
                 <CONTROL_SYMBOLS.instructions size={20} aria-hidden="true" /> {t("project.instructions")}
               </button>
               <button type="button" className="popover-action" onClick={() => { setStorageOpen(true); setProjectMenu(false); }} data-testid="button-open-storage">
@@ -785,7 +874,11 @@ function App() {
           <button
             type="button"
             className="theme-toggle gesture-help-toggle"
-            onClick={() => { setGestureHelpOpen(true); setProjectMenu(false); }}
+            onClick={() => {
+              if (tourStep !== null) pauseTour();
+              setGestureHelpOpen(true);
+              setProjectMenu(false);
+            }}
             aria-label={t("gesture.help")}
             title={t("gesture.help")}
             aria-haspopup="dialog"
@@ -799,6 +892,7 @@ function App() {
             onClick={saveProject}
             disabled={editor.isSaving}
             data-testid="button-save"
+            data-tour-target={tourStep === 5 ? "true" : undefined}
           >
             {editor.isSaving ? <LoaderCircle className="spin" size={16} /> : saveMessage === t("save.saved") ? <Check size={16} /> : <CONTROL_SYMBOLS.save size={16} />}
             <span>{editor.isSaving ? t("save.saving") : t("save.action")}</span>
@@ -807,7 +901,10 @@ function App() {
       </header>
 
       <section className="work-area">
-        <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`} aria-label={t("canvas.workspace")}>
+        <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
+          aria-label={t("canvas.workspace")} data-tour-target={
+            tourStep === 2 || tourStep === 4 || tourStep === 3 && tourSelectionModeChosen ? "true" : undefined
+          }>
           <div className="canvas-topline">
             <div className="canvas-context">
               <span className="context-label">{editor.toolMode === 'view' ? t("canvas.view") : t("canvas.buildArea")}</span>
@@ -842,6 +939,7 @@ function App() {
               {!instructionsOpen && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
                 showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen}
+                cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
                 emptyDoubleTapZoomEnabled={!gestureHelpOpen && !projectMenu && !languageMenuOpen && !partsOpen && !colorsOpen &&
                   !formatsOpen && !instructionsOpen && !storageOpen && !privacyOpen && !premiumOpen && !confirmNew &&
                   !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen}
@@ -859,10 +957,14 @@ function App() {
                  placementPreview={editor.placementPreview}
                 toolMode={editor.toolMode}
                 onPlace={editor.place}
-                onSelect={editor.select}
+                onSelect={id => {
+                  editor.select(id);
+                  if (id && tourStep === 3 && tourSelectionModeChosen) advanceTour();
+                }}
                 onInspectPart={id => {
                   setAdditionalSelectionIds([]);
                   editor.select(id, true);
+                  if (tourStep === 3 && tourSelectionModeChosen) advanceTour();
                 }}
                 onToggleSelection={toggleCanvasSelection}
                 onViewPartTap={(id) => {
@@ -875,7 +977,10 @@ function App() {
                   editor.select(id);
                   setTiltControlsOpen(true);
                 }}
-                onMove={editor.move}
+                onMove={(...args) => {
+                  editor.move(...args);
+                  if (tourStep === 4) advanceTour();
+                }}
                 onMoveGroup={editor.moveGroup}
               />}
             </Suspense>
@@ -955,6 +1060,10 @@ function App() {
                   onClick={() => setMode(mode)}
                   aria-pressed={editor.toolMode === mode}
                   data-testid={`button-tool-${mode}`}
+                  data-tour-target={
+                    tourStep === 1 && mode === "build" || tourStep === 3 && mode === "select" && !tourSelectionModeChosen
+                      ? "true" : undefined
+                  }
                 >
                   <Icon size={18} /><span>{label}</span>
                 </button>
@@ -964,7 +1073,8 @@ function App() {
 
           <div className="rail-section parts-section">
             <div className="section-heading"><span>02</span><h2>{t("editor.part")}</h2></div>
-            <button type="button" className="active-piece" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="button-selected-piece">
+            <button type="button" className="active-piece" onClick={(event) => openPartsDrawer(event.currentTarget)}
+              data-testid="button-selected-piece" data-tour-target={tourStep === 0 ? "true" : undefined}>
               {editor.selectedPart && editor.placementPreview?.model
                 ? <PreparedPartThumbnail model={editor.placementPreview.model} partId={editor.selectedPart.ldrawId}
                     color={editor.selectedColor} colorCode={editor.selectedColorCode} />
@@ -1065,8 +1175,8 @@ function App() {
       <nav className="mobile-dock" aria-label={t("editor.workspace")}>
         <button type="button" className="dock-history" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="mobile-button-undo"><CONTROL_SYMBOLS.undo size={19} /></button>
         <button type="button" className={`dock-tool ${editor.toolMode === 'view' ? 'active' : ''}`} onClick={() => setMode('view')} aria-pressed={editor.toolMode === 'view'} data-testid="mobile-button-view"><CONTROL_SYMBOLS.viewMode size={18} /><span>{t("editor.viewMode")}</span></button>
-        <button type="button" className={`dock-tool ${editor.toolMode === 'build' ? 'active' : ''}`} onClick={() => setMode('build')} aria-pressed={editor.toolMode === 'build'} data-testid="mobile-button-build"><CONTROL_SYMBOLS.buildMode size={18} /><span>{t("editor.buildMode")}</span></button>
-        <button type="button" className={`dock-tool ${editor.toolMode === 'select' ? 'active' : ''}`} onClick={() => setMode('select')} aria-pressed={editor.toolMode === 'select'} data-testid="mobile-button-select"><CONTROL_SYMBOLS.selectMode size={18} /><span>{t("editor.selectMode")}</span></button>
+        <button type="button" className={`dock-tool ${editor.toolMode === 'build' ? 'active' : ''}`} onClick={() => setMode('build')} aria-pressed={editor.toolMode === 'build'} data-testid="mobile-button-build" data-tour-target={tourStep === 1 ? "true" : undefined}><CONTROL_SYMBOLS.buildMode size={18} /><span>{t("editor.buildMode")}</span></button>
+        <button type="button" className={`dock-tool ${editor.toolMode === 'select' ? 'active' : ''}`} onClick={() => setMode('select')} aria-pressed={editor.toolMode === 'select'} data-testid="mobile-button-select" data-tour-target={tourStep === 3 && !tourSelectionModeChosen ? "true" : undefined}><CONTROL_SYMBOLS.selectMode size={18} /><span>{t("editor.selectMode")}</span></button>
         <button type="button" className={`dock-tool dock-delete ${editor.toolMode === 'delete' ? 'active' : ''}`} onClick={() => setMode('delete')} aria-pressed={editor.toolMode === 'delete'} data-testid="mobile-button-delete"><CONTROL_SYMBOLS.deleteMode size={17} /><span>{t("editor.deleteMode")}</span></button>
         <button
           type="button"
@@ -1078,7 +1188,7 @@ function App() {
           <span className="dock-color-dot" style={{ '--swatch-color': selectedColor.value } as CSSProperties}><CONTROL_SYMBOLS.colorMode size={13} /></span>
           <span>{t("editor.colorMode")}</span>
         </button>
-        <button type="button" className="dock-parts" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="mobile-button-parts"><CONTROL_SYMBOLS.partsTool size={19} /><span>{t("editor.partsTool")}</span></button>
+        <button type="button" className="dock-parts" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="mobile-button-parts" data-tour-target={tourStep === 0 ? "true" : undefined}><CONTROL_SYMBOLS.partsTool size={19} /><span>{t("editor.partsTool")}</span></button>
         <button type="button" className="dock-history" onClick={editor.redo} disabled={!editor.canRedo || editor.toolMode === 'view'} aria-label={t("history.redo")} data-testid="mobile-button-redo"><CONTROL_SYMBOLS.redo size={19} /></button>
       </nav>
 
@@ -1132,7 +1242,11 @@ function App() {
                 <InventoryPanel
                   document={editor.document}
                   selected={editor.selectedInventory}
-                  onSelect={editor.selectInventoryPart}
+                  onSelect={async choice => {
+                    const success = await editor.selectInventoryPart(choice);
+                    if (success && tourStep === 0) advanceTour();
+                    return success;
+                  }}
                   onSpread={editor.spreadInventoryParts}
                   onReplace={editor.replacePartsInventory}
                   onSelected={() => setPartsOpen(false)}
@@ -1150,12 +1264,18 @@ function App() {
                   selectionError={editor.partError}
                   onSelect={async part => {
                     const success = await editor.selectLibraryPart(part);
-                    if (success) setPartsOpen(false);
+                    if (success) {
+                      setPartsOpen(false);
+                      if (tourStep === 0) advanceTour();
+                    }
                     return success;
                   }}
                   onPlaceQuantity={async (part, quantity) => {
                     const success = await editor.placeLibraryQuantity(part, quantity);
-                    if (success) setPartsOpen(false);
+                    if (success) {
+                      setPartsOpen(false);
+                      if (tourStep === 0) advanceTour();
+                    }
                     return success ? true : undefined;
                   }}
                 />
@@ -1186,7 +1306,14 @@ function App() {
           setPremiumReturnToExport(true); setFormatsOpen(false); setPremiumOpen(true);
         }}
         onClose={() => { setFormatsOpen(false); setExternalImportFile(null); }} onImport={editor.importProject} />}
-      {gestureHelpOpen && <GestureHelpDialog onClose={() => setGestureHelpOpen(false)} />}
+      {(gestureHelpOpen || welcomeOpen && !editor.hasSavedProjectsAtStartup && editor.brickCount === 0) && <GestureHelpDialog
+        onClose={() => setGestureHelpOpen(false)}
+        welcome={welcomeOpen}
+        onStartTour={startTour}
+        onDismissWelcome={dismissWelcome}
+        canResumeTour={pausedTourStep !== null}
+      />}
+      {tourStep !== null && <GettingStartedTour step={tourStep} onPause={pauseTour} onSkip={skipTour} />}
       {instructionsOpen && <Suspense fallback={<div role="status" className="canvas-loading">{t("editor.instructionsLoading")}</div>}>
         <InstructionsPanel document={editor.document} darkMode={theme === 'dark'} onChange={editor.setInstructionPlan} onClose={() => setInstructionsOpen(false)}
           onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart) => {

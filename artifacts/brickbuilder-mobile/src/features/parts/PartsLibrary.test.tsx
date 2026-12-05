@@ -7,8 +7,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { builderDatabase } from "@/storage/database";
 import PartsLibrary from "./PartsLibrary";
 import { readRecentParts } from "./recent-parts";
+import { readFavoriteParts } from "./favorite-parts";
 
 vi.mock("../catalog/CatalogPanel", () => ({ default: () => null }));
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -114,6 +116,66 @@ it("lets the user choose a quantity and place that many local parts", async () =
     await act(async () => button.click());
     expect(place).toHaveBeenCalledWith(expect.objectContaining({ ldrawId: "3001" }), 6);
     expect(readRecentParts()[0].ldrawId).toBe("3001");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("keeps offline favorites after remount and uses accessible English and German labels", async () => {
+  await builderDatabase.open();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    new Response(readFileSync(resolve("public", url.replace(/^.*?parts\//, "parts/")))),
+  ));
+  localStorage.setItem("brickbuilder-favorite-parts", "{damaged");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    localStorage.setItem("brickbuilder-language", "de");
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelector(".plib-part-entry")).not.toBeNull();
+    }, { timeout: 15_000 });
+
+    const entry = host.querySelector<HTMLElement>(".plib-part-entry")!;
+    const ldrawId = entry.dataset.testid!.replace("part-entry-", "");
+    const partName = entry.querySelector(".drawer-piece-copy strong")!.textContent!;
+    const favorite = entry.querySelector<HTMLButtonElement>(`[data-testid="button-favorite-${ldrawId}"]`)!;
+    expect(favorite.getAttribute("aria-label")).toContain("zu Favoriten hinzufügen");
+    await act(async () => favorite.click());
+    expect(readFavoriteParts()).toHaveLength(1);
+    expect(readRecentParts()).toEqual([]);
+
+    const favoritePart = host.querySelector<HTMLButtonElement>(`[data-testid="button-favorite-part-${ldrawId}"]`)!;
+    expect(favoritePart.textContent).toContain(partName);
+    expect(favoritePart.textContent).toContain(ldrawId);
+    expect(favoritePart.querySelector(".plib-thumbnail")).not.toBeNull();
+    expect(host.querySelector(`[data-testid="button-remove-favorite-${ldrawId}"]`)?.getAttribute("aria-label"))
+      .toContain("aus Favoriten entfernen");
+
+    await act(async () => root.render(null));
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    expect(host.querySelector(`[data-testid="button-favorite-part-${ldrawId}"]`)).not.toBeNull();
+
+    localStorage.setItem("brickbuilder-language", "en");
+    await act(async () => root.render(null));
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelector(".plib-part-entry")).not.toBeNull();
+    });
+    const remove = host.querySelector<HTMLButtonElement>(`[data-testid="button-remove-favorite-${ldrawId}"]`)!;
+    expect(remove.getAttribute("aria-label")).toContain("from favorites");
+    await act(async () => remove.click());
+    expect(readFavoriteParts()).toEqual([]);
+
+    const englishEntry = host.querySelector<HTMLElement>(".plib-part-entry")!;
+    const englishId = englishEntry.dataset.testid!.replace("part-entry-", "");
+    expect(englishEntry.querySelector<HTMLButtonElement>(`[data-testid="button-favorite-${englishId}"]`)
+      ?.getAttribute("aria-label")).toContain("to favorites");
+    expect(host.querySelector('[data-testid="favorite-parts"]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     host.remove();

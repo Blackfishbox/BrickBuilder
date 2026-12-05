@@ -49,6 +49,14 @@ and models with negative original LDraw coordinates.
 5. Open **Steine**, choose a library part, and tap the construction surface to
    place the resolved LDraw geometry in the active color.
 
+## Standard camera views
+
+The compass control appears only in **Ansicht** mode. Open it to use the top,
+front, side or isometric view, or tap the X/Y/Z axis indicator to align the
+camera. The camera-view panel can be moved by its drag handle, like the fine
+positioning panel. Changing a standard view changes only the camera direction;
+it preserves the current target and zoom and does not modify model geometry.
+
 Hardware-accelerated views raycast the original instance IDs. The reduced
 software compatibility view picks the actual sampled triangles and highlights
 the selected part's visible triangles. Software detail reduction remains

@@ -21,7 +21,8 @@ with offline worker processing, directional evidence and explicit unknowns.
 - Interactive Three.js scene with baseplate, grid, half-unit snapping and
   licensed LDraw geometry. Previously saved procedural bricks remain editable.
 - Place, select, drag, rotate, delete, undo and redo.
-- One-finger camera rotation; two-finger zoom, rotation and panning.
+- One-finger camera rotation; two-finger zoom, rotation and panning; movable
+  standard top, front, side and isometric views in view mode.
 - InstancedMesh grouping by type/color in WebGL2 mode.
 - 2D Canvas projection fallback when WebGL2 is unavailable.
 - Local IndexedDB projects, autosave, recovery and project switching.

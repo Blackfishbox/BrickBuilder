@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import {
   Cloud,
   CircleHelp,
+  Compass,
   Eye,
   FileDown,
   FilePlus2,
@@ -83,6 +84,7 @@ export const CONTROL_SYMBOLS = {
   partsTool: Plus,
   connections: Link2,
   fitModel: LocateFixed,
+  cameraViews: Compass,
   collisions: TriangleAlert,
   floatingParts: Cloud,
   height: HeightArrows,

@@ -7,19 +7,65 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
 import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "./gesture-guide";
+import TourLanguageChoice from "./TourLanguageChoice";
 
-export default function GestureHelpDialog({ onClose }: { onClose(): void }) {
+export default function GestureHelpDialog({
+  onClose,
+  welcome = false,
+  onStartTour = () => {},
+  onDismissWelcome = () => {},
+  canResumeTour = false,
+}: {
+  onClose(): void;
+  welcome?: boolean;
+  onStartTour?(): void;
+  onDismissWelcome?(): void;
+  canResumeTour?: boolean;
+}) {
   const { t } = useI18n();
 
+  const close = () => {
+    if (welcome) onDismissWelcome();
+    onClose();
+  };
+
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="gesture-guide-dialog" scrollable={false} data-testid="dialog-gesture-help">
-        <div className="gesture-guide-scroll-area">
+        {welcome ? (
+          <div className="getting-started-welcome">
+            <DialogHeader className="gesture-guide-header">
+              <DialogTitle className="gesture-guide-title">{t("gettingStarted.welcome.title")}</DialogTitle>
+              <DialogDescription className="gesture-guide-intro">{t("gettingStarted.welcome.description")}</DialogDescription>
+            </DialogHeader>
+            <div className="getting-started-language-row">
+              <span>{t("gettingStarted.languageLabel")}</span>
+              <TourLanguageChoice />
+            </div>
+            <div className="getting-started-welcome-actions">
+              <button type="button" className="getting-started-primary" onClick={onStartTour} data-testid="button-tour-start">
+                {t("gettingStarted.start")}
+              </button>
+              <button type="button" onClick={() => { onDismissWelcome(); onClose(); }} data-testid="button-tour-not-now">
+                {t("gettingStarted.notNow")}
+              </button>
+            </div>
+          </div>
+        ) : <div className="gesture-guide-scroll-area">
           <DialogHeader className="gesture-guide-header">
             <DialogTitle className="gesture-guide-title">{t("gesture.title")}</DialogTitle>
             <DialogDescription className="gesture-guide-intro">{t("gesture.intro")}</DialogDescription>
           </DialogHeader>
           <div className="gesture-guide-sections">
+            <div className="getting-started-guide-card" data-testid="getting-started-guide-entry">
+              <div>
+                <strong>{t("gettingStarted.title")}</strong>
+                <p>{t(canResumeTour ? "gettingStarted.resumeDescription" : "gettingStarted.guideDescription")}</p>
+              </div>
+              <button type="button" className="getting-started-primary" onClick={onStartTour} data-testid="button-tour-start">
+                {t(canResumeTour ? "gettingStarted.resume" : "gettingStarted.start")}
+              </button>
+            </div>
             <section aria-labelledby="help-mode-overview">
               <h3 id="help-mode-overview">{t("help.section.modes")}</h3>
               <div className="gesture-guide-modes">
@@ -62,7 +108,7 @@ export default function GestureHelpDialog({ onClose }: { onClose(): void }) {
               </section>
             ))}
           </div>
-        </div>
+        </div>}
       </DialogContent>
     </Dialog>
   );

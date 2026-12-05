@@ -19,6 +19,8 @@ const mapped: CatalogSearchResult = {
 };
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.clear();
+  localStorage.setItem("brickbuilder-language", "de");
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unexpected geometry download"); }));
   search.mockReset();
   host = document.createElement("div");
@@ -66,6 +68,29 @@ it("offers a quantity placement control for searchable catalog parts", async () 
     await Promise.resolve();
   });
   expect(place).toHaveBeenCalledWith(expect.objectContaining({ ldrawId: "99999", brickLinkId: "cone-bl" }), 3);
+});
+
+it("lets a user favorite a selected catalog mapping with an accessible label", async () => {
+  localStorage.setItem("brickbuilder-language", "en");
+  const toggle = vi.fn();
+  search.mockResolvedValue({ results: [mapped], total: 1 });
+  await act(async () => root!.render(<CatalogPartSearch query="cone" category="" installedIds={new Set()}
+    color="#B40000" colorCode="4" loading={false} onSelect={vi.fn()}
+    favoriteIds={new Set()} onToggleFavorite={toggle} />));
+  await settle(() => expect(host.querySelector('[data-testid="button-catalog-favorite-rb-cone"]')).not.toBeNull());
+  const add = host.querySelector<HTMLButtonElement>('[data-testid="button-catalog-favorite-rb-cone"]')!;
+  expect(add.getAttribute("aria-label")).toContain("to favorites");
+  await act(async () => add.click());
+  expect(toggle).toHaveBeenCalledWith(expect.objectContaining({
+    ldrawId: "99999", name: mapped.name, packageId: "catalog",
+  }));
+
+  await act(async () => root!.render(<CatalogPartSearch query="cone" category="" installedIds={new Set()}
+    color="#B40000" colorCode="4" loading={false} onSelect={vi.fn()}
+    favoriteIds={new Set(["99999"])} onToggleFavorite={toggle} />));
+  const remove = host.querySelector<HTMLButtonElement>('[data-testid="button-catalog-favorite-rb-cone"]')!;
+  expect(remove.getAttribute("aria-label")).toContain("from favorites");
+  expect(remove.getAttribute("aria-pressed")).toBe("true");
 });
 
 it("hides unusable records, rejects output-only IDs and requires an explicit ambiguous choice", async () => {

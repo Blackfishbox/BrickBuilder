@@ -4,6 +4,7 @@ import { searchBuildingCatalog, type CatalogSearchResult } from "../catalog/clie
 import InventoryThumbnail from "../inventory/InventoryThumbnail";
 import type { LibraryPart } from "./types";
 import PartPlacementControl from "./PartPlacementControl";
+import FavoritePartButton from "./FavoritePartButton";
 import { incomingLDrawIds } from "../catalog/ldraw-identity";
 import { useI18n } from "@/i18n/I18nProvider";
 export { incomingLDrawIds } from "../catalog/ldraw-identity";
@@ -11,11 +12,13 @@ export { incomingLDrawIds } from "../catalog/ldraw-identity";
 type Props = {
   query: string; category: string; installedIds: ReadonlySet<string>;
   color: string; colorCode: string; loading: boolean; selectionError?: string | null;
+  favoriteIds?: ReadonlySet<string>;
+  onToggleFavorite?(part: LibraryPart): void;
   onSelect(part: LibraryPart): void | boolean | Promise<void | boolean>;
   onPlaceQuantity?(part: LibraryPart, quantity: number): void | boolean | Promise<void | boolean>;
 };
 
-export default function CatalogPartSearch({ query, category, installedIds, color, colorCode, loading, selectionError, onSelect, onPlaceQuantity }: Props) {
+export default function CatalogPartSearch({ query, category, installedIds, color, colorCode, loading, selectionError, favoriteIds = new Set(), onToggleFavorite, onSelect, onPlaceQuantity }: Props) {
   const { t } = useI18n();
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
@@ -86,14 +89,18 @@ export default function CatalogPartSearch({ query, category, installedIds, color
                 {ids.map(id => <option key={id} value={id}>{id}{installedIds.has(id) ? ` · ${t("catalog.offlineInstalled")}` : ""}</option>)}
               </select>
             </label>}
-            <button type="button" disabled={loading || !chosen || Boolean(selection?.id === row.id && selection.pending)} data-testid={`button-catalog-build-${row.id}`}
-              onClick={() => void select({
-                id: `catalog:${row.id}:${chosen}`, packageId: "catalog", ldrawId: chosen,
-                file: `parts/${chosen}.dat`, name: row.name, category: category || t("catalog.full"), keywords: [],
-                ...(brickLinkIds.length === 1 ? { brickLinkId: brickLinkIds[0] } : {}),
-              }, row.id)}>
-              {!local && <Download size={15} />}{local ? t("catalog.build") : t("catalog.verifyBuild")}
-            </button>
+            <div className="plib-catalog-actions">
+              <button type="button" disabled={loading || !chosen || Boolean(selection?.id === row.id && selection.pending)} data-testid={`button-catalog-build-${row.id}`}
+                onClick={() => void select({
+                  id: `catalog:${row.id}:${chosen}`, packageId: "catalog", ldrawId: chosen,
+                  file: `parts/${chosen}.dat`, name: row.name, category: category || t("catalog.full"), keywords: [],
+                  ...(brickLinkIds.length === 1 ? { brickLinkId: brickLinkIds[0] } : {}),
+                }, row.id)}>
+                {!local && <Download size={15} />}{local ? t("catalog.build") : t("catalog.verifyBuild")}
+              </button>
+              {part && onToggleFavorite && <FavoritePartButton part={part} favorite={favoriteIds.has(part.ldrawId)}
+                onToggle={onToggleFavorite} testId={`button-catalog-favorite-${row.id}`} />}
+            </div>
             {part && onPlaceQuantity && (
               <PartPlacementControl part={part} disabled={loading || Boolean(selection?.pending)} onPlace={onPlaceQuantity} />
             )}

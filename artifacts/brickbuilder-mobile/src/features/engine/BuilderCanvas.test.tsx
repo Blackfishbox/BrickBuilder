@@ -16,6 +16,7 @@ import { instanceIndex } from "./instance-index";
 import { compilePart, worldMatrix } from "./ldraw-geometry";
 import * as importedScenes from "./imported-scene";
 import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
+import { cameraAxisEndpoints } from "./camera-views";
 import * as snapping from "../connections/engine";
 import type { Contact } from "../connections/types";
 import { readFileSync } from "node:fs";
@@ -3388,5 +3389,109 @@ describe("fitBoundsToView", () => {
     expect(observed.cameraPose!.target[0]).toBeCloseTo(20);
     expect(observed.cameraPose!.target[1]).toBeCloseTo(0.7);
     expect(groupDistance).toBeGreaterThan(observed.cameraPose!.distance);
+  });
+});
+
+describe("camera view controls", () => {
+  it("changes only the camera direction and keeps zoom, target, and model geometry", async () => {
+    const brick: Brick = {
+      id: "camera-view-brick", type: "brick-2x4", color: "#B40000", x: 4, y: 0, z: -3, rotation: 27,
+      tiltX: 12, tiltZ: -8,
+    };
+    const originalBrick = { ...brick };
+    const onMove = vi.fn(), onPlace = vi.fn(), onSelect = vi.fn();
+    const props = {
+      projectId: "camera-views", bricks: [brick], selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+      onMove, onPlace, onSelect,
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    await act(async () => {
+      await vi.waitFor(() => expect(element.querySelector('[data-testid="button-camera-views-toggle"]')).not.toBeNull());
+    });
+    const viewsToggle = element.querySelector<HTMLButtonElement>('[data-testid="button-camera-views-toggle"]')!;
+    expect(element.querySelector('[data-testid="button-camera-view-top"]')?.closest(".camera-view-panel")?.hasAttribute("hidden")).toBe(true);
+    act(() => viewsToggle.click());
+    expect(element.querySelector('[data-testid="button-camera-view-top"]')).not.toBeNull();
+    flushFrame();
+
+    wheel(120);
+    flushFrame();
+    const initialTarget = observed.cameraPose!.target;
+    const initialDistance = observed.cameraPose!.distance;
+    expect(initialDistance).toBeGreaterThan(17);
+
+    for (const [view, expectedTheta, expectedPhi] of [
+      ["top", 0, 0.08],
+      ["front", 0, Math.PI / 2],
+      ["side", Math.PI / 2, Math.PI / 2],
+      ["isometric", DEFAULT_INSTRUCTION_THETA, DEFAULT_INSTRUCTION_PHI],
+    ] as const) {
+      const button = element.querySelector<HTMLButtonElement>(`[data-testid="button-camera-view-${view}"]`)!;
+      expect(button.getAttribute("aria-label")).toBeTruthy();
+      act(() => button.click());
+      flushFrame();
+      expect(observed.cameraPose!.target).toEqual(initialTarget);
+      expect(observed.cameraPose!.distance).toBeCloseTo(initialDistance);
+      const position = observed.camera!.position;
+      const target = new Vector3(...initialTarget);
+      const offset = position.clone().sub(target);
+      expect(Math.atan2(offset.x, offset.z)).toBeCloseTo(expectedTheta);
+      expect(Math.acos(offset.y / offset.length())).toBeCloseTo(expectedPhi);
+      const expectedAxisX = cameraAxisEndpoints(expectedTheta, expectedPhi).find(axis => axis.axis === "x")!;
+      expect(Number(element.querySelector(`[data-axis-line="x"]`)?.getAttribute("x2"))).toBeCloseTo(expectedAxisX.x);
+    }
+
+    const frontAxis = element.querySelector<SVGGElement>('[data-camera-axis-control="z"]')!;
+    expect(frontAxis.getAttribute("role")).toBe("button");
+    expect(frontAxis.getAttribute("aria-label")).toBe("Ansicht von vorne");
+    act(() => frontAxis.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    flushFrame();
+    expect(Math.atan2(observed.camera!.position.x - initialTarget[0],
+      observed.camera!.position.z - initialTarget[2])).toBeCloseTo(0);
+    expect(observed.cameraPose!.distance).toBeCloseTo(initialDistance);
+
+    const topButton = element.querySelector<HTMLButtonElement>('[data-testid="button-camera-view-top"]')!;
+    act(() => topButton.click());
+    wheel(-100);
+    flushFrame();
+    const zoomedOffset = observed.camera!.position.clone().sub(new Vector3(...observed.cameraPose!.target));
+    expect(Math.acos(zoomedOffset.y / zoomedOffset.length())).toBeCloseTo(0.08);
+
+    // App menus hide some canvas controls while open; they must not reset the view.
+    const beforeMenu = observed.camera!.position.clone();
+    act(() => root.render(<BuilderCanvas {...props} showConstructionControls={false} />));
+    expect(element.querySelector('[data-testid="camera-view-controls"]')).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} showConstructionControls />));
+    expect(observed.camera!.position.distanceTo(beforeMenu)).toBeLessThan(1e-8);
+    expect(brick).toEqual(originalBrick);
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onPlace).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("only shows standard views in view mode and provides a draggable menu", async () => {
+    const props = {
+      projectId: "camera-view-menu", bricks: [], selectedId: null,
+      selectedType: "brick-2x2" as const, selectedColor: "#B40000",
+      toolMode: "select" as const, onMove: vi.fn(), onPlace: vi.fn(), onSelect: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    await act(async () => { await vi.waitFor(() => expect(element.querySelector('[data-testid="canvas-3d"]')).not.toBeNull()); });
+    expect(element.querySelector('[data-testid="button-camera-views-toggle"]')).toBeNull();
+    expect(element.querySelector('[data-testid="button-camera-view-top"]')).toBeNull();
+
+    act(() => root.render(<BuilderCanvas {...props} toolMode="view" />));
+    const toggle = element.querySelector<HTMLButtonElement>('[data-testid="button-camera-views-toggle"]')!;
+    expect(toggle).not.toBeNull();
+    act(() => toggle.click());
+    expect(element.querySelector('[data-testid="button-move-camera-view-panel"]')).not.toBeNull();
+    expect(element.querySelector('[data-testid="button-camera-view-top"]')).not.toBeNull();
+
+    act(() => root.render(<BuilderCanvas {...props} toolMode="select" />));
+    expect(element.querySelector('[data-testid="button-camera-views-toggle"]')).toBeNull();
+    expect(element.querySelector('[data-testid="button-camera-view-top"]')).toBeNull();
   });
 });

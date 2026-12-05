@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { renderView, ViewExportError, type ViewExporter } from "./view-export";
 import { type CollisionProgress } from "./collision-warning";
 import { createCollisionChecker } from "./collision-checker";
@@ -87,6 +87,11 @@ import {
   EMPTY_DOUBLE_TAP_ZOOM_MODES,
 } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
+import {
+  standardCameraAngles,
+  updateCameraAxisIndicator,
+  type StandardCameraView,
+} from "./camera-views";
 import { startAssemblyAnimation, type AssemblyAnimationPart } from "./assembly-animation";
 import {
   MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
@@ -98,6 +103,7 @@ import {
 interface BuilderCanvasProps {
   viewExporterRef?: MutableRefObject<ViewExporter | null>;
   showConstructionControls?: boolean;
+  cameraControlsOffset?: number;
   emptyDoubleTapZoomEnabled?: boolean;
   darkMode?: boolean;
   /** Cycled edge treatment in the interactive 3D viewport. */
@@ -547,6 +553,7 @@ function softwareWarning(scene: SoftwareScene, locale: "en" | "de", t: ReturnTyp
 export function BuilderCanvas({
   viewExporterRef,
   showConstructionControls = true,
+  cameraControlsOffset,
   emptyDoubleTapZoomEnabled = true,
   darkMode = false,
   muteModelLoadSound = false,
@@ -579,11 +586,14 @@ export function BuilderCanvas({
   onMoveGroup,
 }: BuilderCanvasProps) {
   const { locale, t } = useI18n();
+  const cameraViewsPanelId = `camera-views-panel-${useId().replace(/:/g, "")}`;
+  const [cameraViewsOpen, setCameraViewsOpen] = useState(false);
   const localeRef = useRef(locale);
   const translateRef = useRef(t);
   localeRef.current = locale;
   translateRef.current = t;
   const hostRef = useRef<HTMLDivElement>(null);
+  const cameraAxisIndicatorRef = useRef<SVGSVGElement>(null);
   const rotationAnchorMarkerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<Scene | null>(null);
   const cameraRef = useRef<PerspectiveCamera | null>(null);
@@ -645,6 +655,9 @@ export function BuilderCanvas({
       previousPartTapRef.current = null;
     }
   }, [toolMode]);
+  useEffect(() => {
+    if (toolMode !== "view" || !showConstructionControls) setCameraViewsOpen(false);
+  }, [toolMode, showConstructionControls]);
   useEffect(() => {
     if (!viewExporterRef) return;
     const exporter: ViewExporter = async (format, options) => {
@@ -879,6 +892,17 @@ export function BuilderCanvas({
     distance: 17,
     target: new Vector3(0, 0, 0),
   });
+  const alignCameraToView = (view: StandardCameraView) => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    const state = cameraStateRef.current;
+    const angles = standardCameraAngles(view);
+    state.theta = angles.theta;
+    state.phi = angles.phi;
+    makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
+    updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
+    invalidatorRef.current?.();
+  };
   const cameraReferenceRef = useRef({
     distance: 17, target: new Vector3(), theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI,
   });
@@ -1135,6 +1159,7 @@ export function BuilderCanvas({
       cameraState.phi,
       cameraState.distance,
     );
+    updateCameraAxisIndicator(cameraAxisIndicatorRef.current, cameraState.theta, cameraState.phi);
 
     let animationFrame: number | null = null;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1152,6 +1177,7 @@ export function BuilderCanvas({
         // must not accumulate rotations or rebuild thousands of model meshes.
         const state = cameraStateRef.current;
         makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
+        updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
         applyInstructionCameraRotation(camera, state.target, propsRef.current.viewRotation);
         const activeRenderer = rendererRef.current;
         if (!activeRenderer || activeRenderer === failedRenderer) return;
@@ -1782,7 +1808,12 @@ export function BuilderCanvas({
       const camera = cameraRef.current;
       if (!camera) return;
       cameraState.theta = theta;
-      cameraState.phi = Math.max(0.25, Math.min(1.42, phi));
+      // Zoom and two-finger pan pass the current angle through unchanged.
+      // Preserve a deliberate near-top preset unless the user orbits vertically.
+      if (Math.abs(phi - cameraState.phi) >= 1e-9) {
+        const minPhi = cameraState.phi < 0.25 ? 0.08 : 0.25;
+        cameraState.phi = Math.max(minPhi, Math.min(1.42, phi));
+      }
       const maxDistance = Math.max(1500, camera.far / 2);
       cameraState.distance = Math.max(3, Math.min(maxDistance, distance));
       cameraState.target.copy(target);
@@ -1794,6 +1825,7 @@ export function BuilderCanvas({
         cameraState.phi,
         cameraState.distance,
       );
+      updateCameraAxisIndicator(cameraAxisIndicatorRef.current, cameraState.theta, cameraState.phi);
       invalidatorRef.current?.();
     };
 
@@ -1853,7 +1885,8 @@ export function BuilderCanvas({
         : null;
     };
     const onWheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status")) return;
+      if (event.target instanceof Element &&
+        event.target.closest("button, input, select, textarea, .canvas-collision-status, [data-camera-axis-control]")) return;
       event.preventDefault();
       if (!event.deltaY) return;
 
@@ -2638,6 +2671,56 @@ export function BuilderCanvas({
     return { id, number, label: ldrawId.replace(/^(?:parts[\\/])?/i, "").replace(/\.dat$/i, "") };
   });
   return <div ref={hostRef} className="builder-canvas" data-testid="canvas-3d" style={{ position: "relative" }}>
+    {showConstructionControls && toolMode === "view" && <div className={`camera-view-controls${darkMode ? " is-dark" : ""}`}
+      style={{ top: cameraControlsOffset ?? (sceneStatus || renderWarning || compatibilityHint || edgeDetailHint || showStartupSoundPrompt ? 72 : undefined) }}
+      data-testid="camera-view-controls">
+      <button type="button" className={`camera-view-toggle${cameraViewsOpen ? " is-open" : ""}`}
+        aria-expanded={cameraViewsOpen} aria-controls={cameraViewsPanelId}
+        aria-label={t("canvas.cameraViews")} title={t("canvas.cameraViews")}
+        data-testid="button-camera-views-toggle"
+        onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+        onClick={() => setCameraViewsOpen(open => !open)}>
+        <CONTROL_SYMBOLS.cameraViews size={19} aria-hidden="true" />
+      </button>
+      <DraggablePanel className="camera-view-panel" panelId={cameraViewsPanelId}
+        title={t("canvas.cameraViews")} headingClassName="camera-view-heading"
+        handleTestId="button-move-camera-view-panel" portalOnMobile hidden={!cameraViewsOpen}>
+        <div className="camera-view-content">
+          <svg ref={cameraAxisIndicatorRef} className="camera-axis-indicator" viewBox="0 0 80 80"
+            role="img" aria-label={t("canvas.cameraViews")} data-testid="camera-axis-indicator">
+            <circle cx="40" cy="40" r="3" className="camera-axis-origin" />
+            {(["x", "y", "z"] as const).map(axis => <g key={axis} className={`camera-axis-marker axis-${axis}`}
+              role="button" tabIndex={0} data-camera-axis-control={axis}
+              aria-label={t(axis === "x" ? "canvas.viewSide" : axis === "y" ? "canvas.viewTop" : "canvas.viewFront")}
+              onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+              onClick={() => alignCameraToView(axis === "x" ? "side" : axis === "y" ? "top" : "front")}
+              onKeyDown={event => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                alignCameraToView(axis === "x" ? "side" : axis === "y" ? "top" : "front");
+              }}>
+              <line data-axis-line={axis} x1="40" y1="40" x2="40" y2="40" className={`camera-axis-line axis-${axis}`} />
+              <circle data-axis-marker={axis} cx="40" cy="40" r="5" />
+              <text data-axis-label={axis} x="40" y="40" dy="0.35em">{axis.toUpperCase()}</text>
+            </g>)}
+          </svg>
+          <div className="camera-view-buttons" role="group" aria-label={t("canvas.cameraViews")}>
+            {([
+              ["top", "canvas.viewTop", "canvas.viewTopShort"],
+              ["front", "canvas.viewFront", "canvas.viewFrontShort"],
+              ["side", "canvas.viewSide", "canvas.viewSideShort"],
+              ["isometric", "canvas.viewIsometric", "canvas.viewIsometricShort"],
+            ] as const).map(([view, label, shortLabel]) => <button key={view} type="button"
+              className="camera-view-button" aria-label={t(label)} title={t(label)}
+              data-testid={`button-camera-view-${view}`}
+              onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+              onClick={() => alignCameraToView(view)}>
+              {t(shortLabel)}
+            </button>)}
+          </div>
+        </div>
+      </DraggablePanel>
+    </div>}
     <div className="absolute bottom-2 right-2 z-10">
       <button type="button" data-testid="button-fit-model"
         className={`canvas-control-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${

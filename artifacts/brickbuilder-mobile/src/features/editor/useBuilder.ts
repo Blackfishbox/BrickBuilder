@@ -142,6 +142,7 @@ export function useBuilder() {
     setToolModeState(mode);
   }, []);
   const [isReady, setIsReady] = useState(false);
+  const [hasSavedProjectsAtStartup, setHasSavedProjectsAtStartup] = useState(false);
   useEffect(() => {
     if (!isReady || catalog.status !== "ready" || !historyRef.current.document.imported) return;
     const cache = new WeakMap();
@@ -199,6 +200,7 @@ export function useBuilder() {
     try {
       const catalogReady = ensureCatalog().catch(() => undefined);
       const stored = await loadCurrentProject();
+      setHasSavedProjectsAtStartup(!!stored);
       if (stored?.imported) await catalogReady;
       if (stored) {
         replaceDocument(stored.imported ? { ...stored, imported: refreshedCatalogModel(stored.imported) } : stored, true);
@@ -1146,6 +1148,7 @@ export function useBuilder() {
     saveError,
     isReady,
     modelAnalysis,
+    hasSavedProjectsAtStartup,
     setSelectedType,
     setSelectedColor,
     setToolMode,

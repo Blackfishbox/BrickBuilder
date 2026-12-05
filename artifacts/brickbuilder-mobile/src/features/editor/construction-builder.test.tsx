@@ -11,7 +11,7 @@ import { parseLDraw } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { parseInventory } from "../inventory/import";
 import { allocatedCounts } from "../inventory/accounting";
-import { builderDatabase, loadProject } from "@/storage/database";
+import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { brickBounds } from "./brick-transform";
 import { stackingBounds } from "../engine/stacking";
 import { localPartBounds } from "../engine/stacking";
@@ -72,10 +72,28 @@ it("starts new projects in Build with the LDraw 3001 part selected by default", 
     await vi.waitFor(() => expect(editor.isReady).toBe(true));
     await vi.waitFor(() => expect(editor.selectedPart?.ldrawId).toBe("3001"));
   });
+  expect(editor.hasSavedProjectsAtStartup).toBe(false);
   expect(editor.toolMode).toBe("build");
   expect(editor.placementPreview?.part).toEqual(defaultLibraryPart);
   expect(installPackage).toHaveBeenCalledWith("ldraw-bricks", expect.any(AbortSignal));
   expect(searchLocalParts).toHaveBeenCalledWith("3001");
+});
+
+it("recognizes a previously saved project before the empty workspace autosaves", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  const saved = createEmptyDocument("Existing model");
+  await saveProject(saved);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  expect(editor.hasSavedProjectsAtStartup).toBe(true);
+  expect(editor.document.id).toBe(saved.id);
 });
 
 it("does not play the loading sound before the canvas animation starts", async () => {

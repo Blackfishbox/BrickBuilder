@@ -9,6 +9,8 @@ import CatalogPartSearch from "./CatalogPartSearch";
 import PartPlacementControl from "./PartPlacementControl";
 import InventoryThumbnail from "../inventory/InventoryThumbnail";
 import { readRecentParts, rememberRecentPart } from "./recent-parts";
+import { addFavoritePart, readFavoriteParts, removeFavoritePart } from "./favorite-parts";
+import FavoritePartButton from "./FavoritePartButton";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { Locale } from "@/i18n/messages";
 
@@ -62,8 +64,16 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
   const [searchNonce, setSearchNonce] = useState(0);
   const [installedIds, setInstalledIds] = useState<ReadonlySet<string>>(new Set());
   const [recentParts, setRecentParts] = useState(readRecentParts);
+  const [favoriteParts, setFavoriteParts] = useState(readFavoriteParts);
   const [selectionPending, setSelectionPending] = useState(false);
   const [localSelectionError, setLocalSelectionError] = useState("");
+  const favoriteIds = new Set(favoriteParts.map(part => part.ldrawId));
+  const toggleFavorite = (part: LibraryPart) => {
+    const next = favoriteIds.has(part.ldrawId)
+      ? removeFavoritePart(part.ldrawId)
+      : addFavoritePart(part);
+    if (mountedRef.current) setFavoriteParts(next);
+  };
   const remember = (part: LibraryPart) => {
     const recent = rememberRecentPart(part);
     if (mountedRef.current) setRecentParts(recent);
@@ -286,6 +296,25 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
           </li>)}
         </ul>
       </section>}
+      {favoriteParts.length > 0 && <section className="plib-favorites" aria-labelledby="plib-favorites-title" data-testid="favorite-parts">
+        <h4 id="plib-favorites-title">{t("parts.favorites")}</h4>
+        <ul className="plib-favorite-list">
+          {favoriteParts.map(part => <li key={part.ldrawId} className="plib-favorite-entry">
+            <button type="button" className="plib-favorite-part" disabled={loading || selectionPending}
+              aria-label={t("parts.selectPart", { name: part.name, id: part.ldrawId })}
+              title={`${part.ldrawId} · ${part.name}`} onClick={() => void choosePart(part)}
+              aria-pressed={selectedPartId === part.ldrawId} data-testid={`button-favorite-part-${part.ldrawId}`}>
+              <InventoryThumbnail ldrawId={part.ldrawId} color={selectedColor} colorCode={selectedColorCode} />
+              <span className="plib-favorite-copy">
+                <strong>{part.name}</strong>
+                <span>{part.ldrawId}</span>
+              </span>
+            </button>
+            <FavoritePartButton part={part} favorite onToggle={toggleFavorite}
+              testId={`button-remove-favorite-${part.ldrawId}`} />
+          </li>)}
+        </ul>
+      </section>}
       {localSelectionError && <p className="plib-error" role="alert">{localSelectionError}</p>}
       <div className="plib-search-row">
         <label className="search-field plib-search">
@@ -344,18 +373,22 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
           );
           return (
             <div key={part.id} className="plib-part-entry" data-testid={`part-entry-${part.ldrawId}`}>
-            <button
-              type="button"
-              className={`drawer-piece plib-part ${selectedPartId === part.ldrawId ? 'chosen' : ''}`}
-              disabled={loading || selectionPending}
-              onClick={() => void choosePart(part)}
-              aria-label={t('parts.selectPart', { name: part.name, id: part.ldrawId })}
-              data-testid={`button-library-part-${part.ldrawId}`}
-            >
-              {body}
-              {selectedPartId === part.ldrawId ? <Check size={17} className="chosen-check" /> : <Plus size={17} className="add-glyph" />}
-            </button>
-            {placeParts && <PartPlacementControl part={part} disabled={loading} onPlace={placeParts} />}
+              <div className="plib-part-actions">
+                <button
+                  type="button"
+                  className={`drawer-piece plib-part ${selectedPartId === part.ldrawId ? 'chosen' : ''}`}
+                  disabled={loading || selectionPending}
+                  onClick={() => void choosePart(part)}
+                  aria-label={t('parts.selectPart', { name: part.name, id: part.ldrawId })}
+                  data-testid={`button-library-part-${part.ldrawId}`}
+                >
+                  {body}
+                  {selectedPartId === part.ldrawId ? <Check size={17} className="chosen-check" /> : <Plus size={17} className="add-glyph" />}
+                </button>
+                <FavoritePartButton part={part} favorite={favoriteIds.has(part.ldrawId)}
+                  onToggle={toggleFavorite} testId={`button-favorite-${part.ldrawId}`} />
+              </div>
+              {placeParts && <PartPlacementControl part={part} disabled={loading} onPlace={placeParts} />}
             </div>
           );
         })}
@@ -367,6 +400,7 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
       )}
       <CatalogPartSearch query={query} category={category} installedIds={installedIds}
         color={selectedColor} colorCode={selectedColorCode} loading={loading} selectionError={selectionError}
+        favoriteIds={favoriteIds} onToggleFavorite={toggleFavorite}
         onSelect={selectPart} onPlaceQuantity={placeParts} />
       {libraryDetails}
     </section>
