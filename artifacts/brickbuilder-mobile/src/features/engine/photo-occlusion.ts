@@ -1,12 +1,23 @@
 import {
-  DoubleSide, Mesh, MeshPhysicalMaterial, UnsignedByteType, Vector2,
+  DoubleSide, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShadowMaterial,
+  UnsignedByteType, Vector2,
   type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
 } from "three";
 import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import { correctPhotoNormals } from "./photo-material";
 
-/** Screen-space visibility affects indirect diffuse only, never direct lighting. */
-export function configurePhotoOcclusion(material: MeshPhysicalMaterial, texture: Texture, width: number, height: number) {
+/**
+ * Screen-space contact visibility for indirect diffuse (with multi-bounce
+ * albedo color preservation) and physical specular occlusion. Never alters
+ * direct lighting or diffuse catalog albedo.
+ */
+export function configurePhotoOcclusion(
+  material: MeshPhysicalMaterial | MeshStandardMaterial,
+  texture: Texture,
+  width: number,
+  height: number,
+  strength = 0.62,
+) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -17,14 +28,28 @@ export function configurePhotoOcclusion(material: MeshPhysicalMaterial, texture:
       #include <common>
       uniform sampler2D photoVisibility;
       uniform vec2 photoResolution;
+      // Jimenez et al. multi-bounce AO approximation preserves chromatic bounce in crevices.
+      vec3 photoMultiBounceAO(float visibility, vec3 albedo) {
+        vec3 a = 2.0404 * albedo - 0.3324;
+        vec3 b = -4.7951 * albedo + 0.6417;
+        vec3 c = 2.7552 * albedo + 0.6903;
+        float x = clamp(visibility, 0.0, 1.0);
+        return max(vec3(x), ((x * a + b) * x + c) * x);
+      }
+      // Lagarde/Rousiers specular occlusion suppresses glowing reflections inside tight joints.
+      float photoSpecularOcclusion(float dotNV, float ao, float roughness) {
+        return clamp(pow(dotNV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
+      }
     `).replace("#include <aomap_fragment>", `
       #include <aomap_fragment>
-      // Bounded screen-space visibility is supplemental, not a substitute for GI.
-      reflectedLight.indirectDiffuse *= mix(1.0,
-        texture2D(photoVisibility, gl_FragCoord.xy / photoResolution).r, 0.65);
+      float photoContactRaw = texture2D(photoVisibility, gl_FragCoord.xy / photoResolution).r;
+      float photoContactVis = mix(1.0, photoContactRaw, ${strength.toFixed(3)});
+      reflectedLight.indirectDiffuse *= photoMultiBounceAO(photoContactVis, diffuseColor.rgb);
+      float photoDotNV = saturate(dot(geometryNormal, geometryViewDir));
+      reflectedLight.indirectSpecular *= photoSpecularOcclusion(photoDotNV, photoContactVis, roughnessFactor);
     `);
   };
-  material.customProgramCacheKey = () => `${key}:indirect-contact-visibility`;
+  material.customProgramCacheKey = () => `${key}:indirect-contact-visibility:${strength.toFixed(2)}`;
 }
 
 export function createPhotoOcclusion(
@@ -44,16 +69,19 @@ export function createPhotoOcclusion(
   pass.blurRenderTarget.texture.type = UnsignedByteType;
   pass.normalMaterial.side = DoubleSide;
   correctPhotoNormals(pass.normalMaterial);
-  pass.kernelRadius = extent * 0.022;
-  pass.minDistance = extent * 0.00008 / (camera.far - camera.near);
-  pass.maxDistance = extent * 0.06 / (camera.far - camera.near);
+  pass.kernelRadius = extent * 0.018;
+  pass.minDistance = extent * 0.00006 / (camera.far - camera.near);
+  pass.maxDistance = extent * 0.05 / (camera.far - camera.near);
   pass.output = SSAOPass.OUTPUT.Blur;
   pass.renderToScreen = true;
   const hidden: Mesh[] = [];
+  const floorIsShadowOnly = floor.material instanceof ShadowMaterial;
   scene.traverseVisible(object => {
     if (!(object instanceof Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
-    if (object === floor || materials.every(material =>
+    // Keep a physical tabletop in the occlusion pass so bricks cast genuine contact
+    // shadows onto the oak surface and never look like they float.
+    if ((object === floor && floorIsShadowOnly) || materials.every(material =>
       material instanceof MeshPhysicalMaterial && (material.transmission > 0 || material.transparent))) {
       hidden.push(object);
     }

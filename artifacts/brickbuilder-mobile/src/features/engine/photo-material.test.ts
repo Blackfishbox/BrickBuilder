@@ -74,7 +74,7 @@ describe("physical photo material fidelity", () => {
     expect(dispose).not.toHaveBeenCalled();
   });
 
-  it("applies contact visibility only to indirect diffuse, preserving direct light and specular highlights", () => {
+  it("applies multi-bounce contact visibility and specular occlusion to indirect light only", () => {
     const material = photoMaterial(new MeshLambertMaterial());
     configurePhotoOcclusion(material, new Texture(), 1200, 800);
     const shader = {
@@ -83,9 +83,44 @@ describe("physical photo material fidelity", () => {
       fragmentShader: "#include <common>\n#include <aomap_fragment>",
     };
     material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.fragmentShader).toContain("photoMultiBounceAO");
+    expect(shader.fragmentShader).toContain("photoSpecularOcclusion");
     expect(shader.fragmentShader).toContain("reflectedLight.indirectDiffuse *=");
+    expect(shader.fragmentShader).toContain("reflectedLight.indirectSpecular *=");
     expect(shader.fragmentShader).not.toMatch(/\bdirectDiffuse\s*\*=/);
     expect(shader.fragmentShader).not.toMatch(/\bdirectSpecular\s*\*=/);
     expect(shader.fragmentShader).not.toContain("diffuseColor.rgb *=");
+  });
+
+  it("differentiates physical response and micro-normals across chrome, metallic, pearl, rubber and ABS", () => {
+    const source = new MeshLambertMaterial({ color: 0x888888 });
+    const chrome = photoMaterial(source, false, "chrome");
+    const metallic = photoMaterial(source, false, "metallic");
+    const pearl = photoMaterial(source, false, "pearl");
+    const rubber = photoMaterial(source, false, "rubber");
+    const abs = photoMaterial(source, false, "abs");
+
+    expect(chrome.metalness).toBeGreaterThan(metallic.metalness);
+    expect(metallic.metalness).toBeGreaterThan(pearl.metalness);
+    expect(pearl.metalness).toBeGreaterThan(abs.metalness);
+    expect(rubber.roughness).toBeGreaterThan(abs.roughness);
+    expect(abs.roughness).toBeGreaterThan(chrome.roughness);
+    expect(rubber.sheen).toBeGreaterThan(0);
+    expect(chrome.envMapIntensity).toBeGreaterThan(abs.envMapIntensity);
+
+    const compile = (mat: MeshPhysicalMaterial) => {
+      const shader = {
+        vertexShader: "#include <common>\n#include <beginnormal_vertex>\n#include <project_vertex>",
+        fragmentShader: "#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>",
+      };
+      mat.onBeforeCompile(shader as never, {} as never);
+      return shader.fragmentShader;
+    };
+    const absShader = compile(abs);
+    const rubberShader = compile(rubber);
+    expect(absShader).toContain("photoMicroNormalDelta");
+    expect(rubberShader).toContain("photoMicroNormalDelta");
+    expect(abs.customProgramCacheKey()).not.toBe(rubber.customProgramCacheKey());
+    for (const mat of [chrome, metallic, pearl, rubber, abs, source]) mat.dispose();
   });
 });

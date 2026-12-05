@@ -1,11 +1,82 @@
 import type { Material } from "three";
 
+export type PhotoWearSurfaceClass = "abs" | "chrome" | "metallic" | "pearl" | "rubber" | "matte";
+
+interface WearProfile {
+  roughnessMinScale: number;
+  roughnessMaxScale: number;
+  wearOffset: number;
+  noiseRoughnessAmp: number;
+  scratchRoughnessAmp: number;
+  microNormalStrength: number;
+  microNormalFreq: number;
+}
+
+const WEAR_PROFILES: Record<PhotoWearSurfaceClass, WearProfile> = {
+  abs: {
+    roughnessMinScale: 0.93,
+    roughnessMaxScale: 1.07,
+    wearOffset: 0.014,
+    noiseRoughnessAmp: 0.022,
+    scratchRoughnessAmp: 0.042,
+    microNormalStrength: 0.011,
+    microNormalFreq: 6.5,
+  },
+  chrome: {
+    roughnessMinScale: 0.95,
+    roughnessMaxScale: 1.05,
+    wearOffset: 0.005,
+    noiseRoughnessAmp: 0.006,
+    scratchRoughnessAmp: 0.012,
+    microNormalStrength: 0.003,
+    microNormalFreq: 8.0,
+  },
+  metallic: {
+    roughnessMinScale: 0.94,
+    roughnessMaxScale: 1.06,
+    wearOffset: 0.01,
+    noiseRoughnessAmp: 0.016,
+    scratchRoughnessAmp: 0.022,
+    microNormalStrength: 0.014,
+    microNormalFreq: 11.5,
+  },
+  pearl: {
+    roughnessMinScale: 0.94,
+    roughnessMaxScale: 1.06,
+    wearOffset: 0.012,
+    noiseRoughnessAmp: 0.018,
+    scratchRoughnessAmp: 0.024,
+    microNormalStrength: 0.013,
+    microNormalFreq: 10.5,
+  },
+  rubber: {
+    roughnessMinScale: 0.96,
+    roughnessMaxScale: 1.04,
+    wearOffset: 0.018,
+    noiseRoughnessAmp: 0.032,
+    scratchRoughnessAmp: 0.012,
+    microNormalStrength: 0.03,
+    microNormalFreq: 14.5,
+  },
+  matte: {
+    roughnessMinScale: 0.95,
+    roughnessMaxScale: 1.05,
+    wearOffset: 0.016,
+    noiseRoughnessAmp: 0.026,
+    scratchRoughnessAmp: 0.018,
+    microNormalStrength: 0.022,
+    microNormalFreq: 10.0,
+  },
+};
+
 /**
- * Stable, part-varying surface wear for the photograph only. Model-space seeds
- * keep marks fixed across camera changes and all accumulated lighting samples.
- * Roughness carries the wear; diffuse catalog colors remain unchanged.
+ * Stable, part-varying microsurface and wear for the photograph only.
+ * Model-space seeds keep marks and micro-normals fixed across camera changes
+ * and all accumulated lighting samples. Roughness and subtle micro-normals
+ * carry the surface character; diffuse catalog colors remain unchanged.
  */
-export function configurePhotoWear(material: Material): void {
+export function configurePhotoWear(material: Material, surfaceClass: PhotoWearSurfaceClass = "abs"): void {
+  const profile = WEAR_PROFILES[surfaceClass];
   const previous = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -46,6 +117,18 @@ export function configurePhotoWear(material: Material): void {
           mix(mix(photoWearHash(i + vec3(0,0,1)), photoWearHash(i + vec3(1,0,1)), f.x),
               mix(photoWearHash(i + vec3(0,1,1)), photoWearHash(i + vec3(1,1,1)), f.x), f.y), f.z);
       }
+      // Stable 3D microsurface gradient in world space, projected into view space.
+      vec3 photoMicroNormalDelta(vec3 localPos, float seed, float freq) {
+        vec3 q = localPos * freq + vec3(seed * 19.0, seed * 31.0, seed * 47.0);
+        const float eps = 0.08;
+        float n0 = photoWearNoise(q);
+        vec3 grad = vec3(
+          photoWearNoise(q + vec3(eps, 0.0, 0.0)) - n0,
+          photoWearNoise(q + vec3(0.0, eps, 0.0)) - n0,
+          photoWearNoise(q + vec3(0.0, 0.0, eps)) - n0
+        ) / eps;
+        return mat3(viewMatrix) * grad;
+      }
       // x: irregular short scuffs, y: smooth surface variation, z: part wear.
       vec3 photoWearPattern(vec3 worldNormal) {
         vec3 p = vPhotoWearSurface.xyz;
@@ -77,10 +160,15 @@ export function configurePhotoWear(material: Material): void {
         transformDirectionByInverseViewMatrix(normalize(vNormal), viewMatrix));
     `).replace("#include <roughnessmap_fragment>", `
       #include <roughnessmap_fragment>
-      roughnessFactor = clamp(roughnessFactor * mix(0.95, 1.05, vPhotoWearSurface.w) +
-        photoSurfaceWear.z * (0.015 + (photoSurfaceWear.y - 0.5) * 0.02 +
-        photoSurfaceWear.x * 0.04), 0.0, 1.0);
+      roughnessFactor = clamp(roughnessFactor * mix(${profile.roughnessMinScale.toFixed(4)}, ${profile.roughnessMaxScale.toFixed(4)}, vPhotoWearSurface.w) +
+        photoSurfaceWear.z * (${profile.wearOffset.toFixed(4)} + (photoSurfaceWear.y - 0.5) * ${profile.noiseRoughnessAmp.toFixed(4)} +
+        photoSurfaceWear.x * ${profile.scratchRoughnessAmp.toFixed(4)}), 0.0, 1.0);
+    `).replace("#include <normal_fragment_maps>", `
+      #include <normal_fragment_maps>
+      vec3 photoMicroGrad = photoMicroNormalDelta(vPhotoWearSurface.xyz, vPhotoWearSurface.w, ${profile.microNormalFreq.toFixed(2)});
+      vec3 photoTangentMicro = photoMicroGrad - normal * dot(photoMicroGrad, normal);
+      normal = normalize(normal + photoTangentMicro * ${profile.microNormalStrength.toFixed(4)});
     `);
   };
-  material.customProgramCacheKey = () => `${previousKey}:individual-molded-plastic`;
+  material.customProgramCacheKey = () => `${previousKey}:individual-molded-${surfaceClass}`;
 }

@@ -3,16 +3,18 @@ import {
   Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LineBasicMaterial,
   LineSegments, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3,
 } from "three";
-import { createPhotoModel, PHOTO_LIGHTING, photoGeometry, photoMaterial } from "./photo-view-export";
+import { classifyLdrawMaterial, createPhotoModel, PHOTO_LIGHTING, photoGeometry, photoMaterial } from "./photo-view-export";
 import { renderView } from "./view-export";
 import { PerspectiveCamera } from "three";
 
 describe("photographic PNG export", () => {
-  it("brightens diffuse model lighting while keeping environment reflections restrained", () => {
+  it("balances directional key, cool fill, oak bounce and calibrated environment reflections", () => {
     expect(PHOTO_LIGHTING.hemisphere).toBeGreaterThan(Math.PI * 0.19);
     expect(PHOTO_LIGHTING.key).toBeGreaterThan(Math.PI * 1.02);
-    expect(PHOTO_LIGHTING.fill).toBeGreaterThan(Math.PI * 0.09);
-    expect(PHOTO_LIGHTING.environment).toBe(0.18);
+    expect(PHOTO_LIGHTING.fill).toBeGreaterThan(Math.PI * 0.12);
+    expect(PHOTO_LIGHTING.tableBounce).toBeGreaterThan(0);
+    expect(PHOTO_LIGHTING.environment).toBeGreaterThan(0.3);
+    expect(PHOTO_LIGHTING.environment).toBeLessThan(0.7);
   });
 
   it("corrects lighting normals for reflected imported instances before Three transforms them", () => {
@@ -40,29 +42,33 @@ describe("photographic PNG export", () => {
     expect(copy.transparent).toBe(false);
     expect(copy.transmission).toBe(0);
     expect(copy.metalness).toBe(0);
-    expect(copy.roughness).toBe(0.37);
-    expect(copy.clearcoatRoughness).toBe(0.45);
-    expect(copy.clearcoat).toBe(0.02);
-    expect(copy.specularIntensity).toBe(0.85);
-    expect(copy.envMapIntensity).toBeLessThanOrEqual(0.2);
+    expect(copy.roughness).toBe(0.23);
+    expect(copy.clearcoatRoughness).toBe(0.14);
+    expect(copy.clearcoat).toBe(0.18);
+    expect(copy.specularIntensity).toBe(0.92);
+    expect(copy.ior).toBe(1.54);
+    expect(copy.envMapIntensity).toBe(0.42);
     copy.color.set("red");
     expect(source.color.getHex()).toBe(0x0055bb);
   });
 
-  it.each([0xffffff, 0x0055bb])("keeps clear and tinted windows transmissive with sharp reflections (%s)", color => {
+  it.each([0xffffff, 0x0055bb])("keeps clear and tinted windows transmissive with physical refraction and sharp reflections (%s)", color => {
     const source = new MeshLambertMaterial({
       color, transparent: true, opacity: 0.5, depthWrite: false, vertexColors: true,
     });
     const copy = photoMaterial(source, true);
     expect(copy.transmission).toBeCloseTo(0.94);
+    expect(copy.thickness).toBeGreaterThan(0.1);
+    expect(copy.attenuationDistance).toBeGreaterThan(0);
+    expect(copy.attenuationColor.equals(source.color)).toBe(true);
     expect(copy.opacity).toBe(1);
     expect(copy.transparent).toBe(false);
     expect(copy.depthWrite).toBe(true);
-    expect(copy.roughness).toBeLessThan(0.1);
-    expect(copy.clearcoat).toBe(0.3);
-    expect(copy.clearcoatRoughness).toBeLessThan(0.1);
+    expect(copy.roughness).toBeLessThan(0.05);
+    expect(copy.clearcoat).toBe(0.35);
+    expect(copy.clearcoatRoughness).toBeLessThan(0.05);
     expect(copy.specularIntensity).toBe(1);
-    expect(copy.envMapIntensity).toBe(0.65);
+    expect(copy.envMapIntensity).toBe(0.95);
     expect(copy.color.equals(source.color)).toBe(true);
     expect(copy.vertexColors).toBe(true);
     const shader = {
@@ -76,6 +82,47 @@ describe("photographic PNG export", () => {
     expect(source.depthWrite).toBe(false);
     copy.dispose();
     source.dispose();
+  });
+
+  it("classifies LDraw material finishes and splits mixed instanced batches without mutating editor meshes", () => {
+    expect(classifyLdrawMaterial("383")).toBe("chrome");
+    expect(classifyLdrawMaterial("184")).toBe("metallic");
+    expect(classifyLdrawMaterial("297")).toBe("pearl");
+    expect(classifyLdrawMaterial("256")).toBe("rubber");
+    expect(classifyLdrawMaterial("47")).toBe("clear");
+    expect(classifyLdrawMaterial("4")).toBe("abs");
+
+    const root = new Group();
+    const geometry = new BoxGeometry(1, 1, 1);
+    const sourceMaterial = new MeshLambertMaterial({ color: 0xffffff });
+    const mesh = new InstancedMesh(geometry, sourceMaterial, 3);
+    mesh.name = "ldraw:3001.dat";
+    mesh.userData.instanceColorCodes = ["4", "383", "256"];
+    mesh.setMatrixAt(0, new Matrix4().makeTranslation(-2, 0, 0));
+    mesh.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, 0));
+    mesh.setMatrixAt(2, new Matrix4().makeTranslation(2, 0, 0));
+    mesh.setColorAt(0, new Color("#b40000"));
+    mesh.setColorAt(1, new Color("#cecece"));
+    mesh.setColorAt(2, new Color("#212121"));
+    root.add(mesh);
+
+    const photo = createPhotoModel([root]);
+    const splitMeshes = photo.model.children[0].children as InstancedMesh[];
+    expect(splitMeshes).toHaveLength(3);
+    const byName = new Map(splitMeshes.map(item => [item.name, item]));
+    const absMat = byName.get("ldraw:3001.dat:abs")!.material as ReturnType<typeof photoMaterial>;
+    const chromeMat = byName.get("ldraw:3001.dat:chrome")!.material as ReturnType<typeof photoMaterial>;
+    const rubberMat = byName.get("ldraw:3001.dat:rubber")!.material as ReturnType<typeof photoMaterial>;
+    expect(absMat.metalness).toBe(0);
+    expect(chromeMat.metalness).toBeGreaterThan(0.9);
+    expect(chromeMat.roughness).toBeLessThan(0.1);
+    expect(rubberMat.roughness).toBeGreaterThan(0.7);
+    expect(rubberMat.sheen).toBeGreaterThan(0);
+    expect(mesh.count).toBe(3);
+    expect(mesh.material).toBe(sourceMaterial);
+    photo.dispose();
+    geometry.dispose();
+    sourceMaterial.dispose();
   });
 
   it("does not turn invisible or fully opaque materials into clear plastic", () => {

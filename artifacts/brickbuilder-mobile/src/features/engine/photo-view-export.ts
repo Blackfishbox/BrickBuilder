@@ -1,17 +1,19 @@
 import {
-  Box3, BufferGeometry, DirectionalLight, Group, HemisphereLight, Line, Material, Mesh,
-  MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PCFShadowMap,
-  NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShadowMaterial, Sprite, SRGBColorSpace,
-  Vector3, WebGLRenderer,
+  Box3, BufferGeometry, Color, DirectionalLight, Group, HemisphereLight, InstancedMesh,
+  Line, Material, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D,
+  PCFShadowMap, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, Points, Scene,
+  ShadowMaterial, Sprite, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 import { requirePhotoExportAccess } from "../premium/photo-export-access";
 import { addPhotoBevel, PHOTO_BEVEL_BUDGET } from "./photo-bevel";
-import { photoMaterial, photoTextureCopies } from "./photo-material";
-export { correctPhotoNormals, photoMaterial } from "./photo-material";
+import {
+  classifyLdrawMaterial, photoMaterial, photoTextureCopies, type PhotoSurfaceClass,
+} from "./photo-material";
+export { classifyLdrawMaterial, correctPhotoNormals, photoMaterial } from "./photo-material";
 import { createPhotoAccumulation } from "./photo-accumulation";
+import { createPhotoEnvironment } from "./photo-environment";
 import { fitPhotoShadow, photoLightBasis, photoSample, photoSampleCamera, PHOTO_SAMPLES } from "./photo-sampling";
 import { configurePhotoOcclusion, createPhotoOcclusion } from "./photo-occlusion";
 import { createPhotoBackdrop } from "./photo-backdrop";
@@ -19,12 +21,13 @@ import { photoBackdropHue, photoShowsWholeModel } from "./photo-palette";
 import { createPhotoTableGeometry, createPhotoWoodTextures } from "./photo-table";
 import { constructionArea } from "./construction-floor";
 
-/** Slightly brighter diffuse light keeps the photographed model readable without bleaching the backdrop. */
+/** Balanced physical lighting with directional key, opposite cool fill, oak bounce and calibrated IBL. */
 export const PHOTO_LIGHTING = {
-  hemisphere: Math.PI * 0.23,
-  key: Math.PI * 1.1,
-  fill: Math.PI * 0.12,
-  environment: 0.18,
+  hemisphere: Math.PI * 0.22,
+  key: Math.PI * 1.12,
+  fill: Math.PI * 0.16,
+  tableBounce: Math.PI * 0.06,
+  environment: 0.42,
 } as const;
 
 /** Smooth shallow facet joins, but retain molded corners and all source attributes. */
@@ -60,17 +63,68 @@ export function photoGeometry(source: BufferGeometry): BufferGeometry {
   return result;
 }
 
+function splitInstancedBySurfaceClass(
+  mesh: InstancedMesh,
+  geometry: BufferGeometry,
+  sourceMaterial: Material,
+  bevel: boolean,
+  convert: (source: Material, bevel: boolean, surfaceClass?: PhotoSurfaceClass) => MeshPhysicalMaterial,
+): InstancedMesh[] | null {
+  if (sourceMaterial instanceof MeshStandardMaterial) return null;
+  const codes = mesh.userData.instanceColorCodes as string[] | undefined;
+  if (!codes || codes.length !== mesh.count) return null;
+  const buckets = new Map<PhotoSurfaceClass, number[]>();
+  for (let i = 0; i < codes.length; i++) {
+    const surfaceClass = classifyLdrawMaterial(codes[i]);
+    const list = buckets.get(surfaceClass) ?? [];
+    list.push(i);
+    buckets.set(surfaceClass, list);
+  }
+  if (buckets.size <= 1) return null;
+  const matrix = new Matrix4();
+  const color = new Color();
+  const result: InstancedMesh[] = [];
+  for (const [surfaceClass, indices] of buckets) {
+    const material = convert(sourceMaterial, bevel, surfaceClass);
+    const sub = new InstancedMesh(geometry, material, indices.length);
+    sub.name = `${mesh.name}:${surfaceClass}`;
+    sub.matrixAutoUpdate = mesh.matrixAutoUpdate;
+    sub.position.copy(mesh.position);
+    sub.quaternion.copy(mesh.quaternion);
+    sub.scale.copy(mesh.scale);
+    sub.matrix.copy(mesh.matrix);
+    sub.frustumCulled = mesh.frustumCulled;
+    sub.visible = mesh.visible;
+    for (let out = 0; out < indices.length; out++) {
+      const idx = indices[out];
+      mesh.getMatrixAt(idx, matrix);
+      sub.setMatrixAt(out, matrix);
+      if (mesh.instanceColor) {
+        mesh.getColorAt(idx, color);
+        sub.setColorAt(out, color);
+      }
+    }
+    sub.instanceMatrix.needsUpdate = true;
+    if (sub.instanceColor) sub.instanceColor.needsUpdate = true;
+    sub.castShadow = material.visible && material.opacity > 0 && !material.transparent && material.transmission === 0;
+    sub.receiveShadow = true;
+    result.push(sub);
+  }
+  return result;
+}
+
 /** Export-owned geometry/materials; textures and editor resources remain untouched. */
 export function createPhotoModel(roots: readonly Object3D[]) {
   const model = new Group();
-  const materials = new Map<Material, Map<boolean, MeshPhysicalMaterial>>();
+  const materials = new Map<Material, Map<string, MeshPhysicalMaterial>>();
   const geometries = new Map<BufferGeometry, BufferGeometry>();
   let bevelBudget = PHOTO_BEVEL_BUDGET;
-  const convert = (source: Material, bevel: boolean) => {
+  const convert = (source: Material, bevel: boolean, surfaceClass?: PhotoSurfaceClass) => {
     let variants = materials.get(source);
     if (!variants) { variants = new Map(); materials.set(source, variants); }
-    let material = variants.get(bevel);
-    if (!material) { material = photoMaterial(source, bevel); variants.set(bevel, material); }
+    const key = `${bevel ? 1 : 0}:${surfaceClass ?? "default"}`;
+    let material = variants.get(key);
+    if (!material) { material = photoMaterial(source, bevel, surfaceClass); variants.set(key, material); }
     return material;
   };
   for (const root of roots) {
@@ -78,6 +132,7 @@ export function createPhotoModel(roots: readonly Object3D[]) {
     const clone = root.clone(true);
     clone.matrixAutoUpdate = false;
     clone.matrix.copy(root.matrixWorld);
+    const replacements: { parent: Object3D; original: InstancedMesh; parts: InstancedMesh[] }[] = [];
     clone.traverse(object => {
       // Edge overlays, outlines and manipulation helpers are not physical objects.
       if (object instanceof Line || object instanceof Points || object instanceof Sprite ||
@@ -94,14 +149,30 @@ export function createPhotoModel(roots: readonly Object3D[]) {
         }
         object.geometry = geometry;
         const bevel = geometry.hasAttribute("photoEdgeDistance");
+        if (object instanceof InstancedMesh && !Array.isArray(object.material) && object.parent) {
+          const split = splitInstancedBySurfaceClass(object, geometry, object.material, bevel, convert);
+          if (split) {
+            replacements.push({ parent: object.parent, original: object, parts: split });
+            return;
+          }
+        }
+        const codes = object.userData.instanceColorCodes as string[] | undefined;
+        const fixedCode = object.userData.fixedColorCode as string | undefined;
+        const inferredClass = codes?.length ? classifyLdrawMaterial(codes[0])
+          : fixedCode ? classifyLdrawMaterial(fixedCode) : undefined;
         object.material = Array.isArray(object.material)
-          ? object.material.map(material => convert(material, bevel)) : convert(object.material, bevel);
+          ? object.material.map(material => convert(material, bevel, inferredClass))
+          : convert(object.material, bevel, inferredClass);
         const surfaces = Array.isArray(object.material) ? object.material : [object.material];
         object.castShadow = surfaces.some(material =>
           material.visible && material.opacity > 0 && !material.transparent && material.transmission === 0);
         object.receiveShadow = true;
       }
     });
+    for (const { parent, original, parts } of replacements) {
+      parent.remove(original);
+      for (const part of parts) parent.add(part);
+    }
     model.add(clone);
   }
   model.updateMatrixWorld(true);
@@ -128,11 +199,9 @@ export async function renderPhotoView(
   scene.add(model);
   let backdrop: ReturnType<typeof createPhotoBackdrop> | undefined;
   let renderer: WebGLRenderer | undefined;
-  let environment: ReturnType<PMREMGenerator["fromScene"]> | undefined;
-  let room: RoomEnvironment | undefined;
-  let pmrem: PMREMGenerator | undefined;
+  let environment: ReturnType<typeof createPhotoEnvironment> | undefined;
   let occlusion: ReturnType<typeof createPhotoOcclusion> | undefined;
-  let floor: Mesh<BufferGeometry, MeshStandardMaterial | ShadowMaterial> | undefined;
+  let floor: Mesh<BufferGeometry, MeshPhysicalMaterial | ShadowMaterial> | undefined;
   let wood: Awaited<ReturnType<typeof createPhotoWoodTextures>> | undefined;
   let key: DirectionalLight | undefined;
   let output: HTMLCanvasElement | undefined;
@@ -175,68 +244,107 @@ export async function renderPhotoView(
       }
     });
     disposeTextures = photoTextureCopies(physicalMaterials, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-    scene.add(new HemisphereLight(0xe7eeff, 0x797265, PHOTO_LIGHTING.hemisphere));
-    // A blurred, low-strength softbox reflection adds plastic sheen, not a
-    // metallic HDR coat. Diffuse fill is controlled separately above.
-    room = new RoomEnvironment();
-    pmrem = new PMREMGenerator(renderer);
-    environment = pmrem.fromScene(room, 0.08);
-    scene.environment = environment.texture;
-    model.traverse(object => {
-      if (!(object instanceof Mesh)) return;
-      const surfaces = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of surfaces) {
-        if (material instanceof MeshPhysicalMaterial && material.transmission > 0 && !material.envMap) {
-          // An explicit map uses the window's stronger material intensity rather
-          // than the deliberately subdued scene intensity for rough opaque bricks.
-          material.envMap = environment!.texture;
-        }
-      }
+
+    // One dominant window-like key light gives surfaces direction and depth.
+    // An opposite cool fill and warm oak bounce preserve modeling without flattening.
+    const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const front = camera.position.clone().sub(center).normalize();
+    const keyOffset = new Vector3()
+      .addScaledVector(front, extent * 1.1)
+      .addScaledVector(right, -extent * 1.5)
+      .add(new Vector3(0, extent * 1.25, 0));
+    const fillOffset = new Vector3()
+      .addScaledVector(front, extent * 1.15)
+      .addScaledVector(right, extent * 1.35)
+      .add(new Vector3(0, extent * 0.55, 0));
+
+    scene.add(new HemisphereLight(
+      0xe7f0ff,
+      showTable ? 0x8d6c4d : 0x797265,
+      PHOTO_LIGHTING.hemisphere,
+    ));
+
+    // Scene-consistent HDR dome aligns specular reflections with the actual lights,
+    // backdrop hue and oak tabletop bounce.
+    environment = createPhotoEnvironment(renderer, {
+      backdropHue,
+      keyDirection: keyOffset.clone().normalize(),
+      fillDirection: fillOffset.clone().normalize(),
+      showTable,
     });
-    // Three uses scene intensity (not material.envMapIntensity) when the map
-    // comes from scene.environment. Keep this fill below the direct light budget.
+    scene.environment = environment.texture;
     scene.environmentIntensity = PHOTO_LIGHTING.environment;
+    for (const material of physicalMaterials) {
+      if (!material.envMap) {
+        // Explicit envMap lets Three honor each material's calibrated envMapIntensity
+        // (chrome vs. metallic vs. clear polycarbonate vs. ABS vs. matte rubber).
+        material.envMap = environment.texture;
+      }
+    }
+
     if (showTable) {
       wood = await createPhotoWoodTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
       checkCancelled();
     }
     const tableArea = options.photoFloor ?? { ...constructionArea(bounds), top: bounds.min.y - extent * 0.0002 };
+    const tableMaterial = wood ? new MeshPhysicalMaterial({
+      map: wood.color,
+      normalMap: wood.normal,
+      normalScale: new Vector2(0.85, 0.85),
+      roughnessMap: wood.roughness,
+      roughness: 0.82,
+      metalness: 0,
+      clearcoat: 0.1,
+      clearcoatRoughness: 0.52,
+      specularIntensity: 0.45,
+      envMap: environment.texture,
+      envMapIntensity: 0.38,
+    }) : new ShadowMaterial({ opacity: 0.28 });
     floor = new Mesh(wood
       ? createPhotoTableGeometry(tableArea, camera)
       : new PlaneGeometry(extent * 200, extent * 200),
-      wood ? new MeshStandardMaterial({
-        map: wood.color, normalMap: wood.normal, roughnessMap: wood.roughness,
-        roughness: 0.85, metalness: 0, envMapIntensity: 0.15,
-      }) : new ShadowMaterial({ opacity: 0.34 }));
+      tableMaterial);
     if (!wood) {
       floor.rotation.x = -Math.PI / 2;
       floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     }
     floor.receiveShadow = true;
     scene.add(floor);
-    key = new DirectionalLight(0xfff0de, PHOTO_LIGHTING.key);
-    // One dominant window-like source gives surfaces direction and depth.
-    // A much weaker cool fill keeps the opposite side readable, not evenly lit.
-    const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    const front = camera.position.clone().sub(center).normalize();
-    key.position.copy(center).addScaledVector(front, extent * 1.1)
-      .addScaledVector(right, -extent * 1.5).add(new Vector3(0, extent * 1.2, 0));
-    const fill = new DirectionalLight(0xd8e6ff, PHOTO_LIGHTING.fill);
-    fill.position.copy(center).addScaledVector(front, extent * 2);
-    fill.target.position.copy(center);
-    scene.add(fill, fill.target);
+
+    key = new DirectionalLight(0xfff2e2, PHOTO_LIGHTING.key);
+    key.position.copy(center).add(keyOffset);
     key.target.position.copy(center);
     key.castShadow = true;
     key.shadow.mapSize.setScalar(Math.min(2048, renderer.capabilities.maxTextureSize));
     scene.add(key, key.target);
+
+    const fill = new DirectionalLight(0xd6e6ff, PHOTO_LIGHTING.fill);
+    fill.position.copy(center).add(fillOffset);
+    fill.target.position.copy(center);
+    scene.add(fill, fill.target);
+
+    if (showTable) {
+      // Subtle upward warm bounce approximates indirect light reflected off the oak tabletop.
+      const tableBounce = new DirectionalLight(0xc89a68, PHOTO_LIGHTING.tableBounce);
+      tableBounce.position.copy(center)
+        .addScaledVector(front, extent * 0.45)
+        .add(new Vector3(0, -extent * 1.4, 0));
+      tableBounce.target.position.copy(center);
+      scene.add(tableBounce, tableBounce.target);
+    }
+
     const lightRadius = extent * 0.18;
     fitPhotoShadow(key, bounds, lightRadius);
     occlusion = createPhotoOcclusion(scene, camera, renderer, width, height, extent, floor);
     for (const material of physicalMaterials) {
       if (material.transmission === 0 && !material.transparent) {
-        configurePhotoOcclusion(material, occlusion.texture, width, height);
+        configurePhotoOcclusion(material, occlusion.texture, width, height, 0.62);
       }
     }
+    if (floor.material instanceof MeshPhysicalMaterial) {
+      configurePhotoOcclusion(floor.material, occlusion.texture, width, height, 0.55);
+    }
+
     // Average a deterministic disk of light positions, approximating a studio
     // softbox without allocating many simultaneous shadow maps or model copies.
     const canvas = output = document.createElement("canvas");
@@ -282,8 +390,6 @@ export async function renderPhotoView(
     accumulation?.dispose();
     disposeTextures?.();
     environment?.dispose();
-    room?.dispose();
-    pmrem?.dispose();
     floor?.geometry.dispose();
     floor?.material.dispose();
     wood?.dispose();

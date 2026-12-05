@@ -113,6 +113,10 @@ function addFaces(root: Group, surfaces: Surface[], instances: ImportedInstance[
   mesh.computeBoundingSphere();
   mesh.name = `ldraw:${instances[0].reference}`;
   mesh.userData.brickIds = instances.map(instance => instance.id);
+  if (inherited) mesh.userData.instanceColorCodes = instances.map(instance => instance.colorCode);
+  else if (surfaces.length > 0 && surfaces.every(surface => surface.colorCode === surfaces[0].colorCode)) {
+    mesh.userData.fixedColorCode = surfaces[0].colorCode;
+  }
   mesh.userData.batchKey = `${instances[0].reference.toLowerCase()}|faces|${inherited ? "inherited" : "fixed"}|${alpha}`;
   mesh.userData.inherited = inherited;
   installInstructionFocus(mesh);

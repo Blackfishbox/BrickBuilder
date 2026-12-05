@@ -51,9 +51,9 @@ export function fitPhotoShadow(light: DirectionalLight, bounds: Box3, radius: nu
   camera.far = Math.max(camera.near + 0.01, -lightBounds.min.z + padding * 2);
   camera.updateProjectionMatrix();
   const texel = Math.max(camera.right - camera.left, camera.top - camera.bottom) / light.shadow.mapSize.x;
-  light.shadow.normalBias = texel * 0.35;
-  light.shadow.bias = -0.2 * texel / (camera.far - camera.near);
-  light.shadow.radius = 1;
+  light.shadow.normalBias = texel * 0.25;
+  light.shadow.bias = -0.15 * texel / (camera.far - camera.near);
+  light.shadow.radius = 1.25;
 }
 
 /** Sample a disk perpendicular to the key direction, not a horizontal ring. */

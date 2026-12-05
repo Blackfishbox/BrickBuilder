@@ -41,15 +41,21 @@ export function createPhotoAccumulation(renderer: WebGLRenderer, width: number, 
   const quad = new FullScreenQuad(material);
   const materialColor = new Color();
   const output = new OutputPass();
-  // Use the neutral highlight shoulder without its black offset. Near-black
-  // catalog colors must retain their low-level detail rather than being crushed.
+  // Khronos-style neutral highlight shoulder without black offset: preserves
+  // low-level detail on black/dark-green bricks while gently desaturating
+  // intense specular highlights toward white like a physical camera sensor.
   output.material.fragmentShader = output.material.fragmentShader.replace(
     "gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );", `
-      vec3 photoExposed = gl_FragColor.rgb * toneMappingExposure;
+      vec3 photoExposed = max(gl_FragColor.rgb * toneMappingExposure, vec3(0.0));
+      const float photoStartCompression = 0.72;
+      const float photoDesaturation = 0.18;
       float photoPeak = max(photoExposed.r, max(photoExposed.g, photoExposed.b));
-      if (photoPeak > 0.8) {
-        float photoShoulder = 1.0 - 0.04 / (photoPeak - 0.6);
-        photoExposed *= photoShoulder / photoPeak;
+      if (photoPeak > photoStartCompression) {
+        float photoD = 1.0 - photoStartCompression;
+        float photoNewPeak = 1.0 - (photoD * photoD) / (photoPeak + photoD - photoStartCompression);
+        photoExposed *= photoNewPeak / photoPeak;
+        float photoG = 1.0 - 1.0 / (photoDesaturation * (photoPeak - photoNewPeak) + 1.0);
+        photoExposed = mix(photoExposed, vec3(photoNewPeak), photoG);
       }
       gl_FragColor.rgb = photoExposed;
     `,
