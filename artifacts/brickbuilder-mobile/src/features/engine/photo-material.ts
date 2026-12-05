@@ -4,6 +4,7 @@ import {
 } from "three";
 import { resolveColor } from "../formats/colors";
 import { configurePhotoBevel } from "./photo-bevel";
+import { configurePhotoSurfaceFilter } from "./photo-surface-filter";
 import { configurePhotoWear, type PhotoWearSurfaceClass } from "./photo-wear";
 
 export type PhotoSurfaceClass = PhotoWearSurfaceClass | "clear";
@@ -156,6 +157,7 @@ export function photoMaterial(
   // Respect authored roughness/normal maps. Legacy molded surfaces get subtle,
   // material-specific microsurface variation, not diffuse recoloring or geometry changes.
   if (!standard && resolvedClass !== "clear") configurePhotoWear(material, resolvedClass);
+  configurePhotoSurfaceFilter(material);
   return material;
 }
 

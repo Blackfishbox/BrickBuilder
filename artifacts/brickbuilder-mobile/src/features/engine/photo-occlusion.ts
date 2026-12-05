@@ -1,10 +1,74 @@
 import {
-  DoubleSide, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShadowMaterial,
+  DoubleSide, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShadowMaterial,
   UnsignedByteType, Vector2,
   type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
 } from "three";
 import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
 import { correctPhotoNormals } from "./photo-material";
+
+/** Use typical part thickness, not only overall model size, for small joints. */
+export function photoContactRadius(scene: Scene, extent: number, floor: Mesh): number {
+  const sizes: number[] = [];
+  const matrix = new Matrix4();
+  scene.updateMatrixWorld(true);
+  scene.traverseVisible(object => {
+    if (!(object instanceof Mesh) || object === floor || !object.receiveShadow) return;
+    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+    const box = object.geometry.boundingBox;
+    if (!box || box.isEmpty()) return;
+    matrix.copy(object.matrixWorld);
+    if (object instanceof InstancedMesh && object.count) {
+      const instance = new Matrix4();
+      object.getMatrixAt(0, instance);
+      matrix.multiply(instance);
+    }
+    const e = matrix.elements;
+    const dimensions = [
+      (box.max.x - box.min.x) * Math.hypot(e[0], e[1], e[2]),
+      (box.max.y - box.min.y) * Math.hypot(e[4], e[5], e[6]),
+      (box.max.z - box.min.z) * Math.hypot(e[8], e[9], e[10]),
+    ].filter(value => value > extent * 1e-6);
+    if (dimensions.length) sizes.push(Math.min(...dimensions));
+  });
+  sizes.sort((a, b) => a - b);
+  const typical = sizes.length ? sizes[Math.floor(sizes.length / 2)] : extent * 0.072;
+  return Math.max(extent * 0.0005, Math.min(extent * 0.018, typical * 0.25));
+}
+
+/** Nine-tap depth/normal bilateral integration, never an image-space beauty filter. */
+export const PHOTO_CONTACT_BLUR = `
+  #include <packing>
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tDepth;
+  uniform sampler2D tNormal;
+  uniform vec2 resolution;
+  uniform float cameraNear;
+  uniform float cameraFar;
+  uniform float contactRadius;
+  varying vec2 vUv;
+  void main() {
+    float depth = texture2D(tDepth, vUv).x;
+    if (depth >= 1.0) { gl_FragColor = vec4(1.0); return; }
+    float viewZ = perspectiveDepthToViewZ(depth, cameraNear, cameraFar);
+    vec3 normal = unpackRGBToNormal(texture2D(tNormal, vUv).xyz);
+    float total = 0.0, weightSum = 0.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 uv = clamp(vUv + vec2(float(x), float(y)) / resolution,
+          0.5 / resolution, 1.0 - 0.5 / resolution);
+        float neighborDepth = texture2D(tDepth, uv).x;
+        float neighborZ = perspectiveDepthToViewZ(neighborDepth, cameraNear, cameraFar);
+        vec3 neighborNormal = unpackRGBToNormal(texture2D(tNormal, uv).xyz);
+        float spatial = exp(-0.5 * float(x*x + y*y));
+        float weight = spatial * exp(-abs(neighborZ - viewZ) / max(contactRadius * 0.1, 1e-6))
+          * pow(max(0.0, dot(normal, neighborNormal)), 8.0) * step(neighborDepth, 0.999999);
+        total += texture2D(tDiffuse, uv).r * weight;
+        weightSum += weight;
+      }
+    }
+    gl_FragColor = vec4(vec3(total / max(weightSum, 1e-6)), 1.0);
+  }
+`;
 
 /**
  * Screen-space contact visibility for indirect diffuse (with multi-bounce
@@ -69,7 +133,15 @@ export function createPhotoOcclusion(
   pass.blurRenderTarget.texture.type = UnsignedByteType;
   pass.normalMaterial.side = DoubleSide;
   correctPhotoNormals(pass.normalMaterial);
-  pass.kernelRadius = extent * 0.018;
+  pass.kernelRadius = photoContactRadius(scene, extent, floor);
+  pass.blurMaterial.fragmentShader = PHOTO_CONTACT_BLUR;
+  Object.assign(pass.blurMaterial.uniforms, {
+    tDepth: { value: pass.normalRenderTarget.depthTexture },
+    tNormal: { value: pass.normalRenderTarget.texture },
+    cameraNear: { value: camera.near },
+    cameraFar: { value: camera.far },
+    contactRadius: { value: pass.kernelRadius },
+  });
   pass.minDistance = extent * 0.00006 / (camera.far - camera.near);
   pass.maxDistance = extent * 0.05 / (camera.far - camera.near);
   pass.output = SSAOPass.OUTPUT.Blur;

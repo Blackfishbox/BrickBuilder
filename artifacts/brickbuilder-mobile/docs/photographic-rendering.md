@@ -11,8 +11,9 @@ ordinary PNG, SVG, instruction previews and PDF renderers are unchanged.
   triangle normals are smoothed only across shallow joins.
 - Authored Standard/Physical materials retain their maps and physical parameters,
   including metalness, roughness, transmission, IOR, thickness, attenuation,
-  emission and coating. Legacy Lambert colors receive the existing ABS/clear-plastic
-  interpretation. A Lambert color alone is not evidence of a metallic finish.
+  emission and coating. Legacy Lambert surfaces use the available LDraw finish
+  metadata to distinguish ABS, clear plastic, chrome, metallic, pearl, rubber and
+  matte surfaces. A Lambert RGB color alone is not evidence of a metallic finish.
 - Legacy opaque ABS receives subtle part-stable roughness variation, but no
   diffuse recoloring. Authored PBR maps and transparent surfaces do not receive
   this procedural variation.
@@ -20,7 +21,9 @@ ordinary PNG, SVG, instruction previews and PDF renderers are unchanged.
   retain color spaces, UV channels and transforms while allowing anisotropic
   filtering up to the device limit, capped at eight.
 - A dominant window-like key, weak fill and prefiltered studio environment remain
-  directional. The renderer's physical BRDF is used without the former arbitrary
+  directional. The HDR studio dome follows the key/fill directions, complementary
+  background hue and warm oak ground hemisphere. This is a staged environment,
+  not a capture of neighboring bricks. The physical BRDF is used without arbitrary
   diffuse-environment attenuation.
 - Twenty-four deterministic, centered light-disk/pixel samples are accumulated
   into a half-float linear HDR target. Softbox samples lie perpendicular to the
@@ -28,16 +31,34 @@ ordinary PNG, SVG, instruction previews and PDF renderers are unchanged.
 - Two HDR color targets are used, not a full-resolution target per sample or a
   third history buffer. Pixel integration also handles antialiasing; redundant
   multisample color/depth buffers are not allocated.
-- Screen-space contact visibility affects indirect diffuse light only. It is
-  not multiplied over the final photograph or over direct/specular lighting.
-  Clear surfaces and the extended table are excluded from the normal/depth pass
-  to prevent opaque-window masks and horizon bands.
-- After linear accumulation, a neutral, hue-ratio-preserving highlight shoulder
-  compresses peaks above 0.8: `peakOut = 1 - 0.04 / (peakIn - 0.6)`.
+- Screen-space contact visibility uses albedo-aware multi-bounce AO for indirect
+  diffuse and roughness-dependent specular occlusion for indirect reflections.
+  Neither direct light nor the final photograph is multiplied by AO. Clear
+  surfaces are excluded; the physical oak tabletop receives contact occlusion.
+  The radius uses typical part thickness (bounded by model scale) rather than
+  increasing unboundedly with the overall build. A nine-tap depth/normal bilateral
+  integration rejects samples across silhouettes and disconnected surfaces.
+- After linear accumulation, a neutral highlight shoulder with gentle
+  highlight desaturation compresses peaks above 0.72.
   Values below that threshold are unchanged. The shoulder is continuous with
   unit slope at the threshold and does not crush near-black parts.
   sRGB encoding is performed once at output. There is no saturation boost,
   sharpening filter, synthetic image grain or lens blur.
+
+## Microsurface integration
+
+Legacy molded finishes use an analytic smooth-noise gradient for micro-normals,
+with material-specific slope amplitudes. Pixel derivatives measure the projected
+noise footprint: unresolved slopes fade from the normal and contribute bounded
+roughness variance instead. This avoids distant pinprick highlights without
+making distant plastic artificially polished. Catalog albedo is not modified.
+
+All photo materials also receive bounded specular antialiasing before physical
+lighting. Only normal variance exceeding the geometric-normal variance is added
+to the GGX roughness lobe; Three's geometric filtering is not counted twice.
+Authored maps, normal scales and roughness values remain unchanged. This is
+integration of the material response, not a blur or sharpening pass over pixels.
+No procedural microtexture is added to authored PBR or clear surfaces.
 
 ## Camera and environment invariants
 
@@ -55,7 +76,8 @@ This remains a WebGL raster renderer with environment lighting and screen-space
 visibility, not path tracing. It does not calculate arbitrary multi-bounce scene
 GI, caustics, colored transmissive shadows or reflections of every neighboring
 brick. Clear parts do not cast opaque shadow-map silhouettes. Do not describe
-these approximations as physically complete transport.
+these approximations as physically complete transport. Albedo-aware AO preserves
+local cavity color but does not transport color between different objects.
 
 HDR requires `EXT_color_buffer_float`. Unsupported hardware reports the existing
 GPU export error rather than silently clipping to an 8-bit accumulation path.

@@ -117,17 +117,25 @@ export function configurePhotoWear(material: Material, surfaceClass: PhotoWearSu
           mix(mix(photoWearHash(i + vec3(0,0,1)), photoWearHash(i + vec3(1,0,1)), f.x),
               mix(photoWearHash(i + vec3(0,1,1)), photoWearHash(i + vec3(1,1,1)), f.x), f.y), f.z);
       }
-      // Stable 3D microsurface gradient in world space, projected into view space.
+      // Analytic gradient of smooth value noise: no biased forward differences.
+      vec3 photoWearGradient(vec3 p) {
+        vec3 i = floor(p), f = fract(p);
+        vec3 u = f * f * (3.0 - 2.0 * f);
+        vec3 du = 6.0 * f * (1.0 - f);
+        float a = photoWearHash(i), b = photoWearHash(i + vec3(1,0,0));
+        float c = photoWearHash(i + vec3(0,1,0)), d = photoWearHash(i + vec3(1,1,0));
+        float e = photoWearHash(i + vec3(0,0,1)), g = photoWearHash(i + vec3(1,0,1));
+        float h = photoWearHash(i + vec3(0,1,1)), j = photoWearHash(i + vec3(1,1,1));
+        return du * vec3(
+          mix(mix(b-a, d-c, u.y), mix(g-e, j-h, u.y), u.z),
+          mix(mix(c-a, d-b, u.x), mix(h-e, j-g, u.x), u.z),
+          mix(mix(e-a, g-b, u.x), mix(h-c, j-d, u.x), u.y)
+        );
+      }
+      // Fade unresolved slopes, transferring their variance into the BRDF lobe.
       vec3 photoMicroNormalDelta(vec3 localPos, float seed, float freq) {
         vec3 q = localPos * freq + vec3(seed * 19.0, seed * 31.0, seed * 47.0);
-        const float eps = 0.08;
-        float n0 = photoWearNoise(q);
-        vec3 grad = vec3(
-          photoWearNoise(q + vec3(eps, 0.0, 0.0)) - n0,
-          photoWearNoise(q + vec3(0.0, eps, 0.0)) - n0,
-          photoWearNoise(q + vec3(0.0, 0.0, eps)) - n0
-        ) / eps;
-        return mat3(viewMatrix) * grad;
+        return mat3(viewMatrix) * photoWearGradient(q);
       }
       // x: irregular short scuffs, y: smooth surface variation, z: part wear.
       vec3 photoWearPattern(vec3 worldNormal) {
@@ -167,7 +175,14 @@ export function configurePhotoWear(material: Material, surfaceClass: PhotoWearSu
       #include <normal_fragment_maps>
       vec3 photoMicroGrad = photoMicroNormalDelta(vPhotoWearSurface.xyz, vPhotoWearSurface.w, ${profile.microNormalFreq.toFixed(2)});
       vec3 photoTangentMicro = photoMicroGrad - normal * dot(photoMicroGrad, normal);
-      normal = normalize(normal + photoTangentMicro * ${profile.microNormalStrength.toFixed(4)});
+      vec3 photoFootprint = fwidth(vPhotoWearSurface.xyz * ${profile.microNormalFreq.toFixed(2)});
+      float photoResolved = 1.0 - smoothstep(0.25, 1.0,
+        max(photoFootprint.x, max(photoFootprint.y, photoFootprint.z)));
+      float photoSlope = ${profile.microNormalStrength.toFixed(4)};
+      normal = normalize(normal + photoTangentMicro * photoSlope * photoResolved);
+      // Preserve unresolved microsurface energy instead of making distant plastic smoother.
+      roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor +
+        photoSlope * photoSlope * (1.0 - photoResolved * photoResolved)));
     `);
   };
   material.customProgramCacheKey = () => `${previousKey}:individual-molded-${surfaceClass}`;
