@@ -1,5 +1,5 @@
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, Material, Mesh,
+  Box3, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Line, Material, Mesh,
   MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PCFShadowMap,
   NoToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, Scene, ShadowMaterial, Sprite, SRGBColorSpace,
   UnsignedByteType, Vector3, WebGLRenderer,
@@ -14,7 +14,7 @@ import { configurePhotoWear } from "./photo-wear";
 import { separatePhotoParts } from "./photo-parts";
 import { createPhotoBackdrop } from "./photo-backdrop";
 import { photoBackdropHue, photoShowsWholeModel } from "./photo-palette";
-import { createPhotoWoodTextures } from "./photo-table";
+import { createPhotoTableGeometry, createPhotoWoodTextures } from "./photo-table";
 import { constructionArea } from "./construction-floor";
 
 /** Slightly brighter diffuse light keeps the photographed model readable without bleaching the backdrop. */
@@ -233,17 +233,14 @@ export async function renderPhotoView(
       checkCancelled();
     }
     const tableArea = options.photoFloor ?? { ...constructionArea(bounds), top: bounds.min.y - extent * 0.0002 };
-    const tableThickness = Math.max(0.14, Math.min(tableArea.width, tableArea.depth) * 0.025);
     floor = new Mesh(wood
-      ? new BoxGeometry(tableArea.width, tableThickness, tableArea.depth)
+      ? createPhotoTableGeometry(tableArea, camera)
       : new PlaneGeometry(extent * 200, extent * 200),
       wood ? new MeshStandardMaterial({
         map: wood.color, normalMap: wood.normal, roughnessMap: wood.roughness,
         roughness: 0.85, metalness: 0, envMapIntensity: 0.15,
       }) : new ShadowMaterial({ opacity: 0.34 }));
-    if (wood) {
-      floor.position.set(tableArea.centerX, tableArea.top - tableThickness / 2, tableArea.centerZ);
-    } else {
+    if (!wood) {
       floor.rotation.x = -Math.PI / 2;
       floor.position.set(center.x, bounds.min.y - extent * 0.0002, center.z);
     }
