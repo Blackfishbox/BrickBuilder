@@ -3,7 +3,7 @@ import type { Material } from "three";
 /**
  * Stable, part-varying surface wear for the photograph only. Model-space seeds
  * keep marks fixed across camera changes and all accumulated lighting samples.
- * Roughness carries most of the wear; color changes stay small and localized.
+ * Roughness carries the wear; diffuse catalog colors remain unchanged.
  */
 export function configurePhotoWear(material: Material): void {
   const previous = material.onBeforeCompile;
@@ -75,14 +75,11 @@ export function configurePhotoWear(material: Material): void {
       #include <color_fragment>
       vec3 photoSurfaceWear = photoWearPattern(
         transformDirectionByInverseViewMatrix(normalize(vNormal), viewMatrix));
-      float photoPartTone = mix(0.965, 1.025, vPhotoWearSurface.w);
-      diffuseColor.rgb *= photoPartTone * (1.0 - photoSurfaceWear.z *
-        (photoSurfaceWear.x * 0.035 + (photoSurfaceWear.y - 0.5) * 0.012));
     `).replace("#include <roughnessmap_fragment>", `
       #include <roughnessmap_fragment>
-      roughnessFactor = clamp(roughnessFactor * mix(0.85, 1.2, vPhotoWearSurface.w) +
-        photoSurfaceWear.z * (0.06 + (photoSurfaceWear.y - 0.5) * 0.05 +
-        photoSurfaceWear.x * 0.16), 0.0, 1.0);
+      roughnessFactor = clamp(roughnessFactor * mix(0.95, 1.05, vPhotoWearSurface.w) +
+        photoSurfaceWear.z * (0.015 + (photoSurfaceWear.y - 0.5) * 0.02 +
+        photoSurfaceWear.x * 0.04), 0.0, 1.0);
     `);
   };
   material.customProgramCacheKey = () => `${previousKey}:individual-molded-plastic`;

@@ -102,7 +102,7 @@ describe("photographic PNG export", () => {
     photo.dispose();
   });
 
-  it("separates stronger environment reflections from diffuse fill without changing catalog colors", () => {
+  it("keeps the physical environment BRDF and catalog colors without arbitrary light attenuation", () => {
     const source = new MeshLambertMaterial({ color: 0x0055bb, vertexColors: true });
     const material = photoMaterial(source);
     const shader = {
@@ -110,10 +110,9 @@ describe("photographic PNG export", () => {
       fragmentShader: "#include <lights_fragment_maps>\n#include <lights_fragment_end>",
     };
     material.onBeforeCompile(shader as never, {} as never);
-    expect(shader.fragmentShader).toContain("iblIrradiance *= 0.4");
+    expect(shader.fragmentShader).not.toContain("iblIrradiance *=");
     expect(shader.fragmentShader).not.toMatch(/\bradiance\s*\*=/);
-    expect(shader.fragmentShader.indexOf("iblIrradiance *="))
-      .toBeLessThan(shader.fragmentShader.indexOf("#include <lights_fragment_end>"));
+    expect(shader.fragmentShader).toContain("#include <lights_fragment_maps>");
     expect(material.color.equals(source.color)).toBe(true);
     expect(material.vertexColors).toBe(true);
     expect(shader.vertexShader).toContain("determinant(mat3(instanceMatrix))");
@@ -180,6 +179,16 @@ describe("photographic PNG export", () => {
       const normal = new Vector3().fromBufferAttribute(boxNormals, i);
       expect(Math.max(Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z))).toBe(1);
     }
+  });
+
+  it("retains authored smooth normals instead of replacing them with inferred crease normals", () => {
+    const geometry = new CylinderGeometry(1, 1, 2, 12);
+    const original = geometry.getAttribute("normal").array.slice();
+    const result = photoGeometry(geometry);
+    expect(result.getAttribute("normal").array).toEqual(original);
+    expect(result.index?.array).toEqual(geometry.index?.array);
+    expect(result.getAttribute("normal")).not.toBe(geometry.getAttribute("normal"));
+    result.dispose(); geometry.dispose();
   });
 
   it("excludes mesh-based edge shaders, including their fake bounds and materials", () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from "three";
+import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial } from "three";
 import { createPhotoModel } from "./photo-view-export";
-import { separatePhotoParts } from "./photo-parts";
 
 function fixture(width = 2) {
   const geometry = new BoxGeometry(width, 1, 1);
@@ -16,7 +15,7 @@ function fixture(width = 2) {
 }
 
 describe("photographic part separation", () => {
-  it("opens small joints between verified parts without changing the editor transforms", () => {
+  it("preserves exact brick dimensions and instance transforms, including touching joints", () => {
     const source = fixture();
     const originalMatrices = source.mesh.instanceMatrix.array.slice();
     const originalPositions = source.geometry.getAttribute("position").array.slice();
@@ -25,13 +24,13 @@ describe("photographic part separation", () => {
       const mesh = photo.model.children[0].children[0] as InstancedMesh;
       const left = new Matrix4(), right = new Matrix4();
       mesh.getMatrixAt(0, left); mesh.getMatrixAt(1, right);
-      expect(left.elements[0]).toBeCloseTo(0.994, 5);
+      expect(left.elements[0]).toBe(1);
       expect(left.elements[12]).toBe(-1);
       expect(right.elements[12]).toBe(1);
       const a = new Box3().setFromBufferAttribute(mesh.geometry.getAttribute("position")).applyMatrix4(left);
       const b = new Box3().setFromBufferAttribute(mesh.geometry.getAttribute("position")).applyMatrix4(right);
-      expect(b.min.x - a.max.x).toBeGreaterThan(0);
-      expect(b.min.x - a.max.x).toBeLessThanOrEqual(0.016);
+      expect(b.min.x - a.max.x).toBe(0);
+      expect(mesh.instanceMatrix.array).toEqual(originalMatrices);
       expect(source.mesh.instanceMatrix.array).toEqual(originalMatrices);
       expect(source.geometry.getAttribute("position").array).toEqual(originalPositions);
     } finally { photo.dispose(); source.dispose(); }
@@ -51,31 +50,26 @@ describe("photographic part separation", () => {
       const bodyMatrix = new Matrix4(), printMatrix = new Matrix4();
       body.getMatrixAt(0, bodyMatrix); ink.getMatrixAt(0, printMatrix);
       expect(bodyMatrix.elements).toEqual(printMatrix.elements);
-      expect(bodyMatrix.elements[13]).toBeGreaterThan(0); // Pivot includes the raised print.
+      expect(bodyMatrix.elements[13]).toBe(0);
       const sourceMatrix = new Matrix4();
       print.getMatrixAt(0, sourceMatrix);
       expect(sourceMatrix.elements).toEqual(original.elements);
     } finally { photo.dispose(); printGeometry.dispose(); source.dispose(); }
   });
 
-  it("caps the gap on long parts and preserves their centers under transformed parents", () => {
+  it("preserves long parts under transformed parents without model-space shrinkage", () => {
     const source = fixture(100);
     source.root.position.set(7, 4, -3);
     source.root.rotation.y = 0.7;
     source.root.scale.set(2, 1.5, 0.8);
     source.root.updateMatrixWorld(true);
-    const matrix = new Matrix4();
-    source.mesh.getMatrixAt(0, matrix);
-    const before = new Box3().setFromBufferAttribute(source.geometry.getAttribute("position"))
-      .applyMatrix4(new Matrix4().multiplyMatrices(source.mesh.matrixWorld, matrix));
+    const before = source.mesh.instanceMatrix.array.slice();
+    const photo = createPhotoModel([source.root]);
     try {
-      separatePhotoParts(source.root);
-      source.mesh.getMatrixAt(0, matrix);
-      const after = new Box3().setFromBufferAttribute(source.geometry.getAttribute("position"))
-        .applyMatrix4(new Matrix4().multiplyMatrices(source.mesh.matrixWorld, matrix));
-      expect(after.getCenter(new Vector3()).distanceTo(before.getCenter(new Vector3()))).toBeLessThan(0.0001);
-      expect(before.getSize(new Vector3()).x - after.getSize(new Vector3()).x).toBeLessThanOrEqual(0.0161);
-    } finally { source.dispose(); }
+      const mesh = photo.model.children[0].children[0] as InstancedMesh;
+      expect(mesh.instanceMatrix.array).toEqual(before);
+      expect(new Box3().setFromObject(mesh).equals(new Box3().setFromObject(source.mesh))).toBe(true);
+    } finally { photo.dispose(); source.dispose(); }
   });
 
   it("does not invent part boundaries for unlabelled mesh batches", () => {
@@ -83,7 +77,9 @@ describe("photographic part separation", () => {
     delete source.mesh.userData.brickIds;
     const before = source.mesh.instanceMatrix.array.slice();
     try {
-      separatePhotoParts(source.root);
+      const photo = createPhotoModel([source.root]);
+      expect((photo.model.children[0].children[0] as InstancedMesh).instanceMatrix.array).toEqual(before);
+      photo.dispose();
       expect(source.mesh.instanceMatrix.array).toEqual(before);
     } finally { source.dispose(); }
   });

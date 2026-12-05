@@ -60,13 +60,13 @@ describe("photographic molded-edge and wear shading", () => {
     expect(shader.fragmentShader).toContain("nonPerturbedNormal = normal");
     expect(shader.fragmentShader).toContain("smoothstep(0.55, 0.95, seed)");
     expect(shader.fragmentShader).toContain("roughnessFactor = clamp");
-    expect(shader.fragmentShader).toContain("float photoPartTone = mix(0.965, 1.025");
+    expect(shader.fragmentShader).not.toContain("diffuseColor.rgb *=");
     expect(shader.fragmentShader).toContain("photoWearNoise");
     expect(shader.fragmentShader).toContain("photoWearHash(key + 11.7)");
     expect(shader.fragmentShader).toContain("transformDirectionByInverseViewMatrix(normalize(vNormal), viewMatrix)");
     expect(shader.fragmentShader).toContain("vec3 photoWearPattern(vec3 worldNormal)");
     expect(shader.fragmentShader.match(/= photoWearPattern\(/g)).toHaveLength(1);
-    expect(shader.fragmentShader).toContain("iblIrradiance *= 0.4");
+    expect(shader.fragmentShader).not.toContain("iblIrradiance *=");
     expect(shader.fragmentShader).not.toContain("uniform float time");
     expect(plain.customProgramCacheKey()).not.toBe(beveled.customProgramCacheKey());
     expect(plain.color.equals(source.color)).toBe(true);
