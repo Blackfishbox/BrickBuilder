@@ -10,6 +10,7 @@ import { createHistory, commit, undo, redo } from "../editor/history";
 import { importInternal, exportInternal } from "../formats/internal/adapter";
 import type { Affine } from "../formats/types";
 import { contactCaptureApproach, transformContacts } from "../engine/collision-contact-fixtures";
+import { stackingBounds } from "../engine/stacking";
 
 describe("pinned source expansion", () => {
   it("inherits genuine primitive studs and anti-stud grids without a part whitelist", () => {
@@ -118,6 +119,18 @@ describe("oriented connection transactions", () => {
     const raised = constructionTransform(model, id, { x: 0.28, y: 1.2, z: 0.72 });
     expect(raised.matrix[3] / 20).toBe(0.5);
     expect(raised.matrix[11] / 20).toBe(0.5);
+  });
+  it("keeps clear floor drags aligned to whole floor squares", () => {
+    const model = connectionFixture(partLine("3700", 0, -8, 0));
+    const instance = model.instances[0], bounds = stackingBounds(model).get(instance.id)!;
+    const originY = -instance.matrix[7] / 20;
+    const floorY = originY - bounds.min.y;
+    const result = magneticConstructionTransform(
+      model, instance.id, { x: 0.28, y: floorY, z: 0.72 }, undefined, true, true,
+    ).transform;
+
+    expect(result.matrix[3] / 20).toBe(0);
+    expect(result.matrix[11] / 20).toBe(0.5);
   });
 
   it("captures studs across the diagonal midpoint rather than leaving grid dead zones", () => {

@@ -9,6 +9,7 @@ function LanguageProbe() {
   const { locale, setLocale, t } = useI18n();
   return <div>
     <span data-testid="view-label">{t("editor.viewMode")}</span>
+    <span data-testid="connection-label">{t("canvas.noConnection")}</span>
     <span data-testid="locale">{locale}</span>
     <button onClick={() => setLocale(locale === "en" ? "de" : "en")}>Switch</button>
   </div>;
@@ -34,11 +35,13 @@ it("defaults to English, persists the selected language, and updates the documen
 
   await act(async () => root!.render(<I18nProvider><LanguageProbe /></I18nProvider>));
   expect(host.querySelector('[data-testid="view-label"]')?.textContent).toBe("View");
+  expect(host.querySelector('[data-testid="connection-label"]')?.textContent).toBe("No active connection");
   expect(document.documentElement.lang).toBe("en");
   expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
 
   await act(async () => host!.querySelector("button")!.click());
   expect(host.querySelector('[data-testid="view-label"]')?.textContent).toBe("Ansicht");
+  expect(host.querySelector('[data-testid="connection-label"]')?.textContent).toBe("Keine aktive Verbindung");
   expect(document.documentElement.lang).toBe("de");
   expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("de");
 

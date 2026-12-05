@@ -554,6 +554,18 @@ export function constructionTransform(
   return { matrix, contacts: [], status: hasUsableConnections(model, id) ? "unconnected" : "no-data" };
 }
 
+function floorGridPosition(model: ImportedModel, id: string, desired: Position3): Position3 {
+  const instance = indexFor(model).entries.get(id)?.instance;
+  if (!instance || instance.tiltX || instance.tiltZ) return desired;
+  const bounds = stackingBounds(model).get(id);
+  const originX = instance.matrix[3] / 20, originZ = instance.matrix[11] / 20;
+  return {
+    ...desired,
+    x: snapFloorCoordinate(desired.x, bounds?.min.x ?? originX, originX),
+    z: snapFloorCoordinate(desired.z, bounds?.min.z ?? originZ, originZ),
+  };
+}
+
 /** Per-gesture latch: immutable model identity invalidates it automatically.
  * The raw pointer anchor, not an automatically lifted height, controls release.
  * No document state is mutated until the editor commits the final transform. */
@@ -574,10 +586,11 @@ export function magneticConstructionTransform(
       return { transform: latch.transform, latch };
     }
   }
-  const surfaceSnap = dragSurfaces ? snapConnection(model, id, desired, desired.y, true) : null;
-  const clearMatrix = dragSurfaces && !surfaceSnap ? dragClearance(model, id)?.(desired) : undefined;
+  const target = snapToWholeStudFloor && dragSurfaces ? floorGridPosition(model, id, desired) : desired;
+  const surfaceSnap = dragSurfaces ? snapConnection(model, id, target, target.y, true) : null;
+  const clearMatrix = dragSurfaces && !surfaceSnap ? dragClearance(model, id)?.(target) : undefined;
   const transform: ConnectionTransform = surfaceSnap ?? (clearMatrix
     ? { matrix: clearMatrix, contacts: [], status: hasUsableConnections(model, id) ? "unconnected" : "no-data" }
-    : constructionTransform(model, id, desired, snapToWholeStudFloor));
+    : constructionTransform(model, id, target, snapToWholeStudFloor));
   return { transform, latch: transform.contacts.length ? { model, id, anchor: { ...desired }, transform } : undefined };
 }

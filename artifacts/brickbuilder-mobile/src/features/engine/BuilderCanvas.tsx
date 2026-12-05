@@ -189,6 +189,11 @@ const PLACEMENT_PREVIEW_ID = "placement-preview";
 
 type GraphicsProfile = SceneViewport | "software";
 
+interface LocalizedConnectionStatus {
+  id: MessageId;
+  values?: Record<string, string | number>;
+}
+
 function nextGraphicsProfile(profile: GraphicsProfile): GraphicsProfile {
   if (profile === "standard") return "legacy";
   if (profile === "legacy") return "legacy-faces";
@@ -725,7 +730,7 @@ export function BuilderCanvas({
     const timer = setTimeout(() => setToggleToast(""), 2200);
     return () => clearTimeout(timer);
   }, [toggleToast]);
-  const [connectionStatus, setConnectionStatus] = useState("");
+  const [connectionStatus, setConnectionStatus] = useState<LocalizedConnectionStatus | null>(null);
   const [floatingCount, setFloatingCount] = useState(0);
   const [showFloating, setShowFloating] = useState(false);
   const showFloatingRef = useRef(false);
@@ -757,13 +762,16 @@ export function BuilderCanvas({
     const overlay = overlayRef.current, model = propsRef.current.imported, id = propsRef.current.selectedId;
     if (!overlay) return;
     if (model !== sceneModelRef.current || sceneProjectRef.current !== propsRef.current.projectId) {
-      overlay.contacts = []; overlay.previews = []; setConnectionStatus(""); return;
+      overlay.contacts = []; overlay.previews = []; setConnectionStatus(null); return;
     }
     overlay.contacts = model && id ? activeConnections(model, id) : [];
     overlay.previews = [];
     const instance = model?.instances.find(value => value.id === id);
-    setConnectionStatus(overlay.contacts.length ? translateRef.current("canvas.connectionCount", { count: overlay.contacts.length }) :
-      instance && model ? hasUsableConnections(model, instance.id) ? translateRef.current("canvas.noConnection") : translateRef.current("canvas.connectionDataUnavailable") : "");
+    setConnectionStatus(overlay.contacts.length
+      ? { id: "canvas.connectionCount", values: { count: overlay.contacts.length } }
+      : instance && model
+        ? { id: hasUsableConnections(model, instance.id) ? "canvas.noConnection" : "canvas.connectionDataUnavailable" }
+        : null);
   };
   const updateImportedSelection = () => {
     invalidatorRef.current?.();
@@ -844,7 +852,7 @@ export function BuilderCanvas({
       overlayRef.current.previews = [];
       overlayRef.current.floating = new Map();
     }
-    setConnectionStatus("");
+    setConnectionStatus(null);
     setFloatingCount(0);
     rotationAnchorMarkerRef.current?.style.setProperty("display", "none");
 
@@ -1969,8 +1977,8 @@ export function BuilderCanvas({
           matrix = [...snapped.transform.matrix] as Affine;
           if (overlayRef.current) overlayRef.current.contacts = snapped.transform.contacts;
           setConnectionStatus(snapped.transform.contacts.length
-            ? translateRef.current("canvas.magnetSnapped", { count: snapped.transform.contacts.length })
-            : "");
+            ? { id: "canvas.magnetSnapped", values: { count: snapped.transform.contacts.length } }
+            : null);
           // The preview root is in world coordinates; project transforms are not.
           const world = [...matrix] as Affine;
           world[7] -= importedOffsetRef.current * 20;
@@ -2007,7 +2015,7 @@ export function BuilderCanvas({
         overlayRef.current.contacts = [];
         overlayRef.current.previews = [];
       }
-      setConnectionStatus("");
+      setConnectionStatus(null);
       updateImportedSelection();
     };
     rollbackRef.current = rollback;
@@ -2062,7 +2070,7 @@ export function BuilderCanvas({
             y: floorPosition,
           }, modelOriginY, targetY);
           drag.destination.y += offset;
-          onConstructionFloor = true;
+          onConstructionFloor = Math.abs(drag.destination.y - (floorPosition + offset)) < 0.05;
         } else {
           onConstructionFloor = !!bounds &&
             Math.abs(bounds.min.y + offset + drag.destination.y - originY) < 0.05;
@@ -2078,8 +2086,8 @@ export function BuilderCanvas({
           overlayRef.current.contacts = result.contacts;
         }
         setConnectionStatus(result.status === "candidate"
-          ? translateRef.current("canvas.magnetSnapped", { count: result.contacts.length })
-          : result.status === "no-data" ? translateRef.current("canvas.connectionDataUnavailable") : translateRef.current("canvas.noMatchingConnection"));
+          ? { id: "canvas.magnetSnapped", values: { count: result.contacts.length } }
+          : { id: result.status === "no-data" ? "canvas.connectionDataUnavailable" : "canvas.noMatchingConnection" });
         const position = { x: result.matrix[3] / 20, y: -result.matrix[7] / 20, z: result.matrix[11] / 20 };
         drag.destination = { ...position, y: position.y + offset };
       } else {
@@ -2371,8 +2379,16 @@ export function BuilderCanvas({
               z: start.origin.z + destination.z - (start.planeStart?.z ?? start.origin.z),
             };
             if (start.members.length > 1) {
-              start.destination.x = Math.round(start.destination.x * 2) / 2;
-              start.destination.z = Math.round(start.destination.z * 2) / 2;
+              const current = propsRef.current;
+              const importedBounds = current.imported ? stackingBounds(current.imported) : undefined;
+              const touchesFloor = start.members.some(member => {
+                if (member.brick) return Math.abs(brickConstructionBounds(member.brick).min.y) < 0.05;
+                const bounds = importedBounds?.get(member.id);
+                return !!bounds && Math.abs(bounds.min.y + importedOffsetRef.current) < 0.05;
+              });
+              const step = touchesFloor ? 1 : 0.5;
+              start.destination.x = start.origin.x + Math.round((start.destination.x - start.origin.x) / step) * step;
+              start.destination.z = start.origin.z + Math.round((start.destination.z - start.origin.z) / step) * step;
               start.needsSnap = false;
             } else {
               start.needsSnap = true;
@@ -2849,7 +2865,7 @@ export function BuilderCanvas({
         }}>
         <CONTROL_SYMBOLS.directMultiSelect size={20} aria-hidden="true" />
       </button>}
-      {showConnections && connectionStatus && <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">{connectionStatus}</span>}
+      {showConnections && connectionStatus && <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">{t(connectionStatus.id, connectionStatus.values)}</span>}
     </div>}
     {toolMode === "view" && <div className="absolute bottom-2 left-2 z-10">
       <button type="button" data-testid="button-view-tap-select-toggle"

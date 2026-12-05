@@ -218,7 +218,6 @@ it("shows the startup sound prompt only while browser autoplay is blocked", () =
   act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT)));
   expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
 });
-
 it.each(["thin", "thick"] as const)("tries historical WebGL before software and rebuilds it (%s edges)", async (edgeMode) => {
   observed.webglEnabled = true;
   const model = engineFixture(1, 3);
@@ -2082,7 +2081,7 @@ describe("frame-coalesced drag transactions", () => {
     pointer("pointermove", end.x, end.y);
     flushFrame();
     expect(search).toHaveBeenCalledOnce();
-    expect(search.mock.calls[0]).toEqual([model, id, expect.any(Object), undefined, true, true]);
+    expect(search.mock.calls[0]).toEqual([model, id, expect.any(Object), undefined, false, true]);
     const transform = search.mock.results[0].value.transform;
     expect(transform.contacts).toHaveLength(2);
     expect(transform.matrix).toEqual([1, 0, 0, 0, 0, 1, 0, -16, 0, 0, 1, 10]);
@@ -2469,6 +2468,8 @@ describe("frame-coalesced drag transactions", () => {
     expect(onMoveGroup.mock.calls[0][0]).toEqual(bricks.map(brick => brick.id));
     expect(onMoveGroup.mock.calls[0][1].x).toBeGreaterThan(0);
     expect(onMoveGroup.mock.calls[0][1].z).toBeGreaterThan(0);
+    expect(Number.isInteger(onMoveGroup.mock.calls[0][1].x)).toBe(true);
+    expect(Number.isInteger(onMoveGroup.mock.calls[0][1].z)).toBe(true);
   });
   async function mount(toolMode: ToolMode = "select") {
     const model = engineFixture(1, 2), onMove = vi.fn(), onSelect = vi.fn(), onToggleSelection = vi.fn(), onViewPartTap = vi.fn();
