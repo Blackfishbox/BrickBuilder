@@ -121,6 +121,8 @@ interface BuilderCanvasProps {
   instructionHighlightEnabled?: boolean;
   instructionFadePreviousParts?: boolean;
   projectId?: string;
+  /** View-local visibility: hidden imported occurrences are not drawn or pickable. */
+  hiddenIds?: ReadonlySet<string>;
   bricks: Brick[];
   imported?: ImportedModel;
   selectedId: string | null;
@@ -236,6 +238,7 @@ export class FallbackRenderer {
     edgeMode = "off",
     selectedIds?: readonly string[],
     instructionFadePreviousParts = true,
+    hiddenIds?: ReadonlySet<string>,
   ): void {
     const context = this.context;
     if (!context) return;
@@ -301,6 +304,7 @@ export class FallbackRenderer {
       const stride = interactive ? Math.max(1, Math.ceil(imported.triangleCount / INTERACTIVE_TRIANGLE_BUDGET)) : 1;
       for (let triangle = 0; triangle < imported.triangleCount; triangle += stride) {
             if (imported.alpha[triangle] === 0) continue;
+            if (hiddenIds?.size && hiddenIds.has(imported.triangleIds[triangle])) continue;
             const index = triangle * 9, vertices = imported.positions;
             const points = [0, 3, 6].map(offset => project(vertices[index + offset], vertices[index + offset + 1] + importOffset, vertices[index + offset + 2]));
             if (points.some(p => p.depth < 0.1)) continue;
@@ -399,6 +403,7 @@ export class FallbackRenderer {
       const light = new Vector3(-0.4, 0.8, 0.5).normalize();
       for (const record of imported.edgeRecords) {
         if (remainingEdgeSegments <= 0) break;
+        if (hiddenIds?.has(record.instance.id)) continue;
         if (record.localEdges.length) {
           drawSegments(
             record.localEdges, worldMatrix(record.currentMatrix), importOffset,
@@ -481,6 +486,7 @@ export class FallbackRenderer {
 }
 
 const geometryCache = new Map<BrickType, BufferGeometry>();
+const EMPTY_HIDDEN: ReadonlySet<string> = new Set();
 const VIEW_TAP_MAX_DURATION_MS = 400;
 const PART_TAP_ACTION_DELAY_MS = 520;
 
@@ -570,6 +576,7 @@ export function BuilderCanvas({
   instructionHighlightEnabled = true,
   instructionFadePreviousParts = true,
   projectId,
+  hiddenIds,
   bricks,
   imported,
   selectedId,
@@ -627,6 +634,8 @@ export function BuilderCanvas({
     bricks: Brick[]; imported?: ImportedModel; focus: ReadonlySet<string>; offset: number; boxes: Box3[];
   } | null>(null);
   const interactionTimeRef = useRef(-Infinity);
+  const hiddenAppliedRef = useRef<{ root: Group; model: ImportedModel; ids: ReadonlySet<string> } | null>(null);
+  useEffect(() => { invalidatorRef.current?.(); }, [hiddenIds]);
   const buildControllerRef = useRef<AbortController | null>(null);
   const assemblyAnimationRef = useRef<(() => void) | null>(null);
   const [sceneStatus, setSceneStatus] = useState<string | null>(null);
@@ -798,6 +807,7 @@ export function BuilderCanvas({
     instructionFocusIds,
     instructionHighlightEnabled,
     instructionFadePreviousParts,
+    hiddenIds,
     projectId,
     bricks,
     imported,
@@ -932,6 +942,7 @@ export function BuilderCanvas({
     instructionFocusIds,
     instructionHighlightEnabled,
     instructionFadePreviousParts,
+    hiddenIds,
     projectId,
     bricks,
     imported,
@@ -1173,6 +1184,19 @@ export function BuilderCanvas({
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
     let lastPixelRatio = -1;
     let lastWebGLRenderer: WebGLRenderer | null = null;
+    const syncHiddenImported = () => {
+      const root = importedRootRef.current;
+      const index = root ? instanceIndex(root) : undefined;
+      const hidden = propsRef.current.hiddenIds ?? EMPTY_HIDDEN;
+      const applied = hiddenAppliedRef.current;
+      if (!index || !root) { hiddenAppliedRef.current = null; return; }
+      if (applied && applied.root === root && applied.model === index.model && applied.ids === hidden) return;
+      if (applied && applied.root === root) {
+        for (const id of applied.ids) if (!hidden.has(id)) index.show(id);
+      }
+      for (const id of hidden) index.hide(id);
+      hiddenAppliedRef.current = { root, model: index.model, ids: hidden };
+    };
     const invalidate = () => {
       if (animationFrame !== null) return;
       animationFrame = window.requestAnimationFrame(() => {
@@ -1221,6 +1245,7 @@ export function BuilderCanvas({
             }
             setWideLineResolution(object.material, activeRenderer.domElement.width, activeRenderer.domElement.height);
           });
+          syncHiddenImported();
           try { activeRenderer.render(scene, camera); }
           catch { recover(activeRenderer); }
         } else {
@@ -1240,6 +1265,7 @@ export function BuilderCanvas({
             propsRef.current.edgeMode,
             propsRef.current.selectedIds,
             propsRef.current.instructionFadePreviousParts,
+            propsRef.current.hiddenIds,
           );
         }
         const marker = rotationAnchorMarkerRef.current;
@@ -1288,13 +1314,15 @@ export function BuilderCanvas({
         const outlineSceneMatches = sceneProjectRef.current === current.projectId && sceneModelRef.current === current.imported;
         overlay.selection = new Set(current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : []);
         overlay.selectionColor = showCollisionsRef.current ? "#00b8d9" : "#e45e32";
+        const overlayHidden = current.hiddenIds;
         overlay.draw(camera, importedOffsetRef.current, id => {
+          if (overlayHidden?.has(id)) return null;
           const box = !outlineSceneMatches ? null : importedRootRef.current
             ? instanceIndex(importedRootRef.current)?.records.get(id)?.bounds : softwareSceneRef.current?.instanceBounds.get(id);
           if (box) return box;
           const local = brickRootRef.current ? importedSelectionBounds(brickRootRef.current, id) : null;
           return local?.translate(new Vector3(0, -importedOffsetRef.current, 0)) ?? null;
-        }, (id, boundsOnly) => partOutlineGeometry(id, outlineSceneMatches ? importedRootRef.current : null, brickRootRef.current,
+        }, (id, boundsOnly) => overlayHidden?.has(id) ? null : partOutlineGeometry(id, outlineSceneMatches ? importedRootRef.current : null, brickRootRef.current,
           outlineSceneMatches ? softwareSceneRef.current : undefined, importedOffsetRef.current, boundsOnly));
         const focus = propsRef.current.instructionFocusIds;
         if (focus?.size && propsRef.current.instructionHighlightEnabled) {
@@ -1864,7 +1892,10 @@ export function BuilderCanvas({
       return raycaster;
     };
 
-    const findBrick = (point: PointerPoint, excluded?: ReadonlySet<string>): BrickHit | null => {
+    const findBrick = (point: PointerPoint, requestedExcluded?: ReadonlySet<string>): BrickHit | null => {
+      const hiddenParts = propsRef.current.hiddenIds;
+      const excluded = hiddenParts?.size
+        ? new Set([...(requestedExcluded ?? []), ...hiddenParts]) : requestedExcluded;
       const raycaster = makeRay(point);
       const root = brickRootRef.current;
       if (!raycaster || !root) return null;

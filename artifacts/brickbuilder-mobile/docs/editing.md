@@ -50,6 +50,10 @@ and models with negative original LDraw coordinates.
 5. Open **Steine**, choose a library part, and tap the construction surface to
    place the resolved LDraw geometry in the active color.
 
+## Submodel visibility
+
+The canvas header offers a Submodels panel for imported models with placed submodels. It hides or shows placements in the view only; see [submodel-visibility.md](submodel-visibility.md).
+
 ## Standard camera views
 
 The compass control appears only in **Ansicht** mode. Open it to use the top,

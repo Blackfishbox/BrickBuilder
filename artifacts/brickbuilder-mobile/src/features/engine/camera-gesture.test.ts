@@ -34,7 +34,7 @@ describe("camera fitting help", () => {
   it("lists workspace controls in their visual interface order", () => {
     const workspace = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.workspace")!;
     expect(workspace.buttons.map(button => button.title)).toEqual([
-      "canvas.thickEdges", "history.undo", "history.redo",
+      "canvas.thickEdges", "submodels.title", "history.undo", "history.redo",
       "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
       "canvas.fitModel", "editor.colorMode", "editor.partsTool",
     ]);

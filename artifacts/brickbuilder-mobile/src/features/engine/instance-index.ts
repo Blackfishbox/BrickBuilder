@@ -68,6 +68,7 @@ function sameMatrix(a: Affine, b: Affine): boolean { return a === b || a.every((
 /** Stable IDs own all face/edge slots. No scene traversal or GPU allocation on a move. */
 export class InstanceIndex {
   readonly records = new Map<string, RecordEntry>();
+  private readonly hiddenIds = new Set<string>();
   readonly batches = new Map<string, Draw>();
   private readonly recipes = new Map<string, string[]>();
   readonly counters: UpdateCounters = {
@@ -105,10 +106,23 @@ export class InstanceIndex {
   preview(id: string, matrix: Affine, refreshBounds = true): void {
     const entry = this.records.get(id);
     if (!entry) return;
-    const transform = worldMatrix(matrix, scratchMatrix);
+    const transform = this.hiddenIds.has(id)
+      ? scratchMatrix.makeScale(0, 0, 0) : worldMatrix(matrix, scratchMatrix);
     for (const slot of entry.slots) markMatrix(slot.draw, slot.index, transform, refreshBounds);
     if (refreshBounds) this.refreshBounds(entry, matrix);
     this.counters.transforms++;
+  }
+  /** View-only: collapse every face/edge slot without touching bounds, placement, or the model. */
+  hide(id: string): void {
+    this.hiddenIds.add(id);
+    const entry = this.records.get(id);
+    if (!entry) return;
+    scratchMatrix.makeScale(0, 0, 0);
+    for (const slot of entry.slots) markMatrix(slot.draw, slot.index, scratchMatrix, false);
+  }
+  show(id: string): void {
+    this.hiddenIds.delete(id);
+    this.restore(id);
   }
   restore(id: string): void {
     const entry = this.records.get(id);
@@ -286,7 +300,7 @@ export class InstanceIndex {
     const point = new Vector3();
     const candidates: { id: string; entry: RecordEntry; distance: number }[] = [];
     for (const [id, entry] of this.records) {
-      if (excluded?.has(id)) continue;
+      if (this.hiddenIds.has(id) || excluded?.has(id)) continue;
       this.counters.boundsTests++;
       if (!entry.bounds.isEmpty() && localRay.intersectBox(entry.bounds, point)) candidates.push({ id, entry, distance: raycaster.ray.origin.distanceToSquared(point.applyMatrix4(this.root.matrixWorld)) });
     }

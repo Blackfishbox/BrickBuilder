@@ -31,6 +31,41 @@ function matrices(index: InstanceIndex, id: string): void {
   }
 }
 describe("persistent imported drawing batches", () => {
+  it("keeps hidden faces and edges collapsed across drag previews, cancellation and edits", () => {
+    const model = engineFixture(2, 2), root = createImportedGroup(model), index = new InstanceIndex(root, model);
+    const id = model.instances[0].id;
+    const initialBounds = index.bounds(id)!.clone();
+    const assertHidden = () => {
+      for (const slot of index.records.get(id)!.slots) {
+        if (slot.draw instanceof InstancedMesh) {
+          const matrix = new Matrix4();
+          slot.draw.getMatrixAt(slot.index, matrix);
+          expect(matrix.elements).toEqual(new Matrix4().makeScale(0, 0, 0).elements);
+        } else {
+          for (let row = 0; row < 3; row++) {
+            const array = slot.draw.geometry.getAttribute(`instanceRow${row}`).array;
+            expect([...array.slice(slot.index * 4, slot.index * 4 + 4)]).toEqual([0, 0, 0, 0]);
+          }
+        }
+      }
+    };
+    try {
+      index.hide(id);
+      assertHidden();
+      expect(index.bounds(id)).toEqual(initialBounds);
+      const next = moved(model, 0, 60);
+      index.preview(id, next.instances[0].matrix);
+      assertHidden();
+      index.restore(id);
+      assertHidden();
+      expect(index.update(next)).toBe(true);
+      assertHidden();
+      index.show(id);
+      matrices(index, id);
+      expect(index.bounds(id)).not.toEqual(initialBounds);
+    } finally { disposeImportedScene(root); }
+  });
+
   it("moves/rotates reflected and sheared instances without allocations, disposal or recompilation", () => {
     const model = engineFixture(4000), root = createImportedGroup(model), index = new InstanceIndex(root, model);
     const objects = [...root.children], geometries = objects.map(child => (child as InstancedMesh).geometry);

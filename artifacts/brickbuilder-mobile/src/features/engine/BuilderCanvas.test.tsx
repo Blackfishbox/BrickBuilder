@@ -981,6 +981,31 @@ it("draws bounded thicker source edges in the compatibility renderer", async () 
   expect(software.records.size).toBe(1);
 });
 
+it("omits hidden submodel faces and thick edges in the compatibility renderer", async () => {
+  const model = engineFixture(1, 1);
+  const software = await softwareRendering.createSoftwareScene(model);
+  const renderer = new FallbackRenderer();
+  renderer.setSize(600, 600);
+  const camera = new PerspectiveCamera(42, 1, 0.1, 4000);
+  camera.position.set(10, 10, 10);
+  camera.lookAt(0, 0, 0);
+  const draw = (hiddenIds?: ReadonlySet<string>) => {
+    observedStrokes.length = 0;
+    observedPaints.length = 0;
+    renderer.render(camera, new Vector3(), [], null, software, 0, false, undefined,
+      constructionArea(new Box3()), false, null, null, "thick", undefined, true, hiddenIds);
+    return {
+      faces: observedPaints.filter(item => item.globalAlpha === 1 && item.fillStyle.startsWith("rgb(")).length,
+      edges: observedStrokes.filter(item => item.width === THICK_EDGE_WIDTH_PX).length,
+    };
+  };
+  const visible = draw();
+  expect(visible.faces).toBeGreaterThan(0);
+  expect(visible.edges).toBeGreaterThan(0);
+  expect(draw(new Set([model.instances[0].id]))).toEqual({ faces: 0, edges: 0 });
+  expect(draw()).toEqual(visible);
+});
+
 it("draws thin black edges only when the thin edge mode is selected", () => {
   const local: Brick = { id: "black-edge-local", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 };
   const renderer = new FallbackRenderer();

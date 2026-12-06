@@ -121,6 +121,8 @@
 }
 
 .dark {
+  --floating-open-border: #f08a70;
+  --floating-open-color: #ffab94;
   --floating-toggle-bg: hsl(var(--muted));
   --floating-toggle-color: hsl(var(--foreground));
   --floating-toggle-border: hsl(var(--border));

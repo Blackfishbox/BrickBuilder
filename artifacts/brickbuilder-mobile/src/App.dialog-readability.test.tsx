@@ -11,6 +11,7 @@ import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { GETTING_STARTED_STORAGE_KEY } from "@/features/engine/getting-started";
 import { connectionFixture, partLine } from "@/features/connections/fixtures";
 import { parseInventory } from "@/features/inventory/import";
+import { parseLDraw } from "@/features/formats/ldraw/parser";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
 import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "@/platform/android-back";
@@ -1344,6 +1345,45 @@ it("shows the landscape part label, number, and prepared preview", async () => {
   expect(container.querySelector('[data-testid="prepared-part-thumbnail"]')?.getAttribute("data-part-id")).toBe("3001");
 });
 
+it("offers submodel visibility only in supported modes and keeps hidden parts in the project", async () => {
+  const container = await mount("dark", false, "de", { viewport: { width: 390, height: 844 } });
+  expect(container.querySelector('[data-testid="button-submodels"]')).toBeNull();
+  const sourceText = [
+    "0 FILE Main.ldr", "1 4 0 0 0 1 0 0 0 1 0 0 0 1 Cabin.ldr",
+    "0 FILE Cabin.ldr", "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
+  ].join("\n");
+  const imported = {
+    ...parseLDraw(sourceText), sourceText, resources: {}, legalDocuments: [],
+    version: 1 as const, format: "io" as const, sourceName: "synthetic.io", originalBytes: [],
+  };
+  editor.imported = imported;
+  editor.document = { ...editor.document, imported };
+  const rerender = () => act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  for (const mode of ["view", "build", "select"]) {
+    editor.toolMode = mode;
+    await rerender();
+    expect(container.querySelector('[data-testid="button-submodels"]')).not.toBeNull();
+  }
+  const original = JSON.stringify(editor.document);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+  const panel = documentRef.body.querySelector<HTMLElement>(".submodel-panel")!;
+  expect(panel.hidden).toBe(false);
+  expect(panel.textContent).toContain("Cabin");
+  expect(canvasProps.current.showConstructionControls).toBe(false);
+  await act(async () => panel.querySelector<HTMLButtonElement>(".submodel-eye")!.click());
+  expect([...canvasProps.current.hiddenIds]).toEqual([imported.instances[0].id]);
+  expect(JSON.stringify(editor.document)).toBe(original);
+  await act(async () => panel.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
+  expect(canvasProps.current.hiddenIds.size).toBe(0);
+  await act(async () => {
+    container.querySelector('[data-testid="mock-canvas"]')!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  });
+  expect(panel.hidden).toBe(true);
+  editor.toolMode = "delete";
+  await rerender();
+  expect(container.querySelector('[data-testid="button-submodels"]')).toBeNull();
+});
+
 it("shows a single-part preview for the selected imported part", async () => {
   const container = await mount("dark", true, "de", { viewport: { width: 1024, height: 480 } });
   const selectedInstance = {
@@ -1356,6 +1396,7 @@ it("shows a single-part preview for the selected imported part", async () => {
   };
   editor.imported = {
     resources: {},
+    sourceText: "", sections: {},
     instances: [selectedInstance, { ...selectedInstance, id: "other-import", reference: "3002.dat" }],
   };
   editor.selectedInstance = selectedInstance;
@@ -1378,6 +1419,7 @@ it("opens colors from the selected-part preview and number", async () => {
 
   editor.imported = {
     resources: {},
+    sourceText: "", sections: {},
     instances: [{
       id: "selected-import", reference: "3001.dat", colorCode: "4",
       matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], sourcePath: [],

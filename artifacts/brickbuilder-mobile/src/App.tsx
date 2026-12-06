@@ -6,6 +6,8 @@ import { useBuilder } from '@/features/editor/useBuilder';
 import FinePositionControls from '@/features/editor/FinePositionControls';
 import TiltControls from '@/features/editor/TiltControls';
 import DraggablePanel from '@/features/editor/DraggablePanel';
+import SubmodelControls from '@/features/editor/SubmodelControls';
+import { modelSubmodels, submodelHiddenPartIds } from '@/features/editor/submodels';
 import GroupSelectionItem, { type GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
 import {
   BRICK_DEFINITIONS,
@@ -156,6 +158,8 @@ function App() {
   const [finePositionOpen, setFinePositionOpen] = useState(false);
   const [groupSelectionOpen, setGroupSelectionOpen] = useState(false);
   const [tiltControlsOpen, setTiltControlsOpen] = useState(false);
+  const [submodelsOpen, setSubmodelsOpen] = useState(false);
+  const [hiddenSubmodelIds, setHiddenSubmodelIds] = useState<ReadonlySet<string>>(() => new Set());
   const openRotationForRef = useRef<string | null>(null);
   const [rotationPivot, setRotationPivot] = useState<[number, number, number] | null>(null);
   const [storageOpen, setStorageOpen] = useState(false);
@@ -187,6 +191,7 @@ function App() {
   useAndroidBackLayer(finePositionOpen, () => setFinePositionOpen(false));
   useAndroidBackLayer(groupSelectionOpen, () => setGroupSelectionOpen(false));
   useAndroidBackLayer(tiltControlsOpen, () => setTiltControlsOpen(false));
+  useAndroidBackLayer(submodelsOpen, () => setSubmodelsOpen(false));
   useAndroidBackLayer(confirmNew, () => setConfirmNew(false), 10);
   // Also cover the lazy panel's loading state, before its own handler mounts.
   useAndroidBackLayer(instructionsOpen, () => setInstructionsOpen(false));
@@ -207,6 +212,30 @@ function App() {
     setTiltControlsOpen(false);
   }, [editor.selectedId, editor.toolMode]);
   useEffect(() => { setAdditionalSelectionIds([]); setRotationTargetQuery(""); }, [editor.document.id]);
+  // Submodel visibility is view-local: never persisted, reset when the project changes.
+  useEffect(() => { setHiddenSubmodelIds(new Set()); setSubmodelsOpen(false); }, [editor.document.id]);
+  const submodelGroups = useMemo(() => modelSubmodels(editor.imported), [editor.imported]);
+  useEffect(() => {
+    const valid = new Set(submodelGroups.map(group => group.id));
+    setHiddenSubmodelIds(current => {
+      const next = new Set([...current].filter(id => valid.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [submodelGroups]);
+  const hiddenPartIds = useMemo(() => submodelHiddenPartIds(submodelGroups, hiddenSubmodelIds),
+    [submodelGroups, hiddenSubmodelIds]);
+  const submodelsAvailable = submodelGroups.length > 0 && !instructionsOpen && editor.toolMode !== 'delete';
+  useEffect(() => { if (!submodelsAvailable) setSubmodelsOpen(false); }, [submodelsAvailable]);
+  const setSubmodelsHidden = (ids: readonly string[], hidden: boolean) => setHiddenSubmodelIds(current => {
+    const next = new Set(current);
+    ids.forEach(id => hidden ? next.add(id) : next.delete(id));
+    return next;
+  });
+  useEffect(() => {
+    if (!hiddenPartIds.size) return;
+    setAdditionalSelectionIds(ids => ids.some(id => hiddenPartIds.has(id)) ? ids.filter(id => !hiddenPartIds.has(id)) : ids);
+    if (editor.selectedId && hiddenPartIds.has(editor.selectedId)) editor.select(null);
+  }, [hiddenPartIds, editor.selectedId]);
   useEffect(() => { setRotationTargetQuery(""); }, [editor.selectedId]);
   useEffect(() => watchSystemColorTheme(setSystemTheme), []);
   useEffect(() => { applyColorTheme(themePreference, document, undefined, systemTheme); }, [themePreference, systemTheme]);
@@ -261,7 +290,7 @@ function App() {
     };
   }, [t]);
   useEffect(() => {
-    if (!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen) return;
+    if (!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen) return;
     const closeMenusOutside = (event: PointerEvent) => {
       if (!(event.target instanceof Element)) return;
       const target = event.target;
@@ -274,6 +303,10 @@ function App() {
         setGroupSelectionOpen(false);
         dismissedMenu = true;
       }
+      if (submodelsOpen && !target.closest(".submodel-toggle, .submodel-panel")) {
+        setSubmodelsOpen(false);
+        dismissedMenu = true;
+      }
       if (tiltControlsOpen && !target.closest(".tilt-controls-toggle, .tilt-panel")) {
         setTiltControlsOpen(false);
         dismissedMenu = true;
@@ -284,7 +317,7 @@ function App() {
     };
     document.addEventListener("pointerdown", closeMenusOutside, true);
     return () => document.removeEventListener("pointerdown", closeMenusOutside, true);
-  }, [finePositionOpen, groupSelectionOpen, tiltControlsOpen]);
+  }, [finePositionOpen, groupSelectionOpen, tiltControlsOpen, submodelsOpen]);
   const availableRotationTargets = useMemo<GroupSelectionTarget[]>(() => {
     const palette = catalogPalette();
     const localTargets: GroupSelectionTarget[] = editor.document.bricks.map(brick => {
@@ -391,7 +424,7 @@ function App() {
         </label>
         <p>{t("group.selectedSummary", { count: rotationTargetIds.length })}</p>
         <div className="rotation-selection-list">
-          {availableRotationTargets.filter(target =>
+          {availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
             target.searchText.toLowerCase().includes(rotationTargetQuery.trim().toLowerCase())).map(target => (
             <GroupSelectionItem key={target.id} target={target} document={editor.document}
               checked={selectionIdSet.has(target.id)}
@@ -920,6 +953,9 @@ function App() {
               <CONTROL_SYMBOLS.edges />
               <span className="thick-edges-label">{t("canvas.thickEdges")}</span>
             </button>
+            {submodelsAvailable && <SubmodelControls groups={submodelGroups} document={editor.document}
+              hiddenGroupIds={hiddenSubmodelIds} open={submodelsOpen} onOpenChange={setSubmodelsOpen}
+              onSetHidden={setSubmodelsHidden} onShowAll={() => setHiddenSubmodelIds(new Set())} portalOnMobile />}
             <div className="history-controls">
               <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="button-undo">
                 <CONTROL_SYMBOLS.undo size={17} />
@@ -933,12 +969,13 @@ function App() {
               <Suspense fallback={<div className="canvas-loading">{t("canvas.loading")}</div>}>
               {!instructionsOpen && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
-                showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen}
+                showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen}
                 cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
                 emptyDoubleTapZoomEnabled={!gestureHelpOpen && !projectMenu && !languageMenuOpen && !partsOpen && !colorsOpen &&
                   !formatsOpen && !instructionsOpen && !storageOpen && !privacyOpen && !premiumOpen && !confirmNew &&
-                  !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen}
+                  !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen}
                 projectId={editor.document.id}
+                hiddenIds={hiddenPartIds}
                 darkMode={theme === 'dark'}
                 edgeMode={edgeMode}
                 bricks={editor.bricks}
