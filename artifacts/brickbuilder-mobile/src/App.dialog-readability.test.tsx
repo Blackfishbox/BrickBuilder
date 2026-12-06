@@ -27,6 +27,7 @@ vi.mock("@/platform/sound-effects", () => ({
 
 const darkThemeCss = readFileSync("src/dark-theme.css", "utf8");
 const editorCss = readFileSync("src/components/mobile/editor.css", "utf8");
+const floatingMenuCss = readFileSync("src/floating-menu-theme.css", "utf8");
 const instructionsCss = readFileSync("src/features/instructions/instructions.css", "utf8");
 const brandCss = readFileSync("src/brand-theme.css", "utf8");
 const themeCss = readFileSync("src/index.css", "utf8");
@@ -263,6 +264,34 @@ function cssRule(css: string, selector: string) {
     return declarations;
   }, {});
 }
+
+it("shares the fine-adjustment palette across floating menus", () => {
+  expect(floatingMenuCss).toMatch(/--floating-toggle-bg:\s*#f0eee4/);
+  expect(floatingMenuCss).toMatch(/--floating-panel-bg:\s*#faf8f0/);
+  expect(floatingMenuCss).toMatch(/--floating-action-bg:\s*#e8ecdf/);
+  expect(floatingMenuCss).toContain(
+    ":is(.rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle)",
+  );
+  expect(floatingMenuCss).toContain(
+    ":is(.fine-position-panel, .rotation-selection-panel, .tilt-panel, .camera-view-panel)",
+  );
+  expect(floatingMenuCss).toMatch(
+    /\.dark \.tilt-anchor-control select option\s*\{[^}]*background-color:\s*hsl\(var\(--input\)\)[^}]*color:\s*hsl\(var\(--foreground\)\)/s,
+  );
+  expect(floatingMenuCss).toContain(".tilt-panel.is-dark .tilt-anchor-control select,\n.tilt-panel.is-dark .tilt-anchor-control select option");
+  expect(floatingMenuCss).toContain("--floating-panel-bg: hsl(var(--card));");
+  expect(floatingMenuCss).toContain("background-color: hsl(var(--input)) !important;");
+  expect(floatingMenuCss).toContain(".dark {");
+});
+
+it("moves the getting-started tour to the right on short landscape screens", () => {
+  const landscape = editorCss.slice(editorCss.indexOf("@media (orientation: landscape) and (max-height: 560px)"));
+  const tourStart = landscape.indexOf(".getting-started-tour.is-main-menu-step {");
+  const tourRule = landscape.slice(tourStart, landscape.indexOf("}", tourStart) + 1);
+  expect(tourRule).toContain("left: auto;");
+  expect(tourRule).toContain("right: max(12px, env(safe-area-inset-right));");
+  expect(landscape.slice(0, tourStart)).not.toContain("right: max(12px, env(safe-area-inset-right));");
+});
 
 it.each(["de", "en"] as const)("shows the sound and language icons beside the theme button in %s", async language => {
   const container = await mount("light", false, language);
@@ -807,12 +836,14 @@ it("guides first-time users through searching, connecting bricks, and creating i
   await act(async () => colorChoice.click());
   expect(container.querySelector('[data-testid="drawer-colors"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Open the instructions");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.classList.contains("is-main-menu-step")).toBe(true);
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
   await vi.waitFor(() => expect(
     container.querySelector('[data-testid="getting-started-tour"]')?.textContent,
   ).toContain("Generate instruction steps"));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.classList.contains("is-main-menu-step")).toBe(false);
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Generate instruction steps");
   const tourSlot = container.querySelector<HTMLElement>('[data-testid="instructions-tour-slot"]')!;
   const instructionPanel = container.querySelector<HTMLElement>('[data-testid="panel-instructions"]')!;

@@ -1,0 +1,263 @@
+:root {
+  --floating-toggle-bg: #f0eee4;
+  --floating-toggle-color: #5a7263;
+  --floating-toggle-border: transparent;
+  --floating-panel-bg: #faf8f0;
+  --floating-panel-color: #365346;
+  --floating-panel-border: #e1ddd0;
+  --floating-action-bg: #e8ecdf;
+  --floating-action-hover: #dce5d8;
+  --floating-open-border: #d75b3f;
+  --floating-open-color: #b84e37;
+}
+
+/* Use the fine-position colors for every related trigger and panel state. */
+:is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle) {
+  border-color: var(--floating-toggle-border) !important;
+  background: var(--floating-toggle-bg) !important;
+  color: var(--floating-toggle-color) !important;
+  box-shadow: none;
+}
+
+:is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open,
+:is(.multi-select-toggle)[aria-pressed="true"] {
+  border: 2px solid var(--floating-open-border) !important;
+  background: var(--floating-toggle-bg) !important;
+  color: var(--floating-open-color) !important;
+  box-shadow: 0 0 0 2px rgba(215, 91, 63, .16) !important;
+}
+
+:is(.fine-position-panel, .rotation-selection-panel, .tilt-panel, .camera-view-panel) {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-panel-bg) !important;
+  color: var(--floating-panel-color) !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+
+:is(.fine-position-grid button, .camera-view-button, .tilt-rotation-detents button) {
+  border-color: transparent !important;
+  background: var(--floating-action-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+:is(.fine-position-grid button, .camera-view-button, .tilt-rotation-detents button):hover {
+  background: var(--floating-action-hover) !important;
+}
+
+.rotation-selection-search input,
+.tilt-anchor-control select {
+  border-color: var(--floating-panel-border) !important;
+  background: #fffef9 !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.rotation-selection-preview {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-action-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+:is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
+  outline: 2px solid #214a42 !important;
+  outline-offset: 2px;
+}
+
+.mobile-selection-actions :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle) {
+  border-color: var(--floating-toggle-border) !important;
+  background: var(--floating-toggle-bg) !important;
+  color: var(--floating-toggle-color) !important;
+}
+
+.mobile-selection-actions :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle).is-open {
+  border: 2px solid var(--floating-open-border) !important;
+  background: var(--floating-toggle-bg) !important;
+  color: var(--floating-open-color) !important;
+}
+
+.camera-view-controls.is-dark .camera-view-toggle,
+.camera-view-panel.is-dark,
+.camera-view-panel.is-dark .camera-view-button {
+  border-color: #3a4d43 !important;
+  background: #26362e !important;
+  color: #d5e4da !important;
+}
+
+.camera-view-panel.is-dark {
+  background: #1b2822 !important;
+}
+
+.camera-view-controls.is-dark .camera-view-toggle.is-open {
+  border-color: #f08a70 !important;
+  background: #26362e !important;
+  color: #ffab94 !important;
+  box-shadow: 0 0 0 2px rgba(240, 138, 112, .2) !important;
+}
+
+.camera-view-panel.is-dark .camera-view-button:hover {
+  background: #35483e !important;
+}
+
+.tilt-panel.is-dark {
+  --floating-toggle-bg: hsl(var(--muted));
+  --floating-toggle-color: hsl(var(--foreground));
+  --floating-toggle-border: hsl(var(--border));
+  --floating-panel-bg: hsl(var(--card));
+  --floating-panel-color: hsl(var(--card-foreground));
+  --floating-panel-border: hsl(var(--border));
+  --floating-action-bg: hsl(var(--muted));
+  --floating-action-hover: hsl(var(--accent));
+}
+
+.tilt-panel.is-dark .tilt-anchor-control select,
+.tilt-panel.is-dark .tilt-anchor-control select option {
+  border-color: var(--floating-panel-border) !important;
+  background-color: hsl(var(--input)) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.tilt-panel.is-dark .tilt-anchor-control select {
+  color-scheme: dark;
+}
+
+.dark {
+  --floating-toggle-bg: hsl(var(--muted));
+  --floating-toggle-color: hsl(var(--foreground));
+  --floating-toggle-border: hsl(var(--border));
+  --floating-panel-bg: hsl(var(--card));
+  --floating-panel-color: hsl(var(--card-foreground));
+  --floating-panel-border: hsl(var(--border));
+  --floating-action-bg: hsl(var(--muted));
+  --floating-action-hover: hsl(var(--accent));
+}
+
+.dark :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle) {
+  box-shadow: none;
+}
+
+.dark :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open,
+.dark :is(.multi-select-toggle)[aria-pressed="true"] {
+  border: 2px solid #f08a70 !important;
+  background: var(--floating-toggle-bg) !important;
+  color: #ffab94 !important;
+  box-shadow: 0 0 0 2px rgba(240, 138, 112, .2) !important;
+}
+
+.dark :is(.fine-position-panel, .rotation-selection-panel, .tilt-panel, .camera-view-panel) {
+  color: var(--floating-panel-color) !important;
+}
+
+.dark :is(.fine-position-grid button, .camera-view-button, .tilt-rotation-detents button) {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-action-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.dark :is(.fine-position-grid button, .camera-view-button, .tilt-rotation-detents button):hover {
+  background: var(--floating-action-hover) !important;
+  color: hsl(var(--accent-foreground)) !important;
+}
+
+.dark .camera-view-panel .camera-view-button,
+.dark .camera-view-controls.is-dark .camera-view-button {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-action-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.dark .camera-view-panel .camera-view-button:hover,
+.dark .camera-view-controls.is-dark .camera-view-button:hover {
+  background: var(--floating-action-hover) !important;
+  color: hsl(var(--accent-foreground)) !important;
+}
+
+.dark .camera-view-controls.is-dark .camera-view-toggle {
+  border-color: var(--floating-toggle-border) !important;
+  background: var(--floating-toggle-bg) !important;
+  color: var(--floating-toggle-color) !important;
+}
+
+.dark .camera-view-controls.is-dark .camera-view-toggle.is-open {
+  border-color: #f08a70 !important;
+  color: #ffab94 !important;
+}
+
+.dark .camera-view-controls.is-dark .camera-view-panel {
+  border-color: var(--floating-panel-border);
+  background: var(--floating-panel-bg);
+  color: var(--floating-panel-color);
+}
+
+.dark .camera-view-panel.is-dark {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-panel-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.dark .camera-view-panel.is-dark .camera-view-button {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-action-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.dark .camera-view-panel.is-dark .camera-view-button:hover {
+  background: var(--floating-action-hover) !important;
+  color: hsl(var(--accent-foreground)) !important;
+}
+
+.dark .rotation-selection-search input,
+.dark .tilt-anchor-control select {
+  border-color: var(--floating-panel-border) !important;
+  background: hsl(var(--input)) !important;
+  color: hsl(var(--foreground)) !important;
+  color-scheme: dark;
+}
+
+.dark .tilt-anchor-control select option {
+  background-color: hsl(var(--input)) !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+.dark .rotation-selection-preview {
+  border-color: var(--floating-panel-border);
+  background: var(--floating-action-bg);
+  color: hsl(var(--muted-foreground));
+}
+
+.dark :is(.rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
+  outline-color: #a8d8b2;
+}
+
+.dark .mobile-selection-actions :is(.rotation-selection-toggle, .tilt-controls-toggle) {
+  border-color: var(--floating-toggle-border);
+  background: var(--floating-toggle-bg);
+  color: var(--floating-toggle-color);
+}
+
+.dark .mobile-selection-actions :is(.rotation-selection-toggle, .tilt-controls-toggle).is-open {
+  border-color: #f08a70;
+  color: #ffab94;
+}
+
+.dark .rotation-selection-mobile .rotation-selection-panel {
+  border-color: var(--floating-panel-border) !important;
+  background: var(--floating-panel-bg) !important;
+  color: var(--floating-panel-color) !important;
+}
+
+.dark .rotation-selection-panel p,
+.dark .rotation-selection-copy small,
+.dark .tilt-panel small {
+  color: hsl(var(--muted-foreground));
+}
+
+.dark .builder-canvas .absolute.bottom-2 .multi-select-toggle {
+  border-color: var(--floating-toggle-border) !important;
+  background: var(--floating-toggle-bg) !important;
+  color: var(--floating-toggle-color) !important;
+}
+
+.dark .builder-canvas .absolute.bottom-2 .multi-select-toggle[aria-pressed="true"] {
+  border-color: #f08a70 !important;
+  color: #ffab94 !important;
+}

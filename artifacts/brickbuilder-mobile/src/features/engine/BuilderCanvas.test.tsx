@@ -3391,6 +3391,39 @@ describe("fitBoundsToView", () => {
     expect(observed.cameraPose!.target[1]).toBeCloseTo(0.7);
     expect(groupDistance).toBeGreaterThan(observed.cameraPose!.distance);
   });
+
+  it("refits the complete imported assembly after an instruction step reveals more parts", async () => {
+    const model = connectionFixture([partLine("3003"), partLine("3003", 400)].join("\n"));
+    const firstPart = model.instances[0]!;
+    const secondPart = model.instances[1]!;
+    const stepOne = { ...model, instances: [firstPart] };
+    const commonProps = {
+      projectId: "instruction-fit-imported",
+      bricks: [],
+      selectedId: null,
+      selectedType: "brick-2x2" as const,
+      selectedColor: "#B40000",
+      toolMode: "view" as const,
+      showConstructionControls: false,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onPlace: vi.fn(),
+    };
+
+    act(() => root.render(<BuilderCanvas {...commonProps} imported={stepOne} viewStepId="step-one" />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene?.instanceBounds.has(firstPart.id)).toBe(true));
+    });
+
+    act(() => root.render(<BuilderCanvas {...commonProps} imported={model} viewStepId="step-two" />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene?.instanceBounds.has(secondPart.id)).toBe(true));
+    });
+
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-fit-model"]')!.click());
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(10);
+  });
 });
 
 describe("camera view controls", () => {

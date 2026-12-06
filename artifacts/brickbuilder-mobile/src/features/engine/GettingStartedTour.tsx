@@ -38,7 +38,7 @@ export default function GettingStartedTour({
   }, [step]);
 
   return (
-    <aside className={`getting-started-tour${placement === "inline" ? " is-inline" : ""}`}
+    <aside className={`getting-started-tour${placement === "inline" ? " is-inline" : ""}${placement === "overlay" && step === 8 ? " is-main-menu-step" : ""}`}
       aria-label={t("gettingStarted.title")} data-testid="getting-started-tour">
       <div className="getting-started-tour-topline">
         <span>{t("gettingStarted.progress", { current: step + 1, total: STEPS.length })}</span>

@@ -1056,9 +1056,12 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .gesture-guide-modes,
   .gesture-guide-buttons { grid-template-columns: minmax(0, 1fr); }
   .getting-started-tour {
-    left: 12px;
     bottom: 12px;
     max-height: calc(100dvh - 24px);
+  }
+  .getting-started-tour.is-main-menu-step {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
   }
 }
 

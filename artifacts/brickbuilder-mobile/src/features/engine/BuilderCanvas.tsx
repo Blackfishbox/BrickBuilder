@@ -1544,6 +1544,20 @@ export function BuilderCanvas({
           (rendererRef.current instanceof FallbackRenderer && software && updateSoftwareScene(software, imported))) {
           refreshInstructionFocus();
           sceneModelRef.current = imported;
+          const updatedBounds = new Box3();
+          if (index) {
+            for (const instance of imported.instances) {
+              const partBounds = index.bounds(instance.id);
+              if (partBounds) updatedBounds.union(partBounds);
+            }
+          } else if (software) {
+            const offset = new Vector3(0, importedOffsetRef.current, 0);
+            for (const instance of imported.instances) {
+              const partBounds = software.instanceBounds.get(instance.id);
+              if (partBounds) updatedBounds.union(partBounds.clone().translate(offset));
+            }
+          }
+          importedBoundsRef.current = updatedBounds.isEmpty() ? null : updatedBounds;
           setSceneStatus(null);
           refreshConstructionAreaRef.current?.();
           if (software) setRenderWarning(softwareWarning(software, localeRef.current, translateRef.current));
@@ -2698,7 +2712,7 @@ export function BuilderCanvas({
         onClick={() => setCameraViewsOpen(open => !open)}>
         <CONTROL_SYMBOLS.cameraViews size={19} aria-hidden="true" />
       </button>
-      <DraggablePanel className="camera-view-panel" panelId={cameraViewsPanelId}
+      <DraggablePanel className={`camera-view-panel${darkMode ? " is-dark" : ""}`} panelId={cameraViewsPanelId}
         title={t("canvas.cameraViews")} headingClassName="camera-view-heading"
         handleTestId="button-move-camera-view-panel" portalOnMobile hidden={!cameraViewsOpen}>
         <div className="camera-view-content">
@@ -2854,7 +2868,7 @@ export function BuilderCanvas({
         <CONTROL_SYMBOLS.connectedParts size={20} aria-hidden="true" />
       </button>}
       {toolMode === "select" && <button type="button" data-testid="button-multiselect-on-tap"
-        className="canvas-control-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
+        className="canvas-control-toggle multi-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
         aria-label={t(multiSelectOnTap ? "canvas.multiSelectOnTapOn" : "canvas.multiSelectOnTapOff")}
         aria-pressed={multiSelectOnTap}
         title={t(multiSelectOnTap ? "canvas.multiSelectOnTapOn" : "canvas.multiSelectOnTapOff")}

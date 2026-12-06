@@ -34,6 +34,7 @@ export default function TiltControls({
   onTilt,
   onOpenChange,
   open,
+  darkMode = false,
   portalOnMobile = false,
   anchors = [],
   rotationPivot,
@@ -48,6 +49,7 @@ export default function TiltControls({
   onTilt(axis: "x" | "z", angle: number): void;
   onOpenChange?(open: boolean): void;
   open?: boolean;
+  darkMode?: boolean;
   portalOnMobile?: boolean;
   anchors?: RotationAnchor[];
   rotationPivot?: [number, number, number] | null;
@@ -155,7 +157,7 @@ export default function TiltControls({
         onClick={() => setMenuOpen(!isOpen)}>
         <CONTROL_SYMBOLS.tilt size={17} aria-hidden="true" />
       </button>
-      <DraggablePanel className="tilt-panel" panelId={`tilt-panel-${controlId}`}
+      <DraggablePanel className={`tilt-panel${darkMode ? " is-dark" : ""}`} panelId={`tilt-panel-${controlId}`}
         title={t("tilt.title")} headingClassName="tilt-panel-heading"
         handleTestId="button-move-tilt-panel" portalOnMobile={portalOnMobile} hidden={!isOpen}>
         <small>{t("tilt.range")}</small>

@@ -66,6 +66,22 @@ it("uses only supplied anchors and reports an explicit origin fallback", () => {
   expect(onPivotChange).toHaveBeenCalledWith(anchor.position);
 });
 
+it("keeps the rotation anchor combobox dark when its panel is portaled on mobile", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("innerWidth", 390);
+  const anchor: RotationAnchor = {
+    id: "0,1,0", position: [0, 1, 0], family: "cylinder",
+    evidencePath: "parts/3001.dat", evidenceLine: 4,
+  };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls darkMode open portalOnMobile tiltX={0} tiltZ={0} onTilt={vi.fn()}
+    anchors={[anchor]} />));
+
+  const panel = document.body.querySelector<HTMLElement>(".tilt-panel.is-dark");
+  expect(panel).toBeTruthy();
+  expect(panel?.querySelector('[data-testid="select-rotation-anchor"]')).toBeTruthy();
+});
+
 it("keeps the open rotation panel open if releasing the drag lands over its toggle", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("innerWidth", 320);

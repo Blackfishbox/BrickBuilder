@@ -1031,6 +1031,7 @@ function App() {
               <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
                 tiltZ={tiltZControlValue}
                 rotationY={rotationControlValue}
+                darkMode={theme === 'dark'}
                 onRotate={applyRotationControl} onTilt={applyTiltControl}
                 onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
                 open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
@@ -1132,6 +1133,7 @@ function App() {
                   <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
                     tiltZ={tiltZControlValue}
                     rotationY={rotationControlValue}
+                    darkMode={theme === 'dark'}
                     onRotate={applyRotationControl} onTilt={applyTiltControl}
                     onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
                     open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}

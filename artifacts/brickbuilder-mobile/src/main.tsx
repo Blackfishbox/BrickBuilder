@@ -10,6 +10,7 @@ import { installAndroidBackNavigation } from '@/platform/android-back';
 import './index.css';
 import './dark-theme.css';
 import './brand-theme.css';
+import './floating-menu-theme.css';
 
 applyColorTheme(readColorTheme());
 const removeAndroidBackNavigation = installAndroidBackNavigation();
