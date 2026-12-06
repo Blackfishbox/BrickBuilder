@@ -64,6 +64,7 @@ import type { PreparedExport } from '@/platform/export-file';
 import { sharePreparedExport } from '@/platform/export-file';
 import { watchForOpenedIOFiles } from '@/platform/io-file-open';
 import { useAndroidBackLayer } from '@/platform/android-back';
+import { installAndroidExitSave } from '@/platform/android-exit-save';
 import PremiumDialog from '@/features/premium/PremiumDialog';
 import { usePremium } from '@/features/premium/usePremium';
 import { nextEdgeMode, readEdgeModePreference, type EdgeMode } from '@/features/engine/edge-mode';
@@ -174,6 +175,10 @@ function App() {
   const [additionalSelectionIds, setAdditionalSelectionIds] = useState<string[]>([]);
   const [rotationTargetQuery, setRotationTargetQuery] = useState("");
   const selectionMenuAnchorUpdateRef = useRef(false);
+  useEffect(
+    () => installAndroidExitSave(() => editor.save(), editor.isReady),
+    [editor.isReady, editor.save],
+  );
   useAndroidBackLayer(projectNameEditing, () => { setProjectNameEditing(false); setProjectNameDraft(editor.projectName); });
   useAndroidBackLayer(projectMenu, () => { setProjectMenu(false); projectMenuOpenerRef.current?.focus(); });
   useAndroidBackLayer(languageMenuOpen, () => { setLanguageMenuOpen(false); languageMenuTriggerRef.current?.focus(); });

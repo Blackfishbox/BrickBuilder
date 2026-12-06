@@ -1,18 +1,27 @@
 package brickbuilder.blackfishbox.de;
 
 import android.content.res.Configuration;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.Toast;
+import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private static final long EXIT_SAVE_TIMEOUT_MS = 30_000;
+    private static final long EXIT_SAVE_POLL_MS = 250;
     private View insetContent;
     private final BackPressGate backPressGate = new BackPressGate();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Toast exitToast;
+    private boolean exitSavePending;
+    private long exitSaveStartedAt;
+    private boolean exitInEnglish;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -22,6 +31,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
+                if (exitSavePending) return;
                 // A cancelable event lets the web UI dismiss its top layer first.
                 // Do not navigate WebView history or terminate during startup.
                 if (getBridge() == null || getBridge().getWebView() == null) return;
@@ -38,7 +48,7 @@ public class MainActivity extends BridgeActivity {
                         }
                         if (backPressGate.shouldExit(SystemClock.elapsedRealtime())) {
                             if (exitToast != null) exitToast.cancel();
-                            finish();
+                            saveBeforeExit("\"en\"".equals(result));
                         } else {
                             if (exitToast != null) exitToast.cancel();
                             exitToast = Toast.makeText(MainActivity.this,
@@ -52,6 +62,65 @@ public class MainActivity extends BridgeActivity {
         });
         insetContent = findViewById(android.R.id.content);
         NativeInsets.install(getWindow(), insetContent);
+    }
+
+    private void saveBeforeExit(boolean english) {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView == null) {
+            showExitSaveFailure(english);
+            return;
+        }
+
+        exitSavePending = true;
+        exitInEnglish = english;
+        exitSaveStartedAt = SystemClock.elapsedRealtime();
+        backPressGate.reset();
+        exitToast = Toast.makeText(this,
+            english ? "Saving the project before exit…" : "Projekt wird vor dem Beenden gespeichert…",
+            Toast.LENGTH_LONG);
+        exitToast.show();
+        webView.evaluateJavascript(
+            "(() => {" +
+            " window.__brickbuilderExitSaveStatus = 'pending';" +
+            " window.dispatchEvent(new CustomEvent('brickbuilder:android-before-exit', {detail: {" +
+            "  saved: () => { window.__brickbuilderExitSaveStatus = 'saved'; }," +
+            "  failed: () => { window.__brickbuilderExitSaveStatus = 'failed'; }" +
+            " }}));" +
+            " return window.__brickbuilderExitSaveStatus;" +
+            "})()",
+            status -> pollExitSave(webView, status));
+    }
+
+    private void pollExitSave(WebView webView, String status) {
+        if (!exitSavePending) return;
+        if ("\"saved\"".equals(status)) {
+            exitSavePending = false;
+            backPressGate.reset();
+            if (exitToast != null) exitToast.cancel();
+            finishAndRemoveTask();
+            return;
+        }
+        if ("\"failed\"".equals(status) ||
+            SystemClock.elapsedRealtime() - exitSaveStartedAt >= EXIT_SAVE_TIMEOUT_MS) {
+            showExitSaveFailure(exitInEnglish);
+            return;
+        }
+
+        mainHandler.postDelayed(() -> webView.evaluateJavascript(
+            "window.__brickbuilderExitSaveStatus || 'pending'",
+            nextStatus -> pollExitSave(webView, nextStatus)), EXIT_SAVE_POLL_MS);
+    }
+
+    private void showExitSaveFailure(boolean english) {
+        exitSavePending = false;
+        backPressGate.reset();
+        if (exitToast != null) exitToast.cancel();
+        exitToast = Toast.makeText(this,
+            english
+                ? "Could not save the project. BrickBuilder stays open; please try again."
+                : "Projekt konnte nicht gespeichert werden. BrickBuilder bleibt geöffnet; bitte erneut versuchen.",
+            Toast.LENGTH_LONG);
+        exitToast.show();
     }
 
     @Override

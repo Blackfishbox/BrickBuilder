@@ -165,6 +165,8 @@ export function useBuilder() {
   const documentRef = useRef(history.document);
   const rotationEditRef = useRef<HistoryState | null>(null);
   const lastSavedDocumentRef = useRef<BuilderDocument | null>(null);
+  const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const activePersistCountRef = useRef(0);
   const analysisIdRef = useRef(0);
   const analysisWorkerRef = useRef<Worker | null>(null);
 
@@ -234,10 +236,13 @@ export function useBuilder() {
 
   const persist = useCallback(async () => {
     if (!isReady) return;
+    activePersistCountRef.current += 1;
     setIsSaving(true);
+    const snapshot = documentRef.current;
+    const saveOperation = persistQueueRef.current.then(() => saveProject(snapshot));
+    persistQueueRef.current = saveOperation.catch(() => undefined);
     try {
-      const snapshot = documentRef.current;
-      await saveProject(snapshot);
+      await saveOperation;
       lastSavedDocumentRef.current = snapshot;
       setSavedAt(new Date().toISOString());
       setSaveError(null);
@@ -248,7 +253,8 @@ export function useBuilder() {
       );
       throw error;
     } finally {
-      setIsSaving(false);
+      activePersistCountRef.current -= 1;
+      if (activePersistCountRef.current === 0) setIsSaving(false);
     }
   }, [isReady, refreshProjects]);
 
