@@ -39,6 +39,7 @@ const errorText = (error: unknown, fallback: string) =>
 
 interface Props {
   online: boolean;
+  highlightSearch?: boolean;
   selectedPartId?: string;
   selectedColor?: string;
   selectedColorCode?: string;
@@ -49,7 +50,7 @@ interface Props {
   onPlaceQuantity?: (part: LibraryPart, quantity: number) => void | boolean | Promise<void | boolean>;
 }
 
-export default function PartsLibrary({ online, selectedPartId, selectedColor = "#B40000", selectedColorCode = "4", paletteRevision, loading = false, selectionError, onSelect, onPlaceQuantity }: Props) {
+export default function PartsLibrary({ online, highlightSearch = false, selectedPartId, selectedColor = "#B40000", selectedColorCode = "4", paletteRevision, loading = false, selectionError, onSelect, onPlaceQuantity }: Props) {
   const { locale, t } = useI18n();
   const controllerRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -326,6 +327,7 @@ export default function PartsLibrary({ online, selectedPartId, selectedColor = "
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t('parts.searchLabel')}
             data-testid="input-search-library"
+            data-tour-target={highlightSearch ? "true" : undefined}
           />
           {query && <button type="button" onClick={() => setQuery('')} aria-label={t('parts.clearSearch')}><X size={14} /></button>}
         </label>

@@ -9,6 +9,7 @@ import { createEmptyDocument } from "@/features/editor/model";
 import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "@/features/engine/gesture-guide";
 import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { GETTING_STARTED_STORAGE_KEY } from "@/features/engine/getting-started";
+import { connectionFixture, partLine } from "@/features/connections/fixtures";
 import { parseInventory } from "@/features/inventory/import";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
 import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
@@ -26,6 +27,7 @@ vi.mock("@/platform/sound-effects", () => ({
 
 const darkThemeCss = readFileSync("src/dark-theme.css", "utf8");
 const editorCss = readFileSync("src/components/mobile/editor.css", "utf8");
+const instructionsCss = readFileSync("src/features/instructions/instructions.css", "utf8");
 const brandCss = readFileSync("src/brand-theme.css", "utf8");
 const themeCss = readFileSync("src/index.css", "utf8");
 const formatDialogCss = readFileSync("src/features/formats/format-dialog.css", "utf8");
@@ -58,9 +60,11 @@ vi.mock("@/features/engine/BuilderCanvas", () => ({
   },
 }));
 vi.mock("@/features/parts/PartsLibrary", () => ({
-  default: (props: { selectedPartId?: string; onSelect?: (part: any) => unknown }) => <div><input aria-label="Search parts" />
+  default: (props: { selectedPartId?: string; highlightSearch?: boolean; onSelect?: (part: any) => unknown }) => <div><input
+    aria-label="Search parts" data-testid="input-search-library"
+    data-tour-target={props.highlightSearch ? "true" : undefined} />
     {!props.selectedPartId && <button type="button" data-testid="mock-part-choice"
-      onClick={() => void props.onSelect?.({ ldrawId: "3001.dat", name: "Brick" })}>Choose part</button>}
+      onClick={() => void props.onSelect?.({ ldrawId: "3003.dat", name: "Brick 2 x 2" })}>Choose part</button>}
   </div>,
 }));
 vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
@@ -131,7 +135,9 @@ async function mount(
   localStorage.setItem(COLOR_THEME_STORAGE_KEY, theme);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   if (options.firstVisit) localStorage.removeItem(GETTING_STARTED_STORAGE_KEY);
-  else localStorage.setItem(GETTING_STARTED_STORAGE_KEY, JSON.stringify({ seen: true, step: options.savedTourStep ?? null }));
+  else localStorage.setItem(GETTING_STARTED_STORAGE_KEY, JSON.stringify({
+    seen: true, step: options.savedTourStep ?? null, version: 3,
+  }));
 
   const document = createEmptyDocument("Mobile-Dialoge");
   if (withSelection) {
@@ -631,7 +637,8 @@ it.each(["light", "dark"] as const)("also verifies help examples in %s mode", as
     `${heightButtons[0]?.textContent} ${heightButtons[1]?.textContent}`,
   );
   expect(dialog.querySelector(".lucide-box, .lucide-panel-top, .lucide-folder-open")).toBeNull();
-  const projects = dialog.querySelector(".gesture-guide-text-only")!;
+  const projects = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-text-only")]
+    .find(entry => entry.querySelector("strong")?.textContent === "Auf diesem Gerät")!;
   expect(projects.querySelector("svg")).toBeNull();
   expect(projects.textContent).toContain("Auf diesem Gerät");
 });
@@ -663,7 +670,8 @@ it.each(["light", "dark"] as const)("uses real arrow and edge symbols in %s help
   expect(edgeExample.outerHTML).toBe(container.querySelector('[data-testid="button-thick-edges"] .thick-edges-sample')!.outerHTML);
   expect(dialog.querySelector(".height-arrows")?.textContent).toBe("↑ ↓");
   expect(dialog.querySelector(".lucide-box, .lucide-panel-top, .lucide-folder-open")).toBeNull();
-  const projects = dialog.querySelector(".gesture-guide-text-only")!;
+  const projects = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-text-only")]
+    .find(entry => entry.querySelector("strong")?.textContent === "Auf diesem Gerät")!;
   expect(projects.querySelector("svg")).toBeNull();
   expect(projects.textContent).toContain("Auf diesem Gerät");
 });
@@ -693,8 +701,7 @@ it("opens the English gesture guide from the header after theme and language", a
   const languageControl = container.querySelector<HTMLElement>(".language-menu")!;
   expect(helpButton.getAttribute("aria-label")).toBe("Gesture help");
   expect(headerControls.indexOf(helpButton)).toBe(headerControls.indexOf(languageControl) + 1);
-  expect(headerControls.indexOf(container.querySelector<HTMLButtonElement>('[data-testid="button-save"]')!))
-    .toBe(headerControls.indexOf(helpButton) + 1);
+  expect(container.querySelector('[data-testid="button-save"]')).toBeNull();
 
   await act(async () => helpButton.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
@@ -712,15 +719,16 @@ it("opens the English gesture guide from the header after theme and language", a
   expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
 });
 
-it("offers the tour once, resumes it, and waits for each real editor action", async () => {
+it("guides first-time users through searching, connecting bricks, and creating instructions", async () => {
   const container = await mount("light", false, "en", { firstVisit: true });
   const welcome = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   expect(welcome.textContent).toContain("Build your first model");
+  expect(welcome.textContent).toContain("connect two bricks");
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
 
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Choose a part");
-  expect(documentRef.activeElement?.textContent).toContain("Choose a part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
+  expect(documentRef.activeElement?.textContent).toContain("Find the 2×2 brick");
   expect(container.querySelector('[data-testid="mobile-button-parts"]')?.getAttribute("data-tour-target")).toBe("true");
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-pause"]')!.click());
@@ -728,39 +736,77 @@ it("offers the tour once, resumes it, and waits for each real editor action", as
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const help = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   await act(async () => help.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Choose a part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
 
   editor.selectLibraryPart = vi.fn().mockResolvedValue(true);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-parts"]')!.click());
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-close-parts"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Choose a part");
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-parts"]')!.click());
+  const search = container.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
+  expect(search.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => {
+    search.value = "3003";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(search.value).toBe("3003");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Switch to Build");
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-build"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place your part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first brick");
   expect(container.querySelector('[data-testid="mock-canvas"]')?.parentElement?.parentElement?.getAttribute("data-tour-target")).toBe("true");
+
+  const firstBrick = connectionFixture(partLine("3003", 0, -24));
+  editor.document.imported = firstBrick;
+  editor.imported = firstBrick;
   editor.brickCount = 1;
   await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Select the placed part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second brick");
+  expect(editor.brickCount).toBe(1);
+
+  const connectedPair = connectionFixture(`${partLine("3003", 0, -24)}\n${partLine("3003", 0, -48)}`);
+  editor.document.imported = connectedPair;
+  editor.imported = connectedPair;
+  editor.brickCount = 2;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Switch to Select");
 
   expect(container.querySelector('[data-testid="mobile-button-select"]')?.getAttribute("data-tour-target")).toBe("true");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-select"]')!.click());
   expect(container.querySelector('[data-testid="mobile-button-select"]')?.getAttribute("data-tour-target")).toBeNull();
   expect(container.querySelector('.canvas-stage')?.getAttribute("data-tour-target")).toBe("true");
   await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the selected brick");
   await act(async () => (canvasProps.current.onMove as (...args: any[]) => void)("part-1", { x: 1, y: 0, z: 0 }));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Save your model");
-  editor.save = vi.fn().mockResolvedValue(undefined);
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-save"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Open the instructions");
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
+  await vi.waitFor(() => expect(
+    container.querySelector('[data-testid="getting-started-tour"]')?.textContent,
+  ).toContain("Generate instruction steps"));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Generate instruction steps");
+  const tourSlot = container.querySelector<HTMLElement>('[data-testid="instructions-tour-slot"]')!;
+  const instructionPanel = container.querySelector<HTMLElement>('[data-testid="panel-instructions"]')!;
+  expect(instructionPanel.querySelector(".ins-head")?.nextElementSibling).toBe(tourSlot);
+  expect(tourSlot.contains(container.querySelector('[data-testid="getting-started-tour"]'))).toBe(true);
+  expect(instructionsCss).toMatch(/\.getting-started-tour\.is-inline\s*\{[^}]*position:\s*static/s);
+  expect(instructionsCss).toMatch(/\.ins-body\s*\{[^}]*grid-row:\s*5/s);
+  await vi.waitFor(() => expect(
+    container.querySelector('[data-testid="button-instructions-auto-generate"]'),
+  ).not.toBeNull());
+  const autoGenerate = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!;
+  expect(autoGenerate.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => autoGenerate.click());
+  const autoConfirm = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]')!;
+  expect(autoConfirm.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => autoConfirm.click());
+  await vi.waitFor(() => {
+    expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the PDF export");
+  });
+  expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("data-tour-target")).toBe("true");
+  expect(container.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-finish"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 2 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 3 });
 });
 
 it("keeps first-run tour buttons visible after the blank build project autosaves", async () => {
@@ -776,7 +822,7 @@ it("keeps first-run tour buttons visible after the blank build project autosaves
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
 
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Choose a part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
 });
 
 it("lets first-time users change language from the welcome and active tour controls", async () => {
@@ -793,7 +839,7 @@ it("lets first-time users change language from the welcome and active tour contr
 
   await act(async () => documentRef.body.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-language-de"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Teil auswählen");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("2×2-Stein suchen");
 });
 
 it("lets a first-time user dismiss the welcome and skip a restarted tour", async () => {
@@ -808,15 +854,15 @@ it("lets a first-time user dismiss the welcome and skip a restarted tour", async
   await act(async () => help.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="language-option-en"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Choose a part");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-skip"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 2 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 3 });
 });
 
 it("restores a saved tour step and points desktop users to desktop controls", async () => {
   const restored = await mount("light", false, "en", { savedTourStep: 3 });
-  expect(restored.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the part");
+  expect(restored.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second brick");
   act(() => root!.unmount());
   root = undefined;
   host?.remove();
@@ -842,7 +888,7 @@ it("does not show a first-run offer when saved projects already exist", async ()
   });
   expect(documentRef.body.querySelector('[data-testid="dialog-gesture-help"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 2 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 3 });
 });
 
 it.each([
@@ -1038,6 +1084,11 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   const soundGuideEntry = readButtonHelpEntry("help.button.sound");
   expect(soundGuideEntry.querySelector("p")?.textContent?.toLocaleLowerCase())
     .toContain(language === "en" ? "saved on this device" : "auf diesem gerät gespeichert");
+  const autosaveEntry = readButtonHelpEntry("help.autosave.title");
+  expect(autosaveEntry.querySelector("strong")?.textContent?.trim())
+    .toBe(language === "en" ? "Automatic local saving" : "Automatisches Speichern");
+  expect(autosaveEntry.querySelector("p")?.textContent?.toLocaleLowerCase())
+    .toContain(language === "en" ? "automatically on this device" : "automatisch auf diesem gerät");
 
   const modeActions = language === "en"
     ? ["without editing it", "tap or drag on the floor", "Select, move, recolor", "Tap parts to remove them"]
@@ -1060,7 +1111,6 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
 
   const directControls = [
     ["button-gesture-help", "gesture.help", language === "en" ? "Open this guide" : "Öffnet diese Übersicht"],
-    ["button-save", "save.action", language === "en" ? "Save the current project locally" : "Speichert das aktuelle Projekt lokal"],
     ["button-undo", "history.undo", language === "en" ? "Undo the most recent model change" : "Macht die letzte Modelländerung rückgängig"],
     ["button-redo", "history.redo", language === "en" ? "Redo a change that was undone" : "Stellt eine rückgängig gemachte Änderung wieder her"],
     ["button-thick-edges", "canvas.thickEdges", language === "en" ? "Cycle through no edges" : "Wechselt zwischen keinen Kanten"],
@@ -1119,10 +1169,12 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   }
 
   const textOnlyItems = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.icon);
-  expect(textOnlyItems).toHaveLength(1);
+  expect(textOnlyItems).toHaveLength(2);
   for (const item of textOnlyItems) {
     const entry = readButtonHelpEntry(item.title);
-    expect(entry.querySelector("strong")?.textContent).toBe(language === "en" ? "On this device" : "Auf diesem Gerät");
+    expect(entry.querySelector("strong")?.textContent).toBe(item.title === "project.device"
+      ? language === "en" ? "On this device" : "Auf diesem Gerät"
+      : language === "en" ? "Automatic local saving" : "Automatisches Speichern");
     expect(entry.querySelector(".gesture-guide-button-visual, svg")).toBeNull();
     expect(item.icon).toBeUndefined();
   }

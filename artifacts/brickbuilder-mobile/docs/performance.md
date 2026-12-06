@@ -161,7 +161,7 @@ run used software rendering.
   and brick count. Legacy summaries are created transactionally, one project at
   a time, without a schema migration.
 - Avoid autosaving an unchanged restored project again. Real edits and new
-  documents still autosave, and explicit saves remain available.
+  documents still autosave; users can export a separate project backup.
 
 ## Memory and compatibility behavior
 

@@ -1,6 +1,9 @@
+import { activeConnections } from "@/features/connections/engine";
+import type { ImportedModel } from "@/features/formats/types";
+
 export const GETTING_STARTED_STORAGE_KEY = "brickbuilder-getting-started";
-export const GETTING_STARTED_STEPS = 7;
-const STORAGE_VERSION = 2;
+export const GETTING_STARTED_STEPS = 10;
+const STORAGE_VERSION = 3;
 
 export interface GettingStartedState {
   seen: boolean;
@@ -19,10 +22,11 @@ export function readGettingStartedState(storage?: Storage): GettingStartedState 
     if (!value || typeof value !== "object") return initialState;
     const record = value as Record<string, unknown>;
     const savedStep = record.step;
-    const legacyStep = record.version === undefined && Number.isInteger(savedStep) && (savedStep as number) >= 3
-      ? (savedStep as number) + 1
+    // The guided flow has materially changed. Restart only paused tours from
+    // older versions; completed/dismissed tours remain completed.
+    const step = record.version !== STORAGE_VERSION && Number.isInteger(savedStep)
+      ? 0
       : savedStep;
-    const step = legacyStep;
     return {
       seen: record.seen === true,
       step: Number.isInteger(step) && (step as number) >= 0 && (step as number) < GETTING_STARTED_STEPS
@@ -32,6 +36,17 @@ export function readGettingStartedState(storage?: Storage): GettingStartedState 
   } catch {
     return initialState;
   }
+}
+
+export function hasConnectedTutorialBricks(model?: ImportedModel): boolean {
+  if (!model) return false;
+  const bricks = model.instances.filter(instance =>
+    instance.reference.replace(/\\/g, "/").split("/").pop()?.replace(/\.dat$/i, "").toLowerCase() === "3003");
+  if (bricks.length < 2) return false;
+
+  const brickIds = new Set(bricks.map(brick => brick.id));
+  return bricks.some(brick =>
+    activeConnections(model, brick.id).some(connection => brickIds.has(connection.targetId)));
 }
 
 export function writeGettingStartedState(state: GettingStartedState, storage?: Storage): void {

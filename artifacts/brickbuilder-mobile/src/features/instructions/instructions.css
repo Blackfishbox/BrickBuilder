@@ -1,5 +1,5 @@
 .ins-shell {
-  position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr);
+  position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: #f4f2e8; color: #30443e; font-family: var(--app-font-sans);
 }
@@ -15,6 +15,11 @@
 .ins-head-actions { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ins-head-right-actions { display: flex; align-items: center; gap: 8px; }
 .ins-head-pdf-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ins-tour-slot { min-width: 0; max-height: min(34dvh, 220px); overflow-y: auto; padding: 6px 8px 0; }
+.getting-started-tour.is-inline {
+  position: static; inset: auto; z-index: auto; width: 100%; max-width: none;
+  max-height: min(34dvh, 220px); margin: 0; padding: 10px 12px; box-shadow: none;
+}
 .ins-shell button { font: inherit; cursor: pointer; touch-action: manipulation; }
 .ins-shell button:disabled { opacity: .45; cursor: not-allowed; }
 .ins-primary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: #d85d41; color: #fff8ed; font-weight: 800; font-size: 12px; box-shadow: 0 2px 0 #b84b33; }
@@ -36,7 +41,7 @@
 .ins-banner.is-error { color: #8e3a27; background: #fbefe8; }
 .ins-bar { flex: 1; min-width: 80px; height: 6px; border-radius: 3px; background: #e6e2d4; overflow: hidden; }
 .ins-bar i { display: block; height: 100%; background: #d85d41; transform-origin: left; transition: transform .2s; }
-.ins-body { grid-row: 4; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 42dvh) minmax(0, 1fr); min-height: 0; min-width: 0; }
+.ins-body { grid-row: 5; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 42dvh) minmax(0, 1fr); min-height: 0; min-width: 0; }
 .ins-preview { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); background: radial-gradient(ellipse at 50% 45%, rgba(251,249,241,.95), transparent 60%), #ebe8dc; border-bottom: 1px solid #e3dfd2; }
 .ins-model { position: relative; min-height: 0; min-width: 0; }
 .ins-model > .builder-canvas { width: 100%; height: 100%; overflow: hidden; }

@@ -45,7 +45,8 @@ without grid rounding or magnetic snapping. The existing height buttons move
 by one plate height. Manual movement is limited by the part's transformed
 bottom surface at the visible construction ground, including rotated parts
 and models with negative original LDraw coordinates.
-   Autosave and explicit saving preserve the effective model in IndexedDB.
+   Changes are saved automatically to IndexedDB shortly after edits. Use the
+   project export action when you need a separate backup file.
 5. Open **Steine**, choose a library part, and tap the construction surface to
    place the resolved LDraw geometry in the active color.
 

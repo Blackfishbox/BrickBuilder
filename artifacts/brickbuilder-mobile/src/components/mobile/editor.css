@@ -116,14 +116,6 @@
 .project-title-button > svg { color: #7a8981; flex: none; }
 .brickbuilder-app-logo { display: block; flex: none; object-fit: contain; }
 .topbar-end { display: flex; align-items: center; gap: 16px; margin-left: auto; }
-.save-button {
-  border: 0; border-radius: 9px; min-height: 38px; display: flex; align-items: center; gap: 8px;
-  padding: 0 14px; background: #d85d41; color: #fff8ed; cursor: pointer; font-size: 12px; font-weight: 800;
-  box-shadow: 0 2px 0 #b84b33; transition: transform .16s, background .16s;
-}
-.save-button:hover { background: #c95138; transform: translateY(-1px); }
-.save-button:active { transform: translateY(1px); box-shadow: none; }
-.save-button:disabled { opacity: .78; cursor: wait; }
 .spin { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .project-popover {
@@ -545,8 +537,6 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .project-title-button { width: 100%; min-width: 0; max-width: min(34vw, 170px); gap: 7px; padding: 8px 6px; }
   .project-title { font-size: 11px; }
   .topbar-end { flex: 0 0 auto; gap: 9px; margin-left: auto; }
-  .save-button { width: 44px; height: 44px; min-height: 44px; justify-content: center; padding: 0; border-radius: 10px; }
-  .save-button span { display: none; }
   .work-area { display: block; min-height: 0; position: relative; }
   .canvas-stage { height: 100%; padding: 0 10px; grid-template-rows: 38px minmax(0,1fr); }
   .canvas-host { border-radius: 14px; }
@@ -845,7 +835,7 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
 }
 .getting-started-tour {
   position: fixed;
-  z-index: 40;
+  z-index: 70;
   left: max(20px, env(safe-area-inset-left));
   bottom: max(20px, env(safe-area-inset-bottom));
   display: grid;
@@ -877,7 +867,8 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   gap: 6px;
 }
 .getting-started-tour-topline button,
-.getting-started-tour-skip {
+.getting-started-tour-skip,
+.getting-started-tour-finish {
   min-height: 44px;
   padding: 7px 10px;
   border: 1px solid hsl(var(--border));
@@ -903,6 +894,8 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.getting-started-tour-actions { display: flex; align-items: center; gap: 8px; }
+.getting-started-tour-finish { background: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
 .getting-started-tour-skip { justify-self: start; }
 [data-tour-target="true"] {
   outline: 3px solid hsl(var(--ring)) !important;
@@ -1078,7 +1071,6 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .project-wrap { min-width: 0; }
   .project-title-button { max-width: 25vw; gap: 5px; }
   .topbar-end { position: absolute; top: 50%; right: 8px; gap: 2px; max-width: calc(100vw - 100px); margin: 0; transform: translateY(-50%); }
-  .save-button { width: 40px; height: 40px; min-height: 40px; }
   .mobile-dock { gap: 0; padding-left: 5px; padding-right: 5px; }
   .dock-history { width: 34px; }
   .dock-tool,.dock-color { width: 42px; }

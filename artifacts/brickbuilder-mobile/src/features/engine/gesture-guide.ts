@@ -52,7 +52,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
       { icon: CONTROL_SYMBOLS.sound, title: "help.button.sound", description: "help.button.sound.description" },
       { icon: CONTROL_SYMBOLS.language, title: "language", description: "help.button.language.description" },
       { icon: CONTROL_SYMBOLS.gestureHelp, title: "gesture.help", description: "help.button.help.description" },
-      { icon: CONTROL_SYMBOLS.save, title: "save.action", description: "help.button.save.description" },
+      { title: "help.autosave.title", description: "help.autosave.description" },
     ],
   },
   {

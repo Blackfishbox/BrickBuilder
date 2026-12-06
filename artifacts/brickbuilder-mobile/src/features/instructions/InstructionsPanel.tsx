@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
 import { ChevronLeft, ChevronRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
@@ -30,6 +30,9 @@ interface Props {
   onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean) => Promise<void>;
   onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean) => Promise<void>;
   onRetryExport?: () => Promise<boolean>;
+  tourHighlight?: "autoGenerate" | "pdfExport";
+  onTourAutoGenerateComplete?: () => void;
+  tourNode?: ReactNode;
 }
 
 interface PartInfo { id: string; label: string; color: string }
@@ -37,7 +40,10 @@ interface PartInfo { id: string; label: string; color: string }
 const PAGE = 60;
 const noop = () => undefined;
 
-export default function InstructionsPanel({ document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport }: Props) {
+export default function InstructionsPanel({
+  document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport,
+  tourHighlight, onTourAutoGenerateComplete, tourNode,
+}: Props) {
   const { t } = useI18n();
   const premium = usePremium();
   const canCustomizeBranding = import.meta.env.VITE_NATIVE_ANDROID !== "true" || premium.active;
@@ -238,6 +244,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
       setSelected(new Set());
       setScope("step");
       setLimit(PAGE);
+      onTourAutoGenerateComplete?.();
     } catch (error) {
       if (!controller.signal.aborted) {
         setAutoError(error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
@@ -318,7 +325,9 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
         <div className="ins-head-controls">
           <div className="ins-head-actions">
             <div className="ins-head-pdf-actions">
-              <button className="ins-primary" onClick={() => void exportPdf()} disabled={!!exporting || total === 0} aria-label={t("instruction.exportPdf")} data-testid="button-instructions-export-pdf">
+              <button className="ins-primary" onClick={() => void exportPdf()} disabled={!!exporting || total === 0}
+                aria-label={t("instruction.exportPdf")} data-testid="button-instructions-export-pdf"
+                data-tour-target={tourHighlight === "pdfExport" ? "true" : undefined}>
                 <FileDown size={16} /> PDF
               </button>
               {studioPdfAvailable && (
@@ -369,6 +378,7 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
           </button>
         </div>
       </header>
+      {tourNode && <div className="ins-tour-slot" data-testid="instructions-tour-slot">{tourNode}</div>}
       {showHelp && <InstructionsHelpDialog onClose={() => setShowHelp(false)} />}
 
       {import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium.active &&
@@ -454,7 +464,10 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
               )}
               <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
               <button className="ins-ghost" onClick={() => { setConfirmDeleteAll(false); setShowAutoConfirm(true); }} disabled={!total || !!exporting || !!autoProgress}
-                data-testid="button-instructions-auto-generate"><ListOrdered size={15} /> {t("instruction.autoGenerate")}</button>
+                data-testid="button-instructions-auto-generate"
+                data-tour-target={tourHighlight === "autoGenerate" && !showAutoConfirm ? "true" : undefined}>
+                <ListOrdered size={15} /> {t("instruction.autoGenerate")}
+              </button>
               <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
                 disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
                 data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
@@ -475,7 +488,10 @@ export default function InstructionsPanel({ document, darkMode = false, onChange
                 <p>{t("instruction.autoGenerateConfirm")}</p>
                 <div>
                   <button className="ins-ghost" onClick={() => setShowAutoConfirm(false)} data-testid="button-instructions-auto-cancel">{t("inventory.cancel")}</button>
-                  <button className="ins-primary" onClick={() => void generateSteps()} data-testid="button-instructions-auto-confirm">{t("instruction.autoGenerateProceed")}</button>
+                  <button className="ins-primary" onClick={() => void generateSteps()} data-testid="button-instructions-auto-confirm"
+                    data-tour-target={tourHighlight === "autoGenerate" ? "true" : undefined}>
+                    {t("instruction.autoGenerateProceed")}
+                  </button>
                 </div>
               </div>
             )}

@@ -40,12 +40,12 @@
 .gesture-guide-sections h3 { color: hsl(var(--brand-highlight)); }
 .saved-project:hover, .tool-segment { background: hsl(var(--muted)); }
 .saved-project small, .no-saved-projects { color: hsl(var(--muted-foreground)); }
-.save-button, .dock-parts {
+.dock-parts {
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
   box-shadow: 0 2px 0 hsl(var(--primary) / .4);
 }
-.save-button:hover, .dock-parts:hover { background: hsl(var(--primary) / .9); }
+.dock-parts:hover { background: hsl(var(--primary) / .9); }
 .tool-option.active, .dock-tool.active, .dock-color.active {
   background: hsl(var(--secondary));
   color: hsl(var(--secondary-foreground));
@@ -80,7 +80,7 @@
 .dark .gesture-guide-sections h3 { color: hsl(var(--brand-highlight)); }
 .dark .gesture-guide-button-visual { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--primary)); }
 .dark .gesture-guide-sections li p, .dark .gesture-guide-mode p { color: hsl(var(--muted-foreground)); }
-.dark .save-button, .dark .dock-parts { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.dark .dock-parts { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 .dark .tool-option.active, .dark .dock-tool.active, .dark .dock-color.active { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
 
 /* Keep the taller menu scrollable on short mobile and landscape screens. */
