@@ -68,8 +68,17 @@ vi.mock("@/features/parts/PartsLibrary", () => ({
   </div>,
 }));
 vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
-  default: (props: { mobile?: boolean; highlightFirstColor?: boolean; onChange?: (color: { value: string; ldrawCode: string }) => void }) => <>
+  default: (props: {
+    current?: { ldrawCode: string }[];
+    mobile?: boolean;
+    highlightFirstColor?: boolean;
+    onChange?: (color: { value: string; ldrawCode: string }) => void;
+  }) => <>
     {props.mobile && <input type="search" data-testid="color-search" aria-label="Search colors" />}
+    {props.mobile && <button type="button" data-testid="mobile-current-color-option"
+      onClick={() => props.onChange?.({ value: "#d75b3f", ldrawCode: props.current?.[0]?.ldrawCode ?? "4" })}>
+      Current color
+    </button>}
     <button type="button" data-testid={props.mobile ? "mobile-color-option" : "mock-color-picker"}
       data-tour-target={props.highlightFirstColor ? "true" : undefined}
       onClick={() => props.onChange?.({ value: "#112233", ldrawCode: "1" })}>Farbauswahl</button>
@@ -790,6 +799,8 @@ it("guides first-time users through searching, connecting bricks, and creating i
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-colors"]')!.click());
   const colorDrawer = container.querySelector<HTMLElement>('[data-testid="drawer-colors"]')!;
+  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
+  await act(async () => colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-current-color-option"]')!.click());
   expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
   const colorChoice = colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-color-option"]')!;
   expect(colorChoice.getAttribute("data-tour-target")).toBe("true");
