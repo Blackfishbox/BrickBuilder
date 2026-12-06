@@ -241,13 +241,15 @@ cannot publish.
    - `PRIVACY_CONTROLLER_STREET`
    - `PRIVACY_CONTROLLER_POSTAL_CITY`
    - `PRIVACY_CONTROLLER_COUNTRY`
-6. Optionally set `ANDROID_VERSION_NAME` (default `0.1.0`) and
+6. Optionally set `ANDROID_VERSION_NAME` (default `1.0.0`) and
    `ANDROID_VERSION_CODE_OFFSET` (default `0`).
 
 ### What each run does
 
 1. A run from `main` runs the existing tests, builds the signed release
-   AAB, checks its signature/privacy policy and generates R8 mapping. Missing or
+   AAB, checks its signature/privacy policy and generates R8 mapping. The
+   required OWASP scan retries temporary NVD HTTP 429/5xx responses up to three
+   times; findings and persistent scan failures still block release. Missing or
    malformed publishing secrets fail early with a clear error.
 2. The AAB and matching `mapping.txt` remain available in the run's **Artifacts**
    for 14 days, even if the later Play upload fails. No emulator screenshots
@@ -260,15 +262,18 @@ cannot publish.
 4. The pinned upload action sends the AAB, R8 mapping and both sets of notes to
    app `brickbuilder.blackfishbox.de`, track **`alpha`**, with release status
    **`completed`** and `changesNotSentForReview: false`. Only after that upload
-   succeeds does the workflow preserve this run's AAB, mapping and notes for
-   production; its version metadata is passed from the build job.
+   succeeds does the workflow preserve this run's AAB, mapping and notes as
+   audit artifacts; production uses the version code already published to alpha.
 5. The production job targets GitHub Environment **`production`**. GitHub holds
    the job before its steps until the environment's required reviewers approve.
-   After approval, it downloads that same run's preserved release payload and
-   publishes the same version and localized notes to the **`production`** track.
-   Failed builds or alpha publication never make the production job eligible.
-   The workflow does not modify store listing text or graphics, including a
-   manually maintained English (`en-US`) listing.
+   After approval, the job reads the completed release from the **`alpha`**
+   track, verifies that it contains this run's version code and has a higher
+   code than the current production release, then promotes that same release
+   and its localized notes to **`production`** through the Google Play Edits API.
+   It does not upload the AAB a second time. Failed builds or alpha publication
+   never make the production job eligible. The workflow does not modify store
+   listing text or graphics, including a manually maintained English (`en-US`)
+   listing.
 
 Configure the GitHub environment at **Settings → Environments → production**,
 and set the required reviewers there. Keep the `production` job attached to
@@ -331,7 +336,7 @@ ANDROID_UPLOAD_KEY_ALIAS        upload key alias
 ANDROID_UPLOAD_KEY_PASSWORD     key password
 ANDROID_REQUIRE_SIGNING         true
 BRICKBUILDER_VERSION_CODE       a new positive increasing number
-BRICKBUILDER_VERSION_NAME       e.g. 0.1.0
+BRICKBUILDER_VERSION_NAME       e.g. 1.0.0
 ```
 
 Then run `bash gradlew assembleRelease bundleRelease lintRelease`.
