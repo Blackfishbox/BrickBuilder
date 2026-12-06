@@ -360,6 +360,26 @@ function App() {
       id !== editor.selectedId && availableRotationTargets.some(target => target.id === id))]
     : [], [editor.selectedId, additionalSelectionIds, availableRotationTargets]);
   const selectionIdSet = useMemo(() => new Set(rotationTargetIds), [rotationTargetIds]);
+  const selectSubmodelParts = (partIds: readonly string[], selected: boolean) => {
+    const requested = new Set(partIds);
+    const nextIds = selected
+      ? [...new Set([...rotationTargetIds, ...partIds])]
+      : rotationTargetIds.filter(id => !requested.has(id));
+    // Reveal selected placements (including hidden ancestors) so selection stays visible.
+    if (selected) setHiddenSubmodelIds(current => {
+      const next = new Set(current);
+      submodelGroups.forEach(group => {
+        if (group.partIds.some(id => requested.has(id))) next.delete(group.id);
+      });
+      return next;
+    });
+    const anchor = nextIds[0] ?? null;
+    if (anchor !== editor.selectedId) {
+      selectionMenuAnchorUpdateRef.current = true;
+      editor.select(anchor);
+    }
+    setAdditionalSelectionIds(nextIds.slice(1));
+  };
   const toggleSelectionTarget = (id: string, checked: boolean) => {
     const nextIds = checked
       ? [...new Set([...rotationTargetIds, id])]
@@ -955,6 +975,7 @@ function App() {
             </button>
             {submodelsAvailable && <SubmodelControls groups={submodelGroups} document={editor.document}
               hiddenGroupIds={hiddenSubmodelIds} open={submodelsOpen} onOpenChange={setSubmodelsOpen}
+              selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
               onSetHidden={setSubmodelsHidden} onShowAll={() => setHiddenSubmodelIds(new Set())} portalOnMobile />}
             <div className="history-controls">
               <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="button-undo">

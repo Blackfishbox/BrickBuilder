@@ -18,8 +18,14 @@ submodels to reach parts inside the model.
   cancelled on close/unmount; explicit "Rendering" and retryable failure states),
   the submodel name, "Placement n of m" for repeated submodels, the parent submodel
   for nested placements, part count and a Visible/Hidden state.
-- Eye buttons toggle one placement. Check several rows, then **Hide (n)** or
-  **Show (n)**. **Show all** restores everything. A badge on the toggle counts hidden placements.
+- Eye buttons toggle one placement in every supported mode. **Show all** restores
+  everything. A badge on the toggle counts hidden placements.
+- Checkboxes and bulk visibility buttons appear only in Select mode. Checking a row
+  adds every part in that placement (including nested parts) to the actual editor
+  selection; unchecking removes those parts and preserves unrelated selections.
+  Partial selections show an indeterminate checkbox. Checking a hidden placement
+  reveals it and any hidden ancestors so the selection is visible. Checkbox states
+  also follow selections made in the canvas or other selection menus.
 
 ## Semantics
 - View-local only: never saved, reset on project switch, preserved across mode changes.

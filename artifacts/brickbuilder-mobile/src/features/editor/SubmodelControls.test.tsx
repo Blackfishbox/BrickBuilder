@@ -25,22 +25,48 @@ it("isolates preview documents by part IDs", () => {
 it("hides checked groups together, toggles individually, and distinguishes placements", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = window.document.createElement("div"), root = createRoot(container);
-  const onSetHidden = vi.fn(), onShowAll = vi.fn();
+  const onSetHidden = vi.fn(), onShowAll = vi.fn(), onSelectParts = vi.fn();
   try {
     await act(async () => root.render(<SubmodelControls groups={groups} document={document} hiddenGroupIds={new Set(["b"])}
+      selectionEnabled selectedPartIds={new Set(["p1", "p2"])} onSelectParts={onSelectParts}
       open onOpenChange={vi.fn()} onSetHidden={onSetHidden} onShowAll={onShowAll} />));
     expect(container.querySelector('[data-testid="row-submodel-a"]')?.textContent).toContain("1");
     expect(container.querySelector('[data-testid="row-submodel-b"]')?.hasAttribute("data-hidden")).toBe(true);
     expect(container.querySelector('[data-testid="button-submodel-visibility-b"]')?.getAttribute("aria-pressed")).toBe("true");
     await act(async () => {
       container.querySelector<HTMLInputElement>('[data-testid="checkbox-submodel-a"]')!.click();
-      container.querySelector<HTMLInputElement>('[data-testid="checkbox-submodel-b"]')!.click();
     });
+    expect(onSelectParts).toHaveBeenLastCalledWith(["p1"], false);
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels-hide-selected"]')!.click());
     expect(onSetHidden).toHaveBeenLastCalledWith(["a", "b"], true);
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodel-visibility-b"]')!.click());
     expect(onSetHidden).toHaveBeenLastCalledWith(["b"], false);
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
     expect(onShowAll).toHaveBeenCalled();
+  } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
+});
+
+it("shows selection checkboxes only in Select mode and reflects partial part selections", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = window.document.createElement("div"), root = createRoot(container);
+  const onSelectParts = vi.fn();
+  const nested = [{ ...groups[0], partIds: ["p1", "p2"] }];
+  const render = (selectionEnabled: boolean) => act(async () => root.render(
+    <SubmodelControls groups={nested} document={document} hiddenGroupIds={new Set()}
+      open onOpenChange={vi.fn()} onSetHidden={vi.fn()} onShowAll={vi.fn()}
+      selectionEnabled={selectionEnabled} selectedPartIds={new Set(["p1"])} onSelectParts={onSelectParts} />));
+  try {
+    await render(false);
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(container.querySelector('[data-testid="button-submodels-hide-selected"]')).toBeNull();
+    expect(container.querySelector(".submodel-eye")).not.toBeNull();
+    await render(true);
+    const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(checkbox.indeterminate).toBe(true);
+    expect(checkbox.checked).toBe(false);
+    await act(async () => checkbox.click());
+    expect(onSelectParts).toHaveBeenLastCalledWith(["p1", "p2"], true);
+    await render(false);
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });

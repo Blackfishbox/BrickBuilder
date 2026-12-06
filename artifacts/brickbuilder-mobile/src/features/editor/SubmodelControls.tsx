@@ -74,7 +74,8 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
 }
 
 export default function SubmodelControls({
-  groups, document, hiddenGroupIds, open, onOpenChange, onSetHidden, onShowAll, portalOnMobile = false,
+  groups, document, hiddenGroupIds, open, onOpenChange, onSetHidden, onShowAll,
+  selectionEnabled = false, selectedPartIds = new Set<string>(), onSelectParts, portalOnMobile = false,
 }: {
   groups: readonly SubmodelOccurrence[];
   document: BuilderDocument;
@@ -83,18 +84,13 @@ export default function SubmodelControls({
   onOpenChange(open: boolean): void;
   onSetHidden(groupIds: readonly string[], hidden: boolean): void;
   onShowAll(): void;
+  selectionEnabled?: boolean;
+  selectedPartIds?: ReadonlySet<string>;
+  onSelectParts?(partIds: readonly string[], selected: boolean): void;
   portalOnMobile?: boolean;
 }) {
   const { t } = useI18n();
   const panelId = `submodel-panel-${useId().replace(/:/g, "")}`;
-  const [checked, setChecked] = useState<Set<string>>(() => new Set());
-  useEffect(() => {
-    setChecked(current => {
-      const valid = new Set(groups.map(group => group.id));
-      const next = new Set([...current].filter(id => valid.has(id)));
-      return next.size === current.size ? current : next;
-    });
-  }, [groups]);
   const context = useMemo(() => {
     const totals = new Map<string, number>(), seen = new Map<string, number>();
     groups.forEach(group => totals.set(group.section, (totals.get(group.section) ?? 0) + 1));
@@ -107,7 +103,9 @@ export default function SubmodelControls({
       return [group.id, { index, total: totals.get(group.section) ?? 1, parent: parent?.name }];
     }));
   }, [groups]);
-  const checkedIds = [...checked];
+  const checkedIds = selectionEnabled ? groups.filter(group =>
+    group.partIds.length > 0 && group.partIds.every(id => selectedPartIds.has(id))).map(group => group.id) : [];
+  const checked = new Set(checkedIds);
   const hiddenParts = useMemo(() => {
     const ids = new Set<string>();
     groups.forEach(group => {
@@ -115,11 +113,6 @@ export default function SubmodelControls({
     });
     return ids;
   }, [groups, hiddenGroupIds]);
-  const toggleChecked = (id: string) => setChecked(current => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
   return <div className="fine-position submodel-controls" data-open={open} data-testid="submodel-menu">
     <button type="button" className={`fine-position-toggle submodel-toggle${open ? " is-open" : ""}`}
       aria-expanded={open} aria-controls={panelId} aria-label={t("submodels.open")} title={t("submodels.title")}
@@ -136,15 +129,15 @@ export default function SubmodelControls({
         <X size={16} aria-hidden="true" />
       </button>
       <small>{t("submodels.summary", { hidden: hiddenGroupIds.size, total: groups.length })}</small>
-      <div className="submodel-bulk">
-        <button type="button" disabled={!checkedIds.length} data-testid="button-submodels-hide-selected"
-          onClick={() => { onSetHidden(checkedIds, true); setChecked(new Set()); }}>
+      <div className="submodel-bulk" data-selection-enabled={selectionEnabled}>
+        {selectionEnabled && <><button type="button" disabled={!checkedIds.length} data-testid="button-submodels-hide-selected"
+          onClick={() => onSetHidden(checkedIds, true)}>
           <EyeOff size={15} aria-hidden="true" />{t("submodels.hideSelected", { count: checkedIds.length })}
         </button>
         <button type="button" disabled={!checkedIds.length} data-testid="button-submodels-show-selected"
-          onClick={() => { onSetHidden(checkedIds, false); setChecked(new Set()); }}>
+          onClick={() => onSetHidden(checkedIds, false)}>
           <Eye size={15} aria-hidden="true" />{t("submodels.showSelected", { count: checkedIds.length })}
-        </button>
+        </button></>}
         <button type="button" disabled={!hiddenGroupIds.size} data-testid="button-submodels-show-all" onClick={onShowAll}>
           <RotateCcw size={15} aria-hidden="true" />{t("submodels.showAll")}
         </button>
@@ -157,10 +150,12 @@ export default function SubmodelControls({
           const label = group.name || group.section;
           return <li key={group.id} className="submodel-row" data-hidden={hidden || undefined}
             style={{ paddingLeft: 6 + Math.min(group.depth, 6) * 10 }} data-testid={`row-submodel-${group.id}`}>
-            <label className="submodel-check">
-              <input type="checkbox" checked={checked.has(group.id)} onChange={() => toggleChecked(group.id)}
+            {selectionEnabled && <label className="submodel-check">
+              <input type="checkbox" checked={checked.has(group.id)}
+                ref={element => { if (element) element.indeterminate = !checked.has(group.id) && group.partIds.some(id => selectedPartIds.has(id)); }}
+                onChange={event => onSelectParts?.(group.partIds, event.target.checked)}
                 aria-label={t("submodels.choose", { name: label })} data-testid={`checkbox-submodel-${group.id}`} />
-            </label>
+            </label>}
             <SubmodelPreview document={document} group={group} />
             <span className="submodel-text">
               <strong>{label}</strong>

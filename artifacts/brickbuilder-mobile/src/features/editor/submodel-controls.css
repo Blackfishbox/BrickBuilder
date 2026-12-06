@@ -11,6 +11,7 @@
 .submodel-panel { position: absolute; }
 .submodel-panel.is-positioned, .submodel-panel.draggable-panel-portal { position: fixed; }
 .submodel-bulk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.submodel-bulk[data-selection-enabled="false"] { grid-template-columns: 1fr; }
 .submodel-bulk button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 4px;
   border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 10px; line-height: 1.2; touch-action: manipulation; cursor: pointer;
@@ -18,6 +19,7 @@
 .submodel-bulk button:disabled { opacity: .45; cursor: default; }
 .submodel-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .submodel-row { display: grid; grid-template-columns: 28px 56px minmax(0, 1fr) 44px; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border-radius: 8px; background: var(--floating-toggle-bg); }
+.submodel-row:not(:has(.submodel-check)) { grid-template-columns: 56px minmax(0, 1fr) 44px; }
 .submodel-row[data-hidden] { background: var(--floating-panel-bg); }
 .submodel-row[data-hidden] .submodel-preview img { opacity: .35; }
 .submodel-row[data-hidden] .submodel-text strong { opacity: .65; text-decoration: line-through; text-decoration-color: var(--floating-open-border); }

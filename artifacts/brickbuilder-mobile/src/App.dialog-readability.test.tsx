@@ -1351,6 +1351,7 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
   const sourceText = [
     "0 FILE Main.ldr", "1 4 0 0 0 1 0 0 0 1 0 0 0 1 Cabin.ldr",
     "0 FILE Cabin.ldr", "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
   ].join("\n");
   const imported = {
     ...parseLDraw(sourceText), sourceText, resources: {}, legalDocuments: [],
@@ -1363,6 +1364,9 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
     editor.toolMode = mode;
     await rerender();
     expect(container.querySelector('[data-testid="button-submodels"]')).not.toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+    expect(documentRef.body.querySelectorAll('.submodel-panel input[type="checkbox"]').length).toBe(mode === "select" ? 1 : 0);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
   }
   const original = JSON.stringify(editor.document);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
@@ -1370,8 +1374,19 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
   expect(panel.hidden).toBe(false);
   expect(panel.textContent).toContain("Cabin");
   expect(canvasProps.current.showConstructionControls).toBe(false);
+  await act(async () => panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(editor.select).toHaveBeenLastCalledWith(imported.instances[0].id);
+  // The mocked editor exposes selection changes on its next render.
+  editor.selectedId = imported.instances[0].id;
+  await rerender();
+  expect(canvasProps.current.selectedIds).toEqual(imported.instances.map(part => part.id));
+  expect(panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  await act(async () => panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(editor.select).toHaveBeenLastCalledWith(null);
+  editor.selectedId = null;
+  await rerender();
   await act(async () => panel.querySelector<HTMLButtonElement>(".submodel-eye")!.click());
-  expect([...canvasProps.current.hiddenIds]).toEqual([imported.instances[0].id]);
+  expect([...canvasProps.current.hiddenIds]).toEqual(imported.instances.map(part => part.id));
   expect(JSON.stringify(editor.document)).toBe(original);
   await act(async () => panel.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
   expect(canvasProps.current.hiddenIds.size).toBe(0);
