@@ -133,9 +133,13 @@ export default function InstructionsPanel({
     return map;
   }, [plan]);
   const view = useMemo(() => instructionView(document, plan, current), [document, plan, current]);
+  const hasStudioSteps = useMemo(
+    () => hasStudioPdfLayout(document, plan),
+    [document.imported?.format, plan.studioLayout, plan.steps],
+  );
   const studioPdfAvailable = useMemo(
-    () => Boolean(onExportStudioPDF && hasStudioPdfLayout(document, plan)),
-    [document.imported?.format, plan.studioLayout, onExportStudioPDF],
+    () => Boolean(onExportStudioPDF && hasStudioSteps),
+    [hasStudioSteps, onExportStudioPDF],
   );
 
   const listed = useMemo(() => {
@@ -489,7 +493,7 @@ export default function InstructionsPanel({
             </div>
             {showAutoConfirm && (
               <div className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
-                <p>{t("instruction.autoGenerateConfirm")}</p>
+                <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
                 <div>
                   <button className="ins-ghost" onClick={() => setShowAutoConfirm(false)} data-testid="button-instructions-auto-cancel">{t("inventory.cancel")}</button>
                   <button className="ins-primary" onClick={() => void generateSteps()} data-testid="button-instructions-auto-confirm"

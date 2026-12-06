@@ -171,6 +171,7 @@ it("requires confirmation before replacing multiple steps and then generates a s
 
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click());
   expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent).not.toContain("Studio");
   expect(saved.instructions?.steps[0].title).toBe("Old order");
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]')!.click();
@@ -180,6 +181,31 @@ it("requires confirmation before replacing multiple steps and then generates a s
   expect(saved.instructions?.edited).toBe(true);
   expect(saved.instructions?.steps.map(step => step.partIds)).toEqual([["base"], ["top"]]);
   expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')).toBeNull();
+});
+
+it("mentions the Studio layout only when mapped Studio steps exist", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument();
+  source.bricks = [
+    { id: "base", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "top", type: "brick-1x2", color: "#0000ff", x: 0, y: 1.2, z: 0, rotation: 0 },
+  ];
+  const studioSourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n";
+  source.imported = {
+    version: 1, format: "io", sourceName: "synthetic.io", sourceText: studioSourceText,
+    ...parseLDraw(studioSourceText), resources: {}, legalDocuments: [],
+  };
+  source.instructions = { version: 1, edited: true, source: "studio", warnings: [], steps: [
+    { id: "studio-step-1", title: "Step 1", notes: "", partIds: ["base"], sourceIndex: 0 },
+    { id: "studio-step-2", title: "Step 2", notes: "", partIds: ["top"], sourceIndex: 1 },
+  ], studioLayout: {
+    sourceXml: '<Instruction><Pages><Page><Slot><Step SerializedIndex="0"/></Slot></Page></Pages></Instruction>',
+    edits: [],
+  } };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click());
+  expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent).toContain("Studio");
 });
 
 it("confirms clearing all steps while preserving model parts", () => {
