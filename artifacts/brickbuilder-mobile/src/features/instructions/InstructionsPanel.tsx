@@ -463,7 +463,11 @@ export default function InstructionsPanel({
                 <button className="ins-ghost" onClick={resetRotation} data-testid="button-instructions-rotation-reset">{t("instruction.resetRotation")}</button>
               )}
               <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
-              <button className="ins-ghost" onClick={() => { setConfirmDeleteAll(false); setShowAutoConfirm(true); }} disabled={!total || !!exporting || !!autoProgress}
+              <button className="ins-ghost" onClick={() => {
+                setConfirmDeleteAll(false);
+                if (plan.steps.length <= 1) void generateSteps();
+                else setShowAutoConfirm(true);
+              }} disabled={!total || !!exporting || !!autoProgress}
                 data-testid="button-instructions-auto-generate"
                 data-tour-target={tourHighlight === "autoGenerate" && !showAutoConfirm ? "true" : undefined}>
                 <ListOrdered size={15} /> {t("instruction.autoGenerate")}

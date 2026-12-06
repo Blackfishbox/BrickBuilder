@@ -796,9 +796,11 @@ it("guides first-time users through searching, connecting bricks, and creating i
   const autoGenerate = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!;
   expect(autoGenerate.getAttribute("data-tour-target")).toBe("true");
   await act(async () => autoGenerate.click());
-  const autoConfirm = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]')!;
-  expect(autoConfirm.getAttribute("data-tour-target")).toBe("true");
-  await act(async () => autoConfirm.click());
+  const autoConfirm = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]');
+  if (autoConfirm) {
+    expect(autoConfirm.getAttribute("data-tour-target")).toBe("true");
+    await act(async () => autoConfirm.click());
+  }
   await vi.waitFor(() => {
     expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the PDF export");
   });

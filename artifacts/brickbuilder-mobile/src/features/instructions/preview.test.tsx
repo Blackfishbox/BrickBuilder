@@ -110,7 +110,43 @@ it("does not show the Android background-export note inside the instruction view
   expect(host.textContent).not.toContain("battery restrictions");
 });
 
-it("requires confirmation before replacing a sequence and then generates a support-first plan", async () => {
+it("generates directly from zero or one current step without asking for confirmation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const oneBrick = { id: "base", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 };
+  const noPlan = createEmptyDocument();
+  noPlan.bricks = [oneBrick];
+  const oneStep = createEmptyDocument();
+  oneStep.bricks = [oneBrick];
+  oneStep.instructions = { version: 1, edited: true, source: "manual", warnings: [], steps: [
+    { id: "only", title: "Only step", notes: "", partIds: ["base"] },
+  ] };
+
+  for (const source of [noPlan, oneStep]) {
+    let saved = source;
+    function Harness() {
+      const [doc, setDoc] = useState(source);
+      return <InstructionsPanel document={doc} onChange={plan => setDoc(current => {
+        const next = updateInstructions(current, plan);
+        saved = next;
+        return next;
+      })} onClose={() => {}} onExportPDF={async () => {}} />;
+    }
+    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+    await act(async () => root!.render(<Harness />));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+    });
+    expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')).toBeNull();
+    expect(saved.instructions?.source).toBe("manual");
+    expect(saved.instructions?.steps.some(step => step.partIds.includes("base"))).toBe(true);
+    act(() => root!.unmount());
+    root = undefined;
+    host.remove();
+  }
+});
+
+it("requires confirmation before replacing multiple steps and then generates a support-first plan", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument();
   source.bricks = [
@@ -119,6 +155,7 @@ it("requires confirmation before replacing a sequence and then generates a suppo
   ];
   source.instructions = { version: 1, edited: true, source: "manual", warnings: [], steps: [
     { id: "old", title: "Old order", notes: "", partIds: ["top", "base"] },
+    { id: "old-2", title: "Second step", notes: "", partIds: [] },
   ] };
   let saved = source;
   function Harness() {
