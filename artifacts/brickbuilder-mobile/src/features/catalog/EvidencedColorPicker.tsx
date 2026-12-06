@@ -14,9 +14,10 @@ interface Props {
   references: string[];
   locked: boolean;
   mobile?: boolean;
+  highlightFirstColor?: boolean;
   onChange(color: EvidenceSwatch): void;
 }
-export default function EvidencedColorPicker({ palette, current, references, locked, mobile, onChange }: Props) {
+export default function EvidencedColorPicker({ palette, current, references, locked, mobile, highlightFirstColor = false, onChange }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ColorFamily>("all");
@@ -27,6 +28,7 @@ export default function EvidencedColorPicker({ palette, current, references, loc
   const { visible, preserved } = evidencePalette(palette, result.codes, current);
   const filteredVisible = filterColorPalette(visible, query, family, sort);
   const selected = (code: string) => current.some(c => c.ldrawCode === code);
+  const firstAlternativeCode = filteredVisible.find(color => !selected(color.ldrawCode))?.ldrawCode;
   const familyLabel = (value: ColorFamily) => t(`color.family.${value}`);
   return <>
     <p className="color-evidence-status" role="status" data-testid="color-evidence-status">
@@ -69,6 +71,7 @@ export default function EvidencedColorPicker({ palette, current, references, loc
         style={mobile ? undefined : { "--swatch-color": color.value } as CSSProperties}
         aria-label={t("color.selectName", { name: displayColorName(color.name) })} aria-pressed={selected(color.ldrawCode)}
         disabled={locked} onClick={() => onChange(color)}
+        data-tour-target={highlightFirstColor && color.ldrawCode === firstAlternativeCode ? "true" : undefined}
         data-testid={`${mobile ? "mobile" : "button"}-color-${color.name.toLowerCase()}`}>
         {mobile
           ? <><span style={{ "--swatch-color": color.value } as CSSProperties} /><span>{displayColorName(color.name)}</span></>

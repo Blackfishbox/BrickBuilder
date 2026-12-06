@@ -68,9 +68,10 @@ vi.mock("@/features/parts/PartsLibrary", () => ({
   </div>,
 }));
 vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
-  default: (props: { mobile?: boolean; onChange?: (color: { value: string; ldrawCode: string }) => void }) => <>
+  default: (props: { mobile?: boolean; highlightFirstColor?: boolean; onChange?: (color: { value: string; ldrawCode: string }) => void }) => <>
     {props.mobile && <input type="search" data-testid="color-search" aria-label="Search colors" />}
     <button type="button" data-testid={props.mobile ? "mobile-color-option" : "mock-color-picker"}
+      data-tour-target={props.highlightFirstColor ? "true" : undefined}
       onClick={() => props.onChange?.({ value: "#112233", ldrawCode: "1" })}>Farbauswahl</button>
   </>,
 }));
@@ -136,7 +137,7 @@ async function mount(
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   if (options.firstVisit) localStorage.removeItem(GETTING_STARTED_STORAGE_KEY);
   else localStorage.setItem(GETTING_STARTED_STORAGE_KEY, JSON.stringify({
-    seen: true, step: options.savedTourStep ?? null, version: 3,
+    seen: true, step: options.savedTourStep ?? null, version: 4,
   }));
 
   const document = createEmptyDocument("Mobile-Dialoge");
@@ -726,6 +727,7 @@ it("guides first-time users through searching, connecting bricks, and creating i
   expect(welcome.textContent).toContain("connect two bricks");
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
 
+  editor.toolMode = "build";
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
   expect(documentRef.activeElement?.textContent).toContain("Find the 2×2 brick");
@@ -740,6 +742,13 @@ it("guides first-time users through searching, connecting bricks, and creating i
 
   editor.selectLibraryPart = vi.fn().mockResolvedValue(true);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-parts"]')!.click());
+  const partsDrawer = container.querySelector<HTMLElement>('[data-testid="drawer-parts"]')!;
+  const partsTour = partsDrawer.querySelector<HTMLElement>('[data-testid="getting-started-tour"]')!;
+  expect(partsTour.textContent).toContain("Find the 2×2 brick");
+  expect(partsDrawer.querySelector('[data-testid="mobile-button-parts"]')).toBeNull();
+  expect(partsTour.compareDocumentPosition(
+    partsDrawer.querySelector('[data-testid="tab-ldraw"]')!,
+  ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const search = container.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
   expect(search.getAttribute("data-tour-target")).toBe("true");
   await act(async () => {
@@ -748,10 +757,8 @@ it("guides first-time users through searching, connecting bricks, and creating i
   });
   expect(search.value).toBe("3003");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Switch to Build");
-
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-build"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first brick");
+  expect(container.querySelector('[data-testid="mobile-button-build"]')?.getAttribute("data-tour-target")).toBeNull();
   expect(container.querySelector('[data-testid="mock-canvas"]')?.parentElement?.parentElement?.getAttribute("data-tour-target")).toBe("true");
 
   const firstBrick = connectionFixture(partLine("3003", 0, -24));
@@ -776,6 +783,18 @@ it("guides first-time users through searching, connecting bricks, and creating i
   await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the selected brick");
   await act(async () => (canvasProps.current.onMove as (...args: any[]) => void)("part-1", { x: 1, y: 0, z: 0 }));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Select the other brick");
+  await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Select the other brick");
+  await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-2"));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-colors"]')!.click());
+  const colorDrawer = container.querySelector<HTMLElement>('[data-testid="drawer-colors"]')!;
+  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
+  const colorChoice = colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-color-option"]')!;
+  expect(colorChoice.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => colorChoice.click());
+  expect(container.querySelector('[data-testid="drawer-colors"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Open the instructions");
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
@@ -808,7 +827,7 @@ it("guides first-time users through searching, connecting bricks, and creating i
   expect(container.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-finish"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 3 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
 });
 
 it("keeps first-run tour buttons visible after the blank build project autosaves", async () => {
@@ -859,11 +878,11 @@ it("lets a first-time user dismiss the welcome and skip a restarted tour", async
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-skip"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 3 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
 });
 
 it("restores a saved tour step and points desktop users to desktop controls", async () => {
-  const restored = await mount("light", false, "en", { savedTourStep: 3 });
+  const restored = await mount("light", false, "en", { savedTourStep: 2 });
   expect(restored.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second brick");
   act(() => root!.unmount());
   root = undefined;
@@ -875,12 +894,15 @@ it("restores a saved tour step and points desktop users to desktop controls", as
     viewport: { width: 1440, height: 960 },
   });
   const welcome = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  editor.toolMode = "build";
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
   expect(desktop.querySelector('[data-testid="button-selected-piece"]')?.getAttribute("data-tour-target")).toBe("true");
   editor.selectLibraryPart = vi.fn().mockResolvedValue(true);
   await act(async () => desktop.querySelector<HTMLButtonElement>('[data-testid="button-selected-piece"]')!.click());
   await act(async () => desktop.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
-  expect(desktop.querySelector('[data-testid="button-tool-build"]')?.getAttribute("data-tour-target")).toBe("true");
+  expect(desktop.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first brick");
+  expect(desktop.querySelector('[data-testid="button-tool-build"]')?.getAttribute("data-tour-target")).toBeNull();
+  expect(desktop.querySelector('[data-testid="button-selected-piece"]')?.getAttribute("data-tour-target")).toBeNull();
 });
 
 it("does not show a first-run offer when saved projects already exist", async () => {
@@ -890,7 +912,7 @@ it("does not show a first-run offer when saved projects already exist", async ()
   });
   expect(documentRef.body.querySelector('[data-testid="dialog-gesture-help"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 3 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
 });
 
 it.each([

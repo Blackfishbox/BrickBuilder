@@ -897,6 +897,18 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
 .getting-started-tour-actions { display: flex; align-items: center; gap: 8px; }
 .getting-started-tour-finish { background: hsl(var(--primary)) !important; color: hsl(var(--primary-foreground)) !important; }
 .getting-started-tour-skip { justify-self: start; }
+.getting-started-tour.is-inline {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  max-width: none;
+  max-height: min(34dvh, 220px);
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  box-shadow: none;
+}
 [data-tour-target="true"] {
   outline: 3px solid hsl(var(--ring)) !important;
   outline-offset: 3px;

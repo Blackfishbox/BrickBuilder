@@ -35,6 +35,8 @@ describe("getting-started tour state", () => {
   it("restarts older paused tours after their steps change but keeps dismissed tours dismissed", () => {
     expect(readGettingStartedState(createStorage('{"seen":true,"step":3,"version":2}')))
       .toEqual({ seen: true, step: 0 });
+    expect(readGettingStartedState(createStorage('{"seen":true,"step":8,"version":3}')))
+      .toEqual({ seen: true, step: 0 });
     expect(readGettingStartedState(createStorage('{"seen":true,"step":null,"version":2}')))
       .toEqual({ seen: true, step: null });
   });

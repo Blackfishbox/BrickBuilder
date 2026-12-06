@@ -4,12 +4,13 @@ import TourLanguageChoice from "./TourLanguageChoice";
 
 const STEPS = [
   ["gettingStarted.step.part.title", "gettingStarted.step.part.description"],
-  ["gettingStarted.step.mode.title", "gettingStarted.step.mode.description"],
   ["gettingStarted.step.placeFirst.title", "gettingStarted.step.placeFirst.description"],
   ["gettingStarted.step.placeConnected.title", "gettingStarted.step.placeConnected.description"],
   ["gettingStarted.step.selectMode.title", "gettingStarted.step.selectMode.description"],
   ["gettingStarted.step.select.title", "gettingStarted.step.select.description"],
   ["gettingStarted.step.move.title", "gettingStarted.step.move.description"],
+  ["gettingStarted.step.selectOther.title", "gettingStarted.step.selectOther.description"],
+  ["gettingStarted.step.changeColor.title", "gettingStarted.step.changeColor.description"],
   ["gettingStarted.step.instructions.title", "gettingStarted.step.instructions.description"],
   ["gettingStarted.step.autoGenerate.title", "gettingStarted.step.autoGenerate.description"],
   ["gettingStarted.step.pdf.title", "gettingStarted.step.pdf.description"],
