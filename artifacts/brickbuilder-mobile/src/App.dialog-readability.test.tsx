@@ -143,10 +143,11 @@ async function mount(
     projects?: { id: string; name: string; brickCount: number }[];
     firstVisit?: boolean;
     savedTourStep?: number | null;
+    platform?: "android" | "pwa";
   } = {},
 ) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubEnv("VITE_NATIVE_ANDROID", "true");
+  vi.stubEnv("VITE_NATIVE_ANDROID", options.platform === "pwa" ? "false" : "true");
   oldWidth = window.innerWidth;
   oldHeight = window.innerHeight;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: options.viewport?.width ?? 390 });
@@ -982,6 +983,10 @@ it.each([
   const descriptionSizing = cssRule(editorCss, ".gesture-guide-sections li p");
   const expectedSectionCount = 1 + HELP_BUTTON_SECTIONS.length + GESTURE_GUIDE_SECTIONS.length;
   const expectedGestureCount = GESTURE_GUIDE_SECTIONS.reduce((count, section) => count + section.gestures.length, 0);
+  const visibleHelpButtonCount = HELP_BUTTON_SECTIONS
+    .flatMap(section => section.buttons)
+    .filter(item => !item.pwaOnly)
+    .length;
   const shortLandscapeRule = [...editorCss.matchAll(
     /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/g,
   )].map(match => match[1]).find(rule => rule.includes(".gesture-guide-modes")) ?? "";
@@ -999,7 +1004,7 @@ it.each([
   );
   expect(dialog.querySelectorAll(".gesture-guide-sections section")).toHaveLength(expectedSectionCount);
   expect(dialog.querySelectorAll(".gesture-guide-sections li")).toHaveLength(
-    HELP_BUTTON_SECTIONS.reduce((count, section) => count + section.buttons.length, 0) + expectedGestureCount,
+    visibleHelpButtonCount + expectedGestureCount,
   );
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
   expect(dialog.textContent).toContain("Android: the export can continue in the background or with the screen off for up to two hours.");
@@ -1139,7 +1144,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     return entry!;
   };
   const readButtonHelpEntry = (titleKey: string) => {
-    const items = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons);
+    const items = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly);
     const index = items.findIndex(item => item.title === titleKey);
     expect(index, `Expected a help item keyed "${titleKey}"`).toBeGreaterThanOrEqual(0);
     const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")];
@@ -1252,6 +1257,29 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(entry.querySelector(".gesture-guide-button-visual, svg")).toBeNull();
     expect(item.icon).toBeUndefined();
   }
+});
+
+it.each(["pwa", "android"] as const)("shows the Android Play link only in the %s app", async platform => {
+  const language = "de";
+  const container = await mount("light", false, language, { platform });
+  const projectMenu = container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
+  await act(async () => projectMenu.click());
+  const link = container.querySelector<HTMLAnchorElement>('[data-testid="link-android-app"]');
+  if (platform === "pwa") {
+    expect(link?.getAttribute("href")).toBe("https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de");
+    expect(link?.textContent?.trim()).toBe("Android-App bei Google Play");
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toContain("noopener");
+  } else {
+    expect(link).toBeNull();
+  }
+
+  await act(async () => projectMenu.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
+  const help = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  const linkHelp = [...help.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")]
+    .find(entry => entry.querySelector("strong")?.textContent?.trim() === "Android-App bei Google Play");
+  expect(Boolean(linkHelp)).toBe(platform === "pwa");
 });
 
 it("shows every mode's gesture help in German", async () => {

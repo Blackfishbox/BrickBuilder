@@ -161,3 +161,24 @@ it("describes both PWA automatic and Android opt-in missing-geometry requests", 
     dom.window.close();
   }
 });
+
+it("links to the Android Play listing in both privacy-policy languages", () => {
+  const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
+    url: "https://brickbuilder.test/",
+  });
+  try {
+    const { document } = dom.window;
+    for (const locale of ["en", "de"]) {
+      const section = [...document.querySelectorAll(`main[data-locale="${locale}"] section`)]
+        .find(candidate => candidate.querySelector("h2")?.textContent?.includes("Android, Google Play"));
+      const link = section?.querySelector<HTMLAnchorElement>(
+        'a[href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de"]',
+      );
+      expect(link?.textContent).toBe("Google Play");
+      expect(link?.target).toBe("_blank");
+      expect(link?.rel).toContain("noopener");
+    }
+  } finally {
+    dom.window.close();
+  }
+});

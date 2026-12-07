@@ -6,6 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
+import { isAndroidBuild } from "@/features/privacy/geometry-consent";
 import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "./gesture-guide";
 import TourLanguageChoice from "./TourLanguageChoice";
 
@@ -81,7 +82,8 @@ export default function GestureHelpDialog({
               <section key={section.title} aria-labelledby={`help-section-${section.title}`}>
                 <h3 id={`help-section-${section.title}`}>{t(section.title)}</h3>
                 <ul className="gesture-guide-buttons">
-                  {section.buttons.map(({ icon: Icon, title, description, additionalDescription }, index) => (
+                {section.buttons.filter(item => !item.pwaOnly || !isAndroidBuild())
+                  .map(({ icon: Icon, title, description, additionalDescription }, index) => (
                     <li key={`${title}-${index}`} className={Icon ? undefined : "gesture-guide-text-only"}>
                       {Icon && <span className="gesture-guide-button-visual" aria-hidden="true"><Icon size={17} /></span>}
                       <div>

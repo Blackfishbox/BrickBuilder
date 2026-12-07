@@ -4,6 +4,7 @@ import {
   CircleHelp,
   Compass,
   Eye,
+  ExternalLink,
   FileDown,
   FilePlus2,
   FileUp,
@@ -104,5 +105,6 @@ export const CONTROL_SYMBOLS = {
   instructions: PackageOpen,
   storage: HardDrive,
   privacy: ShieldCheck,
+  androidAppLink: ExternalLink,
   language: Languages,
 } satisfies Record<string, ControlSymbol>;

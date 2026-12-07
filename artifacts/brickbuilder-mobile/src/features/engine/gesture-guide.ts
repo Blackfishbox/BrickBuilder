@@ -28,6 +28,7 @@ export interface HelpButtonItem {
   title: MessageId;
   description: MessageId;
   additionalDescription?: MessageId;
+  pwaOnly?: boolean;
 }
 
 export interface HelpButtonSection {
@@ -98,6 +99,12 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
       },
       { icon: CONTROL_SYMBOLS.storage, title: "project.storage", description: "help.menu.storage.description" },
       { icon: CONTROL_SYMBOLS.privacy, title: "project.privacy", description: "help.menu.privacy.description" },
+      {
+        icon: CONTROL_SYMBOLS.androidAppLink,
+        title: "project.androidApp",
+        description: "help.menu.androidApp.description",
+        pwaOnly: true,
+      },
       { title: "project.device", description: "help.menu.projects.description" },
     ],
   },

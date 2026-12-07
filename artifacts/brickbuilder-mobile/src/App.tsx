@@ -873,6 +873,17 @@ function App() {
               <button type="button" className="popover-action" onClick={() => { setPrivacyOpen(true); setProjectMenu(false); }} data-testid="button-open-privacy">
                 <CONTROL_SYMBOLS.privacy size={20} aria-hidden="true" /> {t(isAndroidBuild() ? "project.privacySettings" : "project.privacy")}
               </button>
+              {!isAndroidBuild() && (
+                <a
+                  className="popover-action"
+                  href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="link-android-app"
+                >
+                  <CONTROL_SYMBOLS.androidAppLink size={20} aria-hidden="true" /> {t("project.androidApp")}
+                </a>
+              )}
               {isAndroidBuild() && !premium.active && (premium.status === "ready" || premium.status === "error") && (
                 <button type="button" className="popover-action" onClick={() => { setPremiumOpen(true); setProjectMenu(false); }}
                   data-testid="button-open-premium">
