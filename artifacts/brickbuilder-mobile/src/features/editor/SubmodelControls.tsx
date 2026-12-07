@@ -76,7 +76,7 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
 
 export default function SubmodelControls({
   groups, document, hiddenGroupIds, hiddenPartIds, open, onOpenChange, onSetHidden, onShowAll, onIsolate,
-  selectionEnabled = false, selectedPartIds = new Set<string>(), onSelectParts, portalOnMobile = false,
+  selectionEnabled = false, selectedPartIds = new Set<string>(), onSelectParts, portalOnMobile = false, portalToBody = false,
 }: {
   groups: readonly SubmodelOccurrence[];
   document: BuilderDocument;
@@ -91,6 +91,7 @@ export default function SubmodelControls({
   selectedPartIds?: ReadonlySet<string>;
   onSelectParts?(partIds: readonly string[], selected: boolean): void;
   portalOnMobile?: boolean;
+  portalToBody?: boolean;
 }) {
   const { t } = useI18n();
   const panelId = `submodel-panel-${useId().replace(/:/g, "")}`;
@@ -128,7 +129,7 @@ export default function SubmodelControls({
     </button>
     <DraggablePanel className="fine-position-panel submodel-panel" panelId={panelId} title={t("submodels.title")}
       headingClassName="fine-position-heading submodel-heading" handleTestId="button-move-submodel-panel"
-      portalOnMobile={portalOnMobile} hidden={!open}
+      portalOnMobile={portalOnMobile} portalToBody={portalToBody} hidden={!open}
       headingActions={<button type="button" className="submodel-close" aria-label={t("submodels.close")}
         title={t("submodels.close")} onClick={() => onOpenChange(false)} data-testid="button-close-submodels">
         <X size={16} aria-hidden="true" />

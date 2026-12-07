@@ -19,6 +19,8 @@ submodels to reach parts inside the model.
   close button, a tap outside, or Android back.
 - Close and drag controls occupy separate 44-pixel columns in the fixed header;
   only the content beneath it scrolls, so both remain accessible throughout the list.
+- The panel is portaled outside the canvas at every screen width to avoid clipping
+  beneath the app toolbar. Its initial landscape height leaves toolbar clearance.
 - Each row shows a real software-rendered preview of exactly that placement's parts
   (rendered lazily for visible rows only through the shared bounded thumbnail queue,
   cancelled on close/unmount; explicit "Rendering" and retryable failure states),

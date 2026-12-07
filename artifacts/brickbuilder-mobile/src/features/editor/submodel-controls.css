@@ -16,6 +16,12 @@
 .submodel-panel { position: absolute; }
 .submodel-panel.is-positioned, .submodel-panel.draggable-panel-portal { position: fixed; }
 .submodel-panel.draggable-panel-portal { width: min(330px, calc(100vw - 16px)); overflow-x: hidden; overflow-y: hidden; }
+@media (orientation: landscape) {
+  .submodel-panel.draggable-panel-portal:not(.is-positioned) {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: min(520px, calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+}
 .submodel-bulk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .submodel-bulk[data-selection-enabled="false"] { grid-template-columns: 1fr; }
 .submodel-bulk button {

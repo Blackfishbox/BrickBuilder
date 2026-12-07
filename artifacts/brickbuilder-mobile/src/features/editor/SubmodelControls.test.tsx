@@ -26,6 +26,29 @@ it("constrains long-name layout and disables horizontal panel scrolling", () => 
   expect(css).toMatch(/\.submodel-preview\s*\{[^}]*background:\s*var\(--floating-action-bg\)/s);
   expect(css).toMatch(/\.submodel-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto/s);
   expect(css).toMatch(/\.submodel-heading\.draggable-panel-heading\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+44px\s+44px/s);
+  expect(css).toMatch(/@media \(orientation: landscape\)[\s\S]*max-height:\s*min\(520px,\s*calc\(100dvh - 80px/);
+});
+
+it("portals the header outside clipped canvases even in wide landscape viewports", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const previousWidth = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
+  const container = window.document.createElement("div"), root = createRoot(container);
+  container.style.overflow = "hidden";
+  try {
+    await act(async () => root.render(<SubmodelControls groups={groups} document={document}
+      hiddenGroupIds={new Set()} open onOpenChange={vi.fn()} onSetHidden={vi.fn()} onShowAll={vi.fn()} portalToBody />));
+    const panel = window.document.body.querySelector(".submodel-panel")!;
+    expect(panel.parentElement).toBe(window.document.body);
+    expect(panel.classList.contains("draggable-panel-portal")).toBe(true);
+    expect(panel.querySelector('[data-testid="button-close-submodels"]')).not.toBeNull();
+    expect(panel.querySelector('[data-testid="button-move-submodel-panel"]')).not.toBeNull();
+    expect(container.querySelector(".submodel-panel")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
+    vi.unstubAllGlobals();
+  }
 });
 
 it("isolates preview documents by part IDs", () => {

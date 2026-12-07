@@ -13,6 +13,7 @@ export default function DraggablePanel({
   testId,
   hidden = false,
   portalOnMobile = false,
+  portalToBody = false,
   children,
 }: {
   className: string;
@@ -24,6 +25,7 @@ export default function DraggablePanel({
   testId?: string;
   hidden?: boolean;
   portalOnMobile?: boolean;
+  portalToBody?: boolean;
   children: ReactNode;
 }) {
   const [mobileViewport, setMobileViewport] = useState(
@@ -35,9 +37,10 @@ export default function DraggablePanel({
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
   const { panelRef, position, onPointerDown } = useDraggablePanel<HTMLDivElement>();
+  const usePortal = portalToBody || portalOnMobile && mobileViewport;
   const panel = <div ref={panelRef} id={panelId} data-testid={testId}
     onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-    className={`${className}${position ? " is-positioned" : ""}${portalOnMobile && mobileViewport ? " draggable-panel-portal" : ""}`}
+    className={`${className}${position ? " is-positioned" : ""}${usePortal ? " draggable-panel-portal" : ""}`}
     style={position ? { left: position.left, top: position.top } : undefined}
     hidden={hidden} role="group" aria-label={title}>
     <div className={`draggable-panel-heading ${headingClassName}`}>
@@ -50,5 +53,5 @@ export default function DraggablePanel({
     </div>
     {children}
   </div>;
-  return portalOnMobile && mobileViewport ? createPortal(panel, document.body) : panel;
+  return usePortal ? createPortal(panel, document.body) : panel;
 }

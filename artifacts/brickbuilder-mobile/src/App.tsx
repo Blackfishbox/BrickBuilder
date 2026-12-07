@@ -406,7 +406,7 @@ function App() {
       selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
       onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
       onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
-      portalOnMobile />
+      portalToBody />
   );
   const toggleSelectionTarget = (id: string, checked: boolean) => {
     const nextIds = checked
