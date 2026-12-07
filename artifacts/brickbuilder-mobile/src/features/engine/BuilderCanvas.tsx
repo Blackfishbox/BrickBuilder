@@ -121,7 +121,7 @@ interface BuilderCanvasProps {
   instructionHighlightEnabled?: boolean;
   instructionFadePreviousParts?: boolean;
   projectId?: string;
-  /** View-local visibility: hidden imported occurrences are not drawn or pickable. */
+  /** View-local visibility: hidden parts are not drawn or pickable. */
   hiddenIds?: ReadonlySet<string>;
   bricks: Brick[];
   imported?: ImportedModel;
@@ -437,6 +437,7 @@ export class FallbackRenderer {
       camera.position.distanceTo(new Vector3(first.x, first.y, first.z)));
     let visibleBricks = 0;
     for (const brick of orderedBricks) {
+      if (hiddenIds?.has(brick.id)) continue;
       const center = project(brick.x, brick.y, brick.z);
       if (center.depth < 0.1 || center.x < -96 || center.x > this.width + 96 || center.y < -96 || center.y > this.height + 96) continue;
       if (visibleBricks++ >= (interactive ? 300 : 1200) && brick.id !== selectedId) continue;
@@ -1804,6 +1805,7 @@ export function BuilderCanvas({
     nextRoot.visible = sceneProjectRef.current === projectId;
     const groups = new Map<string, Brick[]>();
     for (const brick of bricks) {
+      if (hiddenIds?.has(brick.id)) continue;
       const key = `${brick.type}|${brick.color.toLowerCase()}`;
       const group = groups.get(key) ?? [];
       group.push(brick);
@@ -1833,7 +1835,7 @@ export function BuilderCanvas({
 
     const profile = rendererProfileRef.current;
     if (profile === "standard" || profile === "legacy") {
-      for (const edgeBatch of createLocalBrickEdgeBatches(bricks, profile === "legacy")) nextRoot.add(edgeBatch);
+      for (const edgeBatch of createLocalBrickEdgeBatches(bricks.filter(brick => !hiddenIds?.has(brick.id)), profile === "legacy")) nextRoot.add(edgeBatch);
     }
 
 
@@ -1842,7 +1844,7 @@ export function BuilderCanvas({
     refreshConstructionAreaRef.current?.();
     refreshInstructionFocus();
     invalidatorRef.current?.();
-  }, [bricks, selectedId, selectedIds, rendererVersion]);
+  }, [bricks, selectedId, selectedIds, rendererVersion, hiddenIds]);
 
   useEffect(() => {
     const host = hostRef.current;

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, RotateCcw, X } from "lucide-react";
+import { Eye, EyeOff, Focus, RotateCcw, X } from "lucide-react";
 import DraggablePanel from "./DraggablePanel";
 import type { BuilderDocument } from "./model";
 import type { SubmodelOccurrence } from "./submodels";
@@ -56,7 +56,8 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
     import("@/features/instructions/callouts")
       .then(({ instructionCalloutImage }) => {
         controller.signal.throwIfAborted();
-        return instructionCalloutImage(isolated, { id: `submodel:${group.id}`, title: group.name || "Submodel", occurrence: [] }, controller.signal);
+        return instructionCalloutImage(isolated, { id: `submodel:${group.id}`, title: group.name || "Submodel", occurrence: [] },
+          controller.signal, { transparentBackground: true });
       })
       .then(src => { if (!controller.signal.aborted) setState({ status: "ready", src }); })
       .catch(() => { if (!controller.signal.aborted) setState({ status: "error" }); });
@@ -74,16 +75,18 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
 }
 
 export default function SubmodelControls({
-  groups, document, hiddenGroupIds, open, onOpenChange, onSetHidden, onShowAll,
+  groups, document, hiddenGroupIds, hiddenPartIds, open, onOpenChange, onSetHidden, onShowAll, onIsolate,
   selectionEnabled = false, selectedPartIds = new Set<string>(), onSelectParts, portalOnMobile = false,
 }: {
   groups: readonly SubmodelOccurrence[];
   document: BuilderDocument;
   hiddenGroupIds: ReadonlySet<string>;
+  hiddenPartIds?: ReadonlySet<string>;
   open: boolean;
   onOpenChange(open: boolean): void;
   onSetHidden(groupIds: readonly string[], hidden: boolean): void;
   onShowAll(): void;
+  onIsolate?(groupId: string): void;
   selectionEnabled?: boolean;
   selectedPartIds?: ReadonlySet<string>;
   onSelectParts?(partIds: readonly string[], selected: boolean): void;
@@ -106,20 +109,22 @@ export default function SubmodelControls({
   const checkedIds = selectionEnabled ? groups.filter(group =>
     group.partIds.length > 0 && group.partIds.every(id => selectedPartIds.has(id))).map(group => group.id) : [];
   const checked = new Set(checkedIds);
-  const hiddenParts = useMemo(() => {
+  const groupHiddenParts = useMemo(() => {
     const ids = new Set<string>();
     groups.forEach(group => {
       if (hiddenGroupIds.has(group.id)) group.partIds.forEach(id => ids.add(id));
     });
     return ids;
   }, [groups, hiddenGroupIds]);
+  const hiddenParts = hiddenPartIds ?? groupHiddenParts;
+  const hiddenCount = groups.filter(group => group.partIds.length > 0 && group.partIds.every(id => hiddenParts.has(id))).length;
   return <div className="fine-position submodel-controls" data-open={open} data-testid="submodel-menu">
     <button type="button" className={`fine-position-toggle submodel-toggle${open ? " is-open" : ""}`}
       aria-expanded={open} aria-controls={panelId} aria-label={t("submodels.open")} title={t("submodels.title")}
-      data-hidden-count={hiddenGroupIds.size || undefined}
+      data-hidden-count={hiddenCount || undefined}
       data-testid="button-submodels" onClick={() => onOpenChange(!open)}>
       <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
-      {hiddenGroupIds.size > 0 && <span className="submodel-toggle-badge" data-testid="text-submodels-hidden-count">{hiddenGroupIds.size}</span>}
+      {hiddenCount > 0 && <span className="submodel-toggle-badge" data-testid="text-submodels-hidden-count">{hiddenCount}</span>}
     </button>
     <DraggablePanel className="fine-position-panel submodel-panel" panelId={panelId} title={t("submodels.title")}
       headingClassName="fine-position-heading submodel-heading" handleTestId="button-move-submodel-panel"
@@ -128,7 +133,7 @@ export default function SubmodelControls({
         title={t("submodels.close")} onClick={() => onOpenChange(false)} data-testid="button-close-submodels">
         <X size={16} aria-hidden="true" />
       </button>
-      <small>{t("submodels.summary", { hidden: hiddenGroupIds.size, total: groups.length })}</small>
+      <small>{t("submodels.summary", { hidden: hiddenCount, total: groups.length })}</small>
       <div className="submodel-bulk" data-selection-enabled={selectionEnabled}>
         {selectionEnabled && <><button type="button" disabled={!checkedIds.length} data-testid="button-submodels-hide-selected"
           onClick={() => onSetHidden(checkedIds, true)}>
@@ -138,7 +143,7 @@ export default function SubmodelControls({
           onClick={() => onSetHidden(checkedIds, false)}>
           <Eye size={15} aria-hidden="true" />{t("submodels.showSelected", { count: checkedIds.length })}
         </button></>}
-        <button type="button" disabled={!hiddenGroupIds.size} data-testid="button-submodels-show-all" onClick={onShowAll}>
+        <button type="button" disabled={!hiddenParts.size} data-testid="button-submodels-show-all" onClick={onShowAll}>
           <RotateCcw size={15} aria-hidden="true" />{t("submodels.showAll")}
         </button>
       </div>
@@ -158,7 +163,7 @@ export default function SubmodelControls({
             </label>}
             <SubmodelPreview document={document} group={group} />
             <span className="submodel-text">
-              <strong>{label}</strong>
+              <strong title={label}>{label}</strong>
               <span>
                 {info.total > 1 ? t("submodels.occurrence", { index: info.index, total: info.total }) : t("submodels.single")}
                 {info.parent ? ` · ${t("submodels.inside", { name: info.parent })}` : ""}
@@ -166,13 +171,20 @@ export default function SubmodelControls({
               </span>
               <em>{hidden ? t("submodels.stateHidden") : t("submodels.stateVisible")}</em>
             </span>
+            <span className="submodel-row-actions">
             <button type="button" className="submodel-eye" aria-pressed={hidden}
               aria-label={t(hidden ? "submodels.show" : "submodels.hide", { name: label })}
               title={t(hidden ? "submodels.show" : "submodels.hide", { name: label })}
-              disabled={hidden && !explicitlyHidden}
-              onClick={() => onSetHidden([group.id], !explicitlyHidden)} data-testid={`button-submodel-visibility-${group.id}`}>
+              disabled={!explicitlyHidden && group.partIds.length > 0 && group.partIds.every(id => groupHiddenParts.has(id))}
+              onClick={() => onSetHidden([group.id], !hidden)} data-testid={`button-submodel-visibility-${group.id}`}>
               {hidden ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
             </button>
+            <button type="button" className="submodel-eye" title={t("submodels.isolate", { name: label })}
+              aria-label={t("submodels.isolate", { name: label })} onClick={() => onIsolate?.(group.id)}
+              data-testid={`button-submodel-isolate-${group.id}`}>
+              <Focus size={17} aria-hidden="true" />
+            </button>
+            </span>
           </li>;
         })}
       </ul>}

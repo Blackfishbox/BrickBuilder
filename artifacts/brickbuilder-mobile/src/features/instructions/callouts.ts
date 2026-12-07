@@ -5,7 +5,7 @@ import { createSoftwareInstructionRenderer } from "./software-render";
 import { renderInstructionImage, type InstructionImageRenderer } from "./render";
 import type { InstructionCallout, InstructionStep } from "./types";
 
-type CalloutImageInput = { document: BuilderDocument; callout: InstructionCallout };
+type CalloutImageInput = { document: BuilderDocument; callout: InstructionCallout; transparentBackground: boolean };
 const documentIds = new WeakMap<BuilderDocument, number>();
 let nextDocumentId = 0;
 
@@ -53,7 +53,7 @@ function calloutDocument(document: BuilderDocument, ids: string[]): BuilderDocum
   };
 }
 
-const imageQueue = new ThumbnailQueue<CalloutImageInput>(async ({ document, callout }, signal) => {
+const imageQueue = new ThumbnailQueue<CalloutImageInput>(async ({ document, callout, transparentBackground }, signal) => {
   signal.throwIfAborted();
   const ids = instructionCalloutPartIds(document, callout);
   if (!ids.length) throw new Error("Die Baugruppe enthält keine Teile mehr.");
@@ -65,15 +65,17 @@ const imageQueue = new ThumbnailQueue<CalloutImageInput>(async ({ document, call
     signal.throwIfAborted();
     return renderer.image(new Set(ids), {
       id: callout.id, title: callout.title, notes: "", partIds: ids,
-    });
+    }, undefined, undefined, undefined, undefined, { transparentBackground });
   } finally { renderer.dispose(); }
 }, 4 * 1024 * 1024, 80);
 
 /** Render an occurrence-specific subassembly preview through the bounded software thumbnail queue. */
 export function instructionCalloutImage(
   document: BuilderDocument, callout: InstructionCallout, signal: AbortSignal,
+  options: { transparentBackground?: boolean } = {},
 ): Promise<string> {
   let sourceId = documentIds.get(document);
   if (sourceId === undefined) { sourceId = nextDocumentId++; documentIds.set(document, sourceId); }
-  return imageQueue.request(`${sourceId}:${callout.id}`, { document, callout }, signal);
+  const transparentBackground = options.transparentBackground ?? false;
+  return imageQueue.request(`${sourceId}:${callout.id}:${transparentBackground}`, { document, callout, transparentBackground }, signal);
 }

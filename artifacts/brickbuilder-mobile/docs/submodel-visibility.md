@@ -1,7 +1,8 @@
 # Submodel visibility
 
 Large Studio/MPD models are built from placed submodels. The **Submodels** button
-(next to the edge toggle in the canvas header) lets you temporarily hide placed
+(in the 3D view's bottom part-control row beside fine adjustment, also available
+without a selection) lets you temporarily hide placed
 submodels to reach parts inside the model.
 
 ## Availability
@@ -9,6 +10,9 @@ submodels to reach parts inside the model.
   model contains at least one placed submodel (nested placements included; the root
   model and `.dat` part geometry are never listed).
 - Not shown in Delete mode or while instructions are open.
+- The toggle stays in that 3D-view row at every screen width, never in the canvas
+  header or sidebar. With submodels present, fine adjustment uses this same row on
+  wide screens as well.
 
 ## Panel
 - Uses the fine-positioning panel style: draggable, touch-scrollable, closes with the
@@ -20,6 +24,15 @@ submodels to reach parts inside the model.
   for nested placements, part count and a Visible/Hidden state.
 - Eye buttons toggle one placement in every supported mode. **Show all** restores
   everything. A badge on the toggle counts hidden placements.
+- The focus button on each row shows only that exact placement and its descendants.
+  All other parts, including root-level parts and locally added bricks, are hidden.
+  It replaces previous visibility choices; **Show all** clears both isolation and
+  ordinary hidden states. Geometry, camera and saved project data stay unchanged.
+- Long names are ellipsized (full name available as a tooltip); parent names wrap.
+  The panel is width-constrained and horizontal scrolling is disabled.
+- Preview images have transparent backgrounds so the shared light/dark panel
+  surface remains visible without recoloring the model. Instruction previews and
+  exports keep their existing opaque backgrounds.
 - Checkboxes and bulk visibility buttons appear only in Select mode. Checking a row
   adds every part in that placement (including nested parts) to the actual editor
   selection; unchecking removes those parts and preserves unrelated selections.

@@ -160,6 +160,7 @@ function App() {
   const [tiltControlsOpen, setTiltControlsOpen] = useState(false);
   const [submodelsOpen, setSubmodelsOpen] = useState(false);
   const [hiddenSubmodelIds, setHiddenSubmodelIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [isolatedHiddenPartIds, setIsolatedHiddenPartIds] = useState<ReadonlySet<string>>(() => new Set());
   const openRotationForRef = useRef<string | null>(null);
   const [rotationPivot, setRotationPivot] = useState<[number, number, number] | null>(null);
   const [storageOpen, setStorageOpen] = useState(false);
@@ -213,7 +214,7 @@ function App() {
   }, [editor.selectedId, editor.toolMode]);
   useEffect(() => { setAdditionalSelectionIds([]); setRotationTargetQuery(""); }, [editor.document.id]);
   // Submodel visibility is view-local: never persisted, reset when the project changes.
-  useEffect(() => { setHiddenSubmodelIds(new Set()); setSubmodelsOpen(false); }, [editor.document.id]);
+  useEffect(() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); setSubmodelsOpen(false); }, [editor.document.id]);
   const submodelGroups = useMemo(() => modelSubmodels(editor.imported), [editor.imported]);
   useEffect(() => {
     const valid = new Set(submodelGroups.map(group => group.id));
@@ -222,15 +223,32 @@ function App() {
       return next.size === current.size ? current : next;
     });
   }, [submodelGroups]);
-  const hiddenPartIds = useMemo(() => submodelHiddenPartIds(submodelGroups, hiddenSubmodelIds),
-    [submodelGroups, hiddenSubmodelIds]);
+  const hiddenPartIds = useMemo(() => new Set([
+    ...submodelHiddenPartIds(submodelGroups, hiddenSubmodelIds), ...isolatedHiddenPartIds,
+  ]), [submodelGroups, hiddenSubmodelIds, isolatedHiddenPartIds]);
   const submodelsAvailable = submodelGroups.length > 0 && !instructionsOpen && editor.toolMode !== 'delete';
   useEffect(() => { if (!submodelsAvailable) setSubmodelsOpen(false); }, [submodelsAvailable]);
-  const setSubmodelsHidden = (ids: readonly string[], hidden: boolean) => setHiddenSubmodelIds(current => {
-    const next = new Set(current);
-    ids.forEach(id => hidden ? next.add(id) : next.delete(id));
-    return next;
-  });
+  const setSubmodelsHidden = (ids: readonly string[], hidden: boolean) => {
+    setHiddenSubmodelIds(current => {
+      const next = new Set(current);
+      ids.forEach(id => hidden ? next.add(id) : next.delete(id));
+      return next;
+    });
+    if (!hidden) {
+      const shown = new Set(submodelGroups.filter(group => ids.includes(group.id)).flatMap(group => group.partIds));
+      setIsolatedHiddenPartIds(current => new Set([...current].filter(id => !shown.has(id))));
+    }
+  };
+  const isolateSubmodel = (id: string) => {
+    const group = submodelGroups.find(group => group.id === id);
+    if (!group) return;
+    const visible = new Set(group.partIds);
+    setHiddenSubmodelIds(new Set());
+    setIsolatedHiddenPartIds(new Set([
+      ...(editor.imported?.instances.map(part => part.id) ?? []),
+      ...editor.document.bricks.map(part => part.id),
+    ].filter(partId => !visible.has(partId))));
+  };
   useEffect(() => {
     if (!hiddenPartIds.size) return;
     setAdditionalSelectionIds(ids => ids.some(id => hiddenPartIds.has(id)) ? ids.filter(id => !hiddenPartIds.has(id)) : ids);
@@ -373,6 +391,7 @@ function App() {
       });
       return next;
     });
+    if (selected) setIsolatedHiddenPartIds(current => new Set([...current].filter(id => !requested.has(id))));
     const anchor = nextIds[0] ?? null;
     if (anchor !== editor.selectedId) {
       selectionMenuAnchorUpdateRef.current = true;
@@ -380,6 +399,15 @@ function App() {
     }
     setAdditionalSelectionIds(nextIds.slice(1));
   };
+  const submodelControls = () => submodelsAvailable && (
+    <SubmodelControls groups={submodelGroups} document={editor.document}
+      hiddenGroupIds={hiddenSubmodelIds} hiddenPartIds={hiddenPartIds}
+      open={submodelsOpen} onOpenChange={setSubmodelsOpen}
+      selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
+      onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
+      onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
+      portalOnMobile />
+  );
   const toggleSelectionTarget = (id: string, checked: boolean) => {
     const nextIds = checked
       ? [...new Set([...rotationTargetIds, id])]
@@ -948,7 +976,7 @@ function App() {
       </header>
 
       <section className="work-area">
-        <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
+        <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' || submodelsAvailable ? ' has-selection' : ''}`}
           aria-label={t("canvas.workspace")} data-tour-target={
             tourStep === 1 || tourStep === 2 || tourStep === 4 && tourSelectionModeChosen ||
               tourStep === 5 || tourStep === 6 ? "true" : undefined
@@ -973,10 +1001,6 @@ function App() {
               <CONTROL_SYMBOLS.edges />
               <span className="thick-edges-label">{t("canvas.thickEdges")}</span>
             </button>
-            {submodelsAvailable && <SubmodelControls groups={submodelGroups} document={editor.document}
-              hiddenGroupIds={hiddenSubmodelIds} open={submodelsOpen} onOpenChange={setSubmodelsOpen}
-              selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
-              onSetHidden={setSubmodelsHidden} onShowAll={() => setHiddenSubmodelIds(new Set())} portalOnMobile />}
             <div className="history-controls">
               <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="button-undo">
                 <CONTROL_SYMBOLS.undo size={17} />
@@ -1062,8 +1086,9 @@ function App() {
               </div>
             )}
           </div>
-          {editor.selectedId && editor.toolMode !== 'view' && (
-            <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
+          {(editor.selectedId && editor.toolMode !== 'view' || submodelsAvailable) && (
+            <div className={`mobile-selection-actions${!editor.selectedId || editor.toolMode === 'view' ? ' submodel-only-actions' : ''}`} data-testid="mobile-selection-actions">
+              {editor.selectedId && editor.toolMode !== 'view' && <>
               <button type="button" className="mobile-selection-label" onClick={event => openColorDrawer(event.currentTarget)}
                 aria-label={t("editor.partColor")} data-testid="mobile-selected-part-color"
                 data-tour-target={tourStep === 7 ? "true" : undefined}>
@@ -1090,6 +1115,9 @@ function App() {
               <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
               <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
                 onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile />
+              </>}
+              {submodelControls()}
+              {editor.selectedId && editor.toolMode !== 'view' && <>
               {rotationSelection(true)}
               <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
                 tiltZ={tiltZControlValue}
@@ -1101,6 +1129,7 @@ function App() {
                  portalOnMobile
                 anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
               <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
+              </>}
             </div>
           )}
         </div>
@@ -1201,8 +1230,8 @@ function App() {
                     onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
                     open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                     anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
-                  <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
-                    onOpenChange={setFinePositionOpen} open={finePositionOpen} />
+                  {!submodelsAvailable && <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
+                    onOpenChange={setFinePositionOpen} open={finePositionOpen} />}
                 </div>
               </>
             ) : (

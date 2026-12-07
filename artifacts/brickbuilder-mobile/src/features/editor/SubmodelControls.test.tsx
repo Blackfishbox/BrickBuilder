@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 vi.mock("@/features/instructions/callouts", () => ({
   instructionCalloutImage: vi.fn((_doc: unknown, _callout: unknown, signal: AbortSignal) =>
     new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))))),
@@ -16,6 +17,15 @@ const groups: SubmodelOccurrence[] = [
 ];
 const document = { id: "d", bricks: [], imported: { instances: [{ id: "p1" }, { id: "p2" }] } } as unknown as BuilderDocument;
 
+it("constrains long-name layout and disables horizontal panel scrolling", () => {
+  const css = readFileSync("src/features/editor/submodel-controls.css", "utf8");
+  expect(css).toMatch(/\.submodel-panel\s*\{[^}]*overflow-x:\s*hidden/s);
+  expect(css).toMatch(/\.submodel-panel\s*\{[^}]*max-width:\s*calc\(100vw - 16px\)/s);
+  expect(css).toMatch(/\.submodel-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+  expect(css).toMatch(/\.submodel-text strong\s*\{[^}]*text-overflow:\s*ellipsis/s);
+  expect(css).toMatch(/\.submodel-preview\s*\{[^}]*background:\s*var\(--floating-action-bg\)/s);
+});
+
 it("isolates preview documents by part IDs", () => {
   const isolated = submodelPreviewDocument(document, groups[1]);
   expect(isolated?.imported?.instances.map(part => part.id)).toEqual(["p2"]);
@@ -25,11 +35,11 @@ it("isolates preview documents by part IDs", () => {
 it("hides checked groups together, toggles individually, and distinguishes placements", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = window.document.createElement("div"), root = createRoot(container);
-  const onSetHidden = vi.fn(), onShowAll = vi.fn(), onSelectParts = vi.fn();
+  const onSetHidden = vi.fn(), onShowAll = vi.fn(), onSelectParts = vi.fn(), onIsolate = vi.fn();
   try {
     await act(async () => root.render(<SubmodelControls groups={groups} document={document} hiddenGroupIds={new Set(["b"])}
       selectionEnabled selectedPartIds={new Set(["p1", "p2"])} onSelectParts={onSelectParts}
-      open onOpenChange={vi.fn()} onSetHidden={onSetHidden} onShowAll={onShowAll} />));
+      open onOpenChange={vi.fn()} onSetHidden={onSetHidden} onShowAll={onShowAll} onIsolate={onIsolate} />));
     expect(container.querySelector('[data-testid="row-submodel-a"]')?.textContent).toContain("1");
     expect(container.querySelector('[data-testid="row-submodel-b"]')?.hasAttribute("data-hidden")).toBe(true);
     expect(container.querySelector('[data-testid="button-submodel-visibility-b"]')?.getAttribute("aria-pressed")).toBe("true");
@@ -43,6 +53,25 @@ it("hides checked groups together, toggles individually, and distinguishes place
     expect(onSetHidden).toHaveBeenLastCalledWith(["b"], false);
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
     expect(onShowAll).toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodel-isolate-b"]')!.click());
+    expect(onIsolate).toHaveBeenLastCalledWith("b");
+  } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
+});
+
+it("keeps complete long names as tooltips and requests transparent preview backgrounds", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = window.document.createElement("div"), root = createRoot(container);
+  const name = "VeryLongSubmodelNameWithoutSpaces".repeat(20);
+  try {
+    await act(async () => root.render(<SubmodelControls groups={[{ ...groups[0], name }]} document={document}
+      hiddenGroupIds={new Set()} hiddenPartIds={new Set(["p2"])}
+      open onOpenChange={vi.fn()} onSetHidden={vi.fn()} onShowAll={vi.fn()} />));
+    expect(container.querySelector(".submodel-text strong")?.getAttribute("title")).toBe(name);
+    // Show all must also restore hidden root-level parts not represented by a row.
+    expect(container.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.disabled).toBe(false);
+    const { instructionCalloutImage } = await import("@/features/instructions/callouts");
+    expect(instructionCalloutImage).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.any(AbortSignal),
+      { transparentBackground: true });
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });
 

@@ -1399,6 +1399,52 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
   expect(container.querySelector('[data-testid="button-submodels"]')).toBeNull();
 });
 
+it.each([390, 1200])("isolates exact submodel placements from the part controls at width %s", async width => {
+  const container = await mount("dark", false, "de", { viewport: { width, height: 844 } });
+  const ref = (name: string) => `1 4 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
+  const sourceText = [
+    "0 FILE Main.ldr", ref("Cabin.ldr"), ref("Other.ldr"), ref("3001.dat"),
+    "0 FILE Cabin.ldr", ref("Seat.ldr"), ref("3002.dat"),
+    "0 FILE Seat.ldr", ref("3003.dat"),
+    "0 FILE Other.ldr", ref("3004.dat"),
+  ].join("\n");
+  const imported = {
+    ...parseLDraw(sourceText), sourceText, resources: {}, legalDocuments: [],
+    version: 1 as const, format: "io" as const, sourceName: "synthetic.io", originalBytes: [],
+  };
+  editor.imported = imported;
+  editor.document = { ...editor.document, imported };
+  editor.toolMode = "select";
+  editor.selectedId = imported.instances[0].id;
+  const original = JSON.stringify(editor.document);
+  const rerender = () => act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  await rerender();
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!;
+  expect(toggle.closest(".canvas-topline")).toBeNull();
+  const controls = toggle.closest(".mobile-selection-actions")!;
+  expect(controls).not.toBeNull();
+  expect(toggle.closest(".canvas-stage")).not.toBeNull();
+  expect(controls.querySelector('[data-testid="button-fine-adjustment"]')).not.toBeNull();
+  await act(async () => toggle.click());
+  const panel = documentRef.body.querySelector<HTMLElement>(".submodel-panel")!;
+  const rows = panel.querySelectorAll<HTMLElement>(".submodel-row");
+  expect(rows).toHaveLength(3);
+  // Isolate a nested placement: its parent must not hide it; root parts must disappear too.
+  await act(async () => rows[1].querySelector<HTMLButtonElement>('[data-testid^="button-submodel-isolate-"]')!.click());
+  const visibleId = imported.instances[0].id;
+  expect(canvasProps.current.hiddenIds.has(visibleId)).toBe(false);
+  for (const part of imported.instances.slice(1)) expect(canvasProps.current.hiddenIds.has(part.id)).toBe(true);
+  for (const part of editor.document.bricks) expect(canvasProps.current.hiddenIds.has(part.id)).toBe(true);
+  expect(rows[1].getAttribute("data-hidden")).toBeNull();
+  // An isolated-away sibling can still be shown using its regular eye button.
+  expect(rows[2].querySelector<HTMLButtonElement>(".submodel-eye")!.disabled).toBe(false);
+  await act(async () => rows[2].querySelector<HTMLButtonElement>(".submodel-eye")!.click());
+  expect(canvasProps.current.hiddenIds.has(imported.instances[2].id)).toBe(false);
+  await act(async () => panel.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
+  expect(canvasProps.current.hiddenIds.size).toBe(0);
+  expect(JSON.stringify(editor.document)).toBe(original);
+});
+
 it("shows a single-part preview for the selected imported part", async () => {
   const container = await mount("dark", true, "de", { viewport: { width: 1024, height: 480 } });
   const selectedInstance = {

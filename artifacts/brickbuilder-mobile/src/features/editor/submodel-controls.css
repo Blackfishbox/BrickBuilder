@@ -3,7 +3,9 @@
   position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
   border-radius: 8px; background: var(--floating-open-border); color: var(--floating-panel-bg); font-size: 9px; font-weight: 700; line-height: 16px; text-align: center;
 }
-.submodel-panel { position: absolute; z-index: 60; top: calc(100% + 6px); right: 0; width: min(330px, calc(100vw - 16px)); max-height: min(70dvh, 520px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; box-shadow: 0 4px 14px #27393024; box-sizing: border-box; }
+.submodel-panel { position: absolute; z-index: 60; top: auto; bottom: calc(100% + 6px); right: 0; width: min(330px, calc(100vw - 16px)); max-width: calc(100vw - 16px); min-width: 0; max-height: min(70dvh, 520px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; box-shadow: 0 4px 14px #27393024; box-sizing: border-box; }
+.submodel-panel > *, .submodel-row > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.submodel-panel small, .submodel-text span, .submodel-text em, .submodel-bulk button { overflow-wrap: anywhere; }
 .submodel-panel.is-positioned { width: min(330px, calc(100vw - 16px)); }
 .submodel-panel.draggable-panel-portal:not(.is-positioned) { position: fixed; top: auto; right: auto; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 120; max-height: calc(100dvh - 140px); }
 .submodel-heading { padding-right: 36px; }
@@ -17,9 +19,11 @@
   border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 10px; line-height: 1.2; touch-action: manipulation; cursor: pointer;
 }
 .submodel-bulk button:disabled { opacity: .45; cursor: default; }
-.submodel-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.submodel-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
 .submodel-row { display: grid; grid-template-columns: 28px 56px minmax(0, 1fr) 44px; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border-radius: 8px; background: var(--floating-toggle-bg); }
 .submodel-row:not(:has(.submodel-check)) { grid-template-columns: 56px minmax(0, 1fr) 44px; }
+.submodel-row { min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+.submodel-row-actions { display: flex; flex-direction: column; width: 44px; }
 .submodel-row[data-hidden] { background: var(--floating-panel-bg); }
 .submodel-row[data-hidden] .submodel-preview img { opacity: .35; }
 .submodel-row[data-hidden] .submodel-text strong { opacity: .65; text-decoration: line-through; text-decoration-color: var(--floating-open-border); }
@@ -39,3 +43,26 @@ button.submodel-preview-note { cursor: pointer; color: var(--floating-open-color
 .submodel-eye:disabled { opacity: .5; cursor: default; }
 .submodel-controls button:focus-visible, .submodel-panel button:focus-visible, .submodel-panel input:focus-visible { outline: 2px solid var(--floating-open-border); outline-offset: 2px; }
 .submodel-eye:not(:disabled):hover, .submodel-bulk button:not(:disabled):hover, .submodel-close:hover { background: var(--floating-action-hover); }
+.canvas-stage:has(.submodel-controls) { grid-template-rows: 44px minmax(0, 1fr) auto; }
+.mobile-selection-actions:has(.submodel-controls) {
+  position: relative; z-index: 20; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  width: 100%; min-width: 0; padding: 4px; box-sizing: border-box;
+  border: 1px solid var(--floating-panel-border); border-radius: 11px;
+  background: var(--floating-panel-bg); color: var(--floating-panel-color);
+}
+.mobile-selection-actions:has(.submodel-controls) > button {
+  display: grid; place-items: center; flex: 0 0 auto; width: 38px; min-height: 40px; padding: 0;
+  border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); cursor: pointer;
+}
+.mobile-selection-actions:has(.submodel-controls) > .mobile-selection-label {
+  display: flex; gap: 4px; min-width: 0; max-width: 64px; overflow: hidden; font-size: 9px;
+}
+.mobile-selection-actions:has(.submodel-controls) .mobile-selection-thumbnail { width: 24px; height: 24px; flex: 0 0 24px; }
+.mobile-selection-actions:has(.submodel-controls) .mobile-selection-thumbnail .prepared-part-thumbnail { width: 100%; height: 100%; }
+.mobile-selection-actions.submodel-only-actions { justify-content: flex-end; }
+@media (max-width: 760px) {
+  .canvas-stage:has(.submodel-controls) { grid-template-rows: 38px minmax(0, 1fr) auto; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .canvas-stage:has(.submodel-controls) { grid-template-rows: 44px minmax(0, 1fr) auto; }
+}
