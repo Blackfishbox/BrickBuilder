@@ -58,9 +58,12 @@ test("rejects missing or duplicate source placeholders", () => {
   assert.throws(() => renderReleasePrivacy(template + "[Land]", fixture), /exactly one/);
 });
 
-test("keeps the Android and PWA privacy notices platform-specific", () => {
+test("keeps Android release notice scoped while the PWA policy also covers Android", () => {
   assert.match(pwaPolicy, /\bPWA\b/);
-  assert.doesNotMatch(pwaPolicy, /Android|Google Play|RevenueCat|Premium/i);
+  assert.match(pwaPolicy, /Android, Google Play, and Premium/);
+  assert.match(pwaPolicy, /Google Play Billing/);
+  assert.match(pwaPolicy, /RevenueCat/);
+  assert.match(pwaPolicy, /On Android, online geometry loading is available only with Premium and is off by default/);
   assert.match(template, /Google Play Billing/);
   assert.match(template, /RevenueCat/);
   assert.doesNotMatch(template, /\bPWA\b|progressive web app/i);

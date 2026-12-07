@@ -1,10 +1,11 @@
-# Android privacy policy and optional geometry downloads
+# App privacy policies and optional geometry downloads
 
-The German, user-facing policy is the self-contained HTML page at
-`artifacts/brickbuilder-mobile/public/privacy.html`. It applies only to the
-Android build with optional geometry downloads, not hosted PWA installations. It is accessible from
-the project menu without leaving the editor, is bundled for offline access and
-contains no scripts, remote fonts or external images.
+The in-app policy at `artifacts/brickbuilder-mobile/public/privacy.html` covers
+both the PWA and Android, with platform-specific behavior clearly distinguished.
+It is accessible from the project menu, bundled for offline access, and contains
+no remote fonts or external images. The Android release embeds a separately
+rendered Android-only policy from `scripts/android/privacy.html`; do not replace
+that release template with the PWA copy.
 
 Before store publication:
 
@@ -16,8 +17,8 @@ Before store publication:
    required. No public URL has been configured or published by this change.
 3. Enter that URL in Play Console. Complete the Data safety form based on the
    actual release and Google's definitions; a policy alone does not complete it.
-4. If a website is used, separately assess its host, access logs and other data
-   processing. Do not claim this Android-only policy covers hosted web apps.
+    4. Separately assess the public website's hosting, access logs, and other data
+    processing; the in-app policy does not replace a website privacy notice.
 5. If optional services, SDKs, cloud sync or network downloads are introduced,
    review the policy and store disclosures before release.
 

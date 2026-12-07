@@ -69,7 +69,7 @@ it("keeps the privacy contact email visible after switching languages", () => {
   }
 });
 
-it("keeps the PWA privacy notice limited to PWA data flows", () => {
+it("includes Android privacy details in the PWA policy without confusing platform-specific behavior", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
@@ -81,12 +81,18 @@ it("keeps the PWA privacy notice limited to PWA data flows", () => {
     expect(english).toContain("the PWA automatically requests them");
     expect(english).toContain("There is no setting in the PWA to turn off these requests");
     expect(english).toContain("The PWA does not impose a page limit");
-    expect(english).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
+    expect(english).toContain("On Android, online geometry loading is available only with Premium and is off by default");
+    expect(english).toContain("Google Play Billing");
+    expect(english).toContain("RevenueCat");
+    expect(english).toContain("10 content pages");
 
     expect(german).toContain("fordert die PWA sie automatisch");
     expect(german).toContain("In der PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren");
     expect(german).toContain("Die PWA begrenzt den Export von Bauanleitungs-PDFs nicht");
-    expect(german).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
+    expect(german).toContain("Unter Android ist das Online-Nachladen nur mit freigeschaltetem Premium verfügbar und standardmäßig ausgeschaltet");
+    expect(german).toContain("Google Play Billing");
+    expect(german).toContain("RevenueCat");
+    expect(german).toContain("10 Inhaltsseiten");
   } finally {
     dom.window.close();
   }
@@ -138,7 +144,7 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
   }
 });
 
-it("describes the PWA's automatic missing-geometry requests", () => {
+it("describes both PWA automatic and Android opt-in missing-geometry requests", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
@@ -146,8 +152,8 @@ it("describes the PWA's automatic missing-geometry requests", () => {
     const english = dom.window.document.querySelector('main[data-locale="en"]')!.textContent!;
     const german = dom.window.document.querySelector('main[data-locale="de"]')!.textContent!;
     for (const [policy, terms] of [
-      [english, ["automatically requests them", "There is no setting in the PWA", "30 days"]],
-      [german, ["fordert die PWA sie automatisch", "keine Einstellung, um diese Anfragen zu deaktivieren", "30 Tage"]],
+      [english, ["automatically requests them", "There is no setting in the PWA", "30 days", "Android does not send geometry requests", "turn it off"]],
+      [german, ["fordert die PWA sie automatisch", "keine Einstellung, um diese Anfragen zu deaktivieren", "30 Tage", "Ohne Premium oder diese Freigabe sendet Android keine Geometrieanfragen", "wieder ausschalten"]],
     ] as const) {
       for (const term of terms) expect(policy).toContain(term);
     }
