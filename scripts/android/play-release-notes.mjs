@@ -96,6 +96,12 @@ export function validateNotes(text, language = "de") {
   return trimmed;
 }
 
+export function writeGooglePlayNoteFiles(notes, directory = outputDirectory) {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(`${directory}/whatsnew-de-DE`, validateNotes(notes.de, "de"));
+  writeFileSync(`${directory}/whatsnew-en-US`, validateNotes(notes.en, "en"));
+}
+
 export async function previousPublishedCommit(env, fetchImpl = fetch) {
   if (!env.GH_TOKEN || !env.GITHUB_REPOSITORY || !env.GITHUB_RUN_NUMBER) {
     throw new Error("GitHub Actions context and GH_TOKEN are required to identify the previous release.");
@@ -235,9 +241,7 @@ async function main() {
       ? validateNotes(process.env.PLAY_RELEASE_NOTES_EN, "en")
       : releaseNotesSince(base, undefined, "en"),
   };
-  mkdirSync(outputDirectory, { recursive: true });
-  writeFileSync(`${outputDirectory}/whatsnew-de-DE`, `${notes.de}\n`);
-  writeFileSync(`${outputDirectory}/whatsnew-en-US`, `${notes.en}\n`);
+  writeGooglePlayNoteFiles(notes);
   console.log(`German release notes:\n${notes.de}\nEnglish release notes:\n${notes.en}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(

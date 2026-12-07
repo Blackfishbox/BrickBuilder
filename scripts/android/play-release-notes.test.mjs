@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   previousPublishedCommit, releaseNotesSince, summarizeCommitMessages, validateNotes,
+  writeGooglePlayNoteFiles,
 } from "./play-release-notes.mjs";
 
 test("uses concrete German commit trailers in history order", () => {
@@ -90,6 +94,22 @@ test("rejects PWA references from Android release notes in both languages", () =
     ["Progressive Web App changes.", "en"],
   ]) {
     assert.throws(() => validateNotes(note, language), /must not mention the PWA/);
+  }
+});
+
+test("writes Google Play notes without adding a character beyond the 500-character limit", () => {
+  const directory = mkdtempSync(join(tmpdir(), "play-release-notes-"));
+  const notes = { de: "d".repeat(500), en: "e".repeat(477) };
+  try {
+    writeGooglePlayNoteFiles(notes, directory);
+    const german = readFileSync(join(directory, "whatsnew-de-DE"), "utf8");
+    const english = readFileSync(join(directory, "whatsnew-en-US"), "utf8");
+    assert.equal(german, notes.de);
+    assert.equal(english, notes.en);
+    assert.equal([...german].length, 500);
+    assert.equal([...english].length, 477);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
