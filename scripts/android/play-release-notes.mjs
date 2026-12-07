@@ -18,6 +18,10 @@ const RELEASE_AUTOMATION_FILES = new Set([
   "artifacts/brickbuilder-mobile/android/variables.gradle",
   "scripts/android/play-release-notes.mjs",
   "scripts/android/play-release-notes.test.mjs",
+  "scripts/android/version-name.mjs",
+  "scripts/android/version-name.test.mjs",
+  "scripts/android/promote-google-play.test.mjs",
+  "docs/android-google-play.md",
 ]);
 
 /** Every non-merge commit since the previous successful Play release must state its actual user-visible change. */

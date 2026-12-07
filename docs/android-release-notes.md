@@ -7,8 +7,8 @@ incremental notes are replaced rather than concatenated.
 
 ## de-DE
 
-Neu in Premium: Untermodelle mit Namen und Vorschauen in Ansicht, Bauen und Auswahl verwalten, aus-/einblenden oder isoliert anzeigen. Checkboxen im Auswahlmodus wählen alle Teile. Button in der Kollisionswarnungsreihe. Verschiebbares Menü: Schließen und Verschieben bleiben beim Scrollen sichtbar. Querformat, Darkmode-Vorschauen und lange Namen ohne horizontales Scrollen verbessert. Ausgeblendete Teile sind nicht auswählbar. Modelldaten bleiben erhalten. Hilfe und Premium-Übersicht aktualisiert.
+Neu in Premium: Untermodelle mit Namen und Vorschauen in Ansicht, Bauen und Auswahl verwalten, ausblenden oder einzeln anzeigen. Checkboxen wählen alle Teile. Menü in der Kollisionswarnungsreihe; Kopf bleibt beim Scrollen sichtbar. Querformat, dunkle Vorschauen und lange Namen ohne horizontales Scrollen verbessert. Ausgeblendete Teile sind nicht auswählbar. Hilfe aktualisiert. Android-Versionen zählen automatisch als 1.0.<Buildnummer>.
 
 ## en-US
 
-New in Premium: manage named submodels with previews in View, Build and Select; hide/show one or several, or isolate one. Select-mode checkboxes select all submodel parts. Find the button beside collision warnings. The draggable menu keeps close/drag controls visible while scrolling, with improved landscape layout, dark preview backgrounds and long names without horizontal scrolling. Hidden parts cannot be picked; model data stays intact. Help and Premium benefits updated.
+New in Premium: manage named submodels with previews in View, Build and Select; hide several or isolate one. Select-mode checkboxes select every part. Button sits beside collision warnings; menu controls stay visible while scrolling. Improved landscape layout, dark previews and long names without horizontal scrolling. Hidden parts cannot be selected. Help updated. Android versions now increment as 1.0.<build number>.

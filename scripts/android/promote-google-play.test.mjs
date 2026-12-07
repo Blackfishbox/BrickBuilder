@@ -59,7 +59,7 @@ function makeFetch({ alphaTrack, productionTrack }) {
 }
 
 const alphaRelease = {
-  name: "1.0.0 (365)",
+  name: "1.0.365",
   versionCodes: ["365"],
   status: "completed",
   releaseNotes: [
@@ -103,7 +103,7 @@ test("promotes the existing completed alpha version without uploading its bundle
   assert.deepEqual(body, {
     track: "production",
     releases: [{
-      name: "1.0.0 (365)",
+      name: "1.0.365",
       versionCodes: ["365"],
       status: "completed",
       releaseNotes: alphaRelease.releaseNotes,
@@ -114,7 +114,7 @@ test("promotes the existing completed alpha version without uploading its bundle
   const commit = calls.find(call => call.url.pathname.endsWith("/edits/edit-123:commit"));
   assert.equal(commit.url.searchParams.get("changesNotSentForReview"), "false");
   assert.equal(commit.url.searchParams.get("changesInReviewBehavior"), "ERROR_IF_IN_REVIEW");
-  assert.deepEqual(result, { editId: "edit-123", versionCode: "365", releaseName: "1.0.0 (365)" });
+  assert.deepEqual(result, { editId: "edit-123", versionCode: "365", releaseName: "1.0.365" });
 });
 
 test("refuses production changes when the requested code is absent from alpha", async () => {

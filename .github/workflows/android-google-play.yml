@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "Displayed version; defaults to ANDROID_VERSION_NAME"
+        description: "Optional displayed version; defaults to 1.0.<versionCode>"
         required: false
         type: string
       release_notes_de:
@@ -31,9 +31,9 @@ jobs:
     timeout-minutes: 60
     outputs:
       version_code: ${{ steps.release.outputs.version_code }}
-      version_name: ${{ env.BRICKBUILDER_VERSION_NAME }}
+      version_name: ${{ steps.release.outputs.version_name }}
     env:
-      BRICKBUILDER_VERSION_NAME: ${{ inputs.version_name || vars.ANDROID_VERSION_NAME || '1.0.0' }}
+      BRICKBUILDER_VERSION_NAME: ${{ inputs.version_name }}
       VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET || '0' }}
       ANDROID_CATALOG_PATH: ${{ github.workspace }}/generated-artifacts/android-inputs/catalog.bin
     steps:
@@ -91,15 +91,16 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { appendFileSync } from "node:fs";
+          import { resolveAndroidVersionName } from "./scripts/android/version-name.mjs";
           const offset = process.env.VERSION_CODE_OFFSET;
           if (!/^(0|[1-9][0-9]{0,9})$/.test(offset)) throw Error("Invalid version code offset");
           const code = Number(offset) + Number(process.env.GITHUB_RUN_NUMBER);
           if (!Number.isSafeInteger(code) || code < 1 || code > 2100000000) throw Error("Invalid version code");
-          if (!/^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$/.test(process.env.BRICKBUILDER_VERSION_NAME)) {
-            throw Error("Invalid version name");
-          }
+          const name = resolveAndroidVersionName(code, process.env.BRICKBUILDER_VERSION_NAME || "");
           appendFileSync(process.env.GITHUB_ENV, `BRICKBUILDER_VERSION_CODE=${code}\n`);
+          appendFileSync(process.env.GITHUB_ENV, `BRICKBUILDER_VERSION_NAME=${name}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `version_code=${code}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `version_name=${name}\n`);
           JS
           node scripts/android/prepare-catalog.mjs
       - uses: actions/setup-java@v4
@@ -325,7 +326,7 @@ jobs:
           tracks: alpha
           status: completed
           changesNotSentForReview: "false"
-          releaseName: ${{ needs.android.outputs.version_name }} (${{ needs.android.outputs.version_code }})
+          releaseName: ${{ needs.android.outputs.version_name }}
           whatsNewDirectory: generated-artifacts/google-play/whatsnew
       - name: Preserve this successful release bundle and notes
         uses: actions/upload-artifact@v4

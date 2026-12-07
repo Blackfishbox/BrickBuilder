@@ -334,6 +334,27 @@ test("skips only unannotated release-pipeline changes, not app changes", () => {
   assert.equal(releaseNotesSince("a".repeat(40), git),
     "• Die Teileauswahl ist auf kleinen Displays besser erreichbar.");
 
+  const pipelineCommit = "d".repeat(40);
+  const userChangeCommit = "e".repeat(40);
+  assert.equal(releaseNotesSince("a".repeat(40), (...args) => {
+    if (args[0] === "log") {
+      return [
+        [pipelineCommit, "Update Android version naming"],
+        [userChangeCommit, "Improve mobile selection\n\nRelease-Notes-DE: Die Auswahl bleibt übersichtlich."],
+      ].map(([sha, message]) => `${sha}\0${message}\0`).join("");
+    }
+    if (args[0] === "diff-tree" && args[5] === pipelineCommit) {
+      return [
+        ".github/workflows/android-google-play.yml",
+        "docs/android-google-play.md",
+        "scripts/android/version-name.mjs",
+        "scripts/android/version-name.test.mjs",
+        "scripts/android/promote-google-play.test.mjs",
+      ].join("\n") + "\n";
+    }
+    return "artifacts/brickbuilder-mobile/src/App.tsx\n";
+  }), "• Die Auswahl bleibt übersichtlich.");
+
   const appCommit = "d".repeat(40);
   assert.throws(() => releaseNotesSince("a".repeat(40), (...args) => {
     if (args[0] === "log") return `${appCommit}\0Change mobile behavior\0`;

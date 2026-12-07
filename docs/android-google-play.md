@@ -241,8 +241,9 @@ cannot publish.
    - `PRIVACY_CONTROLLER_STREET`
    - `PRIVACY_CONTROLLER_POSTAL_CITY`
    - `PRIVACY_CONTROLLER_COUNTRY`
-6. Optionally set `ANDROID_VERSION_NAME` (default `1.0.0`) and
-   `ANDROID_VERSION_CODE_OFFSET` (default `0`).
+6. Optionally set `ANDROID_VERSION_CODE_OFFSET` (default `0`). The displayed
+   version name is generated as `1.0.<versionCode>`; no separate version-name
+   repository variable is needed.
 
 ### What each run does
 
@@ -287,8 +288,10 @@ They require no paid API. Include both `Release-Notes-DE` and
 `Release-Notes-EN` trailers for app changes intended for release; complete-batch
 trailers can cover older commits during a localization rollout. Manual runs can
 override the generated notes with `release_notes_de` and/or `release_notes_en`;
-the optional `version_name` input overrides the displayed version. The GitHub
-Actions step summary shows both localized notes.
+the optional `version_name` input overrides the generated `1.0.<versionCode>`
+displayed version. The alpha release name is just that version name, without a
+second build number in parentheses. The GitHub Actions step summary shows both
+localized notes.
 
 `completed` requests rollout to all eligible testers on alpha and, after
 production approval, a production rollout. Google review, managed publishing,
@@ -305,6 +308,8 @@ has already succeeded. Avoid editing the same release manually in Play Console
 while an upload is running.
 
 The version code is `ANDROID_VERSION_CODE_OFFSET + GITHUB_RUN_NUMBER`.
+Unless manually overridden, the displayed Android version and Play release name
+are `1.0.<versionCode>` (for example, version code `372` becomes `1.0.372`).
 **Every Play upload must have a strictly higher code than previous uploads**,
 including manual uploads. Adjust the offset before the next release if
 necessary. Re-running a run that already uploaded its AAB does not create a new
@@ -336,7 +341,7 @@ ANDROID_UPLOAD_KEY_ALIAS        upload key alias
 ANDROID_UPLOAD_KEY_PASSWORD     key password
 ANDROID_REQUIRE_SIGNING         true
 BRICKBUILDER_VERSION_CODE       a new positive increasing number
-BRICKBUILDER_VERSION_NAME       e.g. 1.0.0
+BRICKBUILDER_VERSION_NAME       e.g. 1.0.372
 ```
 
 Then run `bash gradlew assembleRelease bundleRelease lintRelease`.
