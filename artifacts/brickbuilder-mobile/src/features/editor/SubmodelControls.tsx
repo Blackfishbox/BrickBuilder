@@ -128,11 +128,12 @@ export default function SubmodelControls({
     </button>
     <DraggablePanel className="fine-position-panel submodel-panel" panelId={panelId} title={t("submodels.title")}
       headingClassName="fine-position-heading submodel-heading" handleTestId="button-move-submodel-panel"
-      portalOnMobile={portalOnMobile} hidden={!open}>
-      <button type="button" className="submodel-close" aria-label={t("submodels.close")}
+      portalOnMobile={portalOnMobile} hidden={!open}
+      headingActions={<button type="button" className="submodel-close" aria-label={t("submodels.close")}
         title={t("submodels.close")} onClick={() => onOpenChange(false)} data-testid="button-close-submodels">
         <X size={16} aria-hidden="true" />
-      </button>
+      </button>}>
+      <div className="submodel-body" data-testid="submodel-scroll-body">
       <small>{t("submodels.summary", { hidden: hiddenCount, total: groups.length })}</small>
       <div className="submodel-bulk" data-selection-enabled={selectionEnabled}>
         {selectionEnabled && <><button type="button" disabled={!checkedIds.length} data-testid="button-submodels-hide-selected"
@@ -188,6 +189,7 @@ export default function SubmodelControls({
           </li>;
         })}
       </ul>}
+      </div>
     </DraggablePanel>
   </div>;
 }

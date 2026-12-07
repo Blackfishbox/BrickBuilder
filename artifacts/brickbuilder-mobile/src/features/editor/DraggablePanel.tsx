@@ -8,6 +8,7 @@ export default function DraggablePanel({
   title,
   panelId,
   headingClassName,
+  headingActions,
   handleTestId,
   testId,
   hidden = false,
@@ -18,6 +19,7 @@ export default function DraggablePanel({
   title: string;
   panelId?: string;
   headingClassName: string;
+  headingActions?: ReactNode;
   handleTestId: string;
   testId?: string;
   hidden?: boolean;
@@ -40,6 +42,7 @@ export default function DraggablePanel({
     hidden={hidden} role="group" aria-label={title}>
     <div className={`draggable-panel-heading ${headingClassName}`}>
       <strong>{title}</strong>
+      {headingActions}
       <div className="panel-drag-handle" aria-hidden="true" onPointerDown={onPointerDown}
         data-testid={handleTestId}>
         <Grip size={17} />

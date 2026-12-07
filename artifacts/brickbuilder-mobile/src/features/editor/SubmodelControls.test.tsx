@@ -24,6 +24,8 @@ it("constrains long-name layout and disables horizontal panel scrolling", () => 
   expect(css).toMatch(/\.submodel-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
   expect(css).toMatch(/\.submodel-text strong\s*\{[^}]*text-overflow:\s*ellipsis/s);
   expect(css).toMatch(/\.submodel-preview\s*\{[^}]*background:\s*var\(--floating-action-bg\)/s);
+  expect(css).toMatch(/\.submodel-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto/s);
+  expect(css).toMatch(/\.submodel-heading\.draggable-panel-heading\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+44px\s+44px/s);
 });
 
 it("isolates preview documents by part IDs", () => {
@@ -55,6 +57,17 @@ it("hides checked groups together, toggles individually, and distinguishes place
     expect(onShowAll).toHaveBeenCalled();
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodel-isolate-b"]')!.click());
     expect(onIsolate).toHaveBeenLastCalledWith("b");
+    const heading = container.querySelector(".submodel-heading")!;
+    const body = container.querySelector<HTMLElement>(".submodel-body")!;
+    const close = container.querySelector<HTMLButtonElement>('[data-testid="button-close-submodels"]')!;
+    const drag = container.querySelector('[data-testid="button-move-submodel-panel"]')!;
+    expect(heading.contains(close)).toBe(true);
+    expect(heading.contains(drag)).toBe(true);
+    expect(body.contains(close)).toBe(false);
+    expect(body.contains(drag)).toBe(false);
+    await act(async () => { body.scrollTop = 1000; body.dispatchEvent(new Event("scroll")); });
+    expect(heading.contains(close)).toBe(true);
+    expect(heading.contains(drag)).toBe(true);
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });
 

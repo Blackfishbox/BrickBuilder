@@ -1,7 +1,7 @@
 # Submodel visibility
 
 Large Studio/MPD models are built from placed submodels. The **Submodels** button
-(in the 3D view's bottom part-control row beside fine adjustment, also available
+(inside the 3D view in the same row as connection, collision and floating warnings, also available
 without a selection) lets you temporarily hide placed
 submodels to reach parts inside the model.
 
@@ -10,13 +10,15 @@ submodels to reach parts inside the model.
   model contains at least one placed submodel (nested placements included; the root
   model and `.dat` part geometry are never listed).
 - Not shown in Delete mode or while instructions are open.
-- The toggle stays in that 3D-view row at every screen width, never in the canvas
-  header or sidebar. With submodels present, fine adjustment uses this same row on
-  wide screens as well.
+- The toggle stays in that 3D-view overlay row at every screen width, never in the
+  canvas header, sidebar or fine-adjustment row. In View mode it sits beside the
+  tap-to-select toggle, since diagnostic warnings are not shown there.
 
 ## Panel
 - Uses the fine-positioning panel style: draggable, touch-scrollable, closes with the
   close button, a tap outside, or Android back.
+- Close and drag controls occupy separate 44-pixel columns in the fixed header;
+  only the content beneath it scrolls, so both remain accessible throughout the list.
 - Each row shows a real software-rendered preview of exactly that placement's parts
   (rendered lazily for visible rows only through the shared bounded thumbnail queue,
   cancelled on close/unmount; explicit "Rendering" and retryable failure states),

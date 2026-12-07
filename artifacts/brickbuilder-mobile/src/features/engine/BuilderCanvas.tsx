@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { renderView, ViewExportError, type ViewExporter } from "./view-export";
 import { type CollisionProgress } from "./collision-warning";
 import { createCollisionChecker } from "./collision-checker";
@@ -103,6 +103,8 @@ import {
 interface BuilderCanvasProps {
   viewExporterRef?: MutableRefObject<ViewExporter | null>;
   showConstructionControls?: boolean;
+  /** App-owned submodel menu, placed alongside the construction warnings. */
+  submodelActions?: ReactNode;
   cameraControlsOffset?: number;
   emptyDoubleTapZoomEnabled?: boolean;
   darkMode?: boolean;
@@ -565,6 +567,7 @@ function softwareWarning(scene: SoftwareScene, locale: "en" | "de", t: ReturnTyp
 export function BuilderCanvas({
   viewExporterRef,
   showConstructionControls = true,
+  submodelActions,
   cameraControlsOffset,
   emptyDoubleTapZoomEnabled = true,
   darkMode = false,
@@ -1941,7 +1944,7 @@ export function BuilderCanvas({
     };
     const onWheel = (event: WheelEvent) => {
       if (event.target instanceof Element &&
-        event.target.closest("button, input, select, textarea, .canvas-collision-status, [data-camera-axis-control]")) return;
+        event.target.closest("button, input, select, textarea, .canvas-collision-status, [data-canvas-overlay], [data-camera-axis-control]")) return;
       event.preventDefault();
       if (!event.deltaY) return;
 
@@ -2298,7 +2301,7 @@ export function BuilderCanvas({
     const onPointerDown = (event: PointerEvent) => {
       // Overlay form controls (especially the range slider) must keep their
       // pointer gestures instead of starting a camera drag on the canvas host.
-      if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status")) return;
+      if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status, [data-canvas-overlay]")) return;
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
       event.preventDefault();
@@ -2852,7 +2855,8 @@ export function BuilderCanvas({
       <strong>{t(floatingCount === 1 ? "canvas.floatingOne" : "canvas.floatingMany", { count: floatingCount })}</strong>
       <p>{t("canvas.floatingInfo")}</p>
     </div>}
-    {showConstructionControls && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+    {(showConstructionControls || submodelActions) && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+      {showConstructionControls && <>
       {toolMode !== "delete" && <><button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
         aria-pressed={showConnections} aria-label={t("canvas.showConnections")}
         onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
@@ -2913,8 +2917,10 @@ export function BuilderCanvas({
         <CONTROL_SYMBOLS.directMultiSelect size={20} aria-hidden="true" />
       </button>}
       {showConnections && connectionStatus && <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">{t(connectionStatus.id, connectionStatus.values)}</span>}
+      </>}
+      {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}
-    {toolMode === "view" && <div className="absolute bottom-2 left-2 z-10">
+    {toolMode === "view" && <div className="absolute bottom-2 left-2 z-10 flex items-center gap-2">
       <button type="button" data-testid="button-view-tap-select-toggle"
         className={`canvas-control-toggle view-tap-select-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectOnTap
           ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"
@@ -2929,6 +2935,7 @@ export function BuilderCanvas({
         }}>
         <CONTROL_SYMBOLS.tapSelect size={20} aria-hidden="true" />
       </button>
+      {submodelActions && <div className="canvas-submodel-actions" data-canvas-overlay>{submodelActions}</div>}
     </div>}
     {(sceneStatus || renderWarning || compatibilityHint || edgeDetailHint) && <div
       role="status"

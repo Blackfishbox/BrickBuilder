@@ -58,7 +58,9 @@ vi.mock("@/features/engine/BuilderCanvas", () => ({
   default: (props: { showConstructionControls?: boolean; [key: string]: any }) => {
     canvasProps.current = props;
     return <div data-testid="mock-canvas" data-construction-controls={String(props.showConstructionControls)}
-      onPointerDown={() => props.onSelect?.(null)} />;
+      onPointerDown={() => props.onSelect?.(null)}>
+      <div data-testid="construction-controls">{props.submodelActions}</div>
+    </div>;
   },
 }));
 vi.mock("@/features/parts/PartsLibrary", () => ({
@@ -1421,10 +1423,11 @@ it.each([390, 1200])("isolates exact submodel placements from the part controls 
   await rerender();
   const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!;
   expect(toggle.closest(".canvas-topline")).toBeNull();
-  const controls = toggle.closest(".mobile-selection-actions")!;
+  const controls = toggle.closest('[data-testid="construction-controls"]')!;
   expect(controls).not.toBeNull();
-  expect(toggle.closest(".canvas-stage")).not.toBeNull();
-  expect(controls.querySelector('[data-testid="button-fine-adjustment"]')).not.toBeNull();
+  expect(toggle.closest('[data-testid="mock-canvas"]')).not.toBeNull();
+  expect(toggle.closest(".mobile-selection-actions")).toBeNull();
+  expect(toggle.closest(".tool-rail")).toBeNull();
   await act(async () => toggle.click());
   const panel = documentRef.body.querySelector<HTMLElement>(".submodel-panel")!;
   const rows = panel.querySelectorAll<HTMLElement>(".submodel-row");

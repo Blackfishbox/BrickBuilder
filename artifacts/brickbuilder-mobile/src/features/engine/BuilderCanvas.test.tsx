@@ -1717,6 +1717,21 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[aria-label='Kollisionswarnung anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Schwebewarnung anzeigen']")).toBeNull();
   });
+  it("places the submodel menu in the warning row and keeps it mounted while open", () => {
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
+      toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+      submodelActions: <button data-testid="synthetic-submodel-toggle">Submodels</button> };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    const row = element.querySelector("[data-testid='construction-controls']")!;
+    expect(row.contains(element.querySelector("[aria-label='Kollisionswarnung anzeigen']"))).toBe(true);
+    expect(row.contains(element.querySelector("[data-testid='synthetic-submodel-toggle']"))).toBe(true);
+    act(() => root.render(<BuilderCanvas {...props} showConstructionControls={false} />));
+    expect(element.querySelector("[data-testid='synthetic-submodel-toggle']")).not.toBeNull();
+    expect(element.querySelector("[aria-label='Kollisionswarnung anzeigen']")).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} toolMode="view" />));
+    const viewToggle = element.querySelector("[data-testid='button-view-tap-select-toggle']")!;
+    expect(viewToggle.parentElement!.contains(element.querySelector("[data-testid='synthetic-submodel-toggle']"))).toBe(true);
+  });
   for (const webgl of [true, false]) {
     it(`drags a build preview onto plate studs without orbiting and commits the visible snap in ${webgl ? "WebGL" : "compatibility"} mode`, async () => {
       observed.webglEnabled = webgl;

@@ -976,7 +976,7 @@ function App() {
       </header>
 
       <section className="work-area">
-        <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' || submodelsAvailable ? ' has-selection' : ''}`}
+        <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
           aria-label={t("canvas.workspace")} data-tour-target={
             tourStep === 1 || tourStep === 2 || tourStep === 4 && tourSelectionModeChosen ||
               tourStep === 5 || tourStep === 6 ? "true" : undefined
@@ -1015,6 +1015,7 @@ function App() {
               {!instructionsOpen && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
                 showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen}
+                submodelActions={submodelControls()}
                 cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
                 emptyDoubleTapZoomEnabled={!gestureHelpOpen && !projectMenu && !languageMenuOpen && !partsOpen && !colorsOpen &&
                   !formatsOpen && !instructionsOpen && !storageOpen && !privacyOpen && !premiumOpen && !confirmNew &&
@@ -1086,9 +1087,8 @@ function App() {
               </div>
             )}
           </div>
-          {(editor.selectedId && editor.toolMode !== 'view' || submodelsAvailable) && (
-            <div className={`mobile-selection-actions${!editor.selectedId || editor.toolMode === 'view' ? ' submodel-only-actions' : ''}`} data-testid="mobile-selection-actions">
-              {editor.selectedId && editor.toolMode !== 'view' && <>
+          {editor.selectedId && editor.toolMode !== 'view' && (
+            <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
               <button type="button" className="mobile-selection-label" onClick={event => openColorDrawer(event.currentTarget)}
                 aria-label={t("editor.partColor")} data-testid="mobile-selected-part-color"
                 data-tour-target={tourStep === 7 ? "true" : undefined}>
@@ -1115,9 +1115,6 @@ function App() {
               <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
               <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
                 onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile />
-              </>}
-              {submodelControls()}
-              {editor.selectedId && editor.toolMode !== 'view' && <>
               {rotationSelection(true)}
               <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
                 tiltZ={tiltZControlValue}
@@ -1129,7 +1126,6 @@ function App() {
                  portalOnMobile
                 anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
               <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
-              </>}
             </div>
           )}
         </div>
@@ -1230,8 +1226,8 @@ function App() {
                     onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
                     open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                     anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
-                  {!submodelsAvailable && <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
-                    onOpenChange={setFinePositionOpen} open={finePositionOpen} />}
+                  <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
+                    onOpenChange={setFinePositionOpen} open={finePositionOpen} />
                 </div>
               </>
             ) : (
