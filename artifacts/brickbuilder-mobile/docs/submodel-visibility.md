@@ -6,6 +6,14 @@ without a selection) lets you temporarily hide placed
 submodels to reach parts inside the model.
 
 ## Availability
+- On Android, the menu and its preview, selection, visibility and isolation
+  functions require the existing one-time Premium entitlement. Without it, the
+  same button is marked Premium and opens purchase/restore instead of the list.
+  The PWA stays free. Models still import with their original submodel structure,
+  and existing project/instruction content is never removed or flattened.
+- Access is rechecked in selection and visibility handlers. If ownership is lost,
+  the panel closes and all parts become visible. Confirmed purchase/restoration
+  returns to the menu when the purchase dialog is closed.
 - Shown in the main editor in View, Build and Select modes, only when the imported
   model contains at least one placed submodel (nested placements included; the root
   model and `.dat` part geometry are never listed).

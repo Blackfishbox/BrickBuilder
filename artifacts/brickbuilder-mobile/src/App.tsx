@@ -95,8 +95,10 @@ function readEdgesPreference(): EdgeMode {
 function App() {
   const { locale, setLocale, t } = useI18n();
   const premium = usePremium();
+  const submodelAccess = !isAndroidBuild() || premium.active;
   const [premiumOpen, setPremiumOpen] = useState(false);
   const [premiumReturnToExport, setPremiumReturnToExport] = useState(false);
+  const [premiumReturnToSubmodels, setPremiumReturnToSubmodels] = useState(false);
   const catalog = useCatalog();
   const COLORS = catalogPalette().map(color => ({ name: color.name, value: color.hex, ldrawCode: color.ldrawCode }));
   const editor = useBuilder();
@@ -223,12 +225,19 @@ function App() {
       return next.size === current.size ? current : next;
     });
   }, [submodelGroups]);
-  const hiddenPartIds = useMemo(() => new Set([
+  const hiddenPartIds = useMemo(() => submodelAccess ? new Set([
     ...submodelHiddenPartIds(submodelGroups, hiddenSubmodelIds), ...isolatedHiddenPartIds,
-  ]), [submodelGroups, hiddenSubmodelIds, isolatedHiddenPartIds]);
+  ]) : new Set<string>(), [submodelAccess, submodelGroups, hiddenSubmodelIds, isolatedHiddenPartIds]);
+  useEffect(() => {
+    if (submodelAccess) return;
+    setSubmodelsOpen(false);
+    setHiddenSubmodelIds(new Set());
+    setIsolatedHiddenPartIds(new Set());
+  }, [submodelAccess]);
   const submodelsAvailable = submodelGroups.length > 0 && !instructionsOpen && editor.toolMode !== 'delete';
   useEffect(() => { if (!submodelsAvailable) setSubmodelsOpen(false); }, [submodelsAvailable]);
   const setSubmodelsHidden = (ids: readonly string[], hidden: boolean) => {
+    if (!submodelAccess) return;
     setHiddenSubmodelIds(current => {
       const next = new Set(current);
       ids.forEach(id => hidden ? next.add(id) : next.delete(id));
@@ -240,6 +249,7 @@ function App() {
     }
   };
   const isolateSubmodel = (id: string) => {
+    if (!submodelAccess) return;
     const group = submodelGroups.find(group => group.id === id);
     if (!group) return;
     const visible = new Set(group.partIds);
@@ -379,6 +389,7 @@ function App() {
     : [], [editor.selectedId, additionalSelectionIds, availableRotationTargets]);
   const selectionIdSet = useMemo(() => new Set(rotationTargetIds), [rotationTargetIds]);
   const selectSubmodelParts = (partIds: readonly string[], selected: boolean) => {
+    if (!submodelAccess) return;
     const requested = new Set(partIds);
     const nextIds = selected
       ? [...new Set([...rotationTargetIds, ...partIds])]
@@ -400,6 +411,15 @@ function App() {
     setAdditionalSelectionIds(nextIds.slice(1));
   };
   const submodelControls = () => submodelsAvailable && (
+    !submodelAccess ? <div className="fine-position submodel-controls">
+      <button type="button" className="fine-position-toggle submodel-toggle"
+        data-testid="button-submodels" data-premium-locked="true"
+        aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
+        onClick={() => { setPremiumReturnToSubmodels(true); setPremiumOpen(true); }}>
+        <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
+        <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
+      </button>
+    </div> :
     <SubmodelControls groups={submodelGroups} document={editor.document}
       hiddenGroupIds={hiddenSubmodelIds} hiddenPartIds={hiddenPartIds}
       open={submodelsOpen} onOpenChange={setSubmodelsOpen}
@@ -1445,6 +1465,10 @@ function App() {
       {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
       {premiumOpen && <PremiumDialog onClose={() => {
         setPremiumOpen(false);
+        if (premiumReturnToSubmodels) {
+          setPremiumReturnToSubmodels(false);
+          if (submodelAccess && submodelsAvailable) setSubmodelsOpen(true);
+        }
         if (premiumReturnToExport) {
           setPremiumReturnToExport(false); setFormatsMode('export'); setFormatsOpen(true);
         }

@@ -39,6 +39,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
         <li>{t("premium.parts")}</li>
         <li>{t("premium.exports")}</li>
         <li>{t("premium.photo")}</li>
+        <li>{t("premium.submodels")}</li>
       </ul>
       <p className="text-sm">{t("premium.pdfLimit")}</p>
       <p className="text-sm">{t("premium.consent")}</p>

@@ -36,6 +36,9 @@ documents all published source rows, directional mappings, coverage and offline 
 - Current-view image exports: transparent 4K PNG, SVG, and locally rendered
   photographic 4K PNG. Photo export requires Premium on Android; transparent PNG
   and SVG remain free. See [Android Premium access rules](docs/android-premium.md).
+- Submodel previews, whole-submodel selection, visibility controls and isolation
+  require Premium on Android and remain free in the PWA. Model import and
+  preservation of submodel structure remain available without Premium.
 - Editable building steps, cumulative assembly previews and local PDF instructions;
   see [instruction editing and IO export limits](docs/building-instructions.md).
 - Individual part selection, movement, rotation, colors, deletion and undo/redo.

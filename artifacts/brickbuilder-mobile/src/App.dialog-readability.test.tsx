@@ -17,6 +17,11 @@ import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "@/platform/android-back";
 const premium = vi.hoisted(() => ({ active: false, status: "ready" }));
 vi.mock("@/features/premium/usePremium", () => ({ usePremium: () => premium }));
+vi.mock("@/features/premium/PremiumDialog", () => ({
+  default: ({ onClose }: { onClose(): void }) => <div data-testid="mock-premium-dialog">
+    <button type="button" data-testid="close-mock-premium-dialog" onClick={onClose}>Close Premium</button>
+  </div>,
+}));
 const soundPreference = vi.hoisted(() => ({ enabled: true, changed: vi.fn() }));
 vi.mock("@/platform/sound-effects", () => ({
   areSoundEffectsEnabled: () => soundPreference.enabled,
@@ -1349,6 +1354,7 @@ it("shows the landscape part label, number, and prepared preview", async () => {
 
 it("offers submodel visibility only in supported modes and keeps hidden parts in the project", async () => {
   const container = await mount("dark", false, "de", { viewport: { width: 390, height: 844 } });
+  premium.active = true;
   expect(container.querySelector('[data-testid="button-submodels"]')).toBeNull();
   const sourceText = [
     "0 FILE Main.ldr", "1 4 0 0 0 1 0 0 0 1 0 0 0 1 Cabin.ldr",
@@ -1403,6 +1409,7 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
 
 it.each([390, 1200])("isolates exact submodel placements from the part controls at width %s", async width => {
   const container = await mount("dark", false, "de", { viewport: { width, height: 844 } });
+  premium.active = true;
   const ref = (name: string) => `1 4 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
   const sourceText = [
     "0 FILE Main.ldr", ref("Cabin.ldr"), ref("Other.ldr"), ref("3001.dat"),
@@ -1446,6 +1453,52 @@ it.each([390, 1200])("isolates exact submodel placements from the part controls 
   await act(async () => panel.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
   expect(canvasProps.current.hiddenIds.size).toBe(0);
   expect(JSON.stringify(editor.document)).toBe(original);
+});
+
+it("gates Android submodel controls, restores visibility on revocation and keeps the PWA free", async () => {
+  const container = await mount("dark");
+  const sourceText = [
+    "0 FILE Main.ldr", "1 4 0 0 0 1 0 0 0 1 0 0 0 1 Assembly.ldr", partLine("3001"),
+    "0 FILE Assembly.ldr", partLine("3002"),
+  ].join("\n");
+  const imported = {
+    ...parseLDraw(sourceText), sourceText, resources: {}, legalDocuments: [],
+    version: 1 as const, format: "io" as const, sourceName: "synthetic.io", originalBytes: [],
+  };
+  editor.imported = imported;
+  editor.document = { ...editor.document, imported };
+  const original = JSON.stringify(editor.document);
+  const rerender = () => act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  for (const status of ["loading", "error", "ready"]) {
+    premium.status = status;
+    await rerender();
+    expect(container.querySelector('[data-testid="button-submodels"]')?.getAttribute("data-premium-locked")).toBe("true");
+    expect(documentRef.body.querySelector(".submodel-panel")).toBeNull();
+  }
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());
+  expect(documentRef.body.querySelector(".submodel-panel")).toBeNull();
+  // A confirmed entitlement uses the same dialog and returns to the requested feature.
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+  premium.active = true;
+  await rerender();
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());
+  const panel = documentRef.body.querySelector<HTMLElement>(".submodel-panel")!;
+  expect(panel.hidden).toBe(false);
+  await act(async () => panel.querySelector<HTMLButtonElement>('[data-testid^="button-submodel-isolate-"]')!.click());
+  expect(canvasProps.current.hiddenIds.size).toBeGreaterThan(0);
+  premium.active = false;
+  await rerender();
+  expect(canvasProps.current.hiddenIds.size).toBe(0);
+  expect(documentRef.body.querySelector(".submodel-panel")).toBeNull();
+  expect(JSON.stringify(editor.document)).toBe(original);
+  vi.stubEnv("VITE_NATIVE_ANDROID", "false");
+  await rerender();
+  expect(container.querySelector('[data-testid="button-submodels"]')?.hasAttribute("data-premium-locked")).toBe(false);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+  expect(documentRef.body.querySelector<HTMLElement>(".submodel-panel")!.hidden).toBe(false);
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).toBeNull();
 });
 
 it("shows a single-part preview for the selected imported part", async () => {
