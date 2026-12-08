@@ -43,6 +43,22 @@ describe("photographic molded-edge and wear shading", () => {
     geometry.dispose(); box.dispose();
   });
 
+  it("marks open 3D brick boundary rims for edge seams without tilting normals", () => {
+    // Open-bottom 3D wedge/corner (2 non-coplanar triangles sharing one crease plus open rims).
+    const openBrick = new BufferGeometry();
+    openBrick.setAttribute("position", new Float32BufferAttribute([
+      0, 0, 0, 1, 0, 0, 0, 1, 0,
+      0, 0, 0, 0, 1, 0, 0, 0, 1,
+    ], 3));
+    expect(addPhotoBevel(openBrick, PHOTO_BEVEL_BUDGET)).toBe(6 * 48);
+    const distances = openBrick.getAttribute("photoEdgeDistance");
+    // Every edge of the 3D open corner has finite distance (shared crease + open boundary rims).
+    for (let i = 0; i < distances.array.length; i++) {
+      expect(distances.array[i]).toBeLessThan(1_000_000);
+    }
+    openBrick.dispose();
+  });
+
   it("composes bevel normals, reflected-instance corrections and stable per-part wear", () => {
     const source = new MeshLambertMaterial({ color: 0x0055bb });
     const plain = photoMaterial(source);
@@ -60,6 +76,7 @@ describe("photographic molded-edge and wear shading", () => {
     expect(shader.fragmentShader).toContain("nonPerturbedNormal = normal");
     expect(shader.fragmentShader).toContain("photoMinEdge");
     expect(shader.fragmentShader).toContain("photoSeamVis");
+    expect(shader.fragmentShader).toContain("photoRimBand");
     expect(shader.fragmentShader).toContain("fwidth(photoMinEdge)");
     expect(shader.fragmentShader).toContain("smoothstep(0.55, 0.95, seed)");
     expect(shader.fragmentShader).toContain("roughnessFactor = clamp");

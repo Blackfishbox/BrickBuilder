@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Material, Vector3 } from "three";
 
 const STRIDE_BYTES = 12 * Float32Array.BYTES_PER_ELEMENT;
-export const PHOTO_BEVEL_BUDGET = 8 * 1024 * 1024;
+export const PHOTO_BEVEL_BUDGET = 12 * 1024 * 1024;
 
 /**
  * Export-only bevel shading: soften lighting across shared sharp edges without
@@ -31,31 +31,57 @@ export function addPhotoBevel(geometry: BufferGeometry, budget: number): number 
       edges.set(key, references);
     }
   }
-  // Allocate GPU attributes only when there are actual sharp shared edges.
-  const sharp = [...edges.values()].filter(references => {
-    if (references.length !== 2) return false;
-    const dot = normals[references[0].triangle].dot(normals[references[1].triangle]);
-    return dot < Math.SQRT1_2 && dot > -0.95;
-  });
-  if (!sharp.length) return 0;
   geometry.computeBoundingBox();
   const size = geometry.boundingBox!.getSize(new Vector3());
-  const width = Math.max(Math.min(size.x, size.y, size.z) * 0.026, size.length() * 0.0012);
+  const isPlanar = Math.min(size.x, size.y, size.z) <= size.length() * 1e-4;
+  // Allocate GPU attributes for sharp shared edges (including ~30 deg slopes),
+  // open 3D LDraw boundary/T-junction rims (e.g. hollow brick bottoms), and non-manifold creases.
+  // Flat 2D decals/prints remain free of boundary outlines.
+  const sharpEntries: {
+    references: { triangle: number; opposite: number }[];
+    edgeNormal: Vector3 | null;
+  }[] = [];
+  for (const references of edges.values()) {
+    if (references.length === 1) {
+      if (!isPlanar) sharpEntries.push({ references, edgeNormal: null });
+    } else if (references.length === 2) {
+      const dot = normals[references[0].triangle].dot(normals[references[1].triangle]);
+      if (dot < 0.88) {
+        const edgeNormal = dot > -0.95
+          ? normals[references[0].triangle].clone().add(normals[references[1].triangle]).normalize()
+          : null;
+        sharpEntries.push({ references, edgeNormal });
+      }
+    } else if (references.length > 2) {
+      let hasCrease = false;
+      for (let i = 0; i < references.length && !hasCrease; i++) {
+        for (let j = i + 1; j < references.length; j++) {
+          if (normals[references[i].triangle].dot(normals[references[j].triangle]) < 0.88) {
+            hasCrease = true;
+            break;
+          }
+        }
+      }
+      if (hasCrease) sharpEntries.push({ references, edgeNormal: null });
+    }
+  }
+  if (!sharpEntries.length) return 0;
+  const width = Math.max(Math.min(size.x, size.y, size.z) * 0.036, size.length() * 0.0018);
   const distances = new Float32Array(position.count * 3).fill(1_000_000);
   const edgeNormals = [0, 1, 2].map(() => new Float32Array(position.count * 3));
-  for (const references of sharp) {
-    const edgeNormal = normals[references[0].triangle].clone()
-      .add(normals[references[1].triangle]).normalize();
+  for (const { references, edgeNormal } of sharpEntries) {
     for (const { triangle, opposite } of references) {
       const base = triangle * 3;
       a.fromBufferAttribute(position, base + opposite);
       b.fromBufferAttribute(position, base + (opposite + 1) % 3);
       c.fromBufferAttribute(position, base + (opposite + 2) % 3);
       const edge = c.clone().sub(b);
-      const height = a.clone().sub(b).cross(edge).length() / edge.length();
+      const edgeLength = edge.length();
+      if (edgeLength < 1e-12) continue;
+      const height = a.clone().sub(b).cross(edge).length() / edgeLength;
       for (let vertex = 0; vertex < 3; vertex++) {
         distances[(base + vertex) * 3 + opposite] = vertex === opposite ? height / width : 0;
-        edgeNormal.toArray(edgeNormals[opposite], (base + vertex) * 3);
+        if (edgeNormal) edgeNormal.toArray(edgeNormals[opposite], (base + vertex) * 3);
       }
     }
   }
@@ -127,11 +153,15 @@ export function configurePhotoBevel(material: Material): void {
       float photoMinEdge = min(vPhotoEdgeDistance.x, min(vPhotoEdgeDistance.y, vPhotoEdgeDistance.z));
       if (photoMinEdge < 100000.0) {
         float photoEdgeAa = max(fwidth(photoMinEdge), 0.001);
-        float photoSeamSpan = max(0.55, photoEdgeAa * 1.45);
-        float photoSeamVis = mix(0.42, 1.0, smoothstep(0.0, photoSeamSpan, photoMinEdge));
-        reflectedLight.directDiffuse *= mix(0.66, 1.0, photoSeamVis);
+        float photoSeamSpan = max(0.85, photoEdgeAa * 2.1);
+        float photoSeamT = smoothstep(0.0, photoSeamSpan, photoMinEdge);
+        float photoSeamVis = mix(0.14, 1.0, photoSeamT);
+        reflectedLight.directDiffuse *= mix(0.20, 1.0, photoSeamT);
+        reflectedLight.directSpecular *= mix(0.40, 1.0, photoSeamT);
         reflectedLight.indirectDiffuse *= photoSeamVis;
-        reflectedLight.indirectSpecular *= mix(0.62, 1.0, photoSeamVis);
+        reflectedLight.indirectSpecular *= mix(0.24, 1.0, photoSeamT);
+        float photoRimBand = smoothstep(0.25, 0.75, photoMinEdge) * (1.0 - smoothstep(0.85, 1.55, photoMinEdge));
+        reflectedLight.indirectSpecular += vec3(0.035) * photoRimBand;
       }
     `);
   };

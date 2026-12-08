@@ -155,7 +155,7 @@ export function photoMemoryPlan(
     shadowMapSize: Math.min(compactFallback || largeModel ? 1024 : 2048, maxTextureSize),
     occlusionMaxEdge: Math.min(compactFallback ? 768 : (largeModel ? 1024 : 1536), maxTextureSize),
     geometryBudget: compactFallback ? 0 : PHOTO_GEOMETRY_BUDGET,
-    bevelBudget: compactFallback ? 0 : (largeModel ? Math.floor(PHOTO_BEVEL_BUDGET / 2) : PHOTO_BEVEL_BUDGET),
+    bevelBudget: compactFallback ? 0 : (largeModel ? Math.floor(PHOTO_BEVEL_BUDGET * 2 / 3) : PHOTO_BEVEL_BUDGET),
   };
 }
 
@@ -543,7 +543,7 @@ async function renderPhotoPass(
     if (occlusion) {
       for (const material of physicalMaterials) {
         if (material.transmission === 0 && !material.transparent) {
-          configurePhotoOcclusion(material, occlusion.texture, width, height, 0.78, tileOffset);
+          configurePhotoOcclusion(material, occlusion.texture, width, height, 0.9, tileOffset);
         }
       }
       if (floor.material instanceof MeshPhysicalMaterial) {
