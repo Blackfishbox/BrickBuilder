@@ -329,4 +329,27 @@ describe("photographic PNG export", () => {
     expect(disposeSpy).not.toHaveBeenCalled();
     source.dispose();
   });
+
+  it("adds sharp side-seam bevel edges to indexed curved parts with smooth authored normals", () => {
+    // Indexed curved geometry (like an arch or cylinder) has smooth normals along the curve
+    // and sharp 90-degree seams where the curve meets flat side faces.
+    const curved = new CylinderGeometry(1, 1, 2, 16);
+    expect(curved.index).not.toBeNull();
+    const root = new Group();
+    root.add(new Mesh(curved, new MeshLambertMaterial({ color: 0xffffff })));
+    const photo = createPhotoModel([root]);
+    const copy = photo.model.children[0].children[0] as Mesh;
+    expect(copy.geometry.index).toBeNull();
+    const distances = copy.geometry.getAttribute("photoEdgeDistance");
+    expect(distances).toBeDefined();
+    let marked = 0, smooth = 0;
+    for (let i = 0; i < distances.array.length; i++) {
+      if (distances.array[i] < 1_000_000) marked++;
+      else smooth++;
+    }
+    expect(marked).toBeGreaterThan(0);
+    expect(smooth).toBeGreaterThan(0);
+    photo.dispose();
+    curved.dispose();
+  });
 });

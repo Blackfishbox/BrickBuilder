@@ -74,7 +74,7 @@ export const PHOTO_CONTACT_BLUR = `
         }
       }
     }
-    float crease = 1.0 - 0.68 * max(smoothstep(0.16, 0.55, edgeNormalDiff), edgeDepthDiff * 0.9);
+    float crease = 1.0 - 0.46 * max(smoothstep(0.22, 0.62, edgeNormalDiff), edgeDepthDiff * 0.85);
     gl_FragColor = vec4(vec3((total / max(weightSum, 1e-6)) * crease), 1.0);
   }
 `;

@@ -318,6 +318,14 @@ export function createPhotoModel(roots: readonly Object3D[], options: PhotoModel
           const estimated = estimateCreasedGeometryBytes(object.geometry);
           if (geometryBudget > 0 && usedGeometryBytes + estimated <= geometryBudget) {
             geometry = photoGeometry(object.geometry);
+            // Smooth curved parts (e.g. arches) keep authored normals and can remain indexed
+            // after photoGeometry; unindex within the bevel budget so their sharp side seams still render.
+            if (bevelBudget > 0 && geometry.index && geometry.index.count <= 60_000 &&
+                geometry.index.count * 48 <= bevelBudget) {
+              const unindexed = geometry.toNonIndexed();
+              geometry.dispose();
+              geometry = unindexed;
+            }
             usedGeometryBytes += measureBufferGeometryBytes(geometry);
             if (bevelBudget > 0) {
               bevelBudget -= addPhotoBevel(geometry, bevelBudget);
@@ -543,7 +551,7 @@ async function renderPhotoPass(
     if (occlusion) {
       for (const material of physicalMaterials) {
         if (material.transmission === 0 && !material.transparent) {
-          configurePhotoOcclusion(material, occlusion.texture, width, height, 0.9, tileOffset);
+          configurePhotoOcclusion(material, occlusion.texture, width, height, 0.8, tileOffset);
         }
       }
       if (floor.material instanceof MeshPhysicalMaterial) {

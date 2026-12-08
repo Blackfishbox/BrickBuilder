@@ -46,7 +46,7 @@ export function addPhotoBevel(geometry: BufferGeometry, budget: number): number 
       if (!isPlanar) sharpEntries.push({ references, edgeNormal: null });
     } else if (references.length === 2) {
       const dot = normals[references[0].triangle].dot(normals[references[1].triangle]);
-      if (dot < 0.88) {
+      if (dot < 0.82) {
         const edgeNormal = dot > -0.95
           ? normals[references[0].triangle].clone().add(normals[references[1].triangle]).normalize()
           : null;
@@ -56,7 +56,7 @@ export function addPhotoBevel(geometry: BufferGeometry, budget: number): number 
       let hasCrease = false;
       for (let i = 0; i < references.length && !hasCrease; i++) {
         for (let j = i + 1; j < references.length; j++) {
-          if (normals[references[i].triangle].dot(normals[references[j].triangle]) < 0.88) {
+          if (normals[references[i].triangle].dot(normals[references[j].triangle]) < 0.82) {
             hasCrease = true;
             break;
           }
@@ -66,7 +66,7 @@ export function addPhotoBevel(geometry: BufferGeometry, budget: number): number 
     }
   }
   if (!sharpEntries.length) return 0;
-  const width = Math.max(Math.min(size.x, size.y, size.z) * 0.036, size.length() * 0.0018);
+  const width = Math.max(Math.min(size.x, size.y, size.z) * 0.026, size.length() * 0.0013);
   const distances = new Float32Array(position.count * 3).fill(1_000_000);
   const edgeNormals = [0, 1, 2].map(() => new Float32Array(position.count * 3));
   for (const { references, edgeNormal } of sharpEntries) {
@@ -153,15 +153,15 @@ export function configurePhotoBevel(material: Material): void {
       float photoMinEdge = min(vPhotoEdgeDistance.x, min(vPhotoEdgeDistance.y, vPhotoEdgeDistance.z));
       if (photoMinEdge < 100000.0) {
         float photoEdgeAa = max(fwidth(photoMinEdge), 0.001);
-        float photoSeamSpan = max(0.85, photoEdgeAa * 2.1);
+        float photoSeamSpan = max(0.58, photoEdgeAa * 1.45);
         float photoSeamT = smoothstep(0.0, photoSeamSpan, photoMinEdge);
-        float photoSeamVis = mix(0.14, 1.0, photoSeamT);
-        reflectedLight.directDiffuse *= mix(0.20, 1.0, photoSeamT);
-        reflectedLight.directSpecular *= mix(0.40, 1.0, photoSeamT);
+        float photoSeamVis = mix(0.38, 1.0, photoSeamT);
+        reflectedLight.directDiffuse *= mix(0.48, 1.0, photoSeamT);
+        reflectedLight.directSpecular *= mix(0.65, 1.0, photoSeamT);
         reflectedLight.indirectDiffuse *= photoSeamVis;
-        reflectedLight.indirectSpecular *= mix(0.24, 1.0, photoSeamT);
-        float photoRimBand = smoothstep(0.25, 0.75, photoMinEdge) * (1.0 - smoothstep(0.85, 1.55, photoMinEdge));
-        reflectedLight.indirectSpecular += vec3(0.035) * photoRimBand;
+        reflectedLight.indirectSpecular *= mix(0.50, 1.0, photoSeamT);
+        float photoRimBand = smoothstep(0.25, 0.72, photoMinEdge) * (1.0 - smoothstep(0.82, 1.45, photoMinEdge));
+        reflectedLight.indirectSpecular += vec3(0.016) * photoRimBand;
       }
     `);
   };
