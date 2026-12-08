@@ -15,6 +15,16 @@ describe("photographic sampling", () => {
     expect(light.length()).toBeLessThan(1e-12);
     expect(pixel.length()).toBeLessThan(1e-12);
   });
+  it.each([8, 12, 16])("keeps reduced large-model sample count %s centered", total => {
+    const light = new Vector2(), pixel = new Vector2();
+    for (let i = 0; i < total; i++) {
+      const sample = photoSample(i, total);
+      expect(sample.light.length()).toBeLessThanOrEqual(1);
+      light.add(sample.light); pixel.add(sample.pixel);
+    }
+    expect(light.length()).toBeLessThan(1e-12);
+    expect(pixel.length()).toBeLessThan(1e-12);
+  });
   it("uses a private subpixel projection without changing the camera pose, FOV or framing", () => {
     const camera = new PerspectiveCamera(37, 1.7, 0.2, 120);
     camera.position.set(4, 7, 9);

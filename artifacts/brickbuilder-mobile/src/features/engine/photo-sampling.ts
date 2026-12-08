@@ -3,10 +3,11 @@ import { Box3, DirectionalLight, Matrix4, PerspectiveCamera, Vector2, Vector3 } 
 export const PHOTO_SAMPLES = 24;
 
 /** Antithetic pairs keep both the light centroid and pixel footprint centered. */
-export function photoSample(index: number) {
+export function photoSample(index: number, total = PHOTO_SAMPLES) {
   const pair = Math.floor(index / 2);
   const sign = index % 2 === 0 ? 1 : -1;
-  const radius = Math.sqrt((pair + 0.5) / (PHOTO_SAMPLES / 2));
+  const pairCount = Math.max(1, Math.floor(total / 2));
+  const radius = Math.sqrt((pair + 0.5) / pairCount);
   const angle = pair * Math.PI * (3 - Math.sqrt(5));
   const radicalInverse = (value: number, base: number) => {
     let result = 0, weight = 1 / base;

@@ -40,7 +40,7 @@ export function addPhotoBevel(geometry: BufferGeometry, budget: number): number 
   if (!sharp.length) return 0;
   geometry.computeBoundingBox();
   const size = geometry.boundingBox!.getSize(new Vector3());
-  const width = Math.max(Math.min(size.x, size.y, size.z) * 0.012, size.length() * 0.0005);
+  const width = Math.max(Math.min(size.x, size.y, size.z) * 0.026, size.length() * 0.0012);
   const distances = new Float32Array(position.count * 3).fill(1_000_000);
   const edgeNormals = [0, 1, 2].map(() => new Float32Array(position.count * 3));
   for (const references of sharp) {
@@ -122,6 +122,17 @@ export function configurePhotoBevel(material: Material): void {
       normal = photoBlendEdge(normal, vPhotoEdgeNormal1, vPhotoEdgeDistance.y, photoFaceDirection);
       normal = photoBlendEdge(normal, vPhotoEdgeNormal2, vPhotoEdgeDistance.z, photoFaceDirection);
       nonPerturbedNormal = normal;
+    `).replace("#include <aomap_fragment>", `
+      #include <aomap_fragment>
+      float photoMinEdge = min(vPhotoEdgeDistance.x, min(vPhotoEdgeDistance.y, vPhotoEdgeDistance.z));
+      if (photoMinEdge < 100000.0) {
+        float photoEdgeAa = max(fwidth(photoMinEdge), 0.001);
+        float photoSeamSpan = max(0.55, photoEdgeAa * 1.45);
+        float photoSeamVis = mix(0.42, 1.0, smoothstep(0.0, photoSeamSpan, photoMinEdge));
+        reflectedLight.directDiffuse *= mix(0.66, 1.0, photoSeamVis);
+        reflectedLight.indirectDiffuse *= photoSeamVis;
+        reflectedLight.indirectSpecular *= mix(0.62, 1.0, photoSeamVis);
+      }
     `);
   };
   material.customProgramCacheKey = () => `${previousKey}:molded-edge-lighting`;

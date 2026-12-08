@@ -18,7 +18,10 @@ import { fitPhotoShadow, photoLightBasis, photoSample, photoSampleCamera, PHOTO_
 import { configurePhotoOcclusion, createPhotoOcclusion } from "./photo-occlusion";
 import { createPhotoBackdrop } from "./photo-backdrop";
 import { photoBackdropHue, photoShowsWholeModel } from "./photo-palette";
-import { createPhotoTableGeometry, createPhotoWoodTextures } from "./photo-table";
+import {
+  configurePhotoTableDepthOfField, createPhotoTableGeometry, createPhotoWoodTextures,
+  PHOTO_TABLE_COLOR, photoTableFocusMetrics,
+} from "./photo-table";
 import { constructionArea } from "./construction-floor";
 
 /** Balanced physical lighting with directional key, opposite cool fill, oak bounce and calibrated IBL. */
@@ -29,6 +32,173 @@ export const PHOTO_LIGHTING = {
   tableBounce: Math.PI * 0.06,
   environment: 0.42,
 } as const;
+
+/** Keep cloned/creased export geometry within mobile GPU limits for large models. */
+export const PHOTO_GEOMETRY_BUDGET = 28 * 1024 * 1024;
+
+export interface PhotoModelOptions {
+  geometryBudget?: number;
+  bevelBudget?: number;
+}
+
+export interface PhotoRenderTile {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface PhotoMemoryPlan {
+  tileWidth: number;
+  tileHeight: number;
+  tiles: PhotoRenderTile[];
+  samples: number;
+  shadowMapSize: number;
+  occlusionMaxEdge: number;
+  geometryBudget: number;
+  bevelBudget: number;
+}
+
+function measureBufferGeometryBytes(geometry: BufferGeometry): number {
+  const buffers = new Set<ArrayBufferLike>();
+  let bytes = 0;
+  for (const attribute of Object.values(geometry.attributes)) {
+    if ("isInstancedBufferAttribute" in attribute) continue;
+    const buffer = attribute.array.buffer;
+    if (!buffers.has(buffer)) {
+      buffers.add(buffer);
+      bytes += buffer.byteLength;
+    }
+  }
+  if (geometry.index) {
+    const buffer = geometry.index.array.buffer;
+    if (!buffers.has(buffer)) {
+      buffers.add(buffer);
+      bytes += buffer.byteLength;
+    }
+  }
+  return bytes;
+}
+
+function estimateCreasedGeometryBytes(source: BufferGeometry): number {
+  const position = source.getAttribute("position");
+  if (!position) return 0;
+  const vertexCount = source.index ? source.index.count : position.count;
+  // Position (12B) + Float32 normal (12B) + optional color/uv attributes.
+  let bytesPerVertex = 24;
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    if (name === "position" || name === "normal" || "isInstancedBufferAttribute" in attribute) continue;
+    bytesPerVertex += attribute.itemSize * attribute.array.BYTES_PER_ELEMENT;
+  }
+  return vertexCount * bytesPerVertex;
+}
+
+function measureSourceModelStats(roots: readonly Object3D[]): { sourceBytes: number; triangles: number } {
+  const seen = new Set<BufferGeometry>();
+  let sourceBytes = 0;
+  let triangles = 0;
+  for (const root of roots) {
+    root.traverseVisible(object => {
+      if (object instanceof Line || object instanceof Points || object instanceof Sprite ||
+          object.userData.isWideEdgeMesh || object.name === "ldraw:instanced-edges") return;
+      if (!(object instanceof Mesh)) return;
+      const geometry = object.geometry;
+      if (!seen.has(geometry)) {
+        seen.add(geometry);
+        sourceBytes += measureBufferGeometryBytes(geometry);
+      }
+      const available = geometry.index?.count ?? geometry.getAttribute("position")?.count ?? 0;
+      triangles += Math.min(available, geometry.drawRange.count) / 3 *
+        (object instanceof InstancedMesh ? object.count : 1);
+    });
+  }
+  return { sourceBytes, triangles };
+}
+
+/**
+ * Choose a VRAM-safe tiling, sampling, shadow and geometry budget for the photo
+ * export. Large models and 4K outputs render in seamless tiles so mobile GPUs
+ * never have to allocate full-4K HDR + depth + transmission buffers at once.
+ */
+export function photoMemoryPlan(
+  width: number,
+  height: number,
+  sourceBytes: number,
+  triangles: number,
+  maxTextureSize: number,
+  compactFallback = false,
+): PhotoMemoryPlan {
+  const largeModel = triangles > 350_000 || sourceBytes > 16 * 1024 * 1024;
+  const targetMaxEdge = compactFallback ? 960 : (largeModel ? 1280 : 1920);
+  const maxTileEdge = Math.max(256, Math.min(targetMaxEdge, maxTextureSize));
+  const cols = Math.max(1, Math.ceil(width / maxTileEdge));
+  const rows = Math.max(1, Math.ceil(height / maxTileEdge));
+  const tileWidth = Math.ceil(width / cols);
+  const tileHeight = Math.ceil(height / rows);
+  const tiles: PhotoRenderTile[] = [];
+  for (let row = 0; row < rows; row++) {
+    const y = row * tileHeight;
+    const h = Math.min(tileHeight, height - y);
+    if (h <= 0) continue;
+    for (let col = 0; col < cols; col++) {
+      const x = col * tileWidth;
+      const w = Math.min(tileWidth, width - x);
+      if (w <= 0) continue;
+      tiles.push({ x, y, width: w, height: h });
+    }
+  }
+  return {
+    tileWidth,
+    tileHeight,
+    tiles,
+    samples: compactFallback ? 8 : (largeModel ? 12 : PHOTO_SAMPLES),
+    shadowMapSize: Math.min(compactFallback || largeModel ? 1024 : 2048, maxTextureSize),
+    occlusionMaxEdge: Math.min(compactFallback ? 768 : (largeModel ? 1024 : 1536), maxTextureSize),
+    geometryBudget: compactFallback ? 0 : PHOTO_GEOMETRY_BUDGET,
+    bevelBudget: compactFallback ? 0 : (largeModel ? Math.floor(PHOTO_BEVEL_BUDGET / 2) : PHOTO_BEVEL_BUDGET),
+  };
+}
+
+/** Shallow wrapper sharing compact packed buffers without de-indexing or mutating editor state. */
+function compactPhotoGeometry(source: BufferGeometry): BufferGeometry {
+  const compact = new BufferGeometry();
+  if (source.index) compact.setIndex(source.index);
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    if ("isInstancedBufferAttribute" in attribute) continue;
+    compact.setAttribute(name, attribute);
+  }
+  for (const group of source.groups) compact.addGroup(group.start, group.count, group.materialIndex);
+  if (source.boundingBox) compact.boundingBox = source.boundingBox.clone();
+  if (source.boundingSphere) compact.boundingSphere = source.boundingSphere.clone();
+  return compact;
+}
+
+function applyTileViewOffset(
+  tileCamera: PerspectiveCamera,
+  baseCamera: PerspectiveCamera,
+  fullWidth: number,
+  fullHeight: number,
+  tile: PhotoRenderTile,
+): void {
+  if (baseCamera.view?.enabled) {
+    const view = baseCamera.view;
+    const scaleX = view.width / fullWidth;
+    const scaleY = view.height / fullHeight;
+    tileCamera.setViewOffset(
+      view.fullWidth,
+      view.fullHeight,
+      view.offsetX + tile.x * scaleX,
+      view.offsetY + tile.y * scaleY,
+      tile.width * scaleX,
+      tile.height * scaleY,
+    );
+  } else if (tile.x === 0 && tile.y === 0 && tile.width === fullWidth && tile.height === fullHeight) {
+    tileCamera.clearViewOffset();
+  } else {
+    tileCamera.setViewOffset(fullWidth, fullHeight, tile.x, tile.y, tile.width, tile.height);
+  }
+  tileCamera.updateProjectionMatrix();
+}
 
 /** Smooth shallow facet joins, but retain molded corners and all source attributes. */
 export function photoGeometry(source: BufferGeometry): BufferGeometry {
@@ -114,11 +284,13 @@ function splitInstancedBySurfaceClass(
 }
 
 /** Export-owned geometry/materials; textures and editor resources remain untouched. */
-export function createPhotoModel(roots: readonly Object3D[]) {
+export function createPhotoModel(roots: readonly Object3D[], options: PhotoModelOptions = {}) {
   const model = new Group();
   const materials = new Map<Material, Map<string, MeshPhysicalMaterial>>();
   const geometries = new Map<BufferGeometry, BufferGeometry>();
-  let bevelBudget = PHOTO_BEVEL_BUDGET;
+  const geometryBudget = options.geometryBudget ?? PHOTO_GEOMETRY_BUDGET;
+  let usedGeometryBytes = 0;
+  let bevelBudget = options.bevelBudget ?? PHOTO_BEVEL_BUDGET;
   const convert = (source: Material, bevel: boolean, surfaceClass?: PhotoSurfaceClass) => {
     let variants = materials.get(source);
     if (!variants) { variants = new Map(); materials.set(source, variants); }
@@ -143,8 +315,17 @@ export function createPhotoModel(roots: readonly Object3D[]) {
       if (object instanceof Mesh) {
         let geometry = geometries.get(object.geometry);
         if (!geometry) {
-          geometry = photoGeometry(object.geometry);
-          bevelBudget -= addPhotoBevel(geometry, bevelBudget);
+          const estimated = estimateCreasedGeometryBytes(object.geometry);
+          if (geometryBudget > 0 && usedGeometryBytes + estimated <= geometryBudget) {
+            geometry = photoGeometry(object.geometry);
+            usedGeometryBytes += measureBufferGeometryBytes(geometry);
+            if (bevelBudget > 0) {
+              bevelBudget -= addPhotoBevel(geometry, bevelBudget);
+            }
+          } else {
+            // Keep large packed/indexed models compact to stay within mobile GPU limits.
+            geometry = compactPhotoGeometry(object.geometry);
+          }
           geometries.set(object.geometry, geometry);
         }
         object.geometry = geometry;
@@ -185,18 +366,17 @@ export function createPhotoModel(roots: readonly Object3D[]) {
 }
 
 /** Local photographic lighting, without fitting or changing the user's camera. */
-export async function renderPhotoView(
+async function renderPhotoPass(
   roots: readonly Object3D[], camera: PerspectiveCamera,
   width: number, height: number, options: ViewExportOptions,
+  compactFallback: boolean,
 ): Promise<Uint8Array> {
   const checkCancelled = () => {
     if (options.signal?.aborted) throw new ViewExportError("cancelled");
   };
   checkCancelled();
   requirePhotoExportAccess();
-  const { model, dispose } = createPhotoModel(roots);
-  const scene = new Scene();
-  scene.add(model);
+  const stats = measureSourceModelStats(roots);
   let backdrop: ReturnType<typeof createPhotoBackdrop> | undefined;
   let renderer: WebGLRenderer | undefined;
   let environment: ReturnType<typeof createPhotoEnvironment> | undefined;
@@ -207,7 +387,28 @@ export async function renderPhotoView(
   let output: HTMLCanvasElement | undefined;
   let accumulation: ReturnType<typeof createPhotoAccumulation> | undefined;
   let disposeTextures: (() => void) | undefined;
+  let disposeModel: (() => void) | undefined;
   try {
+    renderer = new WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
+    // Three normally only logs shader failures and can still return a blank PNG.
+    // Never report a successful photograph if a device cannot compile its shaders.
+    renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
+      console.error("Photo export shader compilation failed",
+        gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment));
+      throw new ViewExportError("gpu");
+    };
+    const maxTextureSize = renderer.capabilities.maxTextureSize;
+    if (!Number.isFinite(maxTextureSize) || maxTextureSize < 256) throw new ViewExportError("gpu");
+    const plan = photoMemoryPlan(width, height, stats.sourceBytes, stats.triangles, maxTextureSize, compactFallback);
+    const created = createPhotoModel(roots, {
+      geometryBudget: plan.geometryBudget,
+      bevelBudget: plan.bevelBudget,
+    });
+    const model = created.model;
+    disposeModel = created.dispose;
+    const scene = new Scene();
+    scene.add(model);
+
     const backdropHue = photoBackdropHue(model);
     scene.background = backdrop = createPhotoBackdrop(backdropHue);
     const bounds = new Box3();
@@ -218,24 +419,15 @@ export async function renderPhotoView(
     const center = bounds.getCenter(new Vector3());
     const extent = Math.max(...bounds.getSize(new Vector3()).toArray(), 0.01);
     const showTable = photoShowsWholeModel(bounds, camera);
-    renderer = new WebGLRenderer({ antialias: false, alpha: false });
-    // Three normally only logs shader failures and can still return a blank PNG.
-    // Never report a successful photograph if a device cannot compile its shaders.
-    renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
-      console.error("Photo export shader compilation failed",
-        gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment));
-      throw new ViewExportError("gpu");
-    };
-    if (Math.max(width, height) > renderer.capabilities.maxTextureSize) throw new ViewExportError("gpu");
+
     renderer.setPixelRatio(1);
-    renderer.setSize(width, height, false);
+    renderer.setSize(plan.tileWidth, plan.tileHeight, false);
     renderer.outputColorSpace = SRGBColorSpace;
     // Accumulate linear HDR first; apply the highlight shoulder and sRGB once.
     renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
-    accumulation = createPhotoAccumulation(renderer, width, height);
     const physicalMaterials = new Set<MeshPhysicalMaterial>();
     model.traverse(object => {
       if (object instanceof Mesh) for (const material of
@@ -260,7 +452,7 @@ export async function renderPhotoView(
 
     scene.add(new HemisphereLight(
       0xe7f0ff,
-      showTable ? 0x8d6c4d : 0x797265,
+      showTable ? 0x74583e : 0x797265,
       PHOTO_LIGHTING.hemisphere,
     ));
 
@@ -288,18 +480,22 @@ export async function renderPhotoView(
     }
     const tableArea = options.photoFloor ?? { ...constructionArea(bounds), top: bounds.min.y - extent * 0.0002 };
     const tableMaterial = wood ? new MeshPhysicalMaterial({
+      color: new Color(PHOTO_TABLE_COLOR),
       map: wood.color,
       normalMap: wood.normal,
       normalScale: new Vector2(0.85, 0.85),
       roughnessMap: wood.roughness,
-      roughness: 0.82,
+      roughness: 0.84,
       metalness: 0,
-      clearcoat: 0.1,
-      clearcoatRoughness: 0.52,
-      specularIntensity: 0.45,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.54,
+      specularIntensity: 0.36,
       envMap: environment.texture,
-      envMapIntensity: 0.38,
+      envMapIntensity: 0.3,
     }) : new ShadowMaterial({ opacity: 0.28 });
+    if (tableMaterial instanceof MeshPhysicalMaterial) {
+      configurePhotoTableDepthOfField(tableMaterial, photoTableFocusMetrics(bounds, camera));
+    }
     floor = new Mesh(wood
       ? createPhotoTableGeometry(tableArea, camera)
       : new PlaneGeometry(extent * 200, extent * 200),
@@ -315,7 +511,7 @@ export async function renderPhotoView(
     key.position.copy(center).add(keyOffset);
     key.target.position.copy(center);
     key.castShadow = true;
-    key.shadow.mapSize.setScalar(Math.min(2048, renderer.capabilities.maxTextureSize));
+    key.shadow.mapSize.setScalar(plan.shadowMapSize);
     scene.add(key, key.target);
 
     const fill = new DirectionalLight(0xd6e6ff, PHOTO_LIGHTING.fill);
@@ -325,7 +521,7 @@ export async function renderPhotoView(
 
     if (showTable) {
       // Subtle upward warm bounce approximates indirect light reflected off the oak tabletop.
-      const tableBounce = new DirectionalLight(0xc89a68, PHOTO_LIGHTING.tableBounce);
+      const tableBounce = new DirectionalLight(0xb28456, PHOTO_LIGHTING.tableBounce);
       tableBounce.position.copy(center)
         .addScaledVector(front, extent * 0.45)
         .add(new Vector3(0, -extent * 1.4, 0));
@@ -335,15 +531,28 @@ export async function renderPhotoView(
 
     const lightRadius = extent * 0.18;
     fitPhotoShadow(key, bounds, lightRadius);
-    occlusion = createPhotoOcclusion(scene, camera, renderer, width, height, extent, floor);
-    for (const material of physicalMaterials) {
-      if (material.transmission === 0 && !material.transparent) {
-        configurePhotoOcclusion(material, occlusion.texture, width, height, 0.62);
+    const tileOffset = new Vector2(0, 0);
+    try {
+      occlusion = createPhotoOcclusion(
+        scene, camera, renderer, width, height, extent, floor, plan.occlusionMaxEdge,
+      );
+    } catch (error) {
+      if (!compactFallback) throw error;
+      occlusion = undefined;
+    }
+    if (occlusion) {
+      for (const material of physicalMaterials) {
+        if (material.transmission === 0 && !material.transparent) {
+          configurePhotoOcclusion(material, occlusion.texture, width, height, 0.78, tileOffset);
+        }
+      }
+      if (floor.material instanceof MeshPhysicalMaterial) {
+        configurePhotoOcclusion(floor.material, occlusion.texture, width, height, 0.6, tileOffset);
       }
     }
-    if (floor.material instanceof MeshPhysicalMaterial) {
-      configurePhotoOcclusion(floor.material, occlusion.texture, width, height, 0.55);
-    }
+
+    // Allocate tile-sized HDR accumulation buffers AFTER SSAO intermediates are freed.
+    accumulation = createPhotoAccumulation(renderer, plan.tileWidth, plan.tileHeight, plan.samples);
 
     // Average a deterministic disk of light positions, approximating a studio
     // softbox without allocating many simultaneous shadow maps or model copies.
@@ -354,25 +563,43 @@ export async function renderPhotoView(
     if (!context) throw new ViewExportError("gpu");
     const lightPosition = key.position.clone();
     const basis = photoLightBasis(lightPosition, center);
+    const tileCamera = camera.clone();
     const samplingCamera = camera.clone();
-    const projection = camera.projectionMatrix.clone();
-    const samples = PHOTO_SAMPLES;
-    for (let index = 0; index < samples; index++) {
-      options.onProgress?.({ phase: "photo", completed: index, total: samples });
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
-      checkCancelled();
-      const sample = photoSample(index);
-      key.position.copy(lightPosition).addScaledVector(basis.right, sample.light.x * lightRadius)
-        .addScaledVector(basis.up, sample.light.y * lightRadius);
-      photoSampleCamera(samplingCamera, projection, sample.pixel, width, height);
-      renderer.setRenderTarget(accumulation.sample);
-      renderer.render(scene, samplingCamera);
-      if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
-      accumulation.add(index);
+    const totalSteps = plan.tiles.length * plan.samples;
+    let completedSteps = 0;
+    let activeTileWidth = plan.tileWidth;
+    let activeTileHeight = plan.tileHeight;
+
+    for (const tile of plan.tiles) {
+      if (tile.width !== activeTileWidth || tile.height !== activeTileHeight) {
+        activeTileWidth = tile.width;
+        activeTileHeight = tile.height;
+        renderer.setSize(tile.width, tile.height, false);
+        accumulation.resize(tile.width, tile.height);
+      }
+      tileOffset.set(tile.x, height - (tile.y + tile.height));
+      backdrop.repeat.set(tile.width / width, tile.height / height);
+      backdrop.offset.set(tile.x / width, (height - tile.y - tile.height) / height);
+      applyTileViewOffset(tileCamera, camera, width, height, tile);
+      const tileProjection = tileCamera.projectionMatrix.clone();
+      for (let index = 0; index < plan.samples; index++) {
+        options.onProgress?.({ phase: "photo", completed: completedSteps, total: totalSteps });
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        checkCancelled();
+        const sample = photoSample(index, plan.samples);
+        key.position.copy(lightPosition).addScaledVector(basis.right, sample.light.x * lightRadius)
+          .addScaledVector(basis.up, sample.light.y * lightRadius);
+        photoSampleCamera(samplingCamera, tileProjection, sample.pixel, tile.width, tile.height);
+        renderer.setRenderTarget(accumulation.sample);
+        renderer.render(scene, samplingCamera);
+        if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
+        accumulation.add(index);
+        completedSteps++;
+      }
+      accumulation.finish();
+      context.drawImage(renderer.domElement, tile.x, tile.y);
     }
-    accumulation.finish();
-    context.drawImage(renderer.domElement, 0, 0);
-    options.onProgress?.({ phase: "photo", completed: samples, total: samples });
+    options.onProgress?.({ phase: "photo", completed: totalSteps, total: totalSteps });
     checkCancelled();
     if (renderer.getContext().isContextLost()) throw new ViewExportError("gpu");
     const blob = await new Promise<Blob>((resolve, reject) => {
@@ -393,10 +620,24 @@ export async function renderPhotoView(
     floor?.geometry.dispose();
     floor?.material.dispose();
     wood?.dispose();
-    dispose();
+    disposeModel?.();
     backdrop?.dispose();
     renderer?.dispose();
     renderer?.forceContextLoss();
     if (output) { output.width = 0; output.height = 0; }
+  }
+}
+
+export async function renderPhotoView(
+  roots: readonly Object3D[], camera: PerspectiveCamera,
+  width: number, height: number, options: ViewExportOptions,
+): Promise<Uint8Array> {
+  try {
+    return await renderPhotoPass(roots, camera, width, height, options, false);
+  } catch (error) {
+    if (error instanceof ViewExportError && error.reason === "gpu" && !options.signal?.aborted) {
+      return renderPhotoPass(roots, camera, width, height, options, true);
+    }
+    throw error;
   }
 }

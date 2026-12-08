@@ -49,7 +49,7 @@ describe("photographic molded-edge and wear shading", () => {
     const beveled = photoMaterial(source, true);
     const shader = {
       vertexShader: "#include <common>\n#include <beginnormal_vertex>\n#include <defaultnormal_vertex>\n#include <project_vertex>",
-      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_begin>\n#include <lights_fragment_maps>",
+      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_begin>\n#include <lights_fragment_maps>\n#include <aomap_fragment>",
     };
     beveled.onBeforeCompile(shader as never, {} as never);
     expect(shader.vertexShader).toContain("attribute vec3 photoEdgeDistance");
@@ -58,6 +58,9 @@ describe("photographic molded-edge and wear shading", () => {
     expect(shader.vertexShader).toContain("photoPartOrigin = modelMatrix * photoPartOrigin");
     expect(shader.vertexShader).toContain("photoSurfacePoint.xyz - photoPartOrigin.xyz");
     expect(shader.fragmentShader).toContain("nonPerturbedNormal = normal");
+    expect(shader.fragmentShader).toContain("photoMinEdge");
+    expect(shader.fragmentShader).toContain("photoSeamVis");
+    expect(shader.fragmentShader).toContain("fwidth(photoMinEdge)");
     expect(shader.fragmentShader).toContain("smoothstep(0.55, 0.95, seed)");
     expect(shader.fragmentShader).toContain("roughnessFactor = clamp");
     expect(shader.fragmentShader).not.toContain("diffuseColor.rgb *=");

@@ -49,10 +49,13 @@ describe("photographic microsurface integration", () => {
     }
   });
 
-  it("rejects cross-silhouette and cross-depth blur contributions", () => {
+  it("rejects cross-silhouette and cross-depth blur contributions and sharpens brick creases", () => {
     expect(PHOTO_CONTACT_BLUR).toContain("perspectiveDepthToViewZ");
     expect(PHOTO_CONTACT_BLUR).toContain("dot(normal, neighborNormal)");
     expect(PHOTO_CONTACT_BLUR).toContain("abs(neighborZ - viewZ)");
     expect(PHOTO_CONTACT_BLUR).toContain("depth >= 1.0");
+    expect(PHOTO_CONTACT_BLUR).toContain("edgeNormalDiff");
+    expect(PHOTO_CONTACT_BLUR).toContain("edgeDepthDiff");
+    expect(PHOTO_CONTACT_BLUR).toContain("crease");
   });
 });

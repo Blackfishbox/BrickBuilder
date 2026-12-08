@@ -3,7 +3,9 @@ import {
   Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LineBasicMaterial,
   LineSegments, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3,
 } from "three";
-import { classifyLdrawMaterial, createPhotoModel, PHOTO_LIGHTING, photoGeometry, photoMaterial } from "./photo-view-export";
+import {
+  classifyLdrawMaterial, createPhotoModel, PHOTO_LIGHTING, photoGeometry, photoMaterial, photoMemoryPlan,
+} from "./photo-view-export";
 import { renderView } from "./view-export";
 import { PerspectiveCamera } from "three";
 
@@ -287,5 +289,44 @@ describe("photographic PNG export", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(renderView([], camera, "photo", { signal: controller.signal })).rejects.toThrow("cancelled");
+  });
+
+  it("tiles 4K exports and scales GPU memory budgets down for large models and compact fallback", () => {
+    const normal = photoMemoryPlan(3840, 2160, 2 * 1024 * 1024, 50_000, 8192, false);
+    expect(normal.tiles).toHaveLength(4);
+    expect(normal.tileWidth).toBe(1920);
+    expect(normal.tileHeight).toBe(1080);
+    expect(normal.tiles.reduce((sum, t) => sum + t.width * t.height, 0)).toBe(3840 * 2160);
+
+    const large = photoMemoryPlan(3840, 2160, 24 * 1024 * 1024, 2_000_000, 4096, false);
+    expect(large.tileWidth).toBeLessThanOrEqual(1280);
+    expect(large.tileHeight).toBeLessThanOrEqual(1280);
+    expect(large.samples).toBe(12);
+    expect(large.shadowMapSize).toBe(1024);
+    expect(large.occlusionMaxEdge).toBe(1024);
+    expect(large.tiles.reduce((sum, t) => sum + t.width * t.height, 0)).toBe(3840 * 2160);
+
+    const fallback = photoMemoryPlan(3840, 2160, 24 * 1024 * 1024, 2_000_000, 2048, true);
+    expect(fallback.tileWidth).toBeLessThanOrEqual(960);
+    expect(fallback.samples).toBe(8);
+    expect(fallback.geometryBudget).toBe(0);
+    expect(fallback.bevelBudget).toBe(0);
+    expect(fallback.tiles.reduce((sum, t) => sum + t.width * t.height, 0)).toBe(3840 * 2160);
+  });
+
+  it("keeps large indexed meshes compact without de-indexing when the geometry budget is exhausted", () => {
+    const source = new BoxGeometry(2, 1, 1);
+    const disposeSpy = vi.spyOn(source, "dispose");
+    const root = new Group();
+    root.add(new Mesh(source, new MeshLambertMaterial({ color: 0xffffff })));
+    const photo = createPhotoModel([root], { geometryBudget: 0, bevelBudget: 0 });
+    const copy = photo.model.children[0].children[0] as Mesh;
+    expect(copy.geometry).not.toBe(source);
+    expect(copy.geometry.index).toBe(source.index);
+    expect(copy.geometry.getAttribute("position")).toBe(source.getAttribute("position"));
+    expect(copy.geometry.hasAttribute("photoEdgeDistance")).toBe(false);
+    photo.dispose();
+    expect(disposeSpy).not.toHaveBeenCalled();
+    source.dispose();
   });
 });

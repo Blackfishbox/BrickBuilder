@@ -52,6 +52,7 @@ export const PHOTO_CONTACT_BLUR = `
     float viewZ = perspectiveDepthToViewZ(depth, cameraNear, cameraFar);
     vec3 normal = unpackRGBToNormal(texture2D(tNormal, vUv).xyz);
     float total = 0.0, weightSum = 0.0;
+    float edgeNormalDiff = 0.0, edgeDepthDiff = 0.0;
     for (int y = -1; y <= 1; y++) {
       for (int x = -1; x <= 1; x++) {
         vec2 uv = clamp(vUv + vec2(float(x), float(y)) / resolution,
@@ -59,14 +60,22 @@ export const PHOTO_CONTACT_BLUR = `
         float neighborDepth = texture2D(tDepth, uv).x;
         float neighborZ = perspectiveDepthToViewZ(neighborDepth, cameraNear, cameraFar);
         vec3 neighborNormal = unpackRGBToNormal(texture2D(tNormal, uv).xyz);
+        float validNeighbor = step(neighborDepth, 0.999999);
         float spatial = exp(-0.5 * float(x*x + y*y));
-        float weight = spatial * exp(-abs(neighborZ - viewZ) / max(contactRadius * 0.1, 1e-6))
-          * pow(max(0.0, dot(normal, neighborNormal)), 8.0) * step(neighborDepth, 0.999999);
+        float normalDot = max(0.0, dot(normal, neighborNormal));
+        float depthDelta = abs(neighborZ - viewZ);
+        float weight = spatial * exp(-depthDelta / max(contactRadius * 0.1, 1e-6))
+          * pow(normalDot, 8.0) * validNeighbor;
         total += texture2D(tDiffuse, uv).r * weight;
         weightSum += weight;
+        if (x != 0 || y != 0) {
+          edgeNormalDiff = max(edgeNormalDiff, (1.0 - normalDot) * validNeighbor);
+          edgeDepthDiff = max(edgeDepthDiff, smoothstep(contactRadius * 0.35, contactRadius * 1.4, depthDelta) * validNeighbor);
+        }
       }
     }
-    gl_FragColor = vec4(vec3(total / max(weightSum, 1e-6)), 1.0);
+    float crease = 1.0 - 0.38 * max(smoothstep(0.28, 0.72, edgeNormalDiff), edgeDepthDiff * 0.85);
+    gl_FragColor = vec4(vec3((total / max(weightSum, 1e-6)) * crease), 1.0);
   }
 `;
 
@@ -81,6 +90,7 @@ export function configurePhotoOcclusion(
   width: number,
   height: number,
   strength = 0.62,
+  tileOffset = new Vector2(0, 0),
 ) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
@@ -88,10 +98,12 @@ export function configurePhotoOcclusion(
     previous.call(material, shader, renderer);
     shader.uniforms.photoVisibility = { value: texture };
     shader.uniforms.photoResolution = { value: new Vector2(width, height) };
+    shader.uniforms.photoTileOffset = { value: tileOffset };
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `
       #include <common>
       uniform sampler2D photoVisibility;
       uniform vec2 photoResolution;
+      uniform vec2 photoTileOffset;
       // Jimenez et al. multi-bounce AO approximation preserves chromatic bounce in crevices.
       vec3 photoMultiBounceAO(float visibility, vec3 albedo) {
         vec3 a = 2.0404 * albedo - 0.3324;
@@ -106,7 +118,7 @@ export function configurePhotoOcclusion(
       }
     `).replace("#include <aomap_fragment>", `
       #include <aomap_fragment>
-      float photoContactRaw = texture2D(photoVisibility, gl_FragCoord.xy / photoResolution).r;
+      float photoContactRaw = texture2D(photoVisibility, (gl_FragCoord.xy + photoTileOffset) / photoResolution).r;
       float photoContactVis = mix(1.0, photoContactRaw, ${strength.toFixed(3)});
       reflectedLight.indirectDiffuse *= photoMultiBounceAO(photoContactVis, diffuseColor.rgb);
       float photoDotNV = saturate(dot(geometryNormal, geometryViewDir));
@@ -119,14 +131,26 @@ export function configurePhotoOcclusion(
 export function createPhotoOcclusion(
   scene: Scene, camera: PerspectiveCamera, renderer: WebGLRenderer,
   width: number, height: number, extent: number, floor: Mesh,
+  maxEdge = 1536,
 ) {
-  const scale = Math.min(1, 1536 / Math.max(width, height));
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
   const pass = new SSAOPass(scene, camera, Math.max(1, Math.round(width * scale)),
     Math.max(1, Math.round(height * scale)), 32);
-  const dispose = () => {
-    pass.dispose();
+  let intermediateDisposed = false;
+  const disposeIntermediate = () => {
+    if (intermediateDisposed) return;
+    intermediateDisposed = true;
+    pass.normalRenderTarget.dispose();
+    pass.ssaoRenderTarget.dispose();
+    pass.normalMaterial.dispose();
     pass.ssaoMaterial.dispose();
+    pass.blurMaterial.dispose();
     pass.noiseTexture.dispose();
+  };
+  const dispose = () => {
+    disposeIntermediate();
+    pass.blurRenderTarget.dispose();
+    pass.dispose();
   };
   pass.normalRenderTarget.texture.type = UnsignedByteType;
   pass.ssaoRenderTarget.texture.type = UnsignedByteType;
@@ -172,5 +196,7 @@ export function createPhotoOcclusion(
     for (const mesh of hidden) mesh.visible = true;
     renderer.setRenderTarget(null);
   }
+  // Free normal/depth/raw-SSAO targets before allocating beauty accumulation buffers.
+  disposeIntermediate();
   return { texture: pass.blurRenderTarget.texture, dispose };
 }

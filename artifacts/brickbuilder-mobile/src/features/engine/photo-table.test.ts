@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { NoColorSpace, PerspectiveCamera, Raycaster, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, Vector2, Mesh, MeshBasicMaterial } from "three";
-import { createPhotoTableGeometry, createPhotoWoodTextures } from "./photo-table";
+import {
+  Box3, Color, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, NoColorSpace, PerspectiveCamera,
+  Raycaster, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3,
+} from "three";
+import {
+  configurePhotoTableDepthOfField, createPhotoTableGeometry, createPhotoWoodTextures,
+  PHOTO_TABLE_COLOR, photoTableFocusMetrics,
+} from "./photo-table";
 
 describe("photographic oak tabletop", () => {
   it.each([0.6, 1.4, 2.4])("covers the full foreground and image width without visible side edges (aspect %s)", aspect => {
@@ -58,5 +64,39 @@ describe("photographic oak tabletop", () => {
     await expect(createPhotoWoodTextures(1)).rejects.toThrow("Photo oak texture unavailable");
     for (const spy of dispose) expect(spy).toHaveBeenCalledOnce();
     load.mockRestore();
+  });
+
+  it("uses a darker warm oak tint and realistic bounded depth-of-field behind the model", () => {
+    const tint = new Color(PHOTO_TABLE_COLOR);
+    expect(tint.r).toBeGreaterThan(tint.g);
+    expect(tint.g).toBeGreaterThan(tint.b);
+    expect(tint.r).toBeLessThan(0.5);
+
+    const camera = new PerspectiveCamera(38, 1.5, 0.1, 5000);
+    camera.position.set(0, 6, 12);
+    camera.lookAt(0, 1, 0);
+    camera.updateMatrixWorld();
+    const bounds = new Box3(new Vector3(-2, 0, -2), new Vector3(2, 3, 2));
+    const focus = photoTableFocusMetrics(bounds, camera);
+    expect(focus.modelDepth).toBeGreaterThan(2);
+    expect(focus.focusEnd).toBeGreaterThan(10);
+
+    const material = new MeshPhysicalMaterial();
+    const baseKey = material.customProgramCacheKey();
+    configurePhotoTableDepthOfField(material, focus);
+    expect(material.customProgramCacheKey()).not.toBe(baseKey);
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: "#include <common>\n#include <worldpos_vertex>",
+      fragmentShader: "#include <common>\n#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>",
+    };
+    material.onBeforeCompile(shader as never, {} as never);
+    expect(shader.uniforms.photoDofFocusEnd.value).toBeCloseTo(focus.focusEnd);
+    expect(shader.uniforms.photoDofModelDepth.value).toBeCloseTo(focus.modelDepth);
+    expect(shader.fragmentShader).toContain("photoTableDepthCoc");
+    expect(shader.fragmentShader).toContain("0.82");
+    expect(shader.fragmentShader).toContain("goldenAngle");
+    expect(shader.fragmentShader).toContain("nonPerturbedNormal");
+    material.dispose();
   });
 });

@@ -12,7 +12,12 @@ import { PHOTO_SAMPLES } from "./photo-sampling";
  * supports blending without EXT_float_blend (which is needed only for RGBA32F).
  * Two targets avoid a third full-size HDR history buffer on Android.
  */
-export function createPhotoAccumulation(renderer: WebGLRenderer, width: number, height: number) {
+export function createPhotoAccumulation(
+  renderer: WebGLRenderer,
+  width: number,
+  height: number,
+  samples = PHOTO_SAMPLES,
+) {
   if (!renderer.extensions.has("EXT_color_buffer_float")) throw new ViewExportError("gpu");
   const makeTarget = () => new WebGLRenderTarget(width, height, {
     type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter,
@@ -20,14 +25,14 @@ export function createPhotoAccumulation(renderer: WebGLRenderer, width: number, 
   });
   const sample = makeTarget();
   sample.depthBuffer = true;
-  // The 24 centered subpixel samples already integrate edges. A second MSAA
+  // The centered subpixel samples already integrate edges. A second MSAA
   // buffer multiplies mobile memory without adding corresponding detail.
   sample.samples = 0;
   const accumulated = makeTarget();
   const material = new ShaderMaterial({
     blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor,
     depthTest: false, depthWrite: false, toneMapped: false,
-    uniforms: { current: { value: sample.texture }, weight: { value: 1 / PHOTO_SAMPLES } },
+    uniforms: { current: { value: sample.texture }, weight: { value: 1 / Math.max(1, samples) } },
     vertexShader: `varying vec2 vUv;
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: `uniform sampler2D current;
@@ -63,6 +68,10 @@ export function createPhotoAccumulation(renderer: WebGLRenderer, width: number, 
   output.renderToScreen = true;
   return {
     sample,
+    resize(nextWidth: number, nextHeight: number) {
+      sample.setSize(nextWidth, nextHeight);
+      accumulated.setSize(nextWidth, nextHeight);
+    },
     add(index: number) {
       renderer.setRenderTarget(accumulated);
       const autoClear = renderer.autoClear;
