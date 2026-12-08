@@ -4,9 +4,11 @@ import { normalizeTiltAngle } from "./brick-transform";
 import { clampRotationAngle } from "./model";
 import type { ImportedInstance, ImportedModel, Affine } from "../formats/types";
 import type { LibraryPart } from "../parts/types";
+import { candidates } from "@workspace/ldraw-source";
 import { MAX_PART_BATCH_PLACEMENT_UNITS } from "../parts/placement-limits";
 import { COLORS, resolveColor } from "../formats/colors";
 import { importLDraw } from "../formats/ldraw/import";
+import { referenceLine } from "../formats/ldraw/parser";
 import { compilePart, worldMatrix } from "../engine/ldraw-geometry";
 import { localPartBounds, stackingBounds } from "../engine/stacking";
 import type { InventoryChoice } from "../inventory/types";
@@ -19,6 +21,108 @@ export interface PreparedPart {
   model: ImportedModel;
   bottom: number;
 }
+
+interface PreparedResourceMerge {
+  resources: ImportedModel["resources"];
+  referenceFor(model: ImportedModel, reference: string): string;
+}
+
+function resourceAlias(path: string, content: string, resources: ImportedModel["resources"], reserved: ImportedModel["resources"]): string {
+  let hash = 2166136261;
+  for (const char of `${path}\n${content}`) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  const digest = (hash >>> 0).toString(16).padStart(8, "0");
+  const basename = path.slice(path.lastIndexOf("/") + 1).replace(/\.dat$/i, "").slice(0, 40) || "part";
+  for (let suffix = 0; ; suffix++) {
+    const alias = `p/bb-${digest}-${basename}${suffix ? `-${suffix}` : ""}.dat`;
+    if (Object.hasOwn(reserved, alias)) continue;
+    if (!resources[alias] || resources[alias].content === content) return alias;
+  }
+}
+
+function rewrittenResourceContent(
+  content: string,
+  modelResources: ImportedModel["resources"],
+  aliases: ReadonlyMap<string, string>,
+): string {
+  const lines = content.split(/(\r?\n)/);
+  let changed = false;
+  for (let index = 0; index < lines.length; index += 2) {
+    const line = lines[index];
+    if (!/^\s*1\s/.test(line)) continue;
+    const reference = referenceLine(line).reference;
+    const resolved = candidates(reference).find(path => Object.hasOwn(modelResources, path));
+    const alias = resolved ? aliases.get(resolved) : undefined;
+    if (!alias) continue;
+    const tokens = line.trim().split(/\s+/);
+    lines[index] = `${tokens.slice(0, 14).join(" ")} ${alias}`;
+    changed = true;
+  }
+  return changed ? lines.join("") : content;
+}
+
+/**
+ * Merge library geometry without replacing project-local files that happen to
+ * use the same LDraw path. Rewrite parent references so each inserted part
+ * keeps its own source closure.
+ */
+function mergePreparedResources(
+  existing: ImportedModel["resources"],
+  models: readonly ImportedModel[],
+): PreparedResourceMerge {
+  const resources = { ...existing };
+  const aliasesByModel = new Map<ImportedModel, Map<string, string>>();
+
+  for (const model of new Set(models)) {
+    const sourceResources = model.resources;
+    const aliases = new Map<string, string>();
+    aliasesByModel.set(model, aliases);
+    for (const [path, file] of Object.entries(sourceResources)) {
+      if (resources[path] && resources[path].content !== file.content) {
+        aliases.set(path, resourceAlias(path, file.content, resources, sourceResources));
+      }
+    }
+
+    let addedAlias = true;
+    while (addedAlias) {
+      addedAlias = false;
+      for (const [path, file] of Object.entries(sourceResources)) {
+        if (aliases.has(path)) continue;
+        const rewritten = rewrittenResourceContent(file.content, sourceResources, aliases);
+        if (rewritten !== file.content) {
+          aliases.set(path, resourceAlias(path, file.content, resources, sourceResources));
+          addedAlias = true;
+        }
+      }
+    }
+
+    for (const [path, file] of Object.entries(sourceResources)) {
+      const storedPath = aliases.get(path) ?? path;
+      const content = rewrittenResourceContent(file.content, sourceResources, aliases);
+      const existingFile = resources[storedPath];
+      if (existingFile && existingFile.content !== content) {
+        throw new Error(`LDraw-Quellkonflikt konnte nicht sicher getrennt werden: ${path}.`);
+      }
+      if (!existingFile) {
+        resources[storedPath] = storedPath === path && content === file.content
+          ? file : { ...file, path: storedPath, content };
+      }
+    }
+  }
+
+  return {
+    resources,
+    referenceFor(model, reference) {
+      const aliases = aliasesByModel.get(model);
+      if (!aliases) return reference;
+      const resolved = candidates(reference).find(path => Object.hasOwn(model.resources, path));
+      return resolved ? aliases.get(resolved) ?? reference : reference;
+    },
+  };
+}
+
 export function appearanceCode(hex: string, code?: string): string {
   if (code && resolveColor(code)) return code;
   return COLORS.find(color => color.hex.toLowerCase() === hex.toLowerCase())?.ldrawCode ??
@@ -321,14 +425,12 @@ export function moveImported(document: BuilderDocument, id: string, position: Po
 export function placePreparedPart(document: BuilderDocument, prepared: PreparedPart, position: Position3, hex: string, code?: string): BuilderDocument {
   if (![position.x, position.y, position.z].every(Number.isFinite)) throw new Error("Ungültige Platzierungsposition.");
   const original = document.imported;
-  const resources = { ...(original?.resources ?? {}) };
-  for (const [path, file] of Object.entries(prepared.model.resources)) {
-    if (resources[path] && resources[path].content !== file.content) throw new Error(`LDraw-Quellkonflikt: ${path}. Bestehende Geometrie bleibt unverändert.`);
-    resources[path] = resources[path] ?? file;
-  }
+  const merged = mergePreparedResources(original?.resources ?? {}, [prepared.model]);
   const colorCode = appearanceCode(hex, code);
   const instance: ImportedInstance = {
-    ...prepared.model.instances[0], id: `ldraw:${crypto.randomUUID()}`, colorCode, color: resolveColor(colorCode),
+    ...prepared.model.instances[0],
+    reference: merged.referenceFor(prepared.model, prepared.model.instances[0].reference),
+    id: `ldraw:${crypto.randomUUID()}`, colorCode, color: resolveColor(colorCode),
     matrix: [1, 0, 0, Math.round(position.x * 2) / 2 * 20, 0, 1, 0, -(position.y - prepared.bottom) * 20, 0, 0, 1, Math.round(position.z * 2) / 2 * 20],
     sourcePath: ["BrickBuilder"],
     sourceOccurrence: undefined,
@@ -339,7 +441,7 @@ export function placePreparedPart(document: BuilderDocument, prepared: PreparedP
   }
   return {
     ...document, updatedAt: new Date().toISOString(),
-    imported: { ...(original ?? prepared.model), edited: true, resources, legalDocuments,
+    imported: { ...(original ?? prepared.model), edited: true, resources: merged.resources, legalDocuments,
       instances: [...(original?.instances ?? []), instance] },
   };
 }
@@ -383,16 +485,11 @@ export function placePreparedPartBatch(
   }));
 
   const original = document.imported;
-  const resources = { ...(original?.resources ?? {}) };
-  for (const [path, file] of Object.entries(prepared.model.resources)) {
-    if (resources[path] && resources[path].content !== file.content) {
-      throw new Error(`LDraw source conflict at ${path}; existing geometry was not changed.`);
-    }
-    resources[path] = resources[path] ?? file;
-  }
+  const merged = mergePreparedResources(original?.resources ?? {}, [prepared.model]);
   const colorCode = appearanceCode(hex, code);
   const instances: ImportedInstance[] = positions.map(position => ({
     ...source,
+    reference: merged.referenceFor(prepared.model, source.reference),
     id: `ldraw:${crypto.randomUUID()}`,
     colorCode,
     color: resolveColor(colorCode),
@@ -414,7 +511,7 @@ export function placePreparedPartBatch(
     imported: {
       ...(original ?? prepared.model),
       edited: true,
-      resources,
+      resources: merged.resources,
       legalDocuments,
       instances: [...(original?.instances ?? []), ...instances],
     },
@@ -489,16 +586,11 @@ export function placeInventoryBatch(
   }));
 
   const original = document.imported;
-  const resources = { ...(original?.resources ?? {}) };
+  const preparedParts = [...new Set([...preparedByPart.values()])];
+  const merged = mergePreparedResources(original?.resources ?? {}, preparedParts.map(prepared => prepared.model));
   const legalDocuments = [...(original?.legalDocuments ?? [])];
   const instances = [...(original?.instances ?? [])];
-  for (const prepared of new Set([...preparedByPart.values()])) {
-    for (const [path, file] of Object.entries(prepared.model.resources)) {
-      if (resources[path] && resources[path].content !== file.content) {
-        throw new Error(`LDraw-Quellkonflikt: ${path}. Bestehende Geometrie bleibt unverändert.`);
-      }
-      resources[path] ??= file;
-    }
+  for (const prepared of preparedParts) {
     for (const legal of prepared.model.legalDocuments) {
       if (!legalDocuments.some(existing => JSON.stringify(existing) === JSON.stringify(legal))) legalDocuments.push(legal);
     }
@@ -509,6 +601,7 @@ export function placeInventoryBatch(
     const colorCode = choice.colorCode;
     instances.push({
       ...source,
+      reference: merged.referenceFor(prepared.model, source.reference),
       id: `ldraw:${crypto.randomUUID()}`,
       colorCode,
       color: resolveColor(colorCode),
@@ -524,7 +617,7 @@ export function placeInventoryBatch(
     updatedAt: new Date().toISOString(),
     imported: {
       ...(original ?? preparedByPart.values().next().value!.model),
-      edited: true, resources, legalDocuments, instances,
+      edited: true, resources: merged.resources, legalDocuments, instances,
     },
   };
 }

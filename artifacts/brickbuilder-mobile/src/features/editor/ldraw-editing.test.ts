@@ -256,6 +256,65 @@ describe("editable imported LDraw instances", () => {
     expect(placed.imported!.instances[0].matrix[7]).toBeCloseTo(-28);
     expect(placed.imported!.resources["parts/test.dat"]).toBe(original.imported.resources["parts/test.dat"]);
   });
+  it("keeps project geometry and safely aliases a conflicting catalog dependency", () => {
+    const originalModel = fixture().imported!;
+    const sourceContent = "0 Project-local edge\n3 16 0 0 0 40 0 0 0 40 0\n";
+    const projectFile = {
+      ...originalModel.resources["parts/test.dat"],
+      path: "p/4-4edge.dat",
+      content: sourceContent,
+      license: "Project-source" as const,
+      sourceArchivePath: "CustomParts/p/4-4edge.dat",
+    };
+    originalModel.resources = { "p/4-4edge.dat": projectFile };
+    originalModel.instances = originalModel.instances.map(instance => ({
+      ...instance,
+      reference: "4-4edge.dat",
+      part: { ...instance.part, ldrawId: "4-4edge" },
+    }));
+    const document = { ...createEmptyDocument(), imported: originalModel };
+
+    const preparedModel = fixture().imported!;
+    const root = preparedModel.resources["parts/test.dat"];
+    preparedModel.resources["parts/test.dat"] = {
+      ...root,
+      content: "0 Catalog parent\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 p/4-4edge.dat\n",
+    };
+    preparedModel.resources["p/4-4edge.dat"] = {
+      ...root,
+      path: "p/4-4edge.dat",
+      content: "0 Catalog-local edge\n3 16 0 0 0 20 0 0 0 20 0\n",
+    };
+    const prepared: PreparedPart = {
+      part: { id: "test", packageId: "test", ldrawId: "test", name: "Test part", category: "Test", keywords: [], file: "parts/test.dat" },
+      model: preparedModel,
+      bottom: -1,
+    };
+
+    for (const placed of [
+      placePreparedPart(document, prepared, { x: 1, y: 0, z: 1 }, "#B40000", "4"),
+      placePreparedPartBatch(document, prepared, 2, "#B40000", "4"),
+    ]) {
+      expect(placed.imported!.resources["p/4-4edge.dat"].content).toBe(sourceContent);
+      const inserted = placed.imported!.instances.slice(originalModel.instances.length);
+      expect(inserted.length).toBeGreaterThan(0);
+      expect(inserted.every(instance => /^p\/bb-[a-f0-9]{8}-test\.dat$/i.test(instance.reference))).toBe(true);
+      const catalogRoot = placed.imported!.resources[inserted[0].reference].content;
+      expect(catalogRoot).toContain("p/bb-");
+      for (const instance of inserted) {
+        const catalog = compilePart(placed.imported!, instance.reference, "4")[0];
+        expect(Array.from(catalog.positions)).toEqual([0, 0, 0, 20, 0, 0, 0, 20, 0]);
+      }
+      const project = compilePart(placed.imported!, "4-4edge.dat", "4")[0];
+      expect(Array.from(project.positions)).toEqual([0, 0, 0, 40, 0, 0, 0, 40, 0]);
+      const archive = readZip(exportIO(placed));
+      const catalogRootPath = inserted[0].reference;
+      expect(new TextDecoder().decode(archive[`CustomParts/${catalogRootPath}`])).toBe(catalogRoot);
+      const catalogChildPath = catalogRoot.match(/(?:^|\s)(p\/bb-[a-f0-9]{8}-4-4edge\.dat)$/m)?.[1];
+      expect(catalogChildPath).toBeTruthy();
+      expect(new TextDecoder().decode(archive[`CustomParts/${catalogChildPath}`])).toContain("Catalog-local edge");
+    }
+  });
   it("places the requested quantity in a spaced floor grid in one document update", () => {
     const original = fixture();
     const model: ImportedModel = {

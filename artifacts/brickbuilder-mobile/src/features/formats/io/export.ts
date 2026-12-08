@@ -3,6 +3,7 @@ import { exportMPD } from "../mpd/export";
 import { readZip, writeZip } from "../zip";
 import { effectiveInstructions, instructionExportNeeded } from "@/features/instructions/model";
 import { writeStudioInstructions } from "@/features/instructions/studio";
+import { isBuilderResourceAlias } from "../ldraw/resource-alias";
 import { applyStudioLayout } from "@/features/instructions/studio-layout";
 export function exportIO(document: BuilderDocument): Uint8Array {
   const model = document.imported;
@@ -19,6 +20,22 @@ export function exportIO(document: BuilderDocument): Uint8Array {
     ? readZip(new Uint8Array(model.originalBytes), { studioEncryption: true })
     : Object.create(null) as Record<string, Uint8Array>;
   const encode = (text: string) => new TextEncoder().encode(text);
+  const aliasedResources = Object.entries(model?.resources ?? {})
+    .filter(([path, file]) => isBuilderResourceAlias(path) && file.license !== "Project-source");
+  for (const [path, file] of aliasedResources) {
+    const archivePath = `CustomParts/${path}`;
+    const existing = entries[archivePath];
+    if (existing && new TextDecoder().decode(existing) !== file.content) {
+      throw new Error(`IO-Export: gleichnamige Projektgeometrie kann nicht sicher ersetzt werden: ${archivePath}`);
+    }
+    entries[archivePath] ??= encode(file.content);
+  }
+  if (aliasedResources.length && model) {
+    for (const legal of model.legalDocuments) {
+      const existingName = Object.keys(entries).find(name => name.toLowerCase() === legal.name.toLowerCase());
+      if (!existingName) entries[legal.name] = encode(legal.content);
+    }
+  }
   if (layoutChanged && layout) {
     const instructionName = Object.keys(entries).find(key => key.toLowerCase() === "model.ins");
     if (!instructionName || new TextDecoder("utf-8", { fatal: true }).decode(entries[instructionName]) !== layout.sourceXml) {

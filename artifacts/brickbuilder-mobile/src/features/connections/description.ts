@@ -7,6 +7,7 @@ import type { Connector, Description, Diagnostic, Family, Section } from "./type
 import { equivalentPrimitiveHierarchy } from "./hierarchy-equivalence";
 import { reviewedStandardMeta } from "./reviewed-standard";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
+import { resourceAliasReferences } from "../formats/ldraw/resource-alias";
 
 export function matrix4(m: Affine): Matrix4 {
   return new Matrix4().set(...m, 0, 0, 0, 1);
@@ -116,7 +117,13 @@ export function describeConnections(reference: string, model?: ImportedModel): D
       issue(path, "cycle-budget", "Cyclic or excessive hierarchy"); return [];
     }
     let result: Connector[] = [];
-    const record = reviewedStandardMeta(path, model) ?? shadows[path], installed = model?.resources[path], graph = hierarchy[path];
+    const installed = model?.resources[path];
+    const aliasSource = installed && resourceAliasReferences(path, installed.content)
+      .find(candidate => shadows[candidate] || hierarchy[candidate]);
+    const sourcePath = aliasSource ?? path;
+    const record = reviewedStandardMeta(sourcePath, model) ?? shadows[sourcePath] ??
+      reviewedStandardMeta(path, model) ?? shadows[path];
+    const graph = hierarchy[path] ?? hierarchy[sourcePath];
     if (!directOnly) {
       if (model && !installed) issue(path, "geometry-not-installed", "Metadata is available but this geometry dependency is not installed");
       const refs = installed ? installed.content.split(/\r?\n/).filter(l => /^\s*1\s/.test(l)) : graph?.refs;

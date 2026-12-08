@@ -199,7 +199,7 @@ describe("durable stock allocations", () => {
     expect(history.document.imported!.instances[0].colorCode).toBe("1");
     expect(allocatedCounts(history.document).get(choice.rowId)).toBe(1);
   });
-  it("charges nothing for failed placement, invalid color, stale list or conflicting geometry", () => {
+  it("charges nothing for failed placement, invalid color or stale list and separates conflicting geometry", () => {
     const { document, prepared, choice } = fixture();
     const original = JSON.stringify(document);
     expect(() => placeInventoryPart(document, prepared, { ...position, x: NaN }, choice)).toThrow();
@@ -208,10 +208,15 @@ describe("durable stock allocations", () => {
     expect(() => placeInventoryPart(document, prepared, position, { ...choice, ldrawId: "guessed" })).toThrow("Geometrie");
     const placed = placeInventoryPart(document, prepared, position, choice);
     const conflict = { ...prepared, model: structuredClone(prepared.model) };
-    conflict.model.resources["parts/test.dat"].content = "different";
-    expect(() => placePreparedPart(placed, conflict, position, "#B40000", "4")).toThrow("Quellkonflikt");
+    conflict.model.resources["parts/test.dat"].content = "0 Alternate catalog source\n3 16 0 0 0 20 0 0 0 20 0\n";
+    const separated = placePreparedPart(placed, conflict, position, "#B40000", "4");
+    const added = separated.imported!.instances[1];
+    expect(added.reference).toMatch(/^p\/bb-[a-f0-9]{8}-test\.dat$/);
+    expect(separated.imported!.resources["parts/test.dat"].content).toBe(prepared.model.resources["parts/test.dat"].content);
+    expect(separated.imported!.resources[added.reference].content).toContain("Alternate catalog source");
     expect(JSON.stringify(document)).toBe(original);
     expect(allocatedCounts(placed).get(choice.rowId)).toBe(1);
+    expect(allocatedCounts(separated).get(choice.rowId)).toBe(1);
   });
   it("blocks replacement with allocations and rejects corrupted backups rather than replenishing stock", () => {
     const { document, prepared, choice } = fixture();
