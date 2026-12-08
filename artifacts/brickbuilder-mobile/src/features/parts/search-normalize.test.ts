@@ -25,6 +25,11 @@ describe("German part search aliases", () => {
     expect(matchesPartSearchText("3001", "Brick 2 x 4 3001")).toBe(true);
   });
 
+  it("matches dimensions with or without spaces", () => {
+    expect(matchesPartSearchText("2x2", "Brick 2 x 2")).toBe(true);
+    expect(matchesPartSearchText("2 x 2", "Brick 2x2")).toBe(true);
+  });
+
   it("still requires every query term to match", () => {
     expect(matchesPartSearchText("Noppen 2 x 4", "Brick 1 x 2 with Two Studs")).toBe(false);
   });

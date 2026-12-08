@@ -3,10 +3,12 @@ import type { ViewExporter } from '@/features/engine/view-export';
 import { catalogPalette } from '@/features/formats/colors';
 import { useCatalog } from '@/features/catalog/client';
 import { useBuilder } from '@/features/editor/useBuilder';
+import { matchesPartSearchText } from '@/features/parts/search-normalize';
 import FinePositionControls from '@/features/editor/FinePositionControls';
 import TiltControls from '@/features/editor/TiltControls';
 import DraggablePanel from '@/features/editor/DraggablePanel';
 import SubmodelControls from '@/features/editor/SubmodelControls';
+import SelectionContextMenu from '@/features/editor/SelectionContextMenu';
 import { modelSubmodels, submodelHiddenPartIds } from '@/features/editor/submodels';
 import GroupSelectionItem, { type GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
 import {
@@ -180,6 +182,9 @@ function App() {
   const tourBrickCountInitializedRef = useRef(false);
   const [partsTab, setPartsTab] = useState<'ldraw' | 'inventory'>('ldraw');
   const [additionalSelectionIds, setAdditionalSelectionIds] = useState<string[]>([]);
+  const [selectionContextMenu, setSelectionContextMenu] = useState<{
+    x: number; y: number; ids: string[];
+  } | null>(null);
   const [rotationTargetQuery, setRotationTargetQuery] = useState("");
   const selectionMenuAnchorUpdateRef = useRef(false);
   useEffect(
@@ -195,11 +200,13 @@ function App() {
   useAndroidBackLayer(groupSelectionOpen, () => setGroupSelectionOpen(false));
   useAndroidBackLayer(tiltControlsOpen, () => setTiltControlsOpen(false));
   useAndroidBackLayer(submodelsOpen, () => setSubmodelsOpen(false));
+  useAndroidBackLayer(!!selectionContextMenu, () => setSelectionContextMenu(null));
   useAndroidBackLayer(confirmNew, () => setConfirmNew(false), 10);
   // Also cover the lazy panel's loading state, before its own handler mounts.
   useAndroidBackLayer(instructionsOpen, () => setInstructionsOpen(false));
   useEffect(() => { setFinePositionOpen(false); }, [editor.selectedId, editor.toolMode]);
   useEffect(() => {
+    setSelectionContextMenu(null);
     if (selectionMenuAnchorUpdateRef.current) {
       selectionMenuAnchorUpdateRef.current = false;
       return;
@@ -493,7 +500,7 @@ function App() {
         <p>{t("group.selectedSummary", { count: rotationTargetIds.length })}</p>
         <div className="rotation-selection-list">
           {availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
-            target.searchText.toLowerCase().includes(rotationTargetQuery.trim().toLowerCase())).map(target => (
+            matchesPartSearchText(rotationTargetQuery, target.searchText)).map(target => (
             <GroupSelectionItem key={target.id} target={target} document={editor.document}
               checked={selectionIdSet.has(target.id)}
               onChange={checked => toggleSelectionTarget(target.id, checked)} />
@@ -522,6 +529,15 @@ function App() {
   const deleteSelection = () => editor.deleteSelected(rotationTargetIds);
   const changeSelectionHeight = (delta: number) => editor.changeHeight(delta, rotationTargetIds);
   const nudgeSelection = (delta: { x: number; y: number; z: number }) => editor.nudgeSelected(delta, rotationTargetIds);
+  const duplicateLongPressedSelection = () => {
+    if (!selectionContextMenu) return;
+    const copiedIds = editor.duplicateSelected(selectionContextMenu.ids);
+    setSelectionContextMenu(null);
+    if (!copiedIds.length) return;
+    selectionMenuAnchorUpdateRef.current = true;
+    setAdditionalSelectionIds(copiedIds.slice(1));
+    editor.select(copiedIds[0]);
+  };
   const availableRotationAnchors = useMemo(() => editor.selectedInstance && editor.imported
     ? rotationAnchors(editor.selectedInstance.reference, editor.imported) : [],
   [editor.selectedInstance?.reference, editor.imported]);
@@ -1086,6 +1102,9 @@ function App() {
                   }
                 }}
                 onToggleSelection={toggleCanvasSelection}
+                onLongPressSelected={(ids, point) => setSelectionContextMenu({
+                  ids: [...ids], x: point.x, y: point.y,
+                })}
                 onViewPartTap={(id) => {
                   editor.setToolMode('select');
                   editor.select(id);
@@ -1484,6 +1503,10 @@ function App() {
           setPremiumReturnToExport(false); setFormatsMode('export'); setFormatsOpen(true);
         }
       }} />}
+      {selectionContextMenu && <SelectionContextMenu
+        point={selectionContextMenu} count={selectionContextMenu.ids.length}
+        onClose={() => setSelectionContextMenu(null)}
+        onDuplicate={duplicateLongPressedSelection} />}
       {!formatsOpen && (
         <ImportPartNotification key={editor.document.id} model={editor.imported} floating />
       )}

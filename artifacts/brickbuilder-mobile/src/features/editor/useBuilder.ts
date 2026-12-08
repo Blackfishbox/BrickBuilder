@@ -48,6 +48,7 @@ import {
   createImportedProject,
 } from "@/storage/database";
 import { useI18n } from "@/i18n/I18nProvider";
+import { duplicateSelectionDocument } from "./duplicate-selection";
 
 export interface ModelAnalysis {
   count: number;
@@ -1050,6 +1051,15 @@ export function useBuilder() {
     });
     setSelectedId(current => current && requested.has(current) ? null : current);
   }, [selectedId, updateDocument]);
+  const duplicateSelected = useCallback((ids: readonly string[]) => {
+    let copiedIds: string[] = [];
+    updateDocument(document => {
+      const duplicated = duplicateSelectionDocument(document, ids);
+      copiedIds = duplicated.ids;
+      return duplicated.document;
+    });
+    return copiedIds;
+  }, [updateDocument]);
 
   const undoChange = useCallback(() => {
     const next = undo(historyRef.current);
@@ -1170,6 +1180,7 @@ export function useBuilder() {
     endSelectedRotationEdit,
     setSelectedTilt,
     deleteSelected,
+    duplicateSelected,
     undo: undoChange,
     redo: redoChange,
     save: persist,

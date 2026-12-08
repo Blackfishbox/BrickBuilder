@@ -194,6 +194,7 @@ async function mount(
     cancelPartPreparation: vi.fn(),
     changeHeight: vi.fn(),
     deleteSelected: vi.fn(),
+    duplicateSelected: vi.fn().mockReturnValue([]),
     importProject: vi.fn(),
     move: vi.fn(),
     nudgeSelected: vi.fn(),
@@ -755,6 +756,8 @@ it("opens the English gesture guide from the header after theme and language", a
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   expect(dialog.textContent).toContain("App guide: modes, buttons, and gestures");
   expect(dialog.textContent).toContain("Build mode");
+  expect(dialog.textContent).toContain("Long-press a selected part");
+  expect(dialog.textContent).toContain("Duplicate to copy all selected parts");
   expect(dialog.textContent).toContain("Double-tap empty space");
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
   expect(dialog.textContent).toContain("Move connected upper parts");
@@ -765,6 +768,32 @@ it("opens the English gesture guide from the header after theme and language", a
   expect(close.textContent).toContain("Close");
   expect(editorCss).toMatch(/\.gesture-guide-dialog > button\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px/s);
   expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
+});
+
+it("duplicates every part in the long-pressed selection and selects only the copies", async () => {
+  const container = await mount("light", true, "en");
+  editor.duplicateSelected.mockImplementation(() => {
+    editor.document.bricks.push(
+      { id: "copy-one", type: "brick-2x2", color: "#d75b3f", x: 8, y: 0, z: 0, rotation: 0 },
+      { id: "copy-two", type: "brick-1x2", color: "#1e5aa8", x: 12, y: 0, z: 0, rotation: 0 },
+    );
+    editor.bricks = editor.document.bricks;
+    return ["copy-one", "copy-two"];
+  });
+  editor.select.mockImplementation((id: string) => { editor.selectedId = id; });
+
+  await act(async () => canvasProps.current.onLongPressSelected(
+    ["selected-brick", "second-brick"], { x: 30, y: 40 },
+  ));
+  const menu = documentRef.body.querySelector<HTMLElement>('[data-testid="selection-context-menu"]')!;
+  expect(menu).not.toBeNull();
+  expect(menu.textContent).toContain("Duplicate selected parts (2)");
+  await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-duplicate-selected"]')!.click());
+
+  expect(editor.duplicateSelected).toHaveBeenCalledWith(["selected-brick", "second-brick"]);
+  expect(editor.select).toHaveBeenCalledWith("copy-one");
+  expect(canvasProps.current.selectedIds).toEqual(["copy-one", "copy-two"]);
+  expect(container.querySelector('[data-testid="selection-context-menu"]')).toBeNull();
 });
 
 it("guides first-time users through searching, connecting bricks, and creating instructions", async () => {
@@ -1795,6 +1824,34 @@ it("keeps multi-selection checkboxes in sync with viewport selection and applies
   const colorButton = documentRef.body.querySelector<HTMLButtonElement>('[data-testid="drawer-colors"] [data-testid="mobile-color-option"]')!;
   await act(async () => colorButton.click());
   expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["selected-brick", "second-brick"]);
+});
+
+it("finds multi-selection targets when dimension spacing is omitted", async () => {
+  const container = await mount("light", true);
+  const sourceText = "0 FILE synthetic.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n";
+  const imported = {
+    version: 1,
+    sourceName: "synthetic.ldr",
+    sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText),
+    resources: {},
+    legalDocuments: [],
+  };
+  imported.instances[0].part.name = "Brick 2 x 2";
+  editor.document = { ...editor.document, imported };
+  editor.imported = imported;
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  const search = container.querySelector<HTMLInputElement>(".rotation-selection-search input")!;
+  const importedItem = `[data-testid="group-selection-item-${imported.instances[0].id}"]`;
+  for (const query of ["2x2", "2 x 2"]) {
+    await act(async () => {
+      search.value = query;
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.querySelector(importedItem)).not.toBeNull();
+  }
 });
 
 it("syncs direct viewport multi-selection into the opened multi-selection menu", async () => {

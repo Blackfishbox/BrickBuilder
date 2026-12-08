@@ -6,7 +6,8 @@ import DraggablePanel from "./DraggablePanel";
 import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 
 type SliderAxis = "y" | "x" | "z";
-const ROTATION_DETENTS = [90, 180] as const;
+const ROTATION_DETENTS = [90, 180, 270] as const;
+const TILT_DETENTS = [-135, -90, -45, 0, 45, 90, 135] as const;
 const ROTATION_DETENT_CAPTURE_DEGREES = 3;
 
 export function snapRotationDetent(angle: number): number {
@@ -204,9 +205,10 @@ export default function TiltControls({
         </div>
         {(["x", "z"] as const).map(axis => {
           const angle = axis === "x" ? tiltX : tiltZ;
+          const axisLabel = t(axis === "x" ? "tilt.x" : "tilt.z");
           return (
             <div className="tilt-axis-control" key={axis}>
-              <label htmlFor={`${controlId}-slider-${axis}`}>{t(axis === "x" ? "tilt.x" : "tilt.z")}</label>
+              <label htmlFor={`${controlId}-slider-${axis}`}>{axisLabel}</label>
               <input
                 id={`${controlId}-slider-${axis}`}
                 type="range"
@@ -221,6 +223,16 @@ export default function TiltControls({
                 {...sliderEvents(axis)}
               />
               <output htmlFor={`${controlId}-slider-${axis}`} data-testid={`value-tilt-${axis}`}>{Math.round(angle)}°</output>
+              <div className="tilt-tilt-detents" role="group" aria-label={t("tilt.tiltPresets", { axis: axisLabel })}
+                data-testid={`group-tilt-presets-${axis}`}>
+                {TILT_DETENTS.map(detent => (
+                  <button key={detent} type="button"
+                    aria-label={t("tilt.setTilt", { axis: axisLabel, degrees: detent })}
+                    aria-pressed={Math.round(angle) === detent}
+                    data-testid={`button-tilt-detent-${axis}-${detent}`}
+                    onClick={() => onTilt(axis, detent)}>{detent}°</button>
+                ))}
+              </div>
             </div>
           );
         })}

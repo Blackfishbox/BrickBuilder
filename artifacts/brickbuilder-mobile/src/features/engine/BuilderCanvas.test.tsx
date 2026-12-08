@@ -7,7 +7,7 @@ import { engineFixture } from "./engine-fixtures";
 import type { SoftwareScene } from "./software-scene";
 import * as softwareRendering from "./software-scene";
 import * as cameraGestures from "./camera-gesture";
-import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS } from "./gesture-guide";
+import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, SELECT_LONG_PRESS_DELAY_MS } from "./gesture-guide";
 import * as instructionOutlines from "../instructions/outlines";
 import { NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX, THICK_EDGE_WIDTH_PX } from "./wide-lines";
 import BuilderCanvas, { FallbackRenderer, fitBoundsToView } from "./BuilderCanvas";
@@ -2654,10 +2654,10 @@ describe("frame-coalesced drag transactions", () => {
   });
   async function mount(toolMode: ToolMode = "select") {
     const model = engineFixture(1, 2), onMove = vi.fn(), onSelect = vi.fn(), onToggleSelection = vi.fn(), onViewPartTap = vi.fn();
-    const onOpenRotationControls = vi.fn(), onPlace = vi.fn();
+     const onOpenRotationControls = vi.fn(), onLongPressSelected = vi.fn(), onPlace = vi.fn();
     const props = { projectId: "one", bricks: [], imported: model, selectedId: model.instances[0].id,
       selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode, onMove, onSelect,
-      onViewPartTap, onOpenRotationControls, onToggleSelection, onPlace };
+       onViewPartTap, onOpenRotationControls, onLongPressSelected, onToggleSelection, onPlace };
     act(() => { root.render(<BuilderCanvas {...props} />); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     host = element.querySelector("[data-testid='canvas-3d']")!;
@@ -3028,6 +3028,27 @@ describe("frame-coalesced drag transactions", () => {
     expect(props.onViewPartTap).not.toHaveBeenCalled();
     expect(props.onSelect).not.toHaveBeenCalled();
     expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+  });
+  it("opens actions for a selected part after a stationary long press without moving the camera", async () => {
+    expectGestureGuideLine("gesture.select.longPress.title");
+    const { props, point, model } = await mount("select");
+    const cameraBefore = observed.camera!.position.clone();
+    pointer("pointerdown", point.x, point.y);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, SELECT_LONG_PRESS_DELAY_MS + 30)); });
+    expect(props.onLongPressSelected).toHaveBeenCalledOnce();
+    expect(props.onLongPressSelected).toHaveBeenCalledWith([model.instances[0].id], point);
+    expect(props.onOpenRotationControls).not.toHaveBeenCalled();
+    expect(props.onMove).not.toHaveBeenCalled();
+    expect(observed.camera!.position.equals(cameraBefore)).toBe(true);
+    pointer("pointerup", point.x, point.y);
+  });
+  it("cancels the select-mode long press when the finger moves", async () => {
+    const { props, point } = await mount("select");
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointermove", point.x + 18, point.y);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, SELECT_LONG_PRESS_DELAY_MS + 30)); });
+    pointer("pointerup", point.x + 18, point.y);
+    expect(props.onLongPressSelected).not.toHaveBeenCalled();
   });
   it.each([
     ["view", "gesture.view.orbit.title"],

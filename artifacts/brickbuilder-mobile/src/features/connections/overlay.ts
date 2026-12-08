@@ -29,7 +29,8 @@ export class ConnectionOverlay {
   }
   draw(camera: PerspectiveCamera, offset: number, bounds: (id: string) => Box3 | null,
     partGeometry?: (id: string, boundsOnly?: boolean) => OutlinePart | null): void {
-    const { width, height } = this.canvas.getBoundingClientRect();
+    const rect = this.canvas.getBoundingClientRect();
+    const width = Math.round(rect.width), height = Math.round(rect.height);
     let context: CanvasRenderingContext2D | null = null;
     try {
       if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -86,10 +87,11 @@ export class ConnectionOverlay {
       ...[...this.collisions.keys()].map(id => [id, "#e87918"] as const),
     ]);
     for (const id of this.selection) { marked.delete(id); marked.set(id, this.selectionColor); }
-    const drawPart = (id: string, color: string) => {
+    const hasSelection = this.selection.size > 0;
+    const drawPart = (id: string, color: string, priority = true) => {
       let part: OutlinePart | null = null;
       try {
-        const canDraw = context && this.outlines.canDraw();
+        const canDraw = context && this.outlines.canDraw(priority);
         part = partGeometry?.(id, !canDraw) ?? null;
         if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color)) return;
       } catch {
@@ -107,7 +109,7 @@ export class ConnectionOverlay {
       if (box) this.rectangles.add(box, width, height, color);
     };
     for (const [id, color] of marked) {
-      drawPart(id, color);
+      drawPart(id, color, !hasSelection || this.selection.has(id));
     }
     const outlined = new Set(marked.keys());
     if (!context) { this.rectangles.finishFrame(); return; }

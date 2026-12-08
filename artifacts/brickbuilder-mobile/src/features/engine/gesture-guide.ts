@@ -5,6 +5,7 @@ import type { CameraGestureBehavior } from "./camera-gesture";
 
 export const DOUBLE_TAP_INTERVAL_MS = 500;
 export const BUILD_SINGLE_TAP_DELAY_MS = DOUBLE_TAP_INTERVAL_MS + 80;
+export const SELECT_LONG_PRESS_DELAY_MS = 620;
 export const EMPTY_DOUBLE_TAP_ZOOM_FACTOR = 2;
 
 export const EMPTY_DOUBLE_TAP_ZOOM_MODES: ReadonlySet<ToolMode> = new Set(["view", "select"]);
@@ -148,6 +149,7 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
     title: "gesture.section.select",
     gestures: [
       { title: "gesture.select.tap.title", description: "gesture.select.tap.description" },
+      { title: "gesture.select.longPress.title", description: "gesture.select.longPress.description" },
       { title: "gesture.select.drag.title", description: "gesture.select.drag.description" },
       { title: "gesture.select.camera.title", description: "gesture.select.camera.description" },
       { title: "gesture.select.zoom.title", description: "gesture.select.zoom.description" },

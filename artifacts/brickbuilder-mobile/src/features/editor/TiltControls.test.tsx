@@ -396,8 +396,45 @@ it("snaps the rotation slider to the 90 and 180 degree detents", () => {
   act(() => {
     host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-90"]')!.click();
     host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-180"]')!.click();
+    host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-270"]')!.click();
   });
-  expect(onRotate.mock.calls).toEqual([[90], [180]]);
+  expect(onRotate.mock.calls).toEqual([[90], [180], [270]]);
+});
+
+it("offers accessible preset buttons for every common X and Z tilt angle", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const onTilt = vi.fn();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls tiltX={90} tiltZ={-45} onTilt={onTilt} />));
+
+  const angles = [-135, -90, -45, 0, 45, 90, 135];
+  for (const axis of ["x", "z"] as const) {
+    const group = host!.querySelector(`[data-testid="group-tilt-presets-${axis}"]`);
+    expect(group).toBeTruthy();
+    expect(group?.getAttribute("aria-label")).toContain(axis.toUpperCase());
+    expect(group?.querySelectorAll("button")).toHaveLength(angles.length);
+    expect(angles.map(angle =>
+      group?.querySelector<HTMLButtonElement>(`[data-testid="button-tilt-detent-${axis}-${angle}"]`)?.textContent,
+    )).toEqual(angles.map(angle => `${angle}°`));
+    expect(group?.querySelector<HTMLButtonElement>(`[data-testid="button-tilt-detent-${axis}-${axis === "x" ? 90 : -45}"]`)
+      ?.getAttribute("aria-pressed")).toBe("true");
+  }
+  expect(host.querySelector('[data-testid="value-tilt-x"]')?.textContent).toBe("90°");
+  expect(host.querySelector('[data-testid="value-tilt-z"]')?.textContent).toBe("-45°");
+  expect(host.querySelector('[data-testid="slider-tilt-x"]')?.getAttribute("aria-valuetext")).toContain("90");
+  expect(host.querySelector('[data-testid="slider-tilt-z"]')?.getAttribute("aria-valuetext")).toContain("-45");
+
+  act(() => {
+    for (const axis of ["x", "z"] as const) {
+      for (const angle of angles) {
+        host!.querySelector<HTMLButtonElement>(`[data-testid="button-tilt-detent-${axis}-${angle}"]`)!.click();
+      }
+    }
+  });
+  expect(onTilt.mock.calls).toEqual([
+    ...angles.map(angle => ["x", angle]),
+    ...angles.map(angle => ["z", angle]),
+  ]);
 });
 
 it("brackets Y-rotation pointer gestures so the editor can save them as one history step", () => {

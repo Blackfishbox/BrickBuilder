@@ -168,3 +168,23 @@ it("marks floating parts even with connection markers disabled and clears them a
   expect(draw).toHaveBeenCalledTimes(1);
   overlay.dispose();
 });
+
+it("reserves silhouette budget for selected parts when warnings are also present", () => {
+  const context = { clearRect: vi.fn(), strokeRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const canDraw = vi.spyOn(PartOutlines.prototype, "canDraw").mockImplementation((priority = true) => priority);
+  const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
+  const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
+  vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
+  const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  overlay.collisions.set("warning-part", box);
+  overlay.selection = new Set(["selected-part"]);
+  overlay.selectionColor = "#00b8d9"; overlay.visible = false;
+  const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
+  overlay.draw(new PerspectiveCamera(), 0, () => box, () => part);
+  expect(canDraw).toHaveBeenCalledWith(false);
+  expect(canDraw).toHaveBeenCalledWith(true);
+  expect(draw).toHaveBeenCalledTimes(1);
+  expect(draw.mock.calls[0][5]).toBe("#00b8d9");
+  overlay.dispose();
+});

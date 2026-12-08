@@ -1,0 +1,41 @@
+.selection-context-menu {
+  position: fixed;
+  z-index: 2147483000;
+  width: min(200px, calc(100vw - 16px));
+  padding: 5px;
+  border: 1px solid #d7ddd5;
+  border-radius: 12px;
+  background: #fffef9;
+  box-shadow: 0 8px 28px rgba(29, 44, 36, .24);
+}
+.selection-context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #30463d;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.selection-context-menu button:hover,
+.selection-context-menu button:focus-visible {
+  outline: none;
+  background: #e8ecdf;
+}
+.dark .selection-context-menu {
+  border-color: #46564b;
+  background: #1b2822;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .46);
+}
+.dark .selection-context-menu button { color: #d5e4da; }
+.dark .selection-context-menu button:hover,
+.dark .selection-context-menu button:focus-visible { background: #30443a; }

@@ -20,6 +20,7 @@ import { activeConnections } from "../connections/engine";
 import { installPackage, searchLocalParts } from "../parts/library";
 import type { LibraryPart } from "../parts/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
+import { importedControlAngles, importedTiltOffset } from "./imported-control-angles";
 
 vi.mock("../catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
@@ -116,6 +117,51 @@ it("does not play the loading sound before the canvas animation starts", async (
   vi.mocked(playSoundEffect).mockClear();
   await act(async () => { await editor.openProject(project.id); });
   expect(playSoundEffect).not.toHaveBeenCalled();
+});
+
+it("duplicates selected local and imported parts in one undoable edit", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceText = "0 FILE synthetic.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n";
+  const imported: ImportedModel = {
+    version: 1, sourceName: "synthetic.ldr", originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  const local = { id: "local-source", type: "brick-2x2" as const, color: "#B40000",
+    x: 0, y: 0, z: 0, rotation: 0 };
+  const initial = { ...createEmptyDocument("Duplicate test"), bricks: [local], imported };
+  await act(async () => editor.importProject(initial));
+  const importedOriginal = editor.imported!.instances[0];
+  let copiedIds: string[] = [];
+  await act(async () => { copiedIds = editor.duplicateSelected([local.id, importedOriginal.id]); });
+
+  expect(copiedIds).toHaveLength(2);
+  expect(editor.bricks).toHaveLength(2);
+  expect(editor.imported!.instances).toHaveLength(2);
+  const copiedLocal = editor.bricks.find(brick => copiedIds.includes(brick.id))!;
+  const copiedImported = editor.imported!.instances.find(instance => copiedIds.includes(instance.id))!;
+  expect(copiedLocal.id).not.toBe(local.id);
+  expect(copiedImported.id).not.toBe(importedOriginal.id);
+  expect(editor.bricks[0]).toEqual(local);
+  expect(editor.imported!.instances[0]).toEqual(importedOriginal);
+
+  await act(async () => editor.undo());
+  expect(editor.bricks).toEqual([local]);
+  expect(editor.imported!.instances).toEqual([importedOriginal]);
+  await act(async () => editor.redo());
+  expect(editor.bricks).toHaveLength(2);
+  expect(editor.imported!.instances).toHaveLength(2);
+  expect(editor.bricks.find(brick => brick.id === copiedIds[0]) ?? editor.bricks.find(brick => brick.id === copiedIds[1]))
+    .toEqual(copiedLocal);
+  expect(editor.imported!.instances.find(instance => instance.id === copiedIds[0]) ??
+    editor.imported!.instances.find(instance => instance.id === copiedIds[1])).toEqual(copiedImported);
 });
 
 it("commits inventory snapping once and preserves exact height through manual edits, undo and local save", async () => {
@@ -584,6 +630,73 @@ it("tilts selected local bricks, preserves undo and keeps the real bottom above 
   expect(brickBounds(editor.document.bricks[0]).min.y).toBeCloseTo(0);
   await act(async () => editor.save());
   expect((await loadProject(editor.document.id))!.bricks[0]).toEqual(editor.document.bricks[0]);
+});
+
+it("sets every preset tilt angle on local and imported parts without changing source rotation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<Harness />));
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceText = "0 Tilt preset test\n1 4 0 0 0 0 0 -1 0 1 0 1 0 0 test.dat\n";
+  const imported: ImportedModel = {
+    version: 1, format: "ldr", sourceName: "tilt-presets.ldr", sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)), ...parseLDraw(sourceText),
+    resources: { "parts/test.dat": { path: "parts/test.dat", author: "Fixture", license: "CC0-1.0",
+      sourceUrl: "https://example.invalid/test.dat", content: "0 Test geometry\n3 16 0 0 0 20 0 0 0 20 0\n" } },
+    legalDocuments: [],
+  };
+  imported.instances.forEach(instance => { instance.part.status = "resolved"; });
+  const importedId = imported.instances[0].id;
+  const localId = "local-tilt-presets";
+  const sourceDocument = createEmptyDocument();
+  sourceDocument.bricks = [{ id: localId, type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 }];
+  sourceDocument.imported = imported;
+  await act(async () => editor.importProject(sourceDocument));
+
+  const presets = [-135, -90, -45, 0, 45, 90, 135];
+  await act(async () => editor.select(localId));
+  for (const axis of ["x", "z"] as const) {
+    for (const angle of presets) {
+      await act(async () => editor.setSelectedTilt(axis, angle));
+      expect(editor.bricks[0][axis === "x" ? "tiltX" : "tiltZ"] ?? 0).toBe(angle);
+    }
+  }
+  await act(async () => editor.undo());
+  expect(editor.bricks[0].tiltZ).toBe(90);
+  await act(async () => editor.redo());
+  expect(editor.bricks[0].tiltZ).toBe(135);
+
+  await act(async () => editor.select(importedId));
+  const originalInstance = editor.imported!.instances[0];
+  const baseAngles = importedControlAngles(originalInstance);
+  const originalRotation = originalInstance.rotationY;
+  const originalSourceBasis = [0, 1, 2, 4, 5, 6, 8, 9, 10].map(index => originalInstance.matrix[index]);
+  const originalBytes = [...editor.imported!.originalBytes];
+  for (const axis of ["x", "z"] as const) {
+    const base = axis === "x" ? baseAngles.baseTiltX : baseAngles.baseTiltZ;
+    const otherAxisOffset = editor.imported!.instances[0][axis === "x" ? "tiltZ" : "tiltX"] ?? 0;
+    for (const angle of presets) {
+      await act(async () => editor.setSelectedTilt(axis, importedTiltOffset(angle, base)));
+      const instance = editor.imported!.instances[0];
+      expect(importedControlAngles(instance)[axis === "x" ? "tiltX" : "tiltZ"]).toBe(angle);
+      expect(instance.rotationY).toBe(originalRotation);
+      expect(instance[axis === "x" ? "tiltZ" : "tiltX"] ?? 0).toBe(otherAxisOffset);
+    }
+  }
+  await act(async () => editor.undo());
+  expect(importedControlAngles(editor.imported!.instances[0]).tiltZ).toBe(90);
+  await act(async () => editor.redo());
+  expect(importedControlAngles(editor.imported!.instances[0]).tiltZ).toBe(135);
+  expect(editor.imported!.sourceText).toBe(sourceText);
+  expect(editor.imported!.originalBytes).toEqual(originalBytes);
+  const editedBase = editor.imported!.instances[0].rotationBaseMatrix ?? editor.imported!.instances[0].tiltBaseMatrix;
+  expect(editedBase && [0, 1, 2, 4, 5, 6, 8, 9, 10].map(index => editedBase[index]))
+    .toEqual(originalSourceBasis);
 });
 
 it("rotates local and imported selections with undo, redo, floor clamping, and saved angles", async () => {

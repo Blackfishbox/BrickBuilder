@@ -14,7 +14,7 @@ function context() {
   let filter = "none";
   return {
     clearRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
-    closePath: vi.fn(), fill: vi.fn(), drawImage: vi.fn(), filters, operations,
+    closePath: vi.fn(), fill: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(), filters, operations,
     get filter() { return filter; },
     set filter(value: string) { filters.push(value); filter = value; },
     set globalCompositeOperation(value: string) { operations.push(value); },
@@ -119,12 +119,32 @@ describe("actual part silhouettes", () => {
     expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(true);
     outlines.dispose();
   });
-  it("requests fallback when the browser ignores canvas filters", () => {
-    const outlines = new PartOutlines();
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
-      ...context(), get filter() { return "none"; }, set filter(_value: string) {},
-    } as unknown as CanvasRenderingContext2D);
-    expect(outlines.draw(context() as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(false);
+  it("traces small compact parts (e.g. a 1x1 dome) instead of falling back to a rectangle", () => {
+    const target = context(), outlines = new PartOutlines();
+    const tiny = new Float32Array([
+      0.99, 0.99, 0, 1.01, 0.99, 0, 1.0, 1.01, 0,
+    ]);
+    const entry: OutlinePart = {
+      bounds: new Box3(new Vector3(0.99, 0.99, 0), new Vector3(1.01, 1.01, 0)),
+      geometry: [{ positions: tiny, matrix: new Matrix4() }],
+    };
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), entry, 200, 200, "#e45e32")).toBe(true);
+    expect(canvases[0].canvas.width).toBeLessThan(13);
+    expect(target.drawImage).toHaveBeenCalledOnce();
+    outlines.dispose();
+  });
+  it("still traces silhouettes via compositing when the browser ignores canvas filters", () => {
+    const target = context(), outlines = new PartOutlines();
+    const scratchContext = context();
+    Object.defineProperty(scratchContext, "filter", { get: () => "none", set: () => {} });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      scratchContext as unknown as CanvasRenderingContext2D,
+    );
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#e45e32")).toBe(true);
+    expect(scratchContext.operations).toContain("source-in");
+    expect(scratchContext.operations).toContain("destination-out");
+    expect(scratchContext.fillRect).toHaveBeenCalledOnce();
+    expect(target.drawImage).toHaveBeenCalledOnce();
     outlines.dispose();
   });
 });

@@ -85,6 +85,7 @@ import {
   DOUBLE_TAP_INTERVAL_MS,
   EMPTY_DOUBLE_TAP_ZOOM_FACTOR,
   EMPTY_DOUBLE_TAP_ZOOM_MODES,
+  SELECT_LONG_PRESS_DELAY_MS,
 } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
 import {
@@ -143,6 +144,8 @@ interface BuilderCanvasProps {
   onInspectPart?: (id: string) => void;
   /** When enabled, stationary select-mode taps toggle parts in a multi-selection. */
   onToggleSelection?: (id: string | null) => void;
+  /** Opens the selected-parts action menu after a stationary long press. */
+  onLongPressSelected?: (ids: readonly string[], point: PointerPoint) => void;
   onViewPartTap?: (id: string) => void;
   onOpenRotationControls?: (id: string) => void;
   onMove: (id: string, position: Position3, transform?: Affine) => void;
@@ -599,6 +602,7 @@ export function BuilderCanvas({
   onSelect,
   onInspectPart,
   onToggleSelection,
+  onLongPressSelected,
   onViewPartTap,
   onOpenRotationControls,
   onMove,
@@ -669,11 +673,15 @@ export function BuilderCanvas({
   }, [suppressModelLoadAnimation]);
   useEffect(() => {
     previousPartTapRef.current = null;
+    clearLongPressTimer();
+    longPressPointerRef.current = null;
     const pending = pendingTapActionRef.current;
     if (pending) window.clearTimeout(pending.timer);
     pendingTapActionRef.current = null;
   }, [projectId]);
   useEffect(() => {
+    clearLongPressTimer();
+    longPressPointerRef.current = null;
     previousEmptyTapRef.current = null;
     if (pendingTapActionRef.current) {
       window.clearTimeout(pendingTapActionRef.current.timer);
@@ -835,6 +843,7 @@ export function BuilderCanvas({
     toolMode,
     onPlace,
     onSelect,
+    onLongPressSelected,
     onViewPartTap,
     onOpenRotationControls,
     onMove,
@@ -909,6 +918,12 @@ export function BuilderCanvas({
   const previousEmptyTapRef = useRef<{ x: number; y: number; at: number; projectId?: string } | null>(null);
   const lastRotationOpenRef = useRef<{ id: string; at: number } | null>(null);
   const pendingTapActionRef = useRef<{ timer: number; projectId?: string; action: () => void } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressPointerRef = useRef<number | null>(null);
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = null;
+  };
   useEffect(() => {
     if (emptyDoubleTapZoomEnabled) return;
     const pending = pendingTapActionRef.current;
@@ -971,6 +986,7 @@ export function BuilderCanvas({
     toolMode,
     onPlace,
     onSelect,
+    onLongPressSelected,
     onViewPartTap,
     onOpenRotationControls,
     onMove,
@@ -2287,6 +2303,8 @@ export function BuilderCanvas({
       else propsRef.current.onSelect(id);
     };
     const startGesture = () => {
+      clearLongPressTimer();
+      longPressPointerRef.current = null;
       const ids = [...pointersRef.current.keys()];
       if (ids.length < 2) {
         gestureStartRef.current = null;
@@ -2336,6 +2354,7 @@ export function BuilderCanvas({
       if (current.toolMode === "select") {
         if (hit) {
           const alreadySelected = current.selectedIds?.includes(hit.id) ?? false;
+          const selectionMember = alreadySelected || current.selectedId === hit.id;
           if (!alreadySelected && !current.multiSelectOnTap) current.onSelect(hit.id);
           const brick = current.bricks.find((item) => item.id === hit.id);
           const instance = current.imported?.instances.find(item => item.id === hit.id);
@@ -2369,6 +2388,34 @@ export function BuilderCanvas({
               members,
             };
           }
+          if (selectionMember || !current.multiSelectOnTap) {
+            const pointerId = event.pointerId;
+            const partId = hit.id;
+            const projectAtPress = current.projectId;
+            clearLongPressTimer();
+            longPressTimerRef.current = window.setTimeout(() => {
+              longPressTimerRef.current = null;
+              const latest = propsRef.current;
+              const click = clickRef.current;
+              if (!pointersRef.current.has(pointerId) || latest.projectId !== projectAtPress ||
+                  latest.toolMode !== "select" || click?.id !== pointerId || click.moved) return;
+              const ids = latest.selectedIds?.length
+                ? latest.selectedIds
+                : latest.selectedId ? [latest.selectedId] : [];
+              if (!ids.includes(partId)) return;
+              longPressPointerRef.current = pointerId;
+              click.moved = true;
+              rollback();
+              dragRef.current = null;
+              previousPartTapRef.current = null;
+              previousEmptyTapRef.current = null;
+              if (pendingTapActionRef.current) {
+                window.clearTimeout(pendingTapActionRef.current.timer);
+                pendingTapActionRef.current = null;
+              }
+              latest.onLongPressSelected?.(ids, point);
+            }, SELECT_LONG_PRESS_DELAY_MS);
+          }
         } else {
           dragRef.current = null;
         }
@@ -2401,6 +2448,7 @@ export function BuilderCanvas({
         updateCamera(next.theta, next.phi, next.distance, next.target);
         return;
       }
+      if (longPressPointerRef.current === event.pointerId) return;
       // A remaining finger must not resume the part action or orbit after takeover.
       if (cameraOnlyRef.current) return;
       const click = clickRef.current;
@@ -2409,6 +2457,7 @@ export function BuilderCanvas({
         Math.hypot(event.clientX - click.start.x, event.clientY - click.start.y) > 5
       ) {
         click.moved = true;
+        clearLongPressTimer();
       }
       // A single finger belongs exclusively to the part in build mode.
       // Camera navigation remains available through two-finger gestures.
@@ -2476,12 +2525,15 @@ export function BuilderCanvas({
       const point = { x: event.clientX, y: event.clientY };
       const current = propsRef.current;
       const click = clickRef.current;
+      const longPressHandled = longPressPointerRef.current === event.pointerId;
+      clearLongPressTimer();
       const stationaryTap = pointersRef.current.size === 1 && !cameraOnlyRef.current &&
-        !!click && !click.moved && performance.now() - click.startedAt < VIEW_TAP_MAX_DURATION_MS;
+        !longPressHandled && !!click && !click.moved &&
+        performance.now() - click.startedAt < VIEW_TAP_MAX_DURATION_MS;
       const physicalTapHit = stationaryTap ? findBrick(point) : null;
       const tapHit = stationaryTap && (current.toolMode !== "view" || autoSelectOnTapRef.current)
         ? physicalTapHit : null;
-      let suppressTapAction = false;
+      let suppressTapAction = longPressHandled;
       const emptyTapActionsEnabled = current.emptyDoubleTapZoomEnabled !== false;
       const emptyZoomMode = EMPTY_DOUBLE_TAP_ZOOM_MODES.has(current.toolMode);
       const buildEmptyTap = current.toolMode === "build" && emptyTapActionsEnabled;
@@ -2669,6 +2721,7 @@ export function BuilderCanvas({
       pointersRef.current.delete(event.pointerId);
       pointerLastRef.current.delete(event.pointerId);
       clickRef.current = null;
+      if (longPressHandled) longPressPointerRef.current = null;
       cameraInteractionStartRef.current = null;
       if (gesturePairRef.current?.includes(event.pointerId)) startGesture();
       if (pointersRef.current.size === 0) cameraOnlyRef.current = false;
@@ -2682,6 +2735,8 @@ export function BuilderCanvas({
       // Releasing capture after a completed pointerup emits this too. That is
       // not a cancellation and must not clear newly verified committed ports.
       if (!pointersRef.current.has(event.pointerId) && dragRef.current?.pointerId !== event.pointerId) return;
+      clearLongPressTimer();
+      if (longPressPointerRef.current === event.pointerId) longPressPointerRef.current = null;
       pointersRef.current.delete(event.pointerId);
       pointerLastRef.current.delete(event.pointerId);
       cameraInteractionStartRef.current = null;
@@ -2713,6 +2768,8 @@ export function BuilderCanvas({
       previousEmptyTapRef.current = null;
       if (pendingTapActionRef.current) window.clearTimeout(pendingTapActionRef.current.timer);
       pendingTapActionRef.current = null;
+      clearLongPressTimer();
+      longPressPointerRef.current = null;
     };
     window.addEventListener("blur", onBlur);
     return () => {
@@ -2725,6 +2782,8 @@ export function BuilderCanvas({
       window.removeEventListener("blur", onBlur);
       if (pendingTapActionRef.current) window.clearTimeout(pendingTapActionRef.current.timer);
       pendingTapActionRef.current = null;
+      clearLongPressTimer();
+      longPressPointerRef.current = null;
       previousPartTapRef.current = null;
       rollback(); rollbackRef.current = null;
     };

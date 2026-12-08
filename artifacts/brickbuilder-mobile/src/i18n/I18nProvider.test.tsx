@@ -65,3 +65,10 @@ it("uses the accurate stud-connection label in both menu languages", () => {
   expect(translate("de", "tilt.anchor.cylinder")).toBe("Noppenverbindung");
   expect(translate("en", "tilt.anchor.cylinder")).toBe("Stud connection");
 });
+
+it("explains selected-part duplication in both help languages", () => {
+  expect(translate("en", "gesture.select.longPress.title")).toBe("Long-press a selected part");
+  expect(translate("en", "gesture.select.longPress.description")).toContain("Duplicate");
+  expect(translate("de", "gesture.select.longPress.title")).toBe("Ausgewählten Stein lange antippen");
+  expect(translate("de", "gesture.select.longPress.description")).toContain("Auswahl duplizieren");
+});
