@@ -119,6 +119,9 @@ it("searches, filters, and sorts the currently evidence-approved palette", async
     { name: "Trans_Clear", value: "#fff", ldrawCode: "47" },
     { name: "Dark_Green", value: "#00451a", ldrawCode: "2" },
     { name: "Blue", value: "#0000ff", ldrawCode: "1" },
+    { name: "Bright_Red", value: "#ff0000", ldrawCode: "4" },
+    { name: "Dark_Blue", value: "#00008b", ldrawCode: "272" },
+    { name: "Light_Gray", value: "#d3d3d3", ldrawCode: "71" },
   ];
   const onChange = vi.fn();
   await act(async () => root.render(<EvidencedColorPicker palette={fullPalette} references={["unknown"]}
@@ -128,8 +131,30 @@ it("searches, filters, and sorts the currently evidence-approved palette", async
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "dark");
     search.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  expect(container.querySelectorAll(".mobile-color-option")).toHaveLength(1);
-  expect(container.querySelector(".mobile-color-option")?.textContent).toContain("Dark Green");
+  expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
+    .toEqual(["Dark Blue", "Dark Green"]);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "dunkelblau");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
+    .toEqual(["Dark Blue"]);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "hellgrau");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
+    .toEqual(["Light Gray"]);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "rot");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
+    .toEqual(["Bright Red"]);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "dark");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   const transparent = container.querySelector<HTMLButtonElement>('[data-testid="color-family-transparent"]')!;
   await act(async () => transparent.click());
   expect(container.textContent).toContain("Keine Farben für diese Suche und Filter.");
@@ -145,5 +170,5 @@ it("searches, filters, and sorts the currently evidence-approved palette", async
     sort.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
-    .toEqual(["Blue", "Dark Green", "Trans Clear"]);
+    .toEqual(["Blue", "Dark Green", "Bright Red", "Trans Clear", "Light Gray", "Dark Blue"]);
 });

@@ -447,14 +447,18 @@
 .rotation-selection-heading { margin: -2px 0 2px; }
 .rotation-selection-panel.is-positioned {
   position: fixed; z-index: 120; inset: auto; transform: none; margin: 0; box-sizing: border-box;
-  width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto;
+  width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); min-height: 0; overflow: hidden;
 }
 .rotation-selection-panel p { margin: 0; color: #748078; font-size: 9px; line-height: 1.5; }
 .rotation-selection-search input {
   box-sizing: border-box; width: 100%; min-height: 34px; padding: 6px 9px;
   border: 1px solid #dcded3; border-radius: 7px; background: #fffef9; color: #30463d; font-size: 11px;
 }
-.rotation-selection-list { display: flex; flex-direction: column; max-height: 200px; overflow-y: auto; }
+.rotation-selection-list {
+  display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; max-height: 200px;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
 .rotation-selection-item {
   display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 4px 2px;
   color: #536c5f; cursor: pointer; font-size: 10px;
@@ -590,7 +594,7 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
     border-color: #dcded3; background: #faf9f3; box-shadow: 0 6px 18px rgba(39,57,48,.18);
   }
   .rotation-selection-mobile .rotation-selection-panel.is-positioned {
-    left: auto; right: auto; bottom: auto; z-index: 120;
+    left: auto; right: auto; bottom: auto; z-index: 120; overflow: hidden;
   }
   .mobile-selection-label { flex: 0 1 auto; }
   @media (max-width: 360px) {

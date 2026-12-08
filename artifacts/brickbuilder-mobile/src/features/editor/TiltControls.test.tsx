@@ -7,6 +7,23 @@ import type { RotationAnchor } from "@/features/connections/rotation-anchors";
 
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement | undefined;
+const initialViewportWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+const initialViewportHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+const initialVisualViewport = Object.getOwnPropertyDescriptor(window, "visualViewport");
+function createVisualViewport(width: number, height: number, offsetLeft = 0, offsetTop = 0) {
+  const viewport = new EventTarget() as unknown as VisualViewport;
+  const setMetrics = (nextWidth: number, nextHeight: number, nextOffsetLeft: number, nextOffsetTop: number) => {
+    Object.defineProperties(viewport, {
+      width: { configurable: true, value: nextWidth },
+      height: { configurable: true, value: nextHeight },
+      offsetLeft: { configurable: true, value: nextOffsetLeft },
+      offsetTop: { configurable: true, value: nextOffsetTop },
+    });
+  };
+  setMetrics(width, height, offsetLeft, offsetTop);
+  Object.defineProperty(window, "visualViewport", { configurable: true, value: viewport });
+  return { viewport, setMetrics };
+}
 function setInputValue(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -27,6 +44,10 @@ function tap(element: HTMLInputElement, x = 10, y = 10) {
 afterEach(() => {
   if (root) act(() => root!.unmount());
   host?.remove(); root = undefined; host = undefined; vi.unstubAllGlobals(); vi.clearAllMocks();
+  if (initialViewportWidth) Object.defineProperty(window, "innerWidth", initialViewportWidth);
+  if (initialViewportHeight) Object.defineProperty(window, "innerHeight", initialViewportHeight);
+  if (initialVisualViewport) Object.defineProperty(window, "visualViewport", initialVisualViewport);
+  else Reflect.deleteProperty(window, "visualViewport");
 });
 
 it("shows only three whole-degree sliders for rotation and tilt", () => {
@@ -116,6 +137,178 @@ it("keeps the open rotation panel open if releasing the drag lands over its togg
   expect(left + 270).toBeLessThanOrEqual(312);
   expect(top).toBeGreaterThanOrEqual(8);
   expect(top + 208).toBeLessThanOrEqual(232);
+});
+
+it.each([
+  {
+    direction: "portrait to landscape",
+    startWidth: 320,
+    startHeight: 640,
+    endWidth: 700,
+    endHeight: 320,
+    pointerX: 300,
+    pointerY: 600,
+    expectedLeft: 42,
+    expectedTop: 104,
+  },
+  {
+    direction: "landscape to portrait",
+    startWidth: 700,
+    startHeight: 320,
+    endWidth: 320,
+    endHeight: 640,
+    pointerX: 650,
+    pointerY: 250,
+    expectedLeft: 42,
+    expectedTop: 104,
+  },
+])("keeps a dragged panel visible after rotating $direction", ({
+  startWidth, startHeight, endWidth, endHeight, pointerX, pointerY, expectedLeft, expectedTop,
+}) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: startWidth });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: startHeight });
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls open tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  const panel = host.querySelector<HTMLElement>(".tilt-panel")!;
+  vi.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+    x: 24, y: 20, left: 24, top: 20, right: 294, bottom: 228, width: 270, height: 208, toJSON: () => ({}),
+  });
+  const handle = host.querySelector<HTMLElement>('[data-testid="button-move-tilt-panel"]')!;
+  const dispatch = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerId: { value: 3 }, clientX: { value: x }, clientY: { value: y } });
+    target.dispatchEvent(event);
+  };
+  act(() => {
+    dispatch(handle, "pointerdown", 120, 100);
+    dispatch(window, "pointermove", pointerX, pointerY);
+    dispatch(window, "pointerup", pointerX, pointerY);
+  });
+
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: endWidth });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: endHeight });
+  act(() => window.dispatchEvent(new Event("resize")));
+
+  expect(Number.parseFloat(panel.style.left)).toBe(expectedLeft);
+  expect(Number.parseFloat(panel.style.top)).toBe(expectedTop);
+});
+
+it("keeps a dragged panel visible when the visual viewport resizes", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+  const { viewport, setMetrics } = createVisualViewport(390, 844);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls open tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  const panel = host.querySelector<HTMLElement>(".tilt-panel")!;
+  vi.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+    x: 24, y: 20, left: 24, top: 20, right: 294, bottom: 228, width: 270, height: 208, toJSON: () => ({}),
+  });
+  const handle = host.querySelector<HTMLElement>('[data-testid="button-move-tilt-panel"]')!;
+  const dispatch = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerId: { value: 4 }, clientX: { value: x }, clientY: { value: y } });
+    target.dispatchEvent(event);
+  };
+  act(() => {
+    dispatch(handle, "pointerdown", 120, 100);
+    dispatch(window, "pointermove", 700, 800);
+    dispatch(window, "pointerup", 700, 800);
+  });
+
+  setMetrics(320, 500, 0, 0);
+  act(() => viewport.dispatchEvent(new Event("resize")));
+
+  const left = Number.parseFloat(panel.style.left), top = Number.parseFloat(panel.style.top);
+  expect(left).toBe(42);
+  expect(top).toBe(284);
+  expect(left).toBeGreaterThanOrEqual(8);
+  expect(left + 270).toBeLessThanOrEqual(320 - 8);
+  expect(top).toBeGreaterThanOrEqual(8);
+  expect(top + 208).toBeLessThanOrEqual(500 - 8);
+});
+
+it("keeps a dragged panel visible when the visual viewport offset changes", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+  const { viewport, setMetrics } = createVisualViewport(390, 844);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls open tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  const panel = host.querySelector<HTMLElement>(".tilt-panel")!;
+  vi.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+    x: 24, y: 20, left: 24, top: 20, right: 294, bottom: 228, width: 270, height: 208, toJSON: () => ({}),
+  });
+  const handle = host.querySelector<HTMLElement>('[data-testid="button-move-tilt-panel"]')!;
+  const dispatch = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerId: { value: 5 }, clientX: { value: x }, clientY: { value: y } });
+    target.dispatchEvent(event);
+  };
+  act(() => {
+    dispatch(handle, "pointerdown", 120, 100);
+    dispatch(window, "pointermove", 700, 800);
+    dispatch(window, "pointerup", 700, 800);
+  });
+
+  setMetrics(330, 420, 12, 180);
+  act(() => viewport.dispatchEvent(new Event("scroll")));
+
+  const left = Number.parseFloat(panel.style.left), top = Number.parseFloat(panel.style.top);
+  expect(left).toBe(64);
+  expect(top).toBe(384);
+  expect(left).toBeGreaterThanOrEqual(12 + 8);
+  expect(left + 270).toBeLessThanOrEqual(12 + 330 - 8);
+  expect(top).toBeGreaterThanOrEqual(180 + 8);
+  expect(top + 208).toBeLessThanOrEqual(180 + 420 - 8);
+});
+
+it("reclamps a positioned panel when its content grows near the viewport edge", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 240 });
+  let observeResize: ResizeObserverCallback | undefined;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { observeResize = callback; }
+    observe() {}
+    disconnect() {}
+    unobserve() {}
+  });
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls open tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  const panel = host.querySelector<HTMLElement>(".tilt-panel")!;
+  let width = 200, height = 100;
+  vi.spyOn(panel, "getBoundingClientRect").mockImplementation(() => ({
+    x: 40, y: 40, left: 40, top: 40, right: 40 + width, bottom: 40 + height,
+    width, height, toJSON: () => ({}),
+  }));
+  const handle = host.querySelector<HTMLElement>('[data-testid="button-move-tilt-panel"]')!;
+  const dispatch = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerId: { value: 6 }, clientX: { value: x }, clientY: { value: y } });
+    target.dispatchEvent(event);
+  };
+  act(() => {
+    dispatch(handle, "pointerdown", 50, 50);
+    dispatch(window, "pointermove", 150, 150);
+    dispatch(window, "pointerup", 150, 150);
+  });
+  expect(panel.style.left).toBe("112px");
+  expect(panel.style.top).toBe("132px");
+
+  width = 260;
+  height = 180;
+  act(() => observeResize?.([], {} as ResizeObserver));
+
+  expect(panel.style.left).toBe("52px");
+  expect(panel.style.top).toBe("52px");
+  expect(Number.parseFloat(panel.style.left) + width).toBeLessThanOrEqual(320 - 8);
+  expect(Number.parseFloat(panel.style.top) + height).toBeLessThanOrEqual(240 - 8);
 });
 
 it("does not reposition or close the panel on a simple grip tap", () => {

@@ -37,9 +37,76 @@ it("uses the existing building-category names without treating every cone patter
 });
 
 it("matches touch-friendly dimension searches with or without spaces and multiplication signs", () => {
-  const dimensions = { ...data, parts: [["size", "Cone 1 x 1 Inverted", "20", "Plastic"]] };
+  const dimensions = {
+    ...data,
+    parts: [["size", "Cone 1 x 1 Inverted", "20", "Plastic"]],
+    part_mappings: [["size", "BL", "alternate-1x1", "True", "True"]],
+  };
   expect(searchCatalogPage(dimensions, "cone 1x1", "parts").total).toBe(1);
+  expect(searchCatalogPage(dimensions, "CONE 1 X 1", "parts").total).toBe(1);
   expect(searchCatalogPage(dimensions, "cone 1×1", "parts").total).toBe(1);
+  expect(searchCatalogPage(dimensions, "cone 1 x 1", "parts", 0, 40, "Schrägsteine").total).toBe(1);
+  expect(searchCatalogPage(dimensions, "cone 1x1", "parts", 0, 40, "Platten").total).toBe(0);
+  expect(searchCatalogPage(dimensions, "alternate-1x1", "parts", 0, 40, "Platten").total).toBe(0);
+});
+
+it("matches German aliases without changing catalog labels, category filters, or English search", () => {
+  const withAliases = {
+    ...data,
+    parts: [...data.parts, ["brick", "Brick 2 x 4", "20", "Plastic"], ["tile", "Tile 1 x 2", "20", "Plastic"]],
+    part_mappings: [...data.part_mappings, ["brick", "LD", "3001", "True", "True"], ["tile", "LD", "tile-1x2", "True", "True"]],
+  };
+  const german = searchCatalogPage(withAliases, "Stein 2×4", "parts", 0, 40, "Steine");
+  expect(german.total).toBe(1);
+  expect(german.results[0]).toMatchObject({ id: "brick", name: "Brick 2 x 4" });
+  expect(searchCatalogPage(withAliases, "BRICK 2x4", "parts", 0, 40, "Steine").results[0].id).toBe("brick");
+  expect(searchCatalogPage(withAliases, "Fliese 1×2", "parts").results[0]).toMatchObject({
+    id: "tile", name: "Tile 1 x 2",
+  });
+  expect(searchCatalogPage(withAliases, "Stein 2x4", "parts", 0, 40, "Platten").total).toBe(0);
+  expect(searchCatalogPage(data, "Schrägsteine", "parts", 0, 40, "Schrägsteine").total).toBe(85);
+});
+
+it("matches common German color names while preserving English search and catalog order", () => {
+  const colors: CatalogData = {
+    ...data,
+    colors: [
+      ["red", "Bright Red", "c91a09", "False", "", "", "", ""],
+      ["blue", "Dark Blue", "0d69ab", "False", "", "", "", ""],
+      ["gray", "Light Gray", "9ba19d", "False", "", "", "", ""],
+      ["green", "Bright Green", "4b9f4a", "False", "", "", "", ""],
+    ],
+    color_mappings: [
+      ["red", "LD", "4", "[]", "True", "True"],
+      ["red", "BL", "5", '["Catalog Crimson"]', "True", "True"],
+      ["red", "BL", "6", '["Unverified Scarlet"]', "False", "True"],
+      ["blue", "LD", "272", "[]", "True", "True"],
+      ["blue", "BL", "7", '["Catalog Azure"]', "True", "True"],
+      ["gray", "LD", "71", "[]", "True", "True"],
+      ["gray", "BL", "8", '["Catalog Slate"]', "True", "True"],
+      ["green", "LD", "2", '["Lime"]', "True", "True"],
+    ],
+  };
+
+  const german = searchCatalogPage(colors, "rot", "colors");
+  expect(german.results.map(color => color.name)).toEqual(["Bright Red"]);
+  expect(searchCatalogPage(colors, "dunkelblau", "colors").results[0]).toMatchObject({
+    id: "blue", name: "Dark Blue",
+  });
+  expect(searchCatalogPage(colors, "hellgrau", "colors").results[0]).toMatchObject({
+    id: "gray", name: "Light Gray",
+  });
+  expect(searchCatalogPage(colors, "green", "colors").results[0]).toMatchObject({
+    id: "green", name: "Bright Green",
+  });
+  expect(searchCatalogPage(colors, "catalog azure", "colors").results[0])
+    .toMatchObject({ id: "blue", name: "Dark Blue" });
+  expect(searchCatalogPage(colors, "catalog", "colors").results.map(color => [color.id, color.name]))
+    .toEqual([["red", "Bright Red"], ["blue", "Dark Blue"], ["gray", "Light Gray"]]);
+  expect(searchCatalogPage(colors, "scarlet", "colors").total).toBe(0);
+  expect(searchCatalogPage(colors, "lime", "colors").total).toBe(0);
+  expect(searchCatalogPage(colors, "blau", "colors").results.map(color => color.id)).toEqual(["blue"]);
+  expect(searchCatalogPage(colors, "grau", "colors").results.map(color => color.id)).toEqual(["gray"]);
 });
 
 it("filters unbuildable identities before building pagination without changing the metadata inspector", () => {

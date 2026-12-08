@@ -315,6 +315,126 @@ it("animates a newly loaded model and restores it before the first canvas gestur
   expect(record.currentMatrix[7]).toBe(instance.matrix[7]);
 });
 
+it("stops an active drop when animation suppression is enabled and animates later regular loads", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const firstModel = engineFixture(21, 3);
+  const props = {
+    projectId: "toggle-assembly-animation", bricks: [], imported: firstModel, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBe(21));
+  });
+  const firstInstance = firstModel.instances[0];
+  const firstRecord = observed.scene!.records.get(firstInstance.id)!;
+  expect(firstRecord.currentMatrix[7]).toBeLessThan(firstInstance.matrix[7] - 100_000);
+
+  act(() => root.render(<BuilderCanvas {...props} suppressModelLoadAnimation />));
+  for (const instance of firstModel.instances) {
+    expect(observed.scene!.records.get(instance.id)!.currentMatrix).toEqual(instance.matrix);
+  }
+  flushFrame();
+  for (const instance of firstModel.instances) {
+    expect(observed.scene!.records.get(instance.id)!.currentMatrix).toEqual(instance.matrix);
+  }
+
+  const nextModel = engineFixture(22, 3);
+  act(() => root.render(<BuilderCanvas {...props} suppressModelLoadAnimation={false} imported={nextModel} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBe(22));
+  });
+  const nextInstance = nextModel.instances[0];
+  const nextRecord = observed.scene!.records.get(nextInstance.id)!;
+  expect(nextRecord.currentMatrix[7]).toBeLessThan(nextInstance.matrix[7] - 100_000);
+  flushFrame();
+  expect(nextRecord.currentMatrix[7]).toBeLessThan(nextInstance.matrix[7]);
+});
+
+it("cancels an active model drop when the canvas unmounts", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const model = engineFixture(21, 3);
+  const props = {
+    projectId: "unmount-active-assembly-drop", bricks: [], imported: model, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  const translatePart = vi.spyOn(softwareRendering, "previewSoftwareTranslation");
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBe(21));
+  });
+  expect(translatePart).toHaveBeenCalled();
+  const firstInstance = model.instances[0];
+  expect(observed.scene!.records.get(firstInstance.id)!.currentMatrix[7]).toBeLessThan(firstInstance.matrix[7] - 100_000);
+
+  const [animationFrame, animationCallback] = [...frames.entries()].at(-1)!;
+  expect(frames.has(animationFrame)).toBe(true);
+  act(() => root.render(null));
+  expect(frames.has(animationFrame)).toBe(false);
+
+  const transformsAfterUnmount = translatePart.mock.calls.length;
+  animationCallback(performance.now() + 1000);
+  expect(translatePart).toHaveBeenCalledTimes(transformsAfterUnmount);
+});
+
+it("keeps imported models stationary during instruction-preview loads and refreshes", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  const firstModel = engineFixture(21, 3);
+  const props = {
+    projectId: "stationary-instruction-preview", bricks: [], imported: firstModel, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    muteModelLoadSound: true, suppressModelLoadAnimation: true,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBe(21));
+  });
+  for (const instance of firstModel.instances) {
+    expect(observed.scene!.records.get(instance.id)!.currentMatrix).toEqual(instance.matrix);
+  }
+
+  const refreshedModel = engineFixture(22, 3);
+  act(() => root.render(<BuilderCanvas {...props} imported={refreshedModel} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBe(22));
+  });
+  for (const instance of refreshedModel.instances) {
+    expect(observed.scene!.records.get(instance.id)!.currentMatrix).toEqual(instance.matrix);
+  }
+});
+
 it("skips loading animation for models with 20 parts and plays the placement sound", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,

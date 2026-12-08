@@ -4,6 +4,7 @@ import { builderDatabase } from "@/storage/database";
 import catalog from "./catalog.json";
 import type { PackageManifest, PackagePayload, LibraryPart } from "./types";
 import { mappingEvidenceSchema } from "./mapping-schema";
+import { matchesPartSearchText } from "./search-normalize";
 
 export const PART_PACKAGES = catalog as PackageManifest[];
 const safePath = z.string().regex(/^(parts|p)\/[a-z0-9_/-]+\.dat$/);
@@ -153,13 +154,10 @@ export async function listInstalledPackages() {
 
 export async function searchLocalParts(query = "", category = ""): Promise<LibraryPart[]> {
   // No network path here: installed catalogue remains available offline.
-  const normalize = (text: string) => text.toLocaleLowerCase("de")
-    .replaceAll("×", "x").replace(/(\d+)\s*x\s*(\d+)/g, "$1x$2");
-  const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
   const parts = await builderDatabase.libraryParts.toArray();
   return parts.filter(part => {
-    const text = normalize(`${part.name} ${part.ldrawId} ${part.category} ${part.keywords.join(" ")}`);
-    return (!category || part.category === category) && terms.every(term => text.includes(term));
+    const text = `${part.name} ${part.ldrawId} ${part.category} ${part.keywords.join(" ")}`;
+    return (!category || part.category === category) && matchesPartSearchText(query, text);
   }).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
 }
 

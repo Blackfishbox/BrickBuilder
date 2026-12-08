@@ -33,6 +33,8 @@ it("initializes 371 additional physical roots offline, compiles every root and p
   expect(fetcher).toHaveBeenCalledTimes(PART_PACKAGES.length);
   const parts = await searchLocalParts();
   expect(parts).toHaveLength(383);
+  expect(await searchLocalParts("Brick 2 x 2"))
+    .toContainEqual(expect.objectContaining({ ldrawId: "3003" }));
   expect(new Set(parts.map(part => part.ldrawId)).size).toBe(383);
   const additions = parts.filter(part => part.packageId.startsWith("ldraw-default-"));
   const updateParts = parts.filter(part => part.packageId.startsWith("ldraw-update-2026-11-"));

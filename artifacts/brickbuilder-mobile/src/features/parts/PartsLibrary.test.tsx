@@ -3,14 +3,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { builderDatabase } from "@/storage/database";
 import PartsLibrary from "./PartsLibrary";
-import { readRecentParts } from "./recent-parts";
+import { readRecentParts, readRecentSearchEntries, readRecentSearches } from "./recent-parts";
 import { readFavoriteParts } from "./favorite-parts";
 
 vi.mock("../catalog/CatalogPanel", () => ({ default: () => null }));
-vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+});
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -117,6 +119,144 @@ it("lets the user choose a quantity and place that many local parts", async () =
     await act(async () => button.click());
     expect(place).toHaveBeenCalledWith(expect.objectContaining({ ldrawId: "3001" }), 6);
     expect(readRecentParts()[0].ldrawId).toBe("3001");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("reruns, removes, and clears saved searches from the parts library", async () => {
+  await builderDatabase.open();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    new Response(readFileSync(resolve("public", url.replace(/^.*?parts\//, "parts/")))),
+  ));
+  localStorage.setItem("brickbuilder-language", "en");
+  localStorage.setItem("brickbuilder-recent-searches", JSON.stringify(["3001", "Brick 2 x 4"]));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelector('[data-testid="button-repeat-search"]')).not.toBeNull();
+    }, { timeout: 15_000 });
+
+    const searchInput = host.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-category-Fliesen"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-repeat-search"]')!.click());
+    expect(searchInput.value).toBe("3001");
+    expect(host.querySelector<HTMLButtonElement>('[data-testid="button-category-all"]')?.getAttribute("aria-pressed")).toBe("true");
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 220)); });
+      expect(host.querySelector('[data-testid="part-entry-3001"]')).not.toBeNull();
+    }, { timeout: 5_000 });
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove recent search 3001"]')!.click());
+    expect(host.querySelector('[aria-label="Search again for 3001"]')).toBeNull();
+    expect(host.querySelectorAll('[data-testid="button-repeat-search"]')).toHaveLength(1);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-clear-recent-searches"]')!.click());
+    expect(host.querySelector('[data-testid="recent-searches"]')).toBeNull();
+    expect(readRecentSearches()).toEqual([]);
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+      expect(readRecentSearches()).toEqual(["3001"]);
+    }, { timeout: 5_000 });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("stores the selected category with a recent search and restores it when repeated", async () => {
+  await builderDatabase.open();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    new Response(readFileSync(resolve("public", url.replace(/^.*?parts\//, "parts/")))),
+  ));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelector('[data-testid="input-search-library"]')).not.toBeNull();
+    }, { timeout: 15_000 });
+
+    const searchInput = host.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="button-category-Fliesen"]')!.click();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+      expect(readRecentSearchEntries()).toEqual([{ query: "3001", category: "Fliesen" }]);
+    }, { timeout: 5_000 });
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-category-Tiere"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-repeat-search"]')!.click());
+    expect(searchInput.value).toBe("3001");
+    expect(host.querySelector<HTMLButtonElement>('[data-testid="button-category-Fliesen"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector<HTMLButtonElement>('[data-testid="button-category-Tiere"]')?.getAttribute("aria-pressed")).toBe("false");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("pins recurring searches through new history, and lets users unpin or remove them", async () => {
+  await builderDatabase.open();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    new Response(readFileSync(resolve("public", url.replace(/^.*?parts\//, "parts/")))),
+  ));
+  localStorage.setItem("brickbuilder-language", "en");
+  localStorage.setItem("brickbuilder-recent-searches", JSON.stringify(["Brick 2 x 4"]));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelector('[data-testid="button-pin-search"]')).not.toBeNull();
+    }, { timeout: 15_000 });
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Pin search Brick 2 x 4"]')!.click());
+    expect(host.querySelector('[aria-label="Unpin search Brick 2 x 4"]')).not.toBeNull();
+    expect(readRecentSearches()).toEqual([]);
+
+    const searchInput = host.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+      expect(readRecentSearches()).toEqual(["3001"]);
+    }, { timeout: 5_000 });
+    expect(host.querySelector('[aria-label="Unpin search Brick 2 x 4"]')).not.toBeNull();
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Unpin search Brick 2 x 4"]')!.click());
+    expect(host.querySelector('[aria-label="Pin search Brick 2 x 4"]')).not.toBeNull();
+    expect(readRecentSearches()[0]).toBe("Brick 2 x 4");
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-pin-search"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-clear-recent-searches"]')!.click());
+    expect(readRecentSearches()).toEqual([]);
+    expect(host.querySelector('[aria-label="Unpin search Brick 2 x 4"]')).not.toBeNull();
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove pinned search Brick 2 x 4"]')!.click());
+    expect(host.querySelector('[data-testid="recent-searches"]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     host.remove();

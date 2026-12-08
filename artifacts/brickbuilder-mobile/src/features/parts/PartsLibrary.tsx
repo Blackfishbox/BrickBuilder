@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CloudOff, Download, ExternalLink, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Check, CloudOff, Download, ExternalLink, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react';
 import { PART_PACKAGES, ensureBundledPackages, installPackage, listInstalledPackages, searchLocalParts } from './library';
 import type { InstalledPackage, LibraryPart } from './types';
 import './parts-library.css';
@@ -8,7 +8,7 @@ import PartThumbnail from "./PartThumbnail";
 import CatalogPartSearch from "./CatalogPartSearch";
 import PartPlacementControl from "./PartPlacementControl";
 import InventoryThumbnail from "../inventory/InventoryThumbnail";
-import { readRecentParts, rememberRecentPart } from "./recent-parts";
+import { clearRecentSearches, pinRecentSearch, readPinnedSearchEntries, readRecentParts, readRecentSearchEntries, rememberRecentPart, rememberRecentSearch, removePinnedSearch, removeRecentSearch, unpinRecentSearch } from "./recent-parts";
 import { addFavoritePart, readFavoriteParts, removeFavoritePart } from "./favorite-parts";
 import FavoritePartButton from "./FavoritePartButton";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -65,6 +65,8 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
   const [searchNonce, setSearchNonce] = useState(0);
   const [installedIds, setInstalledIds] = useState<ReadonlySet<string>>(new Set());
   const [recentParts, setRecentParts] = useState(readRecentParts);
+  const [recentSearches, setRecentSearches] = useState(readRecentSearchEntries);
+  const [pinnedSearches, setPinnedSearches] = useState(readPinnedSearchEntries);
   const [favoriteParts, setFavoriteParts] = useState(readFavoriteParts);
   const [selectionPending, setSelectionPending] = useState(false);
   const [localSelectionError, setLocalSelectionError] = useState("");
@@ -147,6 +149,24 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
     }, 160);
     return () => { active = false; window.clearTimeout(timer); };
   }, [query, category, searchNonce, installed, t]);
+
+  useEffect(() => {
+    if (!query.trim()) return;
+    const timer = window.setTimeout(() => {
+      rememberRecentSearch(query, category);
+      if (mountedRef.current) {
+        setRecentSearches(readRecentSearchEntries());
+        setPinnedSearches(readPinnedSearchEntries());
+      }
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [query, category]);
+
+  const rerunSearch = (savedSearch: { query: string; category: string }) => {
+    setCategory(savedSearch.category);
+    setQuery(savedSearch.query);
+    setSearchNonce(value => value + 1);
+  };
 
   const install = async (id: string) => {
     const signal = controllerRef.current?.signal;
@@ -344,6 +364,53 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
           ))}
         </div>
       </div>
+
+      {(pinnedSearches.length > 0 || recentSearches.length > 0) && <section className="plib-recent-searches" aria-labelledby="plib-recent-searches-title" data-testid="recent-searches">
+        <div className="plib-recent-searches-head">
+          <h4 id="plib-recent-searches-title">{t("parts.recentSearches")}</h4>
+          {recentSearches.length > 0 && <button type="button" className="plib-clear-searches" onClick={() => {
+            clearRecentSearches();
+            setRecentSearches([]);
+          }} data-testid="button-clear-recent-searches">{t("parts.clearRecentSearches")}</button>}
+        </div>
+        <ul className="plib-recent-search-list">
+          {[...pinnedSearches.map(search => ({ ...search, pinned: true })), ...recentSearches.map(search => ({ ...search, pinned: false }))].map(({ query: savedQuery, category: savedCategory, pinned }) => <li key={savedQuery} data-pinned={pinned || undefined}>
+            <button type="button" className="plib-repeat-search" onClick={() => rerunSearch({ query: savedQuery, category: savedCategory })}
+              aria-label={t("parts.repeatSearch", { query: savedQuery })} data-testid="button-repeat-search">
+              <Search size={14} /><span>{savedQuery}</span>
+            </button>
+            <button type="button" className={`plib-pin-search${pinned ? " is-pinned" : ""}`}
+              onClick={() => {
+                if (pinned) {
+                  unpinRecentSearch(savedQuery);
+                  setPinnedSearches(readPinnedSearchEntries());
+                  setRecentSearches(readRecentSearchEntries());
+                } else {
+                  pinRecentSearch(savedQuery, savedCategory);
+                  setPinnedSearches(readPinnedSearchEntries());
+                  setRecentSearches(readRecentSearchEntries());
+                }
+              }}
+              aria-label={t(pinned ? "parts.unpinSearch" : "parts.pinSearch", { query: savedQuery })}
+              aria-pressed={pinned} data-testid={pinned ? "button-unpin-search" : "button-pin-search"}>
+              <Bookmark size={15} />
+            </button>
+            <button type="button" className="plib-remove-search" onClick={() => {
+              if (pinned) {
+                removePinnedSearch(savedQuery);
+                setPinnedSearches(readPinnedSearchEntries());
+              } else {
+                removeRecentSearch(savedQuery);
+                setRecentSearches(readRecentSearchEntries());
+              }
+            }}
+              aria-label={t(pinned ? "parts.removePinnedSearch" : "parts.removeRecentSearch", { query: savedQuery })}
+              data-testid={pinned ? "button-remove-pinned-search" : "button-remove-recent-search"}>
+              <X size={14} />
+            </button>
+          </li>)}
+        </ul>
+      </section>}
 
       <p className="plib-catalog-note">{t('parts.localInstalled')}</p>
       <div className="plib-results" aria-live="polite" aria-busy={results === null}>

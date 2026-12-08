@@ -18,6 +18,21 @@
 .plib-recent-part > span:last-child { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plib-recent-part .plib-thumbnail { width: 46px; height: 31px; flex-basis: 31px; border: 0; background: transparent; }
 .plib-recent-part .plib-thumbnail img { width: 46px; height: 31px; }
+.plib-recent-searches { min-width: 0; }
+.plib-recent-searches-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.plib-recent-searches h4 { margin: 0; font-size: 11px; color: hsl(var(--muted-foreground)); }
+.plib-clear-searches { min-height: 32px; padding: 0 6px; border: 0; background: transparent; color: hsl(var(--muted-foreground)); cursor: pointer; font-size: 10px; text-decoration: underline; }
+.plib-recent-search-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.plib-recent-search-list > li { display: flex; align-items: center; min-width: 0; max-width: 100%; border: 1px solid hsl(var(--border)); border-radius: 999px; background: hsl(var(--card)); }
+.plib-repeat-search, .plib-pin-search, .plib-remove-search { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; border: 0; background: transparent; color: hsl(var(--foreground)); cursor: pointer; }
+.plib-repeat-search { min-width: 0; gap: 5px; padding: 0 5px 0 10px; }
+.plib-repeat-search span { overflow: hidden; max-width: 200px; text-overflow: ellipsis; white-space: nowrap; }
+.plib-pin-search, .plib-remove-search { width: 36px; flex: 0 0 36px; color: hsl(var(--muted-foreground)); }
+.plib-pin-search.is-pinned { color: hsl(var(--primary)); }
+.plib-pin-search.is-pinned svg { fill: currentColor; }
+.plib-remove-search { width: 36px; flex: 0 0 36px; border-radius: 0 999px 999px 0; color: hsl(var(--muted-foreground)); }
+.plib-repeat-search:hover, .plib-pin-search:hover, .plib-remove-search:hover { color: hsl(var(--primary)); }
+.plib-repeat-search:focus-visible, .plib-pin-search:focus-visible, .plib-remove-search:focus-visible, .plib-clear-searches:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; border-radius: 999px; }
 .plib-favorites { min-width: 0; }
 .plib-favorites h4 { margin: 0 0 4px; font-size: 11px; color: hsl(var(--muted-foreground)); }
 .plib-favorite-list { display: flex; gap: 6px; overflow-x: auto; list-style: none; margin: 0; padding: 1px 1px 5px; scrollbar-width: thin; }

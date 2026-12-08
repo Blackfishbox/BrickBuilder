@@ -24,7 +24,9 @@ it("constrains long-name layout and disables horizontal panel scrolling", () => 
   expect(css).toMatch(/\.submodel-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
   expect(css).toMatch(/\.submodel-text strong\s*\{[^}]*text-overflow:\s*ellipsis/s);
   expect(css).toMatch(/\.submodel-preview\s*\{[^}]*background:\s*var\(--floating-action-bg\)/s);
-  expect(css).toMatch(/\.submodel-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto/s);
+  expect(css).toMatch(/\.submodel-body\s*\{[^}]*min-height:\s*0;[^}]*overflow:\s*hidden/s);
+  expect(css).toMatch(/\.submodel-fixed-header\s*\{[^}]*flex:\s*0 0 auto/s);
+  expect(css).toMatch(/\.submodel-list-scroll\s*\{[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto/s);
   expect(css).toMatch(/\.submodel-heading\.draggable-panel-heading\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+44px\s+44px/s);
   expect(css).toMatch(/@media \(orientation: landscape\)[\s\S]*max-height:\s*min\(520px,\s*calc\(100dvh - 80px/);
 });
@@ -81,16 +83,21 @@ it("hides checked groups together, toggles individually, and distinguishes place
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodel-isolate-b"]')!.click());
     expect(onIsolate).toHaveBeenLastCalledWith("b");
     const heading = container.querySelector(".submodel-heading")!;
-    const body = container.querySelector<HTMLElement>(".submodel-body")!;
+    const body = container.querySelector<HTMLElement>(".submodel-list-scroll")!;
+    const fixedHeader = container.querySelector<HTMLElement>('[data-testid="submodel-fixed-header"]')!;
     const close = container.querySelector<HTMLButtonElement>('[data-testid="button-close-submodels"]')!;
     const drag = container.querySelector('[data-testid="button-move-submodel-panel"]')!;
+    const showAll = container.querySelector('[data-testid="button-submodels-show-all"]')!;
     expect(heading.contains(close)).toBe(true);
     expect(heading.contains(drag)).toBe(true);
+    expect(fixedHeader.contains(showAll)).toBe(true);
+    expect(body.contains(showAll)).toBe(false);
     expect(body.contains(close)).toBe(false);
     expect(body.contains(drag)).toBe(false);
     await act(async () => { body.scrollTop = 1000; body.dispatchEvent(new Event("scroll")); });
     expect(heading.contains(close)).toBe(true);
     expect(heading.contains(drag)).toBe(true);
+    expect(fixedHeader.contains(showAll)).toBe(true);
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });
 

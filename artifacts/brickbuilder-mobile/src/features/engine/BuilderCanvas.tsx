@@ -114,6 +114,8 @@ interface BuilderCanvasProps {
   viewRotation?: readonly [number, number, number];
   /** Suppresses model-load audio and autoplay prompts in presentation-only canvases. */
   muteModelLoadSound?: boolean;
+  /** Keeps imported models stationary in presentation-only canvases. */
+  suppressModelLoadAnimation?: boolean;
   viewCamera?: InstructionCamera;
   viewStepId?: string;
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
@@ -572,6 +574,7 @@ export function BuilderCanvas({
   emptyDoubleTapZoomEnabled = true,
   darkMode = false,
   muteModelLoadSound = false,
+  suppressModelLoadAnimation = false,
   viewRotation,
   viewCamera,
   viewStepId,
@@ -659,6 +662,11 @@ export function BuilderCanvas({
       window.removeEventListener(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT, clearPrompt);
     };
   }, [muteModelLoadSound]);
+  useEffect(() => {
+    if (!suppressModelLoadAnimation) return;
+    assemblyAnimationRef.current?.();
+    assemblyAnimationRef.current = null;
+  }, [suppressModelLoadAnimation]);
   useEffect(() => {
     previousPartTapRef.current = null;
     const pending = pendingTapActionRef.current;
@@ -805,6 +813,7 @@ export function BuilderCanvas({
   const propsRef = useRef({
     darkMode,
     muteModelLoadSound,
+    suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
     viewCamera, onViewCameraChange,
@@ -940,6 +949,7 @@ export function BuilderCanvas({
   propsRef.current = {
     darkMode,
     muteModelLoadSound,
+    suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
     viewCamera, onViewCameraChange,
@@ -1703,7 +1713,7 @@ export function BuilderCanvas({
       refreshConnections();
       setSceneStatus(null);
       invalidatorRef.current?.();
-      if (!sameModel && !reduceMotion && imported.instances.length > 20) {
+      if (!sameModel && !reduceMotion && !propsRef.current.suppressModelLoadAnimation && imported.instances.length > 20) {
         const index = root ? instanceIndex(root) : undefined;
         const animationParts: AssemblyAnimationPart[] = [];
         for (const instance of imported.instances) {

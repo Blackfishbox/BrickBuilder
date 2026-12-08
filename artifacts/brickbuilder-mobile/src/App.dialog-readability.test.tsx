@@ -776,8 +776,8 @@ it("guides first-time users through searching, connecting bricks, and creating i
 
   editor.toolMode = "build";
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
-  expect(documentRef.activeElement?.textContent).toContain("Find the 2×2 brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find Brick 2 x 2");
+  expect(documentRef.activeElement?.textContent).toContain("Find Brick 2 x 2");
   expect(container.querySelector('[data-testid="mobile-button-parts"]')?.getAttribute("data-tour-target")).toBe("true");
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-pause"]')!.click());
@@ -785,13 +785,13 @@ it("guides first-time users through searching, connecting bricks, and creating i
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const help = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   await act(async () => help.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find Brick 2 x 2");
 
   editor.selectLibraryPart = vi.fn().mockResolvedValue(true);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-parts"]')!.click());
   const partsDrawer = container.querySelector<HTMLElement>('[data-testid="drawer-parts"]')!;
   const partsTour = partsDrawer.querySelector<HTMLElement>('[data-testid="getting-started-tour"]')!;
-  expect(partsTour.textContent).toContain("Find the 2×2 brick");
+  expect(partsTour.textContent).toContain("Find Brick 2 x 2");
   expect(partsDrawer.querySelector('[data-testid="mobile-button-parts"]')).toBeNull();
   expect(partsTour.compareDocumentPosition(
     partsDrawer.querySelector('[data-testid="tab-ldraw"]')!,
@@ -799,10 +799,10 @@ it("guides first-time users through searching, connecting bricks, and creating i
   const search = container.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
   expect(search.getAttribute("data-tour-target")).toBe("true");
   await act(async () => {
-    search.value = "3003";
+    search.value = "Brick 2 x 2";
     search.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  expect(search.value).toBe("3003");
+  expect(search.value).toBe("Brick 2 x 2");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first brick");
   expect(container.querySelector('[data-testid="mobile-button-build"]')?.getAttribute("data-tour-target")).toBeNull();
@@ -894,7 +894,30 @@ it("keeps first-run tour buttons visible after the blank build project autosaves
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
 
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find Brick 2 x 2");
+});
+
+it.each([
+  ["en", "Find Brick 2 x 2"],
+  ["de", "Brick 2 x 2 suchen"],
+] as const)("uses Brick 2 x 2 in the welcome, guide, and selection step in %s", async (language, partStepTitle) => {
+  const container = await mount("light", false, language, { firstVisit: true });
+  const welcome = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  expect(welcome.textContent).toContain("Brick 2 x 2");
+  expect(welcome.textContent).not.toContain("3003");
+
+  await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-not-now"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
+  const guide = documentRef.body.querySelector<HTMLElement>('[data-testid="getting-started-guide-entry"]')!;
+  expect(guide.textContent).toContain("Brick 2 x 2");
+  expect(guide.textContent).not.toContain("3003");
+
+  editor.toolMode = "build";
+  await act(async () => guide.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
+  const tour = container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]')!;
+  expect(tour.textContent).toContain(partStepTitle);
+  expect(tour.textContent).toContain("Brick 2 x 2");
+  expect(tour.textContent).not.toContain("3003");
 });
 
 it("lets first-time users change language from the welcome and active tour controls", async () => {
@@ -911,7 +934,7 @@ it("lets first-time users change language from the welcome and active tour contr
 
   await act(async () => documentRef.body.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-language-de"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("2×2-Stein suchen");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Brick 2 x 2 suchen");
 });
 
 it("lets a first-time user dismiss the welcome and skip a restarted tour", async () => {
@@ -926,7 +949,7 @@ it("lets a first-time user dismiss the welcome and skip a restarted tour", async
   await act(async () => help.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="language-option-en"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the 2×2 brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find Brick 2 x 2");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-skip"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
   expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
@@ -1860,6 +1883,52 @@ it("keeps all three mobile panels open on a grip tap and moves them only after d
     expect(panel.classList.contains("is-positioned")).toBe(true);
     expect(Number.parseFloat(panel.style.left)).toBeGreaterThan(8);
   }
+});
+
+it("keeps the multi-selection list scrollable and selectable after dragging its mobile panel", async () => {
+  const container = await mount("light", true);
+  const menu = container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')!;
+  await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  const panel = documentRef.body.querySelector<HTMLElement>(".rotation-selection-panel.draggable-panel-portal")!;
+  const grip = panel.querySelector<HTMLElement>('[data-testid="button-move-group-panel-mobile"]')!;
+  const list = panel.querySelector<HTMLElement>(".rotation-selection-list")!;
+  const checkbox = list.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  const pointer = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      pointerId: { value: 8 }, pointerType: { value: "touch" }, clientX: { value: x }, clientY: { value: y },
+    });
+    target.dispatchEvent(event);
+  };
+
+  await act(async () => {
+    pointer(grip, "pointerdown", 80, 80);
+    pointer(window, "pointermove", 112, 118);
+    pointer(window, "pointerup", 112, 118);
+  });
+  const movedPosition = { left: panel.style.left, top: panel.style.top };
+  expect(panel.classList.contains("is-positioned")).toBe(true);
+
+  await act(async () => {
+    pointer(list, "pointerdown", 90, 130);
+    pointer(window, "pointermove", 90, 90);
+    pointer(window, "pointerup", 90, 90);
+    list.scrollTop = 48;
+    list.dispatchEvent(new Event("scroll", { bubbles: true }));
+    checkbox.click();
+  });
+
+  expect(list.scrollTop).toBe(48);
+  expect(panel.style.left).toBe(movedPosition.left);
+  expect(panel.style.top).toBe(movedPosition.top);
+  expect(checkbox.checked).toBe(true);
+  expect(cssRule(editorCss, ".rotation-selection-list")).toMatchObject({
+    "overflow-y": "auto",
+    "overscroll-behavior-y": "contain",
+    "touch-action": "pan-y",
+    "-webkit-overflow-scrolling": "touch",
+  });
+  expect(cssRule(editorCss, ".rotation-selection-panel.is-positioned").overflow).toBe("hidden");
 });
 
 function openProjectMenu(container: HTMLElement) {

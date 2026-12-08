@@ -255,6 +255,11 @@
   background: radial-gradient(ellipse at 50% 45%, rgba(43, 67, 59, .42), transparent 62%), hsl(var(--background));
   border-color: hsl(var(--border));
 }
+.dark .ins-shell .ins-auto-progress {
+  background: hsl(var(--muted));
+  border-color: hsl(var(--border));
+  color: hsl(var(--foreground));
+}
 .dark .ins-shell :is(.ins-head-title strong, .ins-empty strong, .ins-stepper,
   .ins-card, .ins-parts-box, .ins-callout, .ins-list b,
   .ins-field, .ins-jump, .sle-head strong, .sle-itemhead b, .sle-field,

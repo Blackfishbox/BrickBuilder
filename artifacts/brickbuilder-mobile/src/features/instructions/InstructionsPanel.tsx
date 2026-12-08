@@ -21,6 +21,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
 import { usePremium } from "../premium/usePremium";
 import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
+import { matchesPartSearchText } from "@/features/parts/search-normalize";
 
 interface Props {
   document: BuilderDocument;
@@ -35,7 +36,7 @@ interface Props {
   tourNode?: ReactNode;
 }
 
-interface PartInfo { id: string; label: string; color: string }
+interface PartInfo { id: string; label: string; color: string; searchText?: string }
 
 const PAGE = 60;
 const noop = () => undefined;
@@ -124,7 +125,10 @@ export default function InstructionsPanel({
       const builtin = b.type === "brick-2x4" ? "brick.classic" : b.type === "brick-2x2" ? "brick.square" : b.type === "brick-1x2" ? "brick.narrow" : undefined;
       map.set(b.id, { id: b.id, label: builtin ? t(builtin) : BRICK_DEFINITIONS[b.type]?.label ?? b.type, color: b.color });
     }
-    for (const p of document.imported?.instances ?? []) map.set(p.id, { id: p.id, label: p.part.name ?? p.reference, color: p.color?.hex ?? "#c8c3b4" });
+    for (const p of document.imported?.instances ?? []) map.set(p.id, {
+      id: p.id, label: p.part.name ?? p.reference, color: p.color?.hex ?? "#c8c3b4",
+      searchText: `${p.part.ldrawId} ${p.reference}`,
+    });
     return map;
   }, [document, t]);
   const stepOf = useMemo(() => {
@@ -144,8 +148,12 @@ export default function InstructionsPanel({
 
   const listed = useMemo(() => {
     const source = scope === "step" ? step.partIds : [...parts.keys()];
-    const q = query.trim().toLowerCase();
-    return q ? source.filter(id => (parts.get(id)?.label ?? id).toLowerCase().includes(q) || id.toLowerCase().includes(q)) : source;
+    return query.trim()
+      ? source.filter(id => {
+        const part = parts.get(id);
+        return matchesPartSearchText(query, `${part?.label ?? ""} ${id} ${part?.searchText ?? ""}`);
+      })
+      : source;
   }, [scope, step, parts, query]);
 
   const commit = (steps: InstructionStep[]) => onChange({ ...plan, edited: true, steps });
@@ -423,6 +431,7 @@ export default function InstructionsPanel({
             <BuilderCanvas
               showConstructionControls={false}
               muteModelLoadSound
+              suppressModelLoadAnimation
               darkMode={darkMode}
               viewRotation={step.rotation}
               viewStepId={step.id}
@@ -494,6 +503,7 @@ export default function InstructionsPanel({
             {showAutoConfirm && (
               <div className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
                 <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
+                <p>{t("instruction.autoGenerateReliability")}</p>
                 <div>
                   <button className="ins-ghost" onClick={() => setShowAutoConfirm(false)} data-testid="button-instructions-auto-cancel">{t("inventory.cancel")}</button>
                   <button className="ins-primary" onClick={() => void generateSteps()} data-testid="button-instructions-auto-confirm"

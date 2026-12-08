@@ -12,7 +12,9 @@
 .submodel-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .submodel-heading .panel-drag-handle { box-sizing: border-box; width: 44px; height: 44px; }
 .submodel-close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); cursor: pointer; }
-.submodel-body { display: grid; gap: 8px; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-gutter: stable; }
+.submodel-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+.submodel-fixed-header { display: grid; flex: 0 0 auto; gap: 8px; }
+.submodel-list-scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-gutter: stable; }
 .submodel-panel { position: absolute; }
 .submodel-panel.is-positioned, .submodel-panel.draggable-panel-portal { position: fixed; }
 .submodel-panel.draggable-panel-portal { width: min(330px, calc(100vw - 16px)); overflow-x: hidden; overflow-y: hidden; }

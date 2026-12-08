@@ -13,6 +13,7 @@ vi.mock("../../platform/pdf-resume-cache", () => ({
 }));
 import { LANGUAGE_STORAGE_KEY } from "../../i18n/I18nProvider";
 import InstructionsPanel from "./InstructionsPanel";
+import { generateAutomaticInstructionSteps } from "./auto-generate";
 import { sourceInstructionPlan, updateInstructions } from "./model";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "../../platform/android-back";
@@ -27,6 +28,13 @@ const { preview } = vi.hoisted(() => ({ preview: vi.fn() }));
 vi.mock("../engine/BuilderCanvas", () => ({ default: (props: unknown) => { preview(props); return null; } }));
 vi.mock("./StudioLayoutEditor", () => ({ default: () => <div data-testid="mock-studio-layout-editor" /> }));
 vi.mock("./StepPartsBox", () => ({ default: () => <div data-testid="mock-instructions-parts-box" /> }));
+vi.mock("./auto-generate", async importOriginal => {
+  const actual = await importOriginal<typeof import("./auto-generate")>();
+  return {
+    ...actual,
+    generateAutomaticInstructionSteps: vi.fn(actual.generateAutomaticInstructionSteps),
+  };
+});
 
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
@@ -97,7 +105,10 @@ it("hides editable step names and keeps the singular instruction summary", () =>
   expect(host.querySelector('[data-testid="input-instructions-step-title"]')).toBeNull();
   expect(host.querySelector(".ins-card")?.textContent).not.toContain("Custom step name");
   expect(host.querySelector('[data-testid="text-instructions-summary"]')!.textContent).toBe("1 step · 1 part");
-  expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({ muteModelLoadSound: true });
+  expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({
+    muteModelLoadSound: true,
+    suppressModelLoadAnimation: true,
+  });
 });
 
 it("does not show the Android background-export note inside the instruction view", () => {
@@ -146,8 +157,53 @@ it("generates directly from zero or one current step without asking for confirma
   }
 });
 
-it("requires confirmation before replacing multiple steps and then generates a support-first plan", async () => {
+it.each([
+  ["de", "Für 2 Teile ließ sich die Baureihenfolge nicht belegen. Sie bleiben enthalten, müssen aber eventuell manuell umgeordnet werden."],
+  ["en", "A build order could not be proven for 2 parts. They remain included but may need manual reordering."],
+])("shows the localized fallback warning and keeps every generated part (%s)", async (language, warning) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  const source = createEmptyDocument();
+  source.bricks = [
+    { id: "supported", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "fallback", type: "brick-1x2", color: "#0000ff", x: 5, y: 0, z: 0, rotation: 0 },
+  ];
+  vi.mocked(generateAutomaticInstructionSteps).mockResolvedValueOnce({
+    steps: [
+      { id: "auto-step-1", title: "Step 1", notes: "", partIds: ["supported"] },
+      { id: "auto-step-2", title: "Step 2", notes: "", partIds: ["fallback"] },
+    ],
+    unconnectedPartIds: [],
+    missingGeometryPartIds: [],
+    fallbackPartIds: ["supported", "fallback"],
+  });
+  let saved = source;
+  function Harness() {
+    const [doc, setDoc] = useState(source);
+    return <InstructionsPanel document={doc} onChange={plan => setDoc(current => {
+      const next = updateInstructions(current, plan);
+      saved = next;
+      return next;
+    })} onClose={() => {}} onExportPDF={async () => {}} />;
+  }
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<Harness />));
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 5));
+  });
+
+  expect(host.querySelector('[data-testid="list-instructions-warnings"]')?.textContent).toContain(warning);
+  expect(saved.instructions?.steps.flatMap(step => step.partIds)).toEqual(["supported", "fallback"]);
+  expect(new Set(saved.instructions?.steps.flatMap(step => step.partIds)).size).toBe(source.bricks.length);
+});
+
+it.each([
+  ["de", "Die vorgeschlagene Reihenfolge garantiert weder, dass sich das Modell bauen lässt", "Die aktuelle Schrittfolge ersetzen?"],
+  ["en", "The suggested order does not guarantee that the model can be built", "Replace the current step sequence?"],
+])("shows the localized reliability note without a mapped Studio layout (%s)", async (language, reliabilityNote, confirmText) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   const source = createEmptyDocument();
   source.bricks = [
     { id: "base", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
@@ -171,6 +227,8 @@ it("requires confirmation before replacing multiple steps and then generates a s
 
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click());
   expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent).toContain(reliabilityNote);
+  expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent).toContain(confirmText);
   expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent).not.toContain("Studio");
   expect(saved.instructions?.steps[0].title).toBe("Old order");
   await act(async () => {
@@ -183,8 +241,12 @@ it("requires confirmation before replacing multiple steps and then generates a s
   expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')).toBeNull();
 });
 
-it("mentions the Studio layout only when mapped Studio steps exist", () => {
+it.each([
+  ["de", "Das importierte Studio-Seitenlayout passt danach nicht mehr"],
+  ["en", "The imported Studio layout will no longer match"],
+])("shows the Studio replacement warning with the reliability note (%s)", (language, studioWarning) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   const source = createEmptyDocument();
   source.bricks = [
     { id: "base", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
@@ -205,7 +267,11 @@ it("mentions the Studio layout only when mapped Studio steps exist", () => {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click());
-  expect(host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent).toContain("Studio");
+  const confirmation = host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent;
+  expect(confirmation).toContain(studioWarning);
+  expect(confirmation).toContain(language === "de"
+    ? "Die vorgeschlagene Reihenfolge garantiert weder, dass sich das Modell bauen lässt"
+    : "The suggested order does not guarantee that the model can be built");
 });
 
 it("confirms clearing all steps while preserving model parts", () => {
@@ -498,6 +564,38 @@ it("passes independent highlight and fade settings to PDF export", async () => {
   expect(onExportPDF.mock.calls[0][4]).toBe(true);
 });
 
+it("keeps instruction previews stationary across steps and ordinary PDF export", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument();
+  source.bricks = [
+    { id: "base", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "top", type: "brick-1x2", color: "#0000ff", x: 0, y: 1.2, z: 0, rotation: 0 },
+  ];
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "first", title: "First", notes: "", partIds: ["base"] },
+    { id: "second", title: "Second", notes: "", partIds: ["top"] },
+  ] };
+  const onExportPDF = vi.fn(async () => {});
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={onExportPDF} />));
+  const previewProps = () => preview.mock.calls.at(-1)?.[0];
+  expect(previewProps()).toMatchObject({ suppressModelLoadAnimation: true, viewStepId: "first" });
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
+  expect(previewProps()).toMatchObject({ suppressModelLoadAnimation: true, viewStepId: "second" });
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-highlight"]')!.click());
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-fade"]')!.click());
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+  });
+
+  expect(onExportPDF).toHaveBeenCalledOnce();
+  expect(onExportPDF.mock.calls[0][3]).toBe(true);
+  expect(onExportPDF.mock.calls[0][4]).toBe(true);
+  expect(previewProps()).toMatchObject({ suppressModelLoadAnimation: true, viewStepId: "second" });
+});
+
 it("shows footer branding enabled by default in the PWA and exports the disabled state", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubEnv("VITE_NATIVE_ANDROID", "false");
@@ -711,7 +809,9 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(css).toMatch(/\.ins-highlight\s*\{[^}]*min-width:\s*0/);
   expect(css).toMatch(/@media\s*\(orientation:\s*portrait\)\s*\{\s*\.ins-body\s*\{[^}]*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/);
   expect(css).toMatch(/\.ins-studio-pdf\s*\{[^}]*background:\s*#146477/);
+  expect(css).toMatch(/\.ins-auto-progress\s*\{[^}]*border:\s*1px solid #d5d8ca[^}]*background:\s*#f0efe6[^}]*color:\s*#394c43/);
   const darkCss = readFileSync("src/dark-theme.css", "utf8");
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-auto-progress\s*\{[^}]*background:\s*hsl\(var\(--muted\)\)[^}]*border-color:\s*hsl\(var\(--border\)\)[^}]*color:\s*hsl\(var\(--foreground\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-studio-pdf\s*\{[^}]*background:\s*hsl\(var\(--primary\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-all-confirm \.ins-danger\s*\{[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*color:\s*#fff\s*!important/);
@@ -742,6 +842,9 @@ it.each([
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
   const helpAction = (key: string) => help.querySelector<HTMLElement>(`[data-testid="instruction-help-action-${key}"]`)!;
   expect(helpAction("instruction.autoGenerate").querySelector(".lucide-list-ordered")).not.toBeNull();
+  expect(helpAction("instruction.autoGenerate").textContent).toContain(language === "de"
+    ? "Sie dient nur zur Orientierung und garantiert weder, dass sich das Modell bauen lässt, noch dass alle Verbindungen stimmen."
+    : "It is an orientation aid, not a guarantee that the model can be built or that every connection is correct.");
   expect(helpAction("instruction.highlightLabel").querySelector(".lucide-scan-square")).not.toBeNull();
   expect(helpAction("instruction.fadePreviousLabel").querySelector(".lucide-eye-dashed")).not.toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-highlight"] .lucide-scan-square')).not.toBeNull();
@@ -756,6 +859,76 @@ it.each([
   const helpCss = readFileSync("src/components/mobile/editor.css", "utf8");
   expect(helpCss).toMatch(/\.gesture-guide-dialog\s*\{[^}]*width:\s*min\(620px/);
   expect(helpCss).toMatch(/\.dark \.gesture-guide-dialog\s*\{/);
+});
+
+it("finds instruction parts by German aliases, English names, and identifiers", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const source = createEmptyDocument("Instruction part search");
+  source.bricks = [
+    { id: "part-classic", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "part-narrow", type: "brick-1x2", color: "#00ff00", x: 0, y: 0, z: 0, rotation: 0 },
+  ];
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "step-one", title: "Step 1", notes: "", partIds: ["part-classic", "part-narrow"] },
+  ] };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={async () => {}} />));
+
+  const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
+  const setQuery = (query: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const part = (id: string) => host.querySelector(`[data-testid="checkbox-instructions-part-${id}"]`);
+
+  setQuery("stein");
+  expect(part("part-classic")).not.toBeNull();
+  expect(part("part-narrow")).not.toBeNull();
+  expect(host.textContent).toContain("Classic brick");
+  expect(host.textContent).toContain("Narrow brick");
+
+  setQuery("Classic brick");
+  expect(part("part-classic")).not.toBeNull();
+  expect(part("part-narrow")).toBeNull();
+
+  setQuery("part-narrow");
+  expect(part("part-classic")).toBeNull();
+  expect(part("part-narrow")).not.toBeNull();
+});
+
+it("finds imported instruction parts by LDraw number with or without the dat suffix", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const source = createEmptyDocument("Imported instruction part search");
+  const sourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat";
+  source.imported = {
+    version: 1, format: "ldr", sourceName: "Imported instruction part search",
+    originalBytes: [], sourceText, ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  source.imported.instances[0]!.part = {
+    ...source.imported.instances[0]!.part, ldrawId: "3001", name: "Imported brick label",
+  };
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "step-one", title: "Step 1", notes: "", partIds: [source.imported.instances[0]!.id] },
+  ] };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={async () => {}} />));
+
+  const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
+  const setQuery = (query: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  setQuery("3001");
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+  expect(host.textContent).toContain("Imported brick label");
+
+  setQuery("3001.dat");
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+  expect(host.textContent).toContain("Imported brick label");
 });
 
 it("keeps the step-delete confirmation readable in dark mode", () => {

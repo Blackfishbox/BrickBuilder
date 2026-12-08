@@ -1,5 +1,6 @@
 import { usableLDrawId } from "./ldraw-identity";
 import { gunzipSync } from "fflate";
+import { matchesCatalogColorSearchText, matchesPartSearchText, normalizePartSearchText } from "../parts/search-normalize";
 
 export interface CatalogData {
   schema: 1; version: string; attribution: string;
@@ -84,16 +85,27 @@ const buildingPrefixes: Record<string, string[]> = {
 
 /** Page metadata in the worker; never load geometry while searching. */
 export function searchCatalogPage(data: CatalogData, query: string, kind: "parts" | "colors", offset = 0, limit = 40, category = "", buildingOnly = false) {
-  const normalize = (value: string) => value.toLowerCase().replaceAll("×", "x").replace(/(\d+)\s*x\s*(\d+)/g, "$1x$2");
-  const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const normalizedQuery = normalizePartSearchText(query).trim();
+  const matchesText = (text: string) => kind === "parts"
+    ? matchesPartSearchText(query, text)
+    : matchesCatalogColorSearchText(query, text);
   const rows = data[kind];
   const external = kind === "parts" ? data.part_mappings : data.color_mappings;
   const usable = buildingOnly && kind === "parts"
     ? new Set(external.filter(mapping => usableLDrawId(mapping)).map(mapping => mapping[0])) : undefined;
-  const matches = new Set(external.filter(row => terms.every(term => normalize(row[2]).includes(term))).map(row => row[0]));
+  const matches = new Set(external.filter(row => {
+    if (matchesText(row[2])) return true;
+    if (kind !== "colors" || row[1] !== "BL" || row[4] !== "True") return false;
+    try {
+      const names: unknown = JSON.parse(row[3]);
+      return Array.isArray(names) && names.some(name => typeof name === "string" && matchesText(name));
+    } catch {
+      return false;
+    }
+  }).map(row => row[0]));
   const found = rows.filter(row => (!usable || usable.has(row[0])) &&
     (!category || buildingPrefixes[category]?.includes(row[1].split(/\s+/)[0])) &&
-    (matches.has(row[0]) || terms.every(term => normalize(`${row[0]} ${row[1]}`).includes(term))));
+    (matches.has(row[0]) || matchesText(`${row[0]} ${row[1]}`)));
   const start = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
   const size = Number.isFinite(limit) ? Math.min(60, Math.max(1, Math.floor(limit))) : 40;
   const results = found.slice(start, start + size).map(row => ({ id: row[0], name: row[1], mappings: [] as string[][] }));

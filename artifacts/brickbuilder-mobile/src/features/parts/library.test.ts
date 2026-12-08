@@ -59,14 +59,29 @@ describe("offline LDraw packages", () => {
       id: "ldraw-bricks:3001", ldrawId: "3001", packageId: "ldraw-bricks",
     });
     expect(await searchLocalParts("bRiCk 2 x 4", "Steine")).toHaveLength(1);
+    expect(await searchLocalParts("BRICK 2X4", "Steine")).toHaveLength(1);
+    expect(await searchLocalParts("brick 2×4", "Steine")).toHaveLength(1);
+    expect(await searchLocalParts("Stein 2 x 4", "Steine")).toHaveLength(1);
+    expect(await searchLocalParts("Steine 2×4", "Steine")).toHaveLength(1);
+    expect(await searchLocalParts("brick 2 x 4", "Platten")).toHaveLength(0);
+    expect(await searchLocalParts("Stein 2 x 4", "Platten")).toHaveLength(0);
     expect((await listInstalledPackages())[0].legalDocuments[1].content).toContain("Attribution");
     expect(fetch).not.toHaveBeenCalled();
     mockPackageDownload(await packageBytes(1));
     await installPackage("ldraw-plates");
     expect(await searchLocalParts()).toHaveLength(12);
     expect(await searchLocalParts("Platten")).toHaveLength(6);
+    expect(await searchLocalParts("Platte 2 x 2", "Platten")).toHaveLength(1);
+    expect(await searchLocalParts("Fliese 2x2", "Platten")).toHaveLength(0);
     expect(await searchLocalParts("nonexistent")).toHaveLength(0);
     expect(await listInstalledPackages()).toHaveLength(2);
+
+    const tile = {
+      id: "test-tiles:tile", packageId: "test-tiles", ldrawId: "tile",
+      name: "Tile 2 x 2", category: "Fliesen", keywords: [], file: "parts/tile.dat",
+    };
+    await builderDatabase.libraryParts.put(tile);
+    expect(await searchLocalParts("Fliese 2×2", "Fliesen")).toEqual([tile]);
   });
 
   it("keeps existing installations and projects intact on interrupted, corrupt, or failed downloads", async () => {

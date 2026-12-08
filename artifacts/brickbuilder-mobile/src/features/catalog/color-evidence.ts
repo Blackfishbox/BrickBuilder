@@ -1,3 +1,5 @@
+import { matchesCatalogColorSearchText } from "../parts/search-normalize";
+
 /** Observations, never claims about stock or physically impossible colors. */
 export const evidenceSources = ["elements", "setInventories", "minifigInventories"] as const;
 export type EvidenceSource = typeof evidenceSources[number];
@@ -151,7 +153,7 @@ export function filterColorPalette<T extends EvidenceSwatch>(
   const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   return colors.filter(color =>
     (family === "all" || colorBelongsToFamily(color, family)) &&
-    (!needle || displayColorName(color.name).toLocaleLowerCase().includes(needle) ||
+    (!needle || matchesCatalogColorSearchText(query, displayColorName(color.name)) ||
       color.ldrawCode.toLocaleLowerCase().includes(needle)))
     .sort((a, b) => sort === "code-asc"
       ? Number(a.ldrawCode) - Number(b.ldrawCode) || collator.compare(displayColorName(a.name), displayColorName(b.name))
