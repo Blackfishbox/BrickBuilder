@@ -17,10 +17,15 @@ on:
         description: "Optional English notes (maximum 500 characters)"
         required: false
         type: string
+      publish_alpha:
+        description: "Publish this build to the closed alpha test and continue to the production approval gate"
+        required: false
+        default: false
+        type: boolean
 
-# Every main push publishes to closed testing alpha, then waits for production
-# environment approval before promoting the existing release to production.
-# Manual runs can still override the displayed version and localized notes.
+# Every main push builds and retains a signed AAB without publishing it.
+# Alpha publication requires an explicit opt-in on a manual run; production
+# promotion then remains protected by its required environment approval.
 permissions:
   contents: read
 
@@ -282,7 +287,7 @@ jobs:
   publish:
     name: Publish closed test (alpha)
     needs: android
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_alpha == true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

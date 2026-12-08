@@ -59,13 +59,11 @@ exports; the foreground notification and wake lock must not remain after the
 job ends. Automated web tests do not establish this native-device behavior.
 
 The GitHub **`main` branch is the only Android release source**. Every push to
-`main` starts the Google Play workflow; after the required checks, it builds a
-signed AAB and submits it to the **closed `alpha` test** using the Google Play
-API. When alpha publication succeeds, the workflow waits at the GitHub
-**`production` environment**. Its required reviewers must approve before the
-workflow can publish to the production track. Manual runs remain available
-from `main` for version and localized release-note overrides and use the same
-alpha-then-approved-production sequence.
+`main` runs the checks and builds a signed AAB, but does not publish it to Google
+Play. A manual run from `main` can explicitly opt in to publishing that build to
+the closed `alpha` test. Only after that publication succeeds does the workflow
+wait at the GitHub **`production` environment**; its required reviewers must
+approve before the workflow can promote the same release to production.
 
 ## What runs locally
 
@@ -206,8 +204,9 @@ or Play's internal testing to exercise a signed AAB.
 ## GitHub Actions
 
 Workflow: `.github/workflows/android-google-play.yml`.
-Every push to `main` starts the signed build and closed-track publication.
-To start a manual run with optional version or release-note overrides, use
+Every push to `main` starts the signed build only. To publish to the closed
+`alpha` test, start a manual run and explicitly enable **Publish to alpha**.
+To start a manual build or release with optional version or release-note overrides, use
 **Actions → Build Android App and Deploy to Google Play Store → Run workflow** and select
 `main`. A run selected on another branch fails its explicit branch guard and
 cannot publish.
@@ -255,17 +254,20 @@ cannot publish.
 2. The AAB and matching `mapping.txt` remain available in the run's **Artifacts**
    for 14 days, even if the later Play upload fails. No emulator screenshots
    or measurement reports are produced.
-3. A separate publish job downloads those exact artifacts and generates German
-   (`de-DE`) and English (`en-US`) release notes, each limited to 500 characters.
-   It compares commits against the last successful release, so intervening
-   failed runs are included. Before the first successful release, it summarizes
-   the current commit unless localized notes are supplied.
-4. The pinned upload action sends the AAB, R8 mapping and both sets of notes to
+3. The publish job runs only for a manual dispatch from `main` when **Publish to
+   alpha** is enabled. Without that opt-in, the workflow ends after creating the
+   build artifacts and makes no Google Play changes.
+4. For an opted-in run, the publish job downloads those exact artifacts and
+   generates German (`de-DE`) and English (`en-US`) release notes, each limited
+   to 500 characters. It compares commits against the last successful release,
+   so intervening failed runs are included. Before the first successful release,
+   it summarizes the current commit unless localized notes are supplied.
+5. The pinned upload action sends the AAB, R8 mapping and both sets of notes to
    app `brickbuilder.blackfishbox.de`, track **`alpha`**, with release status
    **`completed`** and `changesNotSentForReview: false`. Only after that upload
    succeeds does the workflow preserve this run's AAB, mapping and notes as
    audit artifacts; production uses the version code already published to alpha.
-5. The production job targets GitHub Environment **`production`**. GitHub holds
+6. The production job targets GitHub Environment **`production`**. GitHub holds
    the job before its steps until the environment's required reviewers approve.
    After approval, the job reads the completed release from the **`alpha`**
    track, verifies that it contains this run's version code and has a higher
@@ -279,8 +281,8 @@ cannot publish.
 Configure the GitHub environment at **Settings → Environments → production**,
 and set the required reviewers there. Keep the `production` job attached to
 that environment; the approval gate is enforced by GitHub before its upload
-steps run. Alpha publication does not use this environment and remains
-automatic.
+steps run. Alpha publication is not automatic; it requires the **Publish to
+alpha** option on a manual run.
 
 The notes are precise, hand-written German and English commit trailers, not an AI
 translation or a claim that every changed area contains a verified bug fix.

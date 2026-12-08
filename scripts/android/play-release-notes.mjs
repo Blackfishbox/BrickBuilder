@@ -14,8 +14,10 @@ const LANGUAGES = {
 };
 const RELEASE_AUTOMATION_FILES = new Set([
   ".github/workflows/android-google-play.yml",
+  "README.md",
   "artifacts/brickbuilder-mobile/android/build.gradle",
   "artifacts/brickbuilder-mobile/android/variables.gradle",
+  "scripts/android/android-google-play-workflow.test.mjs",
   "scripts/android/play-release-notes.mjs",
   "scripts/android/play-release-notes.test.mjs",
   "scripts/android/version-name.mjs",

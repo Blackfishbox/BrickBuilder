@@ -346,7 +346,9 @@ test("skips only unannotated release-pipeline changes, not app changes", () => {
     if (args[0] === "diff-tree" && args[5] === pipelineCommit) {
       return [
         ".github/workflows/android-google-play.yml",
+        "README.md",
         "docs/android-google-play.md",
+        "scripts/android/android-google-play-workflow.test.mjs",
         "scripts/android/version-name.mjs",
         "scripts/android/version-name.test.mjs",
         "scripts/android/promote-google-play.test.mjs",
