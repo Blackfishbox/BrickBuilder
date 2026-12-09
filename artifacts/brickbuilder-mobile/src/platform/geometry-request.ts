@@ -1,6 +1,6 @@
 import { GEOMETRY_API } from "../features/privacy/geometry-consent";
 
-/** Browser builds stay on their own origin and respect subpath installations. */
+/** The native Android origin uses CORS; do not use this fallback for the PWA. */
 function xhrGeometryRequest(url: string): Promise<Response> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -54,15 +54,20 @@ export async function requestGeometry(path: string): Promise<Response> {
       throw error;
     }
     const reason = error instanceof Error ? error.message : "Unbekannter Netzwerkfehler";
-    try {
-      return await xhrGeometryRequest(url.href);
-    } catch (xhrError) {
-      const xhrReason = xhrError instanceof Error ? xhrError.message : "Unbekannter XHR-Fehler";
-      const frame = window.top === window.self ? "top-level" : "embedded";
-      const serviceWorker = navigator.serviceWorker?.controller?.scriptURL ?? "none";
-      throw new TypeError(
-        `${reason}; XHR: ${xhrReason}. API-Ziel: ${url.origin}${url.pathname}${url.search}; App-Origin: ${window.location.origin}; Frame: ${frame}; Service Worker: ${serviceWorker}`,
-      );
+    const frame = window.top === window.self ? "top-level" : "embedded";
+    const serviceWorker = navigator.serviceWorker?.controller?.scriptURL ?? "none";
+    if (nativeAndroid) {
+      try {
+        return await xhrGeometryRequest(url.href);
+      } catch (xhrError) {
+        const xhrReason = xhrError instanceof Error ? xhrError.message : "Unbekannter XHR-Fehler";
+        throw new TypeError(
+          `${reason}; XHR: ${xhrReason}. API-Ziel: ${url.origin}${url.pathname}${url.search}; App-Origin: ${window.location.origin}; Frame: ${frame}; Service Worker: ${serviceWorker}`,
+        );
+      }
     }
+    throw new TypeError(
+      `${reason}. API-Ziel: ${url.origin}${url.pathname}${url.search}; App-Origin: ${window.location.origin}; Frame: ${frame}; Service Worker: ${serviceWorker}`,
+    );
   }
 }

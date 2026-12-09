@@ -24,7 +24,10 @@ describe("catalog transport recovery", () => {
     const { options, fetcher } = setup(new Uint8Array([0]));
     await expect(loadSnapshot(options)).resolves.toEqual({ version: "test" });
     expect(options.remove).toHaveBeenCalledOnce();
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(options.url, expect.objectContaining({ cache: "no-store" }));
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(options.url, expect.objectContaining({
+      cache: "no-store",
+      credentials: "omit",
+    }));
     expect(options.save).toHaveBeenCalledWith(good);
   });
   it("also repairs cached bytes of the right length but wrong digest", async () => {

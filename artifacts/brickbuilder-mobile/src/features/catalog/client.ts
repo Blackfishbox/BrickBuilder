@@ -26,7 +26,7 @@ export function ensureColorEvidence(): Promise<void> {
     const stored = await builderDatabase.catalogSnapshots.get(evidenceManifest.sha256);
     let bytes = stored?.bytes;
     if (!bytes) {
-      const response = await fetch(`${import.meta.env.BASE_URL}${evidenceManifest.url}`, { signal: AbortSignal.timeout(30000) });
+      const response = await fetch(`${import.meta.env.BASE_URL}${evidenceManifest.url}`, { credentials: "omit", signal: AbortSignal.timeout(30000) });
       if (!response.ok) throw new Error(`Farbnachweis: HTTP ${response.status}`);
       bytes = new Uint8Array(await response.arrayBuffer());
     }

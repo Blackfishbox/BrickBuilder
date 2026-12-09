@@ -32,7 +32,7 @@ export async function loadSnapshot<T>(options: {
   // The .bin path is also a real local asset in Capacitor, not an HTML5 route.
   let response: Response;
   try {
-    response = await fetch(options.url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+    response = await fetch(options.url, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(30000) });
   } catch (error) {
     throw new Error(`Katalogdatei konnte nicht geladen werden (${error instanceof Error ? error.message : String(error)}). Verbindung prüfen und erneut versuchen; unter Android gegebenenfalls die App aktualisieren.`);
   }

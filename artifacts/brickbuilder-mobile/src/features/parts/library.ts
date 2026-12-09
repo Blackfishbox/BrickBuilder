@@ -93,7 +93,7 @@ export async function installPackage(id: string, signal?: AbortSignal): Promise<
   const manifest = PART_PACKAGES.find(pkg => pkg.id === id);
   if (!manifest) throw new Error("Unbekanntes Teilepaket.");
   // Default caching permits the PWA precache and Capacitor asset handler offline.
-  const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { signal });
+  const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "omit", signal });
   if (!response.ok) throw new Error(`Download fehlgeschlagen (HTTP ${response.status}).`);
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength !== manifest.bytes) throw new Error("Unvollständiger Paketdownload.");

@@ -60,7 +60,7 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     if (snapshotAttempted) return;
     snapshotAttempted = true;
     try {
-      const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { signal: options.signal });
+      const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "omit", signal: options.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.length !== manifest.bytes) throw new Error("Paketgröße stimmt nicht.");
