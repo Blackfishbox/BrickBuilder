@@ -21,6 +21,7 @@ import { installPackage, searchLocalParts } from "../parts/library";
 import type { LibraryPart } from "../parts/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
 import { importedControlAngles, importedTiltOffset } from "./imported-control-angles";
+import { cameraAlignedNudge, cameraGroundBasis } from "../engine/camera-views";
 
 vi.mock("../catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
@@ -239,7 +240,11 @@ it("commits inventory snapping once and preserves exact height through manual ed
   const floorDocument = editor.document;
   await act(async () => editor.changeHeight(-0.4));
   expect(editor.document).toBe(floorDocument);
-  await act(async () => editor.nudgeSelected({ x: 0.05, y: 0.05, z: -0.05 }));
+  const topViewNudge = cameraAlignedNudge(
+    { x: 0.05, y: 0.05, z: -0.05 },
+    cameraGroundBasis(0, 0.08),
+  );
+  await act(async () => editor.nudgeSelected(topViewNudge));
   const fine = editor.imported!.instances.find(instance => instance.id === id)!;
   expect(fine.matrix[3]).toBeCloseTo(5.6);
   expect(fine.matrix[7]).toBeCloseTo(-9);
@@ -869,6 +874,21 @@ it("moves a mixed selected group together as one saveable undo step", async () =
   expect(editor.bricks.map(brick => brick.y)).toEqual([0.8, 0.8]);
   expect(editor.imported!.instances[0].matrix[7]).toBeCloseTo(moved.matrix[7] - 8);
   await act(async () => editor.undo());
+  expect(editor.imported!.instances[0]).toEqual(moved);
+
+  const angledRightNudge = cameraAlignedNudge(
+    { x: 0.05, y: 0, z: 0 },
+    cameraGroundBasis(Math.PI / 4, Math.PI / 3),
+  );
+  await act(async () => editor.nudgeSelected(angledRightNudge, [first.id, second.id, importedId]));
+  expect(editor.bricks[0].x).toBeCloseTo(2.5 + angledRightNudge.x);
+  expect(editor.bricks[0].z).toBeCloseTo(-1.5 + angledRightNudge.z);
+  expect(editor.bricks[1].x).toBeCloseTo(12.5 + angledRightNudge.x);
+  expect(editor.bricks[1].z).toBeCloseTo(-1.5 + angledRightNudge.z);
+  expect(editor.imported!.instances[0].matrix[3] - moved.matrix[3]).toBeCloseTo(angledRightNudge.x * 20);
+  expect(editor.imported!.instances[0].matrix[11] - moved.matrix[11]).toBeCloseTo(angledRightNudge.z * 20);
+  await act(async () => editor.undo());
+  expect(editor.bricks.map(brick => [brick.x, brick.z])).toEqual([[2.5, -1.5], [12.5, -1.5]]);
   expect(editor.imported!.instances[0]).toEqual(moved);
 
   await act(async () => editor.setSelectedTilt("x", 25, ids));

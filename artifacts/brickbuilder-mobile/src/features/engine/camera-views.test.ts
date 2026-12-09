@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
-import { cameraAxisEndpoints, standardCameraAngles } from "./camera-views";
+import { cameraAlignedNudge, cameraAxisEndpoints, cameraGroundBasis, standardCameraAngles } from "./camera-views";
 
 describe("standard camera views", () => {
   it.each([
@@ -23,5 +23,31 @@ describe("standard camera views", () => {
     const angled = cameraAxisEndpoints(Math.PI / 2, Math.PI / 2);
     expect(angled.find(axis => axis.axis === "x")).toMatchObject({ x: 40, y: 40, towardCamera: true });
     expect(angled.find(axis => axis.axis === "z")).toMatchObject({ x: 12, y: 40, towardCamera: false });
+  });
+
+  it.each([
+    ["front", 0, Math.PI / 2, { x: 1, z: 0 }, { x: 0, z: 0 }],
+    ["side", Math.PI / 2, Math.PI / 2, { x: 0, z: -1 }, { x: 0, z: 0 }],
+    ["top", 0, 0.08, { x: 1, z: 0 }, { x: 0, z: -1 }],
+    ["angled", Math.PI / 4, Math.PI / 3,
+      { x: Math.SQRT1_2, z: -Math.SQRT1_2 },
+      { x: -Math.SQRT1_2, z: -Math.SQRT1_2 }],
+  ] as const)("aligns fine adjustments with the %s camera view", (_view, theta, phi, right, up) => {
+    const basis = cameraGroundBasis(theta, phi);
+    expect(basis.right.x).toBeCloseTo(right.x);
+    expect(basis.right.z).toBeCloseTo(right.z);
+    expect(basis.up.x).toBeCloseTo(up.x);
+    expect(basis.up.z).toBeCloseTo(up.z);
+    const rightNudge = cameraAlignedNudge({ x: 0.05, y: 0, z: 0 }, basis);
+    expect(rightNudge.x).toBeCloseTo(right.x * 0.05);
+    expect(rightNudge.z).toBeCloseTo(right.z * 0.05);
+    const upNudge = cameraAlignedNudge({ x: 0, y: 0, z: -0.05 }, basis);
+    expect(upNudge.x).toBeCloseTo(up.x * 0.05);
+    expect(upNudge.z).toBeCloseTo(up.z * 0.05);
+  });
+
+  it("keeps the height adjustment vertical regardless of camera view", () => {
+    const angled = cameraGroundBasis(Math.PI / 4, Math.PI / 3);
+    expect(cameraAlignedNudge({ x: 0, y: 0.05, z: 0 }, angled)).toEqual({ x: 0, y: 0.05, z: 0 });
   });
 });

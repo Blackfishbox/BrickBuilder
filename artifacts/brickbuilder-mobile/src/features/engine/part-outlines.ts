@@ -34,16 +34,16 @@ export class PartOutlines {
   }
   canDraw(priority = true): boolean {
     if (priority) {
-      return this.triangles < OUTLINE_TRIANGLE_BUDGET && this.pixels < PIXEL_BUDGET && this.now() <= this.deadline;
+      return this.triangles < OUTLINE_TRIANGLE_BUDGET && this.pixels < PIXEL_BUDGET;
     }
     return this.triangles < OUTLINE_TRIANGLE_BUDGET / 2 && this.pixels < PIXEL_BUDGET / 2 && this.now() <= this.warningDeadline;
   }
 
   draw(
     target: CanvasRenderingContext2D, camera: Camera, part: OutlinePart,
-    width: number, height: number, color: string,
+    width: number, height: number, color: string, priority = true,
   ): boolean {
-    if (!width || !height || part.bounds.isEmpty() || !part.geometry.length || !this.canDraw()) return false;
+    if (!width || !height || part.bounds.isEmpty() || !part.geometry.length || !this.canDraw(priority)) return false;
     const triangles = part.geometry.reduce((sum, draw) => sum + (draw.indices?.length ?? draw.positions.length / 3) / 3, 0);
     if (!Number.isFinite(triangles) || triangles + this.triangles > OUTLINE_TRIANGLE_BUDGET) return false;
     camera.updateMatrixWorld(true);
@@ -94,7 +94,7 @@ export class PartOutlines {
       const positions = geometry.positions, indices = geometry.indices;
       const count = indices?.length ?? positions.length / 3;
       for (let i = 0; i + 2 < count; i += 3) {
-        if (i % 768 === 0 && this.now() > this.deadline) return false;
+        if (i % 768 === 0 && !priority && this.now() > this.warningDeadline) return false;
         const i0 = (indices ? indices[i] : i) * 3;
         const i1 = (indices ? indices[i + 1] : i + 1) * 3;
         const i2 = (indices ? indices[i + 2] : i + 2) * 3;

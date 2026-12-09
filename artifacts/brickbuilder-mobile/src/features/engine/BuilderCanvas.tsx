@@ -91,6 +91,8 @@ import { CONTROL_SYMBOLS } from "./control-symbols";
 import {
   standardCameraAngles,
   updateCameraAxisIndicator,
+  cameraGroundBasis,
+  type CameraGroundBasis,
   type StandardCameraView,
 } from "./camera-views";
 import { startAssemblyAnimation, type AssemblyAnimationPart } from "./assembly-animation";
@@ -125,6 +127,8 @@ interface BuilderCanvasProps {
   /** Independently controls active-step outlines and fading of previous parts. */
   instructionHighlightEnabled?: boolean;
   instructionFadePreviousParts?: boolean;
+  /** Current screen-aligned floor directions, shared with the fine-adjustment controls. */
+  finePositionBasisRef?: MutableRefObject<CameraGroundBasis>;
   projectId?: string;
   /** View-local visibility: hidden parts are not drawn or pickable. */
   hiddenIds?: ReadonlySet<string>;
@@ -582,6 +586,7 @@ export function BuilderCanvas({
   viewCamera,
   viewStepId,
   onViewCameraChange,
+  finePositionBasisRef,
   instructionFocusIds,
   instructionHighlightEnabled = true,
   instructionFadePreviousParts = true,
@@ -825,6 +830,7 @@ export function BuilderCanvas({
     emptyDoubleTapZoomEnabled,
     viewRotation,
     viewCamera, onViewCameraChange,
+    finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
     instructionFadePreviousParts,
@@ -891,6 +897,8 @@ export function BuilderCanvas({
     const cameraState = cameraStateRef.current;
     cameraState.theta = DEFAULT_INSTRUCTION_THETA;
     cameraState.phi = DEFAULT_INSTRUCTION_PHI;
+    const basisRef = propsRef.current.finePositionBasisRef;
+    if (basisRef) basisRef.current = cameraGroundBasis(cameraState.theta, cameraState.phi);
     cameraState.distance = 17;
     cameraState.target.set(0, 0, 0);
     cameraReferenceRef.current = {
@@ -938,6 +946,14 @@ export function BuilderCanvas({
     distance: 17,
     target: new Vector3(0, 0, 0),
   });
+  useEffect(() => {
+    if (finePositionBasisRef) {
+      finePositionBasisRef.current = cameraGroundBasis(
+        cameraStateRef.current.theta,
+        cameraStateRef.current.phi,
+      );
+    }
+  }, [finePositionBasisRef]);
   const alignCameraToView = (view: StandardCameraView) => {
     const camera = cameraRef.current;
     if (!camera) return;
@@ -945,6 +961,8 @@ export function BuilderCanvas({
     const angles = standardCameraAngles(view);
     state.theta = angles.theta;
     state.phi = angles.phi;
+    const basisRef = propsRef.current.finePositionBasisRef;
+    if (basisRef) basisRef.current = cameraGroundBasis(state.theta, state.phi);
     makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
     updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
     invalidatorRef.current?.();
@@ -958,6 +976,8 @@ export function BuilderCanvas({
     state.phi = stored?.phi ?? reference.phi;
     state.distance = stored?.distance ?? reference.distance;
     state.target.copy(stored ? new Vector3(...stored.target) : reference.target);
+    const basisRef = propsRef.current.finePositionBasisRef;
+    if (basisRef) basisRef.current = cameraGroundBasis(state.theta, state.phi);
     invalidatorRef.current?.();
   };
 
@@ -968,6 +988,7 @@ export function BuilderCanvas({
     emptyDoubleTapZoomEnabled,
     viewRotation,
     viewCamera, onViewCameraChange,
+    finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
     instructionFadePreviousParts,
@@ -1898,6 +1919,8 @@ export function BuilderCanvas({
       const maxDistance = Math.max(1500, camera.far / 2);
       cameraState.distance = Math.max(3, Math.min(maxDistance, distance));
       cameraState.target.copy(target);
+      const basisRef = propsRef.current.finePositionBasisRef;
+      if (basisRef) basisRef.current = cameraGroundBasis(cameraState.theta, cameraState.phi);
       interactionTimeRef.current = performance.now();
       makeCameraPosition(
         camera,

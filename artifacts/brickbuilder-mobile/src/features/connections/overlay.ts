@@ -93,7 +93,7 @@ export class ConnectionOverlay {
       try {
         const canDraw = context && this.outlines.canDraw(priority);
         part = partGeometry?.(id, !canDraw) ?? null;
-        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color)) return;
+        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, priority)) return;
       } catch {
         // A failed mask/geometry read must not suppress the remaining markers.
       }
@@ -108,8 +108,14 @@ export class ConnectionOverlay {
       }
       if (box) this.rectangles.add(box, width, height, color);
     };
+    for (const id of this.selection) {
+      const color = marked.get(id);
+      if (!color) continue;
+      drawPart(id, color, true);
+    }
     for (const [id, color] of marked) {
-      drawPart(id, color, !hasSelection || this.selection.has(id));
+      if (this.selection.has(id)) continue;
+      drawPart(id, color, !hasSelection);
     }
     const outlined = new Set(marked.keys());
     if (!context) { this.rectangles.finishFrame(); return; }

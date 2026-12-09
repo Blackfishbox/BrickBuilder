@@ -113,10 +113,13 @@ describe("actual part silhouettes", () => {
     let time = 0;
     const target = context(), outlines = new PartOutlines(() => time);
     outlines.beginFrame(); time = 17;
-    expect(outlines.canDraw()).toBe(false);
-    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(false);
-    outlines.beginFrame();
+    expect(outlines.canDraw(false)).toBe(false);
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff", false)).toBe(false);
+    expect(outlines.canDraw()).toBe(true);
     expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff")).toBe(true);
+    outlines.beginFrame();
+    time = 30;
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#fff", false)).toBe(false);
     outlines.dispose();
   });
   it("traces small compact parts (e.g. a 1x1 dome) instead of falling back to a rectangle", () => {

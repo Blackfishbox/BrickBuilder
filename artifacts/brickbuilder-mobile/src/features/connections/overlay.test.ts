@@ -83,7 +83,7 @@ it("draws independent shape contours for warnings and selection without screen r
   overlay.selectionColor = "#00b8d9"; overlay.visible = false;
   const geometry = { positions: new Float32Array(9), matrix: new Matrix4() };
   overlay.draw(new PerspectiveCamera(), 0, () => box, () => ({ bounds: box, geometry: [geometry] }));
-  expect(draw.mock.calls.map(call => call[5])).toEqual(["#c52236", "#e87918", "#00b8d9"]);
+  expect(draw.mock.calls.map(call => call[5])).toEqual(["#00b8d9", "#c52236", "#e87918"]);
   expect(context.strokeRect).not.toHaveBeenCalled();
   overlay.dispose();
 });
@@ -182,9 +182,9 @@ it("reserves silhouette budget for selected parts when warnings are also present
   overlay.selectionColor = "#00b8d9"; overlay.visible = false;
   const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
   overlay.draw(new PerspectiveCamera(), 0, () => box, () => part);
-  expect(canDraw).toHaveBeenCalledWith(false);
-  expect(canDraw).toHaveBeenCalledWith(true);
+  expect(canDraw.mock.calls.map(([priority]) => priority)).toEqual([true, false]);
   expect(draw).toHaveBeenCalledTimes(1);
   expect(draw.mock.calls[0][5]).toBe("#00b8d9");
+  expect(draw.mock.calls[0][6]).toBe(true);
   overlay.dispose();
 });

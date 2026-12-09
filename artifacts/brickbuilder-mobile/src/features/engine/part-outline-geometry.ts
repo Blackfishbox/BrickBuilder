@@ -1,4 +1,4 @@
-import { Box3, Group, InstancedMesh, Matrix4, Vector3 } from "three";
+import { Box3, Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
 import { compilePart, worldMatrix } from "./ldraw-geometry";
 import { instanceIndex } from "./instance-index";
 import type { SoftwareScene } from "./software-scene";
@@ -12,12 +12,26 @@ export function partOutlineGeometry(
   software: SoftwareScene | undefined, importedOffset: number, boundsOnly = false,
 ): OutlinePart | null {
   const geometry: OutlineGeometry[] = [], bounds = new Box3();
-  const append = (draw: InstancedMesh, index: number) => {
+  const append = (draw: Mesh, index: number) => {
     if (draw.userData.isWideEdgeMesh || draw.userData.legacyEdges) return;
     const positions = draw.geometry.getAttribute("position");
     if (!positions) return;
     draw.updateWorldMatrix(true, false);
-    const local = new Matrix4(); draw.getMatrixAt(index, local);
+    const local = new Matrix4();
+    if (draw instanceof InstancedMesh) {
+      draw.getMatrixAt(index, local);
+    } else {
+      const row0 = draw.geometry.getAttribute("instanceRow0");
+      const row1 = draw.geometry.getAttribute("instanceRow1");
+      const row2 = draw.geometry.getAttribute("instanceRow2");
+      if (!(draw.geometry instanceof InstancedBufferGeometry) || !row0 || !row1 || !row2) return;
+      local.set(
+        row0.getX(index), row0.getY(index), row0.getZ(index), row0.getW(index),
+        row1.getX(index), row1.getY(index), row1.getZ(index), row1.getW(index),
+        row2.getX(index), row2.getY(index), row2.getZ(index), row2.getW(index),
+        0, 0, 0, 1,
+      );
+    }
     const matrix = draw.matrixWorld.clone().multiply(local);
     if (!draw.geometry.boundingBox) draw.geometry.computeBoundingBox();
     if (draw.geometry.boundingBox) bounds.union(draw.geometry.boundingBox.clone().applyMatrix4(matrix));
@@ -25,10 +39,10 @@ export function partOutlineGeometry(
   };
   const entry = importedRoot ? instanceIndex(importedRoot)?.records.get(id) : undefined;
   if (entry) {
-    for (const slot of entry.slots) if (slot.draw instanceof InstancedMesh) append(slot.draw, slot.index);
+    for (const slot of entry.slots) if (slot.draw instanceof Mesh) append(slot.draw, slot.index);
   } else {
     for (const draw of brickRoot?.children ?? []) {
-      if (!(draw instanceof InstancedMesh)) continue;
+      if (!(draw instanceof Mesh)) continue;
       const index = (draw.userData.brickIds as string[] | undefined)?.indexOf(id) ?? -1;
       if (index >= 0) append(draw, index);
     }

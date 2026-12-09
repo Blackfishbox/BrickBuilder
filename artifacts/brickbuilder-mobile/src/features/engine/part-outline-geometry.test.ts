@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Mesh, ShaderMaterial, Vector3 } from "three";
+import { BoxGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, Mesh, ShaderMaterial, Vector3 } from "three";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { createImportedGroup } from "./imported-scene";
 import { InstanceIndex } from "./instance-index";
@@ -60,6 +60,41 @@ describe("live outline geometry", () => {
     const part = partOutlineGeometry(instance.id, root, null, undefined, 4)!;
     expect(new Vector3().applyMatrix4(part.geometry[0].matrix).toArray()).toEqual([5, 6, 0]);
     expect(instance.matrix[3]).toBe(0);
+  });
+  it("reads live surface geometry from grown instanced-buffer mesh slots", () => {
+    const model = connectionFixture(partLine("3003", 40));
+    const root = createImportedGroup(model);
+    const instance = model.instances[0];
+    const source = root.children.find((child): child is InstancedMesh => child instanceof InstancedMesh)!;
+    const geometry = new InstancedBufferGeometry();
+    for (const [name, attribute] of Object.entries(source.geometry.attributes)) {
+      geometry.setAttribute(name, attribute);
+    }
+    geometry.setIndex(source.geometry.index);
+    geometry.instanceCount = source.count;
+    const transform = new Matrix4();
+    source.getMatrixAt(0, transform);
+    const e = transform.elements;
+    for (let row = 0; row < 3; row++) {
+      geometry.setAttribute(`instanceRow${row}`, new InstancedBufferAttribute(Float32Array.of(
+        e[row], e[4 + row], e[8 + row], e[12 + row],
+      ), 4));
+    }
+    const grown = new Mesh(geometry, source.material);
+    grown.userData = { ...source.userData };
+    root.remove(source);
+    root.add(grown);
+
+    new InstanceIndex(root, model);
+    const part = partOutlineGeometry(instance.id, root, null, undefined, 0)!;
+    expect(part.geometry).toHaveLength(1);
+    expect(part.geometry[0].positions.length).toBeGreaterThan(0);
+    expect(new Vector3().applyMatrix4(part.geometry[0].matrix).x).toBeCloseTo(2);
+    expect(part.bounds.isEmpty()).toBe(false);
+
+    geometry.dispose();
+    source.geometry.dispose();
+    source.material.dispose();
   });
   it("uses full source geometry and current matrices in sampled software scenes", async () => {
     const model = connectionFixture(partLine("3003")), scene = await createSoftwareScene(model);

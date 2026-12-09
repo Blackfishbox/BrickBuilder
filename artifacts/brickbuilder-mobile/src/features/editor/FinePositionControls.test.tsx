@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import FinePositionControls from "./FinePositionControls";
 
-it("exposes six touch adjustments of exactly one LDU in world coordinates", async () => {
+it("exposes six touch adjustments of exactly one LDU in screen directions", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div"), root = createRoot(container), onNudge = vi.fn();
   try {

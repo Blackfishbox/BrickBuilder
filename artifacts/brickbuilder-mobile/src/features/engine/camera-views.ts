@@ -14,6 +14,36 @@ export interface CameraAxisEndpoint {
   towardCamera: boolean;
 }
 
+export interface CameraGroundBasis {
+  right: { x: number; z: number };
+  up: { x: number; z: number };
+}
+
+export function cameraGroundBasis(theta: number, phi: number): CameraGroundBasis {
+  const upX = -Math.cos(phi) * Math.sin(theta);
+  const upZ = -Math.cos(phi) * Math.cos(theta);
+  const upLength = Math.hypot(upX, upZ);
+  return {
+    right: { x: Math.cos(theta), z: -Math.sin(theta) },
+    up: upLength > 1e-10
+      ? { x: upX / upLength, z: upZ / upLength }
+      : { x: 0, z: 0 },
+  };
+}
+
+/** Convert the fine panel's horizontal/vertical screen arrows to floor-plane movement. */
+export function cameraAlignedNudge(
+  delta: { x: number; y: number; z: number },
+  basis: CameraGroundBasis,
+): { x: number; y: number; z: number } {
+  const screenUp = -delta.z;
+  return {
+    x: delta.x * basis.right.x + screenUp * basis.up.x,
+    y: delta.y,
+    z: delta.x * basis.right.z + screenUp * basis.up.z,
+  };
+}
+
 const STANDARD_VIEWS: Record<StandardCameraView, CameraAngles> = {
   // A small offset avoids the singular straight-up lookAt orientation.
   top: { theta: 0, phi: 0.08 },
