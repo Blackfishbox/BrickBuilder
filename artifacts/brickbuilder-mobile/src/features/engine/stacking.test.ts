@@ -31,7 +31,9 @@ describe("conservative automatic stacking", () => {
     for (const x of [0, 0.5, -0.5]) {
       const position = settledDragPosition(model, moving.id, { x, y: 0.4, z: 0 }, 0.4, 2.4);
       expect(position).toEqual({ x, y: 2.4, z: 0 });
-      const transform = magneticConstructionTransform(model, moving.id, position, undefined, true, true).transform;
+      // The editor only enables whole-stud floor snapping while the part is
+      // actually on the construction floor; this destination is elevated.
+      const transform = magneticConstructionTransform(model, moving.id, position, undefined, false, true).transform;
       expect(transform.matrix[3] / 20).toBe(x);
       expect(-transform.matrix[7] / 20).toBeCloseTo(2.4);
       expect(transform.contacts).toEqual([]);
