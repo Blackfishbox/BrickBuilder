@@ -3,6 +3,9 @@ import { createPortal } from "react-dom";
 import { Grip } from "lucide-react";
 import { useDraggablePanel } from "./useDraggablePanel";
 
+const usesMobileLayout = () => typeof window !== "undefined" &&
+  (window.innerWidth <= 760 || document.querySelector(".pwa-mobile-layout") !== null);
+
 export default function DraggablePanel({
   className,
   title,
@@ -28,11 +31,10 @@ export default function DraggablePanel({
   portalToBody?: boolean;
   children: ReactNode;
 }) {
-  const [mobileViewport, setMobileViewport] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 760,
-  );
+  const [mobileViewport, setMobileViewport] = useState(usesMobileLayout);
   useEffect(() => {
-    const updateViewport = () => setMobileViewport(window.innerWidth <= 760);
+    const updateViewport = () => setMobileViewport(usesMobileLayout());
+    updateViewport();
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
   }, []);

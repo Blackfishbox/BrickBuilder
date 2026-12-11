@@ -1420,6 +1420,30 @@ it("cleans the selected color name and fits color controls in short landscape vi
   expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
 });
 
+it("uses the phone workspace on wide PWA screens without changing Android layout", async () => {
+  const pwa = await mount("light", true, "de", {
+    viewport: { width: 1440, height: 900 }, platform: "pwa",
+  });
+  const workspace = pwa.querySelector<HTMLElement>('[data-testid="editor-workspace"]')!;
+  expect(workspace.classList.contains("pwa-mobile-layout")).toBe(true);
+  const selectionActions = pwa.querySelector<HTMLElement>(".mobile-selection-actions")!;
+  expect(selectionActions.querySelector('[data-testid="button-group-selection"]')).not.toBeNull();
+  expect(selectionActions.querySelector('[data-testid="button-fine-adjustment"]')).not.toBeNull();
+  expect(selectionActions.querySelector('[data-testid="button-tilt-controls"]')).not.toBeNull();
+  expect(pwa.querySelector('[data-testid="mobile-button-colors"]')).not.toBeNull();
+  expect(editorCss).toMatch(/\.editor-shell\.pwa-mobile-layout \.tool-rail\s*\{\s*display:\s*none/s);
+  expect(editorCss).toMatch(/\.editor-shell\.pwa-mobile-layout \.mobile-dock\s*\{\s*z-index:\s*30;\s*display:\s*flex/s);
+  await act(async () => selectionActions.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
+  expect(documentRef.querySelector(".fine-position-panel.draggable-panel-portal")).not.toBeNull();
+
+  await act(async () => root!.unmount());
+  root = undefined;
+  host?.remove();
+  host = undefined;
+  const android = await mount("light", true, "de", { viewport: { width: 1440, height: 900 } });
+  expect(android.querySelector('[data-testid="editor-workspace"]')?.classList.contains("pwa-mobile-layout")).toBe(false);
+});
+
 it("shows the landscape part label, number, and prepared preview", async () => {
   const container = await mount("light", false, "de", { viewport: { width: 1000, height: 380 } });
   expect(container.querySelector(".piece-empty-landscape")?.textContent).toBe("Stein auswählen");

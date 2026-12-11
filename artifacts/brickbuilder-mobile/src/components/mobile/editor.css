@@ -1099,6 +1099,108 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .getting-started-welcome-actions button { width: 100%; }
 }
 
+@media (min-width: 761px) {
+  .editor-shell.pwa-mobile-layout { grid-template-rows: 56px minmax(0, 1fr) 69px; }
+  .editor-shell.pwa-mobile-layout .topbar { height: 56px; padding: 0 14px; gap: 10px; }
+  .editor-shell.pwa-mobile-layout .project-wrap { flex: 1 1 auto; min-width: 0; margin: 0; }
+  .editor-shell.pwa-mobile-layout .project-title-button {
+    width: 100%; min-width: 0; max-width: min(34vw, 170px); gap: 7px; padding: 8px 6px;
+  }
+  .editor-shell.pwa-mobile-layout .project-title { font-size: 11px; }
+  .editor-shell.pwa-mobile-layout .topbar-end { flex: 0 0 auto; gap: 9px; margin-left: auto; }
+  .editor-shell.pwa-mobile-layout .work-area { display: block; min-height: 0; position: relative; }
+  .editor-shell.pwa-mobile-layout .canvas-stage {
+    height: 100%; padding: 0 10px; grid-template-rows: 38px minmax(0, 1fr);
+  }
+  .editor-shell.pwa-mobile-layout .canvas-stage.has-selection {
+    grid-template-rows: 38px minmax(0, 1fr) auto;
+  }
+  .editor-shell.pwa-mobile-layout .canvas-host { border-radius: 14px; }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions {
+    position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between;
+    gap: 4px; width: 100%; max-width: min(800px, 100%); box-sizing: border-box; overflow: visible;
+    flex-wrap: nowrap; margin-inline: auto; padding: 4px; border: 1px solid #e1ddd0;
+    border-radius: 11px; background: rgba(250,248,240,.97);
+    box-shadow: 0 4px 14px rgba(39,57,48,.12); backdrop-filter: blur(10px);
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-label {
+    display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 64px; overflow: hidden;
+    color: #64766a; font-size: 9px; font-weight: 700; white-space: nowrap;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions .mobile-selection-label {
+    flex: 0 1 auto; flex-flow: row nowrap; justify-content: flex-start; width: auto; height: 32px;
+    min-height: 32px; padding: 0 2px; border: 0; border-radius: 7px; background: transparent; text-align: left;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions .mobile-selection-label:hover {
+    background: rgba(110,130,112,.1);
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-thumbnail {
+    display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; overflow: hidden;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-thumbnail .prepared-part-thumbnail {
+    width: 100%; height: 100%; border-radius: 5px;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-number {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selected-brick-preview {
+    --brick-color: #d75b3f;
+    display: grid; grid-template-columns: repeat(4, 4px); grid-auto-rows: 4px; place-content: center; gap: 2px;
+    width: 28px; height: 23px; flex: 0 0 28px; border-radius: 4px;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--brick-color) 92%, white), var(--brick-color) 77%);
+    box-shadow: inset 0 -2px rgba(0,0,0,.14), 0 1px 0 color-mix(in srgb, var(--brick-color) 73%, black);
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selected-brick-preview i {
+    width: 4px; height: 4px; border-radius: 50%;
+    background: color-mix(in srgb, var(--brick-color) 62%, white);
+    box-shadow: 0 1px 1px rgba(0,0,0,.18);
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selected-brick-preview.brick-2x2 {
+    grid-template-columns: repeat(2, 4px); width: 22px; flex-basis: 22px;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selected-brick-preview.brick-1x2 {
+    grid-template-columns: repeat(2, 4px); grid-auto-rows: 4px; width: 22px; height: 17px; flex-basis: 22px;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions button {
+    display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 40px; border: 0;
+    border-radius: 8px; background: #f0eee4; color: #5a7263; cursor: pointer;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions > button:last-child { color: #ad513c; }
+  .editor-shell.pwa-mobile-layout .rotation-selection-mobile { flex: 0 0 auto; }
+  .editor-shell.pwa-mobile-layout .rotation-selection-mobile > .rotation-selection-toggle {
+    width: 40px; min-width: 40px; min-height: 40px; padding: 0; border: 0; background: #f0eee4; font-size: 9px;
+  }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions .tilt-controls { position: relative; flex: 0 0 auto; }
+  .editor-shell.pwa-mobile-layout .mobile-selection-actions .tilt-controls-toggle {
+    width: 40px; min-width: 40px; min-height: 40px; padding: 0; border: 0;
+    border-radius: 8px; background: #f0eee4; color: #5a7263; font-size: 9px;
+  }
+  .editor-shell.pwa-mobile-layout .history-controls { display: none; }
+  .editor-shell.pwa-mobile-layout .tool-rail { display: none; }
+  .editor-shell.pwa-mobile-layout .mobile-dock {
+    z-index: 30; display: flex; align-items: center; justify-content: space-around; gap: 2px;
+    padding: 7px 6px max(7px, env(safe-area-inset-bottom)); border-top: 1px solid #deddd1;
+    background: rgba(248,246,237,.96); backdrop-filter: blur(16px);
+  }
+  .editor-shell.pwa-mobile-layout :is(.dock-tool, .dock-parts, .dock-history) {
+    display: flex; align-items: center; justify-content: center; border: 0; cursor: pointer;
+  }
+  .editor-shell.pwa-mobile-layout .dock-history {
+    flex: 0 0 34px; width: 34px; height: 40px; border-radius: 11px; background: transparent; color: #60756a;
+  }
+  .editor-shell.pwa-mobile-layout .dock-history:disabled { opacity: .35; cursor: not-allowed; }
+  .editor-shell.pwa-mobile-layout .dock-tool {
+    flex: 1 1 0; min-width: 34px; flex-direction: column; gap: 3px; width: auto; height: 45px;
+    border-radius: 11px; background: transparent; color: #79867d; font-size: 8px; font-weight: 700;
+  }
+  .editor-shell.pwa-mobile-layout .dock-tool.active { color: #a84f38; background: #f3e8dd; }
+  .editor-shell.pwa-mobile-layout .dock-parts {
+    gap: 6px; min-width: 74px; height: 42px; padding: 0 13px; border-radius: 12px;
+    background: #d85d41; color: #fff8ed; font-size: 11px; font-weight: 800; box-shadow: 0 2px #b84b33;
+  }
+  .editor-shell.pwa-mobile-layout .parts-drawer { padding-left: 19px; padding-right: 19px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
