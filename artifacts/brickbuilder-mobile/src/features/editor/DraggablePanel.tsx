@@ -5,9 +5,11 @@ import { useDraggablePanel } from "./useDraggablePanel";
 
 const usesMobileLayout = () => {
   if (typeof window === "undefined") return false;
-  const compactPwaLandscape = document.querySelector(".editor-shell.pwa-editor") !== null &&
+  const isPwa = document.querySelector(".editor-shell.pwa-editor") !== null;
+  const pwaPortrait = isPwa && window.innerWidth > 760 && window.innerHeight > window.innerWidth;
+  const compactPwaLandscape = isPwa &&
     window.innerWidth > window.innerHeight && window.innerHeight <= 560;
-  return window.innerWidth <= 760 || compactPwaLandscape;
+  return window.innerWidth <= 760 || pwaPortrait || compactPwaLandscape;
 };
 
 export default function DraggablePanel({

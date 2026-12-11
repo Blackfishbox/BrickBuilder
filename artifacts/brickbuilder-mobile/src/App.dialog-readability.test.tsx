@@ -1467,6 +1467,41 @@ it("uses the landscape workspace on wide PWA screens without changing Android la
   expect(android.querySelector(".fine-position-panel.draggable-panel-portal")).toBeNull();
 });
 
+it("uses the phone portrait workspace on wide PWA screens without changing Android layout or theme", async () => {
+  const pwa = await mount("dark", true, "de", {
+    viewport: { width: 900, height: 1440 }, platform: "pwa",
+  });
+  const workspace = pwa.querySelector<HTMLElement>('[data-testid="editor-workspace"]')!;
+  expect(workspace.classList.contains("pwa-editor")).toBe(true);
+  expect(documentRef.documentElement.classList.contains("dark")).toBe(true);
+  const portrait = editorCss.slice(editorCss.indexOf("@media (orientation: portrait) and (min-width: 761px)"));
+  expect(portrait).toContain(".editor-shell.pwa-editor .tool-rail { display: none; }");
+  expect(portrait).toContain(".editor-shell.pwa-editor .mobile-dock {");
+  expect(portrait).toContain("display: flex;");
+  expect(portrait).toContain(".editor-shell.pwa-editor .mobile-selection-actions {");
+  expect(portrait).toContain("background: var(--floating-panel-bg);");
+  expect(portrait).toContain("background: hsl(var(--card) / .94);");
+  expect(portrait).not.toMatch(/background:\s*#|background:\s*rgba\(/);
+  const selectionActions = pwa.querySelector<HTMLElement>(".mobile-selection-actions");
+  expect(selectionActions).not.toBeNull();
+  for (const testId of ["button-group-selection", "button-fine-adjustment", "button-tilt-controls"]) {
+    expect(selectionActions?.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
+  }
+  expect(pwa.querySelector('[data-testid="mobile-button-colors"]')).not.toBeNull();
+  await act(async () => pwa.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
+  expect(documentRef.querySelector(".fine-position-panel.draggable-panel-portal")).not.toBeNull();
+
+  await act(async () => root!.unmount());
+  root = undefined;
+  host?.remove();
+  host = undefined;
+  const android = await mount("dark", true, "de", { viewport: { width: 900, height: 1440 } });
+  expect(android.querySelector('[data-testid="editor-workspace"]')?.classList.contains("pwa-editor")).toBe(false);
+  await act(async () => android.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
+  expect(android.querySelector(".fine-position-panel")).not.toBeNull();
+  expect(android.querySelector(".fine-position-panel.draggable-panel-portal")).toBeNull();
+});
+
 it("shows the landscape part label, number, and prepared preview", async () => {
   const container = await mount("light", false, "de", { viewport: { width: 1000, height: 380 } });
   expect(container.querySelector(".piece-empty-landscape")?.textContent).toBe("Stein auswählen");
