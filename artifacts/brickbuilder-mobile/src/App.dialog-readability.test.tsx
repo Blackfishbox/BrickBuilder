@@ -1420,28 +1420,51 @@ it("cleans the selected color name and fits color controls in short landscape vi
   expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
 });
 
-it("uses the phone workspace on wide PWA screens without changing Android layout", async () => {
-  const pwa = await mount("light", true, "de", {
+it("uses the landscape workspace on wide PWA screens without changing Android layout or theme", async () => {
+  const pwa = await mount("dark", true, "de", {
     viewport: { width: 1440, height: 900 }, platform: "pwa",
   });
   const workspace = pwa.querySelector<HTMLElement>('[data-testid="editor-workspace"]')!;
-  expect(workspace.classList.contains("pwa-mobile-layout")).toBe(true);
-  const selectionActions = pwa.querySelector<HTMLElement>(".mobile-selection-actions")!;
-  expect(selectionActions.querySelector('[data-testid="button-group-selection"]')).not.toBeNull();
-  expect(selectionActions.querySelector('[data-testid="button-fine-adjustment"]')).not.toBeNull();
-  expect(selectionActions.querySelector('[data-testid="button-tilt-controls"]')).not.toBeNull();
-  expect(pwa.querySelector('[data-testid="mobile-button-colors"]')).not.toBeNull();
-  expect(editorCss).toMatch(/\.editor-shell\.pwa-mobile-layout \.tool-rail\s*\{\s*display:\s*none/s);
-  expect(editorCss).toMatch(/\.editor-shell\.pwa-mobile-layout \.mobile-dock\s*\{\s*z-index:\s*30;\s*display:\s*flex/s);
-  await act(async () => selectionActions.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
+  expect(workspace.classList.contains("pwa-editor")).toBe(true);
+  expect(workspace.classList.contains("pwa-mobile-layout")).toBe(false);
+  expect(documentRef.documentElement.classList.contains("dark")).toBe(true);
+  const landscape = editorCss.slice(editorCss.indexOf("@media (orientation: landscape) and (min-width: 761px)"));
+  expect(landscape).toContain(".editor-shell.pwa-editor .selection-control-row");
+  expect(landscape).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+  expect(landscape).toContain(".editor-shell.pwa-editor .color-grid .swatch-label");
+  expect(landscape).toContain("display: block;");
+  expect(landscape).toContain(".editor-shell.pwa-editor .rail-bottom .more-controls { display: none; }");
+  expect(landscape).toContain(".editor-shell.pwa-editor .mobile-dock { display: none; }");
+  expect(landscape).not.toMatch(/background:\s*#|background:\s*rgba\(/);
+  expect(brandCss).toContain(".dark .topbar, .dark .mobile-dock, .dark .tool-rail { background: hsl(var(--card) / .94); }");
+  const selectionRow = pwa.querySelector<HTMLElement>(".selection-control-row");
+  expect(selectionRow).not.toBeNull();
+  for (const testId of ["button-group-selection", "button-fine-adjustment", "button-tilt-controls"]) {
+    expect(selectionRow?.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
+  }
+  await act(async () => pwa.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
+  expect(pwa.querySelector(".fine-position-panel")).not.toBeNull();
+  expect(pwa.querySelector(".fine-position-panel.draggable-panel-portal")).toBeNull();
+
+  await act(async () => root!.unmount());
+  root = undefined;
+  host?.remove();
+  host = undefined;
+  const compactPwa = await mount("light", true, "de", {
+    viewport: { width: 874, height: 402 }, platform: "pwa",
+  });
+  await act(async () => compactPwa.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
   expect(documentRef.querySelector(".fine-position-panel.draggable-panel-portal")).not.toBeNull();
 
   await act(async () => root!.unmount());
   root = undefined;
   host?.remove();
   host = undefined;
-  const android = await mount("light", true, "de", { viewport: { width: 1440, height: 900 } });
-  expect(android.querySelector('[data-testid="editor-workspace"]')?.classList.contains("pwa-mobile-layout")).toBe(false);
+  const android = await mount("light", true, "de", { viewport: { width: 874, height: 402 } });
+  expect(android.querySelector('[data-testid="editor-workspace"]')?.classList.contains("pwa-editor")).toBe(false);
+  await act(async () => android.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
+  expect(android.querySelector(".fine-position-panel")).not.toBeNull();
+  expect(android.querySelector(".fine-position-panel.draggable-panel-portal")).toBeNull();
 });
 
 it("shows the landscape part label, number, and prepared preview", async () => {

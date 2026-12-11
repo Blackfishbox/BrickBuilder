@@ -3,8 +3,12 @@ import { createPortal } from "react-dom";
 import { Grip } from "lucide-react";
 import { useDraggablePanel } from "./useDraggablePanel";
 
-const usesMobileLayout = () => typeof window !== "undefined" &&
-  (window.innerWidth <= 760 || document.querySelector(".pwa-mobile-layout") !== null);
+const usesMobileLayout = () => {
+  if (typeof window === "undefined") return false;
+  const compactPwaLandscape = document.querySelector(".editor-shell.pwa-editor") !== null &&
+    window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+  return window.innerWidth <= 760 || compactPwaLandscape;
+};
 
 export default function DraggablePanel({
   className,

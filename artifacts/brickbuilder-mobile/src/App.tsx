@@ -817,7 +817,7 @@ function App() {
   }
 
   return (
-    <main className={`editor-shell workbench-grain${isAndroidBuild() ? "" : " pwa-mobile-layout"}`}
+    <main className={`editor-shell workbench-grain${isAndroidBuild() ? "" : " pwa-editor"}`}
       data-testid="editor-workspace">
       <header className="topbar">
         <div className="project-wrap" ref={projectMenuRef}>
