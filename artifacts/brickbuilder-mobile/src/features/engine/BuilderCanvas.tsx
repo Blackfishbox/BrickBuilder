@@ -79,6 +79,7 @@ import { brickTransformMatrix } from "@/features/editor/brick-transform";
 import { brickConstructionBounds, constructionArea, createStudGridGeometry, type ConstructionArea } from "./construction-floor";
 import { snapFloorCoordinate } from "./floor-snapping";
 import { useI18n } from "@/i18n/I18nProvider";
+import { isAndroidBuild } from "@/features/privacy/geometry-consent";
 import type { MessageId } from "@/i18n/messages";
 import {
   BUILD_SINGLE_TAP_DELAY_MS,
@@ -2904,7 +2905,7 @@ export function BuilderCanvas({
       <span style={{ width: 4, height: 4, borderRadius: "50%", background: "white" }} />
     </div>
     {toggleToast && <div role="status" className="canvas-toggle-toast" data-testid="construction-toggle-toast">{toggleToast}</div>}
-    {!muteModelLoadSound && showStartupSoundPrompt && <div className="model-sound-prompt" role="status" aria-live="polite" data-testid="model-sound-prompt">
+    {isAndroidBuild() && !muteModelLoadSound && showStartupSoundPrompt && <div className="model-sound-prompt" role="status" aria-live="polite" data-testid="model-sound-prompt">
       <span>{t("sound.startupBlocked")}</span>
       <button type="button" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
         onClick={() => setShowStartupSoundPrompt(false)} data-testid="button-enable-startup-sound">

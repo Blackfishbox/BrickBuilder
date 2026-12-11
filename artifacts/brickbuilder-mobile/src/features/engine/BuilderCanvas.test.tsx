@@ -201,9 +201,10 @@ beforeEach(() => {
   HTMLElement.prototype.releasePointerCapture = vi.fn();
   element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
 });
-afterEach(() => { act(() => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-it("shows the startup sound prompt only while browser autoplay is blocked", () => {
+it("does not show the blocked startup sound prompt in the PWA", () => {
+  vi.stubEnv("VITE_NATIVE_ANDROID", "false");
   const props = {
     projectId: "sound-prompt", bricks: [], selectedId: null,
     selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
@@ -212,8 +213,22 @@ it("shows the startup sound prompt only while browser autoplay is blocked", () =
   act(() => root.render(<BuilderCanvas {...props} />));
   act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT)));
 
-  const prompt = element.querySelector('[data-testid="model-sound-prompt"]');
-  expect(prompt?.textContent).toMatch(/Enable sound|Ton aktivieren/);
+  expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
+
+  act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT)));
+});
+
+it("keeps the blocked startup sound prompt in the Android app", () => {
+  vi.stubEnv("VITE_NATIVE_ANDROID", "true");
+  const props = {
+    projectId: "sound-prompt-android", bricks: [], selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  act(() => root.render(<BuilderCanvas {...props} />));
+  act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT)));
+
+  expect(element.querySelector('[data-testid="model-sound-prompt"]')?.textContent).toMatch(/Enable sound|Ton aktivieren/);
 
   act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT)));
   expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
