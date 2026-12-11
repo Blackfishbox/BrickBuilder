@@ -1672,13 +1672,6 @@ export function BuilderCanvas({
         refreshConstructionAreaRef.current?.();
         return;
       }
-      if (!sameModel) {
-        if (imported.instances.length <= 20) {
-          if (!propsRef.current.muteModelLoadSound) playSoundEffect("brickPlacement");
-        } else if (reduceMotion) {
-          playModelLoadedSound();
-        }
-      }
       let lastProgress = 0;
       const progress = (stage: MessageId) => (completed: number, total: number) => {
         if (controller.signal.aborted || performance.now() - lastProgress < 80) return;
@@ -1751,7 +1744,10 @@ export function BuilderCanvas({
       refreshConnections();
       setSceneStatus(null);
       invalidatorRef.current?.();
-      if (!sameModel && !reduceMotion && !propsRef.current.suppressModelLoadAnimation && imported.instances.length > 20) {
+      const canAnimateModel = !sameModel && !reduceMotion &&
+        !propsRef.current.suppressModelLoadAnimation && imported.instances.length > 20;
+      let animationConfigured = false;
+      if (canAnimateModel) {
         const index = root ? instanceIndex(root) : undefined;
         const animationParts: AssemblyAnimationPart[] = [];
         for (const instance of imported.instances) {
@@ -1771,12 +1767,24 @@ export function BuilderCanvas({
           requestFrame: callback => window.requestAnimationFrame(callback),
           cancelFrame: frame => window.cancelAnimationFrame(frame),
           dropDistance: Math.max(2, Math.min(8, modelHeight * 0.12)),
-          onStart: playModelLoadedSound,
+          onStart: () => {
+            playModelLoadedSound();
+          },
           onComplete: () => {
             if (assemblyAnimationRef.current === cancelAnimation) assemblyAnimationRef.current = null;
           },
         });
-        if (animationParts.length) assemblyAnimationRef.current = cancelAnimation;
+        if (animationParts.length) {
+          animationConfigured = true;
+          assemblyAnimationRef.current = cancelAnimation;
+        }
+      }
+      if (!sameModel && !animationConfigured) {
+        if (imported.instances.length <= 20) {
+          if (!propsRef.current.muteModelLoadSound) playSoundEffect("brickPlacement");
+        } else {
+          playModelLoadedSound();
+        }
       }
     };
     void build().catch(error => {

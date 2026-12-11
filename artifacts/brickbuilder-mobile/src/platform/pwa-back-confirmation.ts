@@ -15,10 +15,29 @@ export function installPwaBackConfirmation(message: string | (() => string)): ()
   const guardedUrl = window.location.href;
   addExitGuardEntry(guardedUrl);
 
+  let skipNextPopState = false;
   const handlePopState = () => {
+    if (skipNextPopState) {
+      skipNextPopState = false;
+      return;
+    }
+
     const prompt = typeof message === "function" ? message() : message;
-    if (!window.confirm(prompt)) addExitGuardEntry(guardedUrl);
+    if (!window.confirm(prompt)) {
+      addExitGuardEntry(guardedUrl);
+      return;
+    }
+
+    // Some launch contexts leave a duplicate entry for this same URL underneath
+    // the guard. Continue back once so confirming actually leaves the PWA.
+    if (window.location.href === guardedUrl) {
+      skipNextPopState = true;
+      window.history.back();
+    }
   };
   window.addEventListener("popstate", handlePopState);
-  return () => window.removeEventListener("popstate", handlePopState);
+  return () => {
+    window.removeEventListener("popstate", handlePopState);
+    skipNextPopState = false;
+  };
 }

@@ -31,12 +31,35 @@ it("allows browser back when the user confirms leaving", () => {
   vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
   vi.spyOn(window, "confirm").mockReturnValue(true);
   const pushState = vi.spyOn(window.history, "pushState");
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
   const remove = installPwaBackConfirmation("Leave?");
 
   window.dispatchEvent(new PopStateEvent("popstate"));
 
   expect(pushState).toHaveBeenCalledTimes(1);
+  expect(back).toHaveBeenCalledOnce();
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(window.confirm).toHaveBeenCalledOnce();
   remove();
+});
+
+it("does not skip another history entry when browser back already changed the URL", () => {
+  vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  const remove = installPwaBackConfirmation("Leave?");
+  const guardedUrl = window.location.href;
+
+  try {
+    window.history.replaceState({}, "", "/previous-page");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+
+    expect(window.location.href).not.toBe(guardedUrl);
+    expect(back).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState({}, "", guardedUrl);
+    remove();
+  }
 });
 
 it("uses the current localized prompt without adding another history entry", () => {

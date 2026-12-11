@@ -52,6 +52,8 @@ const observed = vi.hoisted(() => ({
   cameraPose: undefined as { target: number[]; distance: number } | undefined,
   webglEnabled: false,
   preparations: 0,
+  prepareGeometry: undefined as (() => Promise<void>) | undefined,
+  prepareGeometryStarted: false,
 }));
 vi.mock("three", async importOriginal => {
   const actual = await importOriginal<typeof import("three")>();
@@ -75,6 +77,19 @@ vi.mock("./software-scene", async importOriginal => {
     observed.scene = await actual.createSoftwareScene(...args);
     return observed.scene;
   } };
+});
+vi.mock("./prepare-geometry", async importOriginal => {
+  const actual = await importOriginal<typeof import("./prepare-geometry")>();
+  return {
+    ...actual,
+    prepareGeometry: async (...args: Parameters<typeof actual.prepareGeometry>) => {
+      if (observed.prepareGeometry) {
+        observed.prepareGeometryStarted = true;
+        await observed.prepareGeometry();
+      }
+      return actual.prepareGeometry(...args);
+    },
+  };
 });
 vi.mock("@/platform/sound-effects", () => ({
   playSoundEffect: vi.fn(),
@@ -167,6 +182,7 @@ beforeEach(() => {
   }));
   frames = new Map(); nextFrame = 0; observed.scene = undefined; observed.scene3d = undefined;
   observed.camera = undefined; observed.cameraPose = undefined; observed.webglEnabled = false; observed.preparations = 0;
+  observed.prepareGeometry = undefined; observed.prepareGeometryStarted = false;
   resizeCallbacks = []; canvasHeight = 600;
   observedLineWidths = [];
   observedStrokes = []; contextLineWidth = 1; contextStrokeStyle = "";
@@ -328,6 +344,45 @@ it("animates a newly loaded model and restores it before the first canvas gestur
   host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
   pointer("pointerdown", 300, 300);
   expect(record.currentMatrix[7]).toBe(instance.matrix[7]);
+});
+
+it("waits for geometry and a rendered model before starting its sound and animation", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  let releaseGeometry!: () => void;
+  observed.prepareGeometry = () => new Promise<void>(resolve => { releaseGeometry = resolve; });
+  const model = engineFixture(21, 3);
+  const props = {
+    projectId: "delayed-geometry-animation", bricks: [], imported: model, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.prepareGeometryStarted).toBe(true));
+  });
+  expect(playSoundEffect).not.toHaveBeenCalled();
+  expect(observed.scene).toBeUndefined();
+
+  await act(async () => {
+    releaseGeometry();
+    await vi.waitFor(() => expect(observed.scene?.records.size).toBe(21));
+  });
+  expect(playSoundEffect).not.toHaveBeenCalled();
+  const record = observed.scene!.records.get(model.instances[0].id)!;
+  expect(record.currentMatrix[7]).toBeLessThan(model.instances[0].matrix[7] - 100_000);
+
+  flushFrame();
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("modelLoaded");
 });
 
 it("stops an active drop when animation suppression is enabled and animates later regular loads", async () => {
