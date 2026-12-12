@@ -731,6 +731,7 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
 .gesture-guide-header { min-width: 0; gap: 8px; padding-right: 56px; overflow-wrap: anywhere; }
 .gesture-guide-title { font-size: 1.25rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
 .gesture-guide-intro { font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.gesture-guide-scroll-area > .gesture-guide-intro { margin: 8px 0 0; }
 .gesture-guide-sections { display: grid; gap: 16px; margin-top: 18px; }
 .gesture-guide-sections section {
   min-width: 0;

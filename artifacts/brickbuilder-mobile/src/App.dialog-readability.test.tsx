@@ -756,6 +756,11 @@ it("opens the English gesture guide from the header after theme and language", a
 
   await act(async () => helpButton.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  const helpHeader = dialog.querySelector<HTMLElement>(".gesture-guide-header")!;
+  const helpIntro = dialog.querySelector<HTMLElement>(".gesture-guide-intro")!;
+  const helpScrollArea = dialog.querySelector<HTMLElement>(".gesture-guide-scroll-area")!;
+  expect(helpHeader.contains(helpIntro)).toBe(false);
+  expect(helpScrollArea.contains(helpIntro)).toBe(true);
   expect(dialog.textContent).toContain("App guide: modes, buttons, and gestures");
   expect(dialog.textContent).toContain("Build mode");
   expect(dialog.textContent).toContain("Long-press a selected part");
