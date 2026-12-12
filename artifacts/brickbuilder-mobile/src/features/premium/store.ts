@@ -5,8 +5,9 @@ export interface PremiumState {
   status: "idle" | "loading" | "ready" | "error";
   active: boolean;
   package: PurchasesPackage | null;
+  appUserId: string | null;
 }
-let state: PremiumState = { status: "idle", active: false, package: null };
+let state: PremiumState = { status: "idle", active: false, package: null, appUserId: null };
 const listeners = new Set<() => void>();
 let initialization: Promise<void> | undefined;
 let sdk: typeof import("@revenuecat/purchases-capacitor").Purchases;
@@ -30,6 +31,14 @@ function applyCustomerInfo(info: CustomerInfo) {
   const entitlement = info.entitlements.active[config.entitlement];
   const verification = info.entitlements.verification;
   update({ active: Boolean(entitlement?.isActive) && verification !== "FAILED" });
+}
+async function loadAppUserId() {
+  try {
+    const { appUserID } = await sdk.getAppUserID();
+    update({ appUserId: appUserID || null });
+  } catch {
+    update({ appUserId: null });
+  }
 }
 async function loadOffering() {
   const offerings = await sdk.getOfferings();
@@ -57,6 +66,7 @@ export async function initializePremium(): Promise<void> {
           listening = true;
         }
         applyCustomerInfo((await sdk.getCustomerInfo()).customerInfo);
+        await loadAppUserId();
         update({ status: "ready" });
         // Unavailable store products must not revoke an already owned entitlement.
         try { await loadOffering(); } catch { /* The purchase dialog provides a retry. */ }
@@ -78,6 +88,7 @@ export async function refreshPremium(): Promise<void> {
   if (!refreshing) {
     refreshing = (async () => {
       applyCustomerInfo((await sdk.getCustomerInfo()).customerInfo);
+      await loadAppUserId();
       await loadOffering();
       update({ status: "ready" });
     })().finally(() => { refreshing = undefined; });

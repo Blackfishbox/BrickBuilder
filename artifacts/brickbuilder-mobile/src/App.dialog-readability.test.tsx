@@ -2074,7 +2074,7 @@ function openProjectMenu(container: HTMLElement) {
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
 }
 
-it("places the Premium purchase directly below privacy only for non-premium Android users", async () => {
+it("keeps Premium directly below privacy and accessible after purchase on Android", async () => {
   const container = await mount("light");
   openProjectMenu(container);
   const privacy = container.querySelector('[data-testid="button-open-privacy"]')!;
@@ -2088,7 +2088,12 @@ it("places the Premium purchase directly below privacy only for non-premium Andr
   expect(purchase.textContent).toContain("Premium kaufen");
   premium.active = true;
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
-  expect(container.querySelector('[data-testid="button-open-premium"]')).toBeNull();
+  const ownedPremium = container.querySelector<HTMLButtonElement>('[data-testid="button-open-premium"]')!;
+  expect(ownedPremium.textContent).toContain("Premium");
+  expect(ownedPremium.textContent).not.toContain("Premium kaufen");
+  await act(async () => ownedPremium.click());
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());
   premium.active = false; premium.status = "loading";
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
   expect(container.querySelector('[data-testid="button-open-premium"]')).toBeNull();

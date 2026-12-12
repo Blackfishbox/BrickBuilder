@@ -914,10 +914,12 @@ function App() {
                   <CONTROL_SYMBOLS.androidAppLink size={20} aria-hidden="true" /> {t("project.androidApp")}
                 </a>
               )}
-              {isAndroidBuild() && !premium.active && (premium.status === "ready" || premium.status === "error") && (
+              {isAndroidBuild() && (premium.active || premium.status === "ready" || premium.status === "error") && (
                 <button type="button" className="popover-action" onClick={() => { setPremiumOpen(true); setProjectMenu(false); }}
                   data-testid="button-open-premium">
-                  <Star size={20} aria-hidden="true" /> {t(premium.status === "error" ? "premium.retry" : "premium.buy")}
+                  <Star size={20} aria-hidden="true" /> {t(premium.active
+                    ? "premium.menu"
+                    : premium.status === "error" ? "premium.retry" : "premium.buy")}
                 </button>
               )}
             <div className="saved-projects" aria-label={t("editor.savedProjects")}>

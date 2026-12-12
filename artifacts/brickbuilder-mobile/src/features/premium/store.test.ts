@@ -2,13 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { remoteGeometryEnabled, setRemoteGeometryEnabled } from "../privacy/geometry-consent";
 const mocks = vi.hoisted(() => ({
-  configure: vi.fn(), listen: vi.fn(), info: vi.fn(), offerings: vi.fn(), buy: vi.fn(), restore: vi.fn(),
+  configure: vi.fn(), listen: vi.fn(), info: vi.fn(), offerings: vi.fn(), buy: vi.fn(), restore: vi.fn(), userId: vi.fn(),
 }));
 vi.mock("@revenuecat/purchases-capacitor", () => ({
   ENTITLEMENT_VERIFICATION_MODE: { INFORMATIONAL: "INFORMATIONAL" },
   Purchases: {
     configure: mocks.configure, addCustomerInfoUpdateListener: mocks.listen, getCustomerInfo: mocks.info,
     getOfferings: mocks.offerings, purchasePackage: mocks.buy, restorePurchases: mocks.restore,
+    getAppUserID: mocks.userId,
   },
 }));
 const info = (owned = false, verification = "VERIFIED") => ({
@@ -23,6 +24,7 @@ beforeEach(() => {
   mocks.configure.mockResolvedValue(undefined); mocks.listen.mockResolvedValue("listener");
   mocks.info.mockResolvedValue({ customerInfo: info() });
   mocks.offerings.mockResolvedValue({ current: { availablePackages: [pkg] } });
+  mocks.userId.mockResolvedValue({ appUserID: "rc-user-123" });
   mocks.buy.mockResolvedValue({ customerInfo: info(true) });
   mocks.restore.mockResolvedValue({ customerInfo: info(true) });
 });
@@ -46,6 +48,7 @@ describe("Android lifetime Premium", () => {
     });
     expect(store.premiumActive()).toBe(false);
     expect(store.getPremiumState().package).toEqual(pkg);
+    expect(store.getPremiumState().appUserId).toBe("rc-user-123");
   });
   it("unlocks only after a successful purchase confirms the active entitlement", async () => {
     const store = await import("./store");

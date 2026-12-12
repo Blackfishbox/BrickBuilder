@@ -6,7 +6,10 @@ import PremiumDialog from "./PremiumDialog";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(async () => {}), buy: vi.fn(async () => "pending"), restore: vi.fn(async () => false),
-  state: { active: false, package: { product: { title: "Premium Lifetime", priceString: "€6.49" } } as any },
+  state: {
+    active: false, appUserId: "rc-user-123",
+    package: { product: { title: "BrickBuilder Premium (BrickBuilder)", priceString: "€6.49" } } as any,
+  },
 }));
 vi.mock("./usePremium", () => ({ usePremium: () => mocks.state }));
 vi.mock("./store", () => ({ refreshPremium: mocks.refresh, purchasePremium: mocks.buy, restorePremium: mocks.restore }));
@@ -14,26 +17,60 @@ let root: Root | undefined, host: HTMLElement;
 afterEach(() => {
   act(() => root?.unmount()); host?.remove(); vi.clearAllMocks(); vi.unstubAllGlobals();
   localStorage.clear();
-  mocks.state.active = false;
+  mocks.state.active = false; mocks.state.appUserId = "rc-user-123";
 });
-async function mount(locale: "en" | "de") {
+async function mount(locale: "en" | "de", onClose = vi.fn()) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem("brickbuilder-language", locale);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<PremiumDialog onClose={() => {}} />));
+  await act(async () => root!.render(<PremiumDialog onClose={onClose} />));
+  return onClose;
 }
 it.each(["en", "de"] as const)("uses the store price and offers restoration in %s", async locale => {
   await mount(locale);
   const dialog = document.querySelector("[role=dialog]")!;
   expect(dialog.textContent).toContain("€6.49");
-  expect(dialog.textContent).toContain("Premium Lifetime");
+  expect(dialog.textContent).toContain("BrickBuilder Premium");
+  expect(dialog.querySelector("h2")?.textContent).toBe("BrickBuilder Premium");
+  expect(dialog.textContent).not.toContain("BrickBuilder Premium (BrickBuilder)");
   expect(dialog.querySelector('[data-testid="button-premium-restore"]')).not.toBeNull();
   expect(dialog.textContent).toContain(locale === "de" ? "Kein Abonnement" : "No subscription");
   expect(dialog.textContent).toContain(locale === "de" ? "10 Inhaltsseiten" : "10 content pages");
-  expect(dialog.textContent).toContain(locale === "de" ? "Premium und PWA haben kein Seitenlimit" : "Premium and the PWA have no page limit");
+  expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
+  expect(dialog.textContent).toContain(locale === "de" ? "Premium hebt diese Grenze auf" : "Premium removes this limit");
   expect(dialog.textContent).toContain(locale === "de" ? "wahlweise ohne BrickBuilder" : "option to omit BrickBuilder");
   expect(dialog.textContent).toContain(locale === "de" ? "Fotorealistische 4K-PNG" : "photorealistic 4K PNG");
   expect(dialog.textContent).toContain(locale === "de" ? "Untermodelle mit Vorschauen" : "Browse submodels with previews");
+});
+it.each(["en", "de"] as const)("shows the RevenueCat ID instead of purchase actions for an existing Premium owner in %s", async locale => {
+  mocks.state.active = true;
+  await mount(locale);
+  const dialog = document.querySelector("[role=dialog]")!;
+  expect(dialog.querySelector('[data-testid="button-premium-purchase"]')).toBeNull();
+  expect(dialog.querySelector('[data-testid="button-premium-restore"]')).toBeNull();
+  expect(dialog.querySelector('[data-testid="text-premium-revenuecat-id"]')?.textContent)
+    .toContain(locale === "de" ? "RevenueCat-Nutzer-ID: rc-user-123" : "RevenueCat user ID: rc-user-123");
+  expect(dialog.querySelector("h2")?.textContent).toBe("BrickBuilder Premium");
+  expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
+});
+it("keeps the Premium heading and close control outside the scroll area", async () => {
+  const onClose = vi.fn();
+  await mount("en", onClose);
+  const dialog = document.querySelector<HTMLElement>('[data-testid="dialog-premium"]')!;
+  const header = dialog.querySelector<HTMLElement>('[data-testid="premium-dialog-header"]')!;
+  const scrollArea = dialog.querySelector<HTMLElement>('[data-testid="premium-dialog-scroll"]')!;
+  const closeButton = dialog.querySelector<HTMLButtonElement>(":scope > button")!;
+
+  expect(dialog.classList.contains("gesture-guide-dialog")).toBe(true);
+  expect(header.querySelector("h2")?.textContent).toBe("BrickBuilder Premium");
+  expect(scrollArea.contains(header)).toBe(false);
+  expect(dialog.contains(closeButton)).toBe(true);
+  expect([...dialog.querySelectorAll("button")].some(button =>
+    button.classList.contains("popover-action") &&
+    /^(Close|Schließen)$/.test(button.textContent?.trim() ?? ""))).toBe(false);
+
+  await act(async () => closeButton.click());
+  expect(onClose).toHaveBeenCalledOnce();
 });
 it("shows pending confirmation rather than claiming an unconfirmed payment succeeded", async () => {
   await mount("en");
