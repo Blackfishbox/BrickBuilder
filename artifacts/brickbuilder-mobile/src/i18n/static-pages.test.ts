@@ -36,11 +36,17 @@ it.each(pages)("defaults to English and switches $file to German", ({ file, engl
     const { document, localStorage } = dom.window;
     expect(document.documentElement.lang).toBe("en");
     expect(document.querySelector(englishSelector)?.textContent?.replace(/\s+/g, "")).toBe(english.replace(/\s+/g, ""));
+    if (file === "../../public/privacy.html") {
+      expect(document.querySelector('[data-copy="date"]')?.textContent).toBe("Updated: 12 December 2026");
+    }
     const button = document.querySelector<HTMLButtonElement>("#language-toggle")!;
     button.click();
     expect(document.documentElement.lang).toBe("de");
     expect(localStorage.getItem("brickbuilder-language")).toBe("de");
     expect(document.querySelector(germanSelector)?.textContent?.replace(/\s+/g, "")).toBe(german.replace(/\s+/g, ""));
+    if (file === "../../public/privacy.html") {
+      expect(document.querySelector('[data-copy="date"]')?.textContent).toBe("Stand: 12. Dezember 2026");
+    }
     button.click();
     expect(document.documentElement.lang).toBe("en");
   } finally {
