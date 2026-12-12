@@ -293,7 +293,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
       <section className="parts-drawer fmt-drawer app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="fmt-title" data-testid="dialog-formats">
         <div className="drawer-handle" />
         <div className="drawer-heading">
-          <div><p className="popover-eyebrow">{t('format.files')}</p><h2 id="fmt-title">{mode === 'import' ? t('format.import') : t('format.export')}</h2></div>
+          <div><h2 id="fmt-title">{mode === 'import' ? t('format.import') : t('format.export')}</h2></div>
           <DialogCloseButton onClick={close} disabled={creating} label={t('format.close')} data-testid="button-close-formats" />
         </div>
 

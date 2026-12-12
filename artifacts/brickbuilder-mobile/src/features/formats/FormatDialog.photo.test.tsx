@@ -29,9 +29,9 @@ afterEach(() => {
   mocks.active = false; vi.clearAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
   localStorage.clear();
 });
-async function mount() {
+async function mount(initialMode: "import" | "export" = "export") {
   await act(async () => root.render(<FormatDialog document={createEmptyDocument("Synthetic image")}
-    initialMode="export" onClose={() => {}} onImport={async () => {}}
+    initialMode={initialMode} onClose={() => {}} onImport={async () => {}}
     onUnlockPremium={mocks.unlock} viewExporterRef={{ current: mocks.render }} />));
 }
 const photoButton = () => host.querySelector<HTMLButtonElement>('[data-testid="button-export-photo"]')!;
@@ -39,6 +39,14 @@ async function clickPhoto() {
   await act(async () => { photoButton().click(); await new Promise(resolve => setTimeout(resolve, 70)); });
 }
 describe("photo export purchase entry", () => {
+  it.each([
+    ["import", "Import file"],
+    ["export", "Export file"],
+  ] as const)("omits the Files eyebrow from the %s dialog", async (mode, title) => {
+    await mount(mode);
+    expect(host.querySelector(".popover-eyebrow")).toBeNull();
+    expect(host.querySelector("#fmt-title")?.textContent).toBe(title);
+  });
   it("opens the unlock dialog instead of rendering or saving for a free Android user", async () => {
     await mount();
     expect(photoButton().textContent).toContain("Unlock with Android Premium");

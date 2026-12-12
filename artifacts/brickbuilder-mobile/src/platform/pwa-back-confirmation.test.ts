@@ -27,19 +27,44 @@ it("asks before the browser back action leaves the PWA and restores the guarded 
   remove();
 });
 
-it("allows browser back when the user confirms leaving", () => {
+it("continues through duplicate same-URL entries after confirming without prompting again", () => {
   vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
-  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
   const pushState = vi.spyOn(window.history, "pushState");
   const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
   const remove = installPwaBackConfirmation("Leave?");
 
   window.dispatchEvent(new PopStateEvent("popstate"));
-
   expect(pushState).toHaveBeenCalledTimes(1);
   expect(back).toHaveBeenCalledOnce();
+
   window.dispatchEvent(new PopStateEvent("popstate"));
-  expect(window.confirm).toHaveBeenCalledOnce();
+  expect(back).toHaveBeenCalledTimes(2);
+  expect(confirm).toHaveBeenCalledOnce();
+
+  window.history.replaceState({}, "", "/previous-page");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(back).toHaveBeenCalledTimes(2);
+  expect(confirm).toHaveBeenCalledOnce();
+  window.history.replaceState({}, "", "/");
+  remove();
+});
+
+it("prompts before the browser closes the PWA and skips the second prompt after confirming back", () => {
+  vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.spyOn(window.history, "back").mockImplementation(() => {});
+  const remove = installPwaBackConfirmation("Leave?");
+
+  const closeEvent = () => new Event("beforeunload", { cancelable: true });
+  const directClose = closeEvent();
+  window.dispatchEvent(directClose);
+  expect(directClose.defaultPrevented).toBe(true);
+
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  const confirmedBackClose = closeEvent();
+  window.dispatchEvent(confirmedBackClose);
+  expect(confirmedBackClose.defaultPrevented).toBe(false);
   remove();
 });
 
@@ -89,4 +114,5 @@ it("does not change native Android back behavior", () => {
   expect(pushState).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
   expect(addEventListener).not.toHaveBeenCalledWith("popstate", expect.any(Function));
+  expect(addEventListener).not.toHaveBeenCalledWith("beforeunload", expect.any(Function));
 });
