@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lock, Package, RefreshCw, Shapes, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lock, Package, RefreshCw, Shapes, Trash2 } from 'lucide-react';
+import { DialogCloseButton } from '@/components/ui/dialog';
 import {
   getStorageOverview,
   clearRemovableStorage,
@@ -166,7 +167,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
     <Dialog.Root open onOpenChange={(open) => { if (!open && !pending) onClose(); }}>
     <div className="drawer-scrim sm-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget && !pending) onClose(); }}>
       <Dialog.Content asChild aria-describedby={undefined} onInteractOutside={(event) => event.preventDefault()} onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}>
-      <section className="parts-drawer sm-drawer rise-in" role="dialog" aria-modal="true" aria-labelledby="sm-title" data-testid="dialog-storage">
+      <section className="parts-drawer sm-drawer app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="sm-title" data-testid="dialog-storage">
         <div className="drawer-handle" />
         <div className="drawer-heading">
           <div><p className="popover-eyebrow">{t('storage.eyebrow')}</p><Dialog.Title asChild><h2 id="sm-title">{t('storage.title')}</h2></Dialog.Title></div>
@@ -174,11 +175,11 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             <button type="button" className="icon-button" onClick={() => void refresh()} disabled={loading || busy} aria-label={t('storage.refresh')} data-testid="button-refresh-storage">
               <RefreshCw size={17} className={loading ? 'spin' : undefined} />
             </button>
-            <button type="button" className="icon-button" onClick={onClose} aria-label={t('storage.close')} data-testid="button-close-storage"><X size={18} /></button>
+            <DialogCloseButton onClick={onClose} label={t('storage.close')} data-testid="button-close-storage" />
           </div>
         </div>
 
-        <div className="sm-scroll-content" data-testid="storage-scroll-content">
+        <div className="dialog-scroll-content sm-scroll-content" data-testid="storage-scroll-content">
         <div className="sm-gauge" data-testid="status-browser-storage">
           <div className="sm-gauge-top">
             <HardDrive size={17} />
@@ -272,7 +273,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
       <AlertDialog.Root open={pending !== null} onOpenChange={(open) => { if (!open && !busy) setPending(null); }}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="sm-overlay" />
-          <AlertDialog.Content className="confirm-card sm-confirm" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} data-testid="dialog-confirm-storage">
+          <AlertDialog.Content className="confirm-card app-dialog-surface sm-confirm" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} data-testid="dialog-confirm-storage">
             <div className="confirm-icon"><Trash2 size={20} /></div>
             <AlertDialog.Title asChild>
               <h2>

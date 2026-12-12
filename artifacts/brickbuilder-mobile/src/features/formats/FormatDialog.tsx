@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { ViewExportError, type ViewExporter, type ViewFormat, type ViewExportProgress } from '../engine/view-export';
-import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle } from 'lucide-react';
+import { DialogCloseButton } from '@/components/ui/dialog';
 import type { BuilderDocument } from '@/features/editor/model';
 import type { ImportedModel } from './types';
 import { exportModel, importModelFile, validateImportFile } from './adapters';
@@ -289,13 +290,14 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
 
   return (
     <div className="drawer-scrim fmt-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !creating) close(); }}>
-      <section className="parts-drawer fmt-drawer rise-in" role="dialog" aria-modal="true" aria-labelledby="fmt-title" data-testid="dialog-formats">
+      <section className="parts-drawer fmt-drawer app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="fmt-title" data-testid="dialog-formats">
         <div className="drawer-handle" />
         <div className="drawer-heading">
           <div><p className="popover-eyebrow">{t('format.files')}</p><h2 id="fmt-title">{mode === 'import' ? t('format.import') : t('format.export')}</h2></div>
-          <button type="button" className="icon-button fmt-close-button" onClick={close} disabled={creating} aria-label={t('format.close')} data-testid="button-close-formats"><X size={18} /></button>
+          <DialogCloseButton onClick={close} disabled={creating} label={t('format.close')} data-testid="button-close-formats" />
         </div>
 
+        <div className="dialog-scroll-content fmt-scroll-content" data-testid="format-scroll-content">
         {mode === 'import' && <div className="fmt-section">
           {showOfflineImportWarning && <div className="fmt-offline-warning" role="alert" data-testid="warning-offline-import-incomplete">
             <AlertTriangle size={20} aria-hidden="true" />
@@ -372,6 +374,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
           <p className="fmt-muted">{t('format.bricklinkCoverage')}</p>
           <p className="fmt-muted" data-testid="text-inventory-backup-notice">{t('format.inventoryBackup')}</p>
         </div>}
+        </div>
       </section>
     </div>
   );

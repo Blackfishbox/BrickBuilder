@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
 import { ChevronLeft, ChevronRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
+import { DialogCloseButton } from "@/components/ui/dialog";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { AppLogo } from "@/features/engine/control-symbols";
@@ -353,7 +354,7 @@ export default function InstructionsPanel({
               <button className="ins-icon" onClick={() => setShowHelp(value => !value)}
                 aria-label={t("instruction.help")} aria-haspopup="dialog" aria-expanded={showHelp} aria-controls="instructions-help"
                 data-testid="button-instructions-help"><CircleHelp size={18} /></button>
-              <button className="ins-icon" onClick={onClose} aria-label={t("instruction.close")} data-testid="button-instructions-close"><X size={18} /></button>
+              <DialogCloseButton onClick={onClose} label={t("instruction.close")} data-testid="button-instructions-close" />
             </div>
           </div>
           {resumeCache && (

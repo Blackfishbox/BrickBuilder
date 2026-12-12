@@ -854,11 +854,11 @@ it.each([
   expect(helpAction("instruction.help.dragTitle").querySelector(".gesture-guide-button-visual")).toBeNull();
   expect(helpAction("instruction.help.filterPartsTitle").querySelector(".gesture-guide-button-visual")).toBeNull();
   expect(helpButton.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => help.querySelector<HTMLButtonElement>(".gesture-guide-dialog > button")!.click());
+  await act(async () => help.querySelector<HTMLButtonElement>(".gesture-guide-dialog > .dialog-close-button--overlay")!.click());
   expect(document.body.querySelector('[data-testid="dialog-instructions-help"]')).toBeNull();
   const helpCss = readFileSync("src/components/mobile/editor.css", "utf8");
   expect(helpCss).toMatch(/\.gesture-guide-dialog\s*\{[^}]*width:\s*min\(620px/);
-  expect(helpCss).toMatch(/\.dark \.gesture-guide-dialog\s*\{/);
+  expect(helpCss).toMatch(/\.dark \.app-dialog-surface\s*\{/);
 });
 
 it("finds instruction parts by German aliases, English names, and identifiers", () => {

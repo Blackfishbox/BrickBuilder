@@ -86,6 +86,7 @@ it("hides checked groups together, toggles individually, and distinguishes place
     const body = container.querySelector<HTMLElement>(".submodel-list-scroll")!;
     const fixedHeader = container.querySelector<HTMLElement>('[data-testid="submodel-fixed-header"]')!;
     const close = container.querySelector<HTMLButtonElement>('[data-testid="button-close-submodels"]')!;
+    expect(close.classList.contains("dialog-close-button")).toBe(true);
     const drag = container.querySelector('[data-testid="button-move-submodel-panel"]')!;
     const showAll = container.querySelector('[data-testid="button-submodels-show-all"]')!;
     expect(heading.contains(close)).toBe(true);

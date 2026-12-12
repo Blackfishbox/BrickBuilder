@@ -11,7 +11,6 @@
 .submodel-heading.draggable-panel-heading { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; flex: 0 0 auto; gap: 8px; padding: 0; }
 .submodel-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .submodel-heading .panel-drag-handle { box-sizing: border-box; width: 44px; height: 44px; }
-.submodel-close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); cursor: pointer; }
 .submodel-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
 .submodel-fixed-header { display: grid; flex: 0 0 auto; gap: 8px; }
 .submodel-list-scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-gutter: stable; }
@@ -54,4 +53,4 @@ button.submodel-preview-note { cursor: pointer; color: var(--floating-open-color
 .submodel-eye[aria-pressed="true"] { border: 2px solid var(--floating-open-border); color: var(--floating-open-color); background: var(--floating-panel-bg); }
 .submodel-eye:disabled { opacity: .5; cursor: default; }
 .submodel-controls button:focus-visible, .submodel-panel button:focus-visible, .submodel-panel input:focus-visible { outline: 2px solid var(--floating-open-border); outline-offset: 2px; }
-.submodel-eye:not(:disabled):hover, .submodel-bulk button:not(:disabled):hover, .submodel-close:hover { background: var(--floating-action-hover); }
+.submodel-eye:not(:disabled):hover, .submodel-bulk button:not(:disabled):hover { background: var(--floating-action-hover); }

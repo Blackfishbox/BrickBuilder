@@ -607,7 +607,8 @@ it("keeps keyboard focus visible in the parts drawer and restores its opener on 
   expect(documentRef.activeElement).toBe(partChoice);
   expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   expect(editorCss).toMatch(/\.parts-drawer\s*\{[^}]*max-height:\s*min\(86dvh,\s*720px\)/);
-  expect(editorCss).toMatch(/\.parts-drawer\s*\{[^}]*overflow:\s*auto/);
+  expect(editorCss).toMatch(/\.parts-drawer\s*\{[^}]*overflow:\s*hidden/);
+  expect(editorCss).toMatch(/\.dialog-scroll-content\s*\{[^}]*overflow-y:\s*auto/);
   expect(editorCss).toMatch(/\.parts-drawer :is\([^}]*\):focus\s*\{[^}]*scroll-margin-block:\s*12px/);
 
   await act(async () => {
@@ -635,7 +636,8 @@ it("keeps the color search unfocused on open and restores its opener after Escap
   expect(documentRef.activeElement).not.toBe(search);
   colorOption.focus();
   expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
-  expect(editorCss).toMatch(/\.color-drawer\s*\{[^}]*overflow-y:\s*auto/);
+  expect(editorCss).toMatch(/\.color-drawer\s*\{[^}]*overflow:\s*hidden/);
+  expect(editorCss).toMatch(/\.dialog-scroll-content\s*\{[^}]*overflow-y:\s*auto/);
   expect(editorCss).toMatch(/\.color-drawer :is\([^}]*\):focus\s*\{[^}]*scroll-margin-block:\s*12px/);
 
   await act(async () => {
@@ -766,7 +768,8 @@ it("opens the English gesture guide from the header after theme and language", a
   expect(dialog.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThan(20);
   const close = dialog.querySelector<HTMLButtonElement>(":scope > button")!;
   expect(close.textContent).toContain("Close");
-  expect(editorCss).toMatch(/\.gesture-guide-dialog > button\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px/s);
+  expect(close.classList.contains("dialog-close-button")).toBe(true);
+  expect(editorCss).toMatch(/\.dialog-close-button\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px/s);
   expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
 });
 
@@ -1073,9 +1076,13 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   const formats = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
   const formatClose = formats.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!;
   const formatHeader = formats.querySelector<HTMLElement>(".drawer-heading")!;
+  const formatScroll = formats.querySelector<HTMLElement>('[data-testid="format-scroll-content"]')!;
   expect(formatHeader.contains(formatClose)).toBe(true);
-  expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
-  expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading\s*\{[^}]*top:\s*0/);
+  expect(formatClose.classList.contains("dialog-close-button")).toBe(true);
+  expect(formatScroll.contains(formatHeader)).toBe(false);
+  expect(formatScroll.contains(formats.querySelector('[data-testid="button-export-json"]'))).toBe(true);
+  expect(cssRule(editorCss, ".parts-drawer").overflow).toBe("hidden");
+  expect(cssRule(editorCss, ".dialog-scroll-content")["overflow-y"]).toBe("auto");
   expect(formats.querySelector('[data-testid="button-export-json"]')).not.toBeNull();
   await act(async () => formatClose.click());
 
@@ -1099,11 +1106,12 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   const storageHeader = storage.querySelector<HTMLElement>(".drawer-heading")!;
   const storageScroll = storage.querySelector<HTMLElement>('[data-testid="storage-scroll-content"]')!;
   expect(storageHeader.contains(storageClose)).toBe(true);
+  expect(storageClose.classList.contains("dialog-close-button")).toBe(true);
   expect(storage.contains(storageHeader)).toBe(true);
   expect(storageScroll.contains(storageHeader)).toBe(false);
   expect(storageScroll.contains(storage.querySelector('[data-testid="status-browser-storage"]'))).toBe(true);
-  expect(cssRule(storageManagerCss, ".parts-drawer.sm-drawer").overflow).toBe("hidden");
-  expect(cssRule(storageManagerCss, ".sm-scroll-content")["overflow-y"]).toBe("auto");
+  expect(cssRule(storageManagerCss, ".parts-drawer.sm-drawer")["max-height"]).toBe("min(90dvh, 820px)");
+  expect(storageScroll.classList.contains("dialog-scroll-content")).toBe(true);
   expect(storageManagerCss).toMatch(/\.sm-confirm \.confirm-actions\s*\{[^}]*position:\s*sticky/);
   expect(cssRule(storageManagerCss, ".sm-confirm")["box-sizing"]).toBe("border-box");
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions")["flex-wrap"]).toBe("wrap");
@@ -1136,7 +1144,7 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   const privacyClose = [...privacy.querySelectorAll<HTMLButtonElement>("button")]
     .find(button => button.textContent?.includes("Close"))!;
   expect(privacy.className).toContain("overflow-hidden");
-  expect(privacyScrollArea.className).toContain("max-h-[calc(85vh-3rem)]");
+  expect(privacyScrollArea.className).toContain("max-h-[calc(85dvh-3rem)]");
   expect(privacyScrollArea.contains(privacyClose)).toBe(false);
   expect(privacyClose.parentElement).toBe(privacy);
 });
@@ -1155,7 +1163,7 @@ it("keeps the gesture guide close button reachable and keyboard-operable at 200%
   const closeButton = dialog.querySelector<HTMLButtonElement>(":scope > button")!;
 
   expect(scrollArea.contains(closeButton)).toBe(false);
-  expect(closeButton.className).toContain("absolute");
+  expect(closeButton.className).toContain("dialog-close-button--overlay");
   expect(closeButton.textContent).toContain("Close");
   closeButton.focus();
   expect(documentRef.activeElement).toBe(closeButton);
@@ -1315,6 +1323,19 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   }
 });
 
+it("uses the shared close control for the new-project confirmation", async () => {
+  const container = await mount("light");
+  openProjectMenu(container);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
+  const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-new-project"]')!;
+  const close = dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-new"]')!;
+
+  expect(dialog.classList.contains("app-dialog-surface")).toBe(true);
+  expect(close.classList.contains("dialog-close-button")).toBe(true);
+  await act(async () => close.click());
+  expect(documentRef.body.querySelector('[data-testid="dialog-new-project"]')).toBeNull();
+});
+
 it.each(["pwa", "android"] as const)("shows the Android Play link only in the %s app", async platform => {
   const language = "de";
   const container = await mount("light", false, language, { platform });
@@ -1362,7 +1383,7 @@ it("shows every mode's gesture help in German", async () => {
   expect(dialog.textContent).toContain("Datei importieren");
   expect(dialog.textContent).toContain("Android: Der Export kann bis zu zwei Stunden im Hintergrund oder bei ausgeschaltetem Bildschirm weiterlaufen.");
   expect(dialog.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThan(20);
-  expect(editorCss).toContain(".dark .gesture-guide-dialog");
+  expect(editorCss).toContain(".dark .app-dialog-surface");
 });
 
 it("cycles the edge control through off, thin, and thick, then persists off", async () => {
@@ -2129,8 +2150,8 @@ it.each(["light", "dark"] as const)(
     expect(dialog.querySelector('[data-testid^="tab-format-"]')).toBeNull();
     expect([...dialog.querySelectorAll(".fmt-section h3")].some(heading => /^(Importieren|Exportieren)$/.test(heading.textContent?.trim() ?? ""))).toBe(false);
     const closeButton = dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!;
-    expect(closeButton.className).toContain("fmt-close-button");
-    expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading > \.fmt-close-button\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px/s);
+    expect(closeButton.classList.contains("dialog-close-button")).toBe(true);
+    expect(cssRule(editorCss, ".dialog-close-button").width).toBe("48px");
     act(() => closeButton.click());
 
     openProjectMenu(container);
@@ -2220,15 +2241,15 @@ it("uses deep brand navy for dark import and instruction notices", () => {
   expect(darkThemeCss).not.toMatch(/\.dark \.(fmt-warn|ins-note)[^{]*\{[^}]*background:\s*hsl\(44/);
 });
 
-it("uses dark surfaces for sticky format and storage areas without changing light mode", () => {
-  expect(cssRule(formatDialogCss, ".fmt-drawer .drawer-heading").background).toBe("#faf8f0");
-  expect(cssRule(formatDialogCss, ".dark .fmt-drawer .drawer-heading").background).toBe("hsl(var(--card))");
-  expect(cssRule(storageManagerCss, ".sm-drawer .drawer-heading").background).toBe("#faf8f0");
-  expect(cssRule(storageManagerCss, ".dark .sm-drawer .drawer-heading").background).toBe("hsl(var(--card))");
+it("uses shared dialog surfaces, close controls, and fixed headers in light and dark mode", () => {
+  expect(cssRule(editorCss, ".app-dialog-surface").background).toBe("var(--dialog-surface-bg)");
+  expect(cssRule(editorCss, ".dark .app-dialog-surface").background).toBe("var(--dialog-surface-bg)");
+  expect(cssRule(editorCss, ".dialog-close-button").width).toBe("48px");
+  expect(cssRule(editorCss, ".dialog-close-button").height).toBe("48px");
+  expect(cssRule(editorCss, ".dialog-content-scroll > .app-dialog-header").position).toBe("sticky");
+  expect(cssRule(editorCss, ".gesture-guide-scroll-area > .app-dialog-header").position).toBe("sticky");
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").background).toBe("#faf8f0");
   expect(cssRule(storageManagerCss, ".dark .sm-confirm .confirm-actions").background).toBe("hsl(var(--card))");
-  expect(formatDialogCss).toMatch(/\.fmt-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
-  expect(storageManagerCss).toMatch(/\.sm-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").position).toBe("sticky");
 });
 

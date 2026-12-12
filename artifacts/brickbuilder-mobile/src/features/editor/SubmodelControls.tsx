@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Focus, RotateCcw, X } from "lucide-react";
+import { Eye, EyeOff, Focus, RotateCcw } from "lucide-react";
+import { DialogCloseButton } from "@/components/ui/dialog";
 import DraggablePanel from "./DraggablePanel";
 import type { BuilderDocument } from "./model";
 import type { SubmodelOccurrence } from "./submodels";
@@ -130,10 +131,8 @@ export default function SubmodelControls({
     <DraggablePanel className="fine-position-panel submodel-panel" panelId={panelId} title={t("submodels.title")}
       headingClassName="fine-position-heading submodel-heading" handleTestId="button-move-submodel-panel"
       portalOnMobile={portalOnMobile} portalToBody={portalToBody} hidden={!open}
-      headingActions={<button type="button" className="submodel-close" aria-label={t("submodels.close")}
-        title={t("submodels.close")} onClick={() => onOpenChange(false)} data-testid="button-close-submodels">
-        <X size={16} aria-hidden="true" />
-      </button>}>
+      headingActions={<DialogCloseButton label={t("submodels.close")}
+        title={t("submodels.close")} onClick={() => onOpenChange(false)} data-testid="button-close-submodels" />}>
       <div className="submodel-body">
         <div className="submodel-fixed-header" data-testid="submodel-fixed-header">
           <small>{t("submodels.summary", { hidden: hiddenCount, total: groups.length })}</small>

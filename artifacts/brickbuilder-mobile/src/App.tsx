@@ -27,8 +27,8 @@ import {
   Moon,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
+import { DialogCloseButton } from '@/components/ui/dialog';
 import '@/components/mobile/editor.css';
 import PartsLibrary from '@/features/parts/PartsLibrary';
 import PreparedPartThumbnail from '@/features/parts/PreparedPartThumbnail';
@@ -730,7 +730,7 @@ function App() {
   useLayoutEffect(() => {
     if (!colorsOpen) return;
     const drawer = colorDrawerRef.current;
-    const closeButton = drawer?.querySelector<HTMLElement>('.drawer-heading .icon-button');
+    const closeButton = drawer?.querySelector<HTMLElement>('.drawer-heading .dialog-close-button');
     closeButton?.focus();
   }, [colorsOpen]);
 
@@ -1352,7 +1352,7 @@ function App() {
 
       {colorsOpen && (
         <div className="drawer-scrim color-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) closeColorDrawer(); }}>
-          <section className="color-drawer rise-in" ref={colorDrawerRef} onFocusCapture={event => {
+          <section className="color-drawer app-dialog-surface rise-in" ref={colorDrawerRef} onFocusCapture={event => {
             if (event.target instanceof HTMLElement) {
               event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
             }
@@ -1360,21 +1360,23 @@ function App() {
             <div className="drawer-handle" />
             <div className="drawer-heading">
               <div><p className="popover-eyebrow">{t("editor.sectionColor")}</p><h2 id="colors-title">{t("color.title")}</h2></div>
-              <button type="button" className="icon-button" onClick={closeColorDrawer} aria-label={t("color.close")} data-testid="button-close-colors"><X size={18} /></button>
+              <DialogCloseButton onClick={closeColorDrawer} label={t("color.close")} data-testid="button-close-colors" />
             </div>
+            <div className="dialog-scroll-content" data-testid="color-scroll-content">
             {tourStep !== null && <GettingStartedTour placement="inline" step={tourStep} onPause={pauseTour} onSkip={skipTour} onFinish={skipTour} />}
             {rotationTargetIds.length > 1 && <p className="color-evidence-status" data-testid="text-color-selection-count">
               {t("color.multiSelectionHint", { count: rotationTargetIds.length })}
             </p>}
             {editor.selectedInstance && <p className="color-evidence-status">{t("color.additionalHelp")}</p>}
             {colorPicker(true)}
+            </div>
           </section>
         </div>
       )}
 
       {partsOpen && (
         <div className="drawer-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setPartsOpen(false); }}>
-          <section className="parts-drawer rise-in" ref={partsDrawerRef} tabIndex={-1} onFocusCapture={event => {
+          <section className="parts-drawer app-dialog-surface rise-in" ref={partsDrawerRef} tabIndex={-1} onFocusCapture={event => {
             if (event.target instanceof HTMLElement) {
               event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
             }
@@ -1382,8 +1384,9 @@ function App() {
             <div className="drawer-handle" />
             <div className="drawer-heading">
               <div><p className="popover-eyebrow">{t("editor.partsSection")}</p><h2 id="parts-title">{t("editor.partSelectionHeading")}</h2></div>
-              <button type="button" className="icon-button" onClick={() => setPartsOpen(false)} aria-label={t("editor.closeParts")} data-testid="button-close-parts"><X size={18} /></button>
+              <DialogCloseButton onClick={() => setPartsOpen(false)} label={t("editor.closeParts")} data-testid="button-close-parts" />
             </div>
+            <div className="dialog-scroll-content" data-testid="parts-scroll-content">
             {tourStep !== null && <GettingStartedTour placement="inline" step={tourStep} onPause={pauseTour} onSkip={skipTour} onFinish={skipTour} />}
             <div className="inv-tabs" role="tablist" aria-label={t("editor.partsSource")} onKeyDown={event => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -1442,13 +1445,14 @@ function App() {
               </div>
             )}
             <p className="drawer-footnote"><span className="local-lock" /> {t("editor.morePartsOffline")}</p>
+            </div>
           </section>
         </div>
       )}
 
       {confirmNew && (
         <div className="modal-scrim">
-          <section className="confirm-card rise-in" role="dialog" aria-modal="true" aria-labelledby="new-project-title" data-testid="dialog-new-project">
+          <section className="confirm-card app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="new-project-title" data-testid="dialog-new-project">
             <div className="confirm-icon"><CONTROL_SYMBOLS.newProject size={21} /></div>
             <h2 id="new-project-title">{t("editor.chooseNew")}</h2>
             <p>{t("editor.keepEditing")}</p>
@@ -1456,7 +1460,7 @@ function App() {
               <button type="button" className="cancel-button" onClick={() => setConfirmNew(false)} data-testid="button-cancel-new">{t("editor.cancelNew")}</button>
               <button type="button" className="confirm-button" onClick={() => void startProject()} data-testid="button-confirm-new">{t("editor.confirmNew")}</button>
             </div>
-            <button type="button" className="confirm-close" onClick={() => setConfirmNew(false)} aria-label={t("editor.closeNew")} data-testid="button-close-new"><X size={17} /></button>
+            <DialogCloseButton className="confirm-dialog-close" onClick={() => setConfirmNew(false)} label={t("editor.closeNew")} data-testid="button-close-new" />
           </section>
         </div>
       )}

@@ -1,30 +1,6 @@
 .fmt-scrim { z-index: 74; }
-.fmt-drawer { max-height: min(90dvh, 780px); }
-.fmt-drawer .drawer-heading {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin: -9px 0 16px;
-  padding: 9px 0 8px;
-  background: #faf8f0;
-}
-.dark .fmt-drawer .drawer-heading { background: hsl(var(--card)); }
+.parts-drawer.fmt-drawer { max-height: min(90dvh, 780px); }
 .fmt-section { padding: 14px 0; border-top: 1px solid #e5e1d5; }
-.fmt-drawer .drawer-heading > .fmt-close-button {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
-  opacity: 1;
-  touch-action: manipulation;
-}
-.fmt-drawer .drawer-heading > .fmt-close-button svg { width: 24px; height: 24px; }
 .fmt-drop { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px; border: 1.5px dashed #c3c9bc; border-radius: 13px; background: #f3f1e8; color: #5a7263; cursor: pointer; }
 .fmt-drop:focus-within { border-color: #bd816b; }
 .fmt-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
