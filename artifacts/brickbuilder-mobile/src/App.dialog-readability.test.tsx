@@ -1203,6 +1203,8 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  expect(dialog.querySelector(".gesture-guide-title")?.textContent).toBe(language === "de" ? "Hilfe" : "Help");
+  expect(dialog.querySelector(".gesture-guide-header")?.classList.contains("text-left")).toBe(true);
   const headerSection = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.header")!;
   const projectSection = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.projectMenu")!;
   expect(container.querySelector(".topbar-end .language-menu")).not.toBeNull();

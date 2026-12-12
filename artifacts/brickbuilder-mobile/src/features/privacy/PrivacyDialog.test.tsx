@@ -46,6 +46,7 @@ it("keeps the title clear of a large, fixed close target", () => {
   const css = readFileSync("src/features/privacy/privacy-dialog.css", "utf8");
   const sharedCss = readFileSync("src/components/mobile/editor.css", "utf8");
   expect(css).toMatch(/\.privacy-dialog-header\s*\{[^}]*padding: 12px 52px 20px 4px/s);
+  expect(css).toMatch(/\.privacy-dialog-header h2\s*\{[^}]*font-size:\s*1\.25rem/s);
   expect(sharedCss).toMatch(/\.dialog-close-button\s*\{[^}]*width: 48px;[^}]*height: 48px/s);
   expect(css).toMatch(/\.privacy-geometry-consent\s*\{[^}]*max-height: min\(21dvh, 184px\);[^}]*overflow-y: auto/s);
   expect(css).toMatch(/\.privacy-geometry-consent\s*\{[^}]*scrollbar-width: thin;[^}]*scrollbar-color:/s);

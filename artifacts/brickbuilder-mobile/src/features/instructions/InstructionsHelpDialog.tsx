@@ -25,8 +25,8 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
         <div className="gesture-guide-scroll-area">
           <DialogHeader className="gesture-guide-header">
             <DialogTitle className="gesture-guide-title">{t("instruction.helpTitle")}</DialogTitle>
-            <DialogDescription className="gesture-guide-intro">{t("instruction.helpIntro")}</DialogDescription>
           </DialogHeader>
+          <DialogDescription className="gesture-guide-intro">{t("instruction.helpIntro")}</DialogDescription>
           <div className="gesture-guide-sections instruction-guide-sections">
             <section>
               <h3>{t("instruction.help.previewTitle")}</h3>

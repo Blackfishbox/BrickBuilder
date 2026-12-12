@@ -840,6 +840,12 @@ it.each([
   expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(5);
   expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(10);
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
+  const helpIntro = help.querySelector<HTMLElement>(".gesture-guide-intro")!;
+  expect(helpIntro.parentElement).toBe(help.querySelector(".gesture-guide-scroll-area"));
+  expect(help.querySelector(".gesture-guide-header")?.contains(helpIntro)).toBe(false);
+  expect(helpIntro.textContent).toContain(language === "de"
+    ? "Mit den Steuerelementen neben der Vorschau"
+    : "Use the controls beside the preview");
   const helpAction = (key: string) => help.querySelector<HTMLElement>(`[data-testid="instruction-help-action-${key}"]`)!;
   expect(helpAction("instruction.autoGenerate").querySelector(".lucide-list-ordered")).not.toBeNull();
   expect(helpAction("instruction.autoGenerate").textContent).toContain(language === "de"

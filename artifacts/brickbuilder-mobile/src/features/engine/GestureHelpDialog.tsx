@@ -53,7 +53,7 @@ export default function GestureHelpDialog({
             </div>
           </div>
         ) : <div className="gesture-guide-scroll-area">
-          <DialogHeader className="gesture-guide-header">
+          <DialogHeader className="gesture-guide-header text-left">
             <DialogTitle className="gesture-guide-title">{t("gesture.title")}</DialogTitle>
           </DialogHeader>
           <DialogDescription className="gesture-guide-intro">{t("gesture.intro")}</DialogDescription>
