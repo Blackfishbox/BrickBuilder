@@ -68,7 +68,6 @@ import type { PreparedExport } from '@/platform/export-file';
 import { sharePreparedExport } from '@/platform/export-file';
 import { watchForOpenedIOFiles } from '@/platform/io-file-open';
 import { useAndroidBackLayer } from '@/platform/android-back';
-import { installPwaBackConfirmation } from '@/platform/pwa-back-confirmation';
 import { installAndroidExitSave } from '@/platform/android-exit-save';
 import PremiumDialog from '@/features/premium/PremiumDialog';
 import { usePremium } from '@/features/premium/usePremium';
@@ -99,8 +98,6 @@ function readEdgesPreference(): EdgeMode {
 
 function App() {
   const { locale, setLocale, t } = useI18n();
-  const exitConfirmationMessageRef = useRef(t("navigation.confirmExit"));
-  exitConfirmationMessageRef.current = t("navigation.confirmExit");
   const premium = usePremium();
   const submodelAccess = !isAndroidBuild() || premium.active;
   const [premiumOpen, setPremiumOpen] = useState(false);
@@ -198,10 +195,6 @@ function App() {
   useEffect(
     () => installAndroidExitSave(() => editor.save(), editor.isReady),
     [editor.isReady, editor.save],
-  );
-  useEffect(
-    () => installPwaBackConfirmation(() => exitConfirmationMessageRef.current),
-    [],
   );
   useAndroidBackLayer(projectNameEditing, () => { setProjectNameEditing(false); setProjectNameDraft(editor.projectName); });
   useAndroidBackLayer(projectMenu, () => { setProjectMenu(false); projectMenuOpenerRef.current?.focus(); });

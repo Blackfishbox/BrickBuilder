@@ -237,6 +237,20 @@ async function mount(
   return host;
 }
 
+it("does not prompt on PWA browser back, close, or reload", async () => {
+  const confirm = vi.spyOn(window, "confirm");
+  const pushState = vi.spyOn(window.history, "pushState");
+  await mount("light", false, "de", { platform: "pwa" });
+
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  const beforeUnload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(beforeUnload);
+
+  expect(confirm).not.toHaveBeenCalled();
+  expect(pushState).not.toHaveBeenCalled();
+  expect(beforeUnload.defaultPrevented).toBe(false);
+});
+
 const documentRef = globalThis.document;
 
 it("closes help and editor menus on Android back before permitting an exit request", async () => {
