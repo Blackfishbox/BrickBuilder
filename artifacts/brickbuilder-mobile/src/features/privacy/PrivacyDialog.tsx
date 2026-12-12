@@ -30,6 +30,7 @@ export default function PrivacyDialog({ onClose }: { onClose(): void }) {
   const [enabled, setEnabled] = useState(remoteGeometryEnabled);
   const [error, setError] = useState("");
   const policyFrame = useRef<HTMLIFrameElement>(null);
+  const policyPath = isAndroidBuild() ? "privacy.html?platform=android" : "privacy.html";
   const geometryInfo = t("privacy.geometryInfo", { api: GEOMETRY_API });
   const apiStart = geometryInfo.indexOf(GEOMETRY_API);
   useEffect(() => {
@@ -65,7 +66,7 @@ export default function PrivacyDialog({ onClose }: { onClose(): void }) {
       </section>}
       <iframe ref={policyFrame} onLoad={() => syncPolicyTheme(policyFrame.current)}
         title={t("privacy.frameTitle")}
-        src={`${import.meta.env.BASE_URL}privacy.html`}
+        src={`${import.meta.env.BASE_URL}${policyPath}`}
         className="privacy-policy-frame mt-3 w-full rounded-md border-0"
         style={{ height: isAndroidBuild() ? "min(55dvh, 620px)" : "min(72dvh, 800px)" }} />
     </DialogContent>

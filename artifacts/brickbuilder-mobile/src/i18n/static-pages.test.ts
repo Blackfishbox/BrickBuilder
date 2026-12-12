@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { expect, it } from "vitest";
+import { translate } from "./messages";
 
 const pages = [
   {
@@ -95,6 +96,45 @@ it("includes Android privacy details in the PWA policy without confusing platfor
     expect(german).toContain("10 Inhaltsseiten");
   } finally {
     dom.window.close();
+  }
+});
+
+it("removes PWA-only privacy copy from the Android policy in both languages", () => {
+  const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
+    runScripts: "dangerously",
+    url: "https://brickbuilder.test/privacy.html?platform=android",
+  });
+  try {
+    const { document } = dom.window;
+    const policyText = () => [...document.querySelectorAll("main")].map(main => main.textContent).join(" ");
+    expect(document.querySelectorAll('[data-platform="pwa"]')).toHaveLength(0);
+    expect(policyText()).not.toMatch(/\bpwa\b/i);
+    expect(document.querySelector("main[data-locale='en']")?.textContent).toContain(
+      "On Android, instruction PDF exports without Premium are limited to 10 content pages",
+    );
+    expect(document.querySelector("main[data-locale='de']")?.textContent).toContain(
+      "Unter Android sind Anleitungs-PDFs ohne Premium auf insgesamt 10 Inhaltsseiten begrenzt",
+    );
+
+    document.querySelector<HTMLButtonElement>("#language-toggle")!.click();
+    expect(document.documentElement.lang).toBe("de");
+    expect(policyText()).not.toMatch(/\bpwa\b/i);
+  } finally {
+    dom.window.close();
+  }
+});
+
+it("keeps Android-visible shared help and PDF-limit text free of PWA references", () => {
+  const keys = [
+    "premium.pdfLimit",
+    "premium.pdfLimitNotice",
+    "help.menu.export.description",
+    "help.menu.instructions.description",
+    "help.button.submodels.description",
+  ] as const;
+  for (const locale of ["en", "de"] as const) {
+    const copy = keys.map(key => translate(locale, key)).join(" ");
+    expect(copy).not.toMatch(/\bpwa\b/i);
   }
 });
 

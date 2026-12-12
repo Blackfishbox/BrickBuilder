@@ -26,6 +26,22 @@ it("opens the bundled policy without leaving the editor and allows closing", () 
   }
 });
 
+it("loads the Android-only privacy view without naming the PWA", () => {
+  vi.stubEnv("VITE_NATIVE_ANDROID", "true");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div"); document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    act(() => root.render(<PrivacyDialog onClose={() => {}} />));
+    const dialog = document.querySelector("[role='dialog']")!;
+    expect(dialog.querySelector("iframe")?.getAttribute("src"))
+      .toBe(`${import.meta.env.BASE_URL}privacy.html?platform=android`);
+  } finally {
+    act(() => root.unmount()); host.remove();
+    vi.unstubAllGlobals(); vi.unstubAllEnvs();
+  }
+});
+
 it("keeps the title clear of a large, fixed close target", () => {
   const css = readFileSync("src/features/privacy/privacy-dialog.css", "utf8");
   expect(css).toMatch(/\.privacy-dialog-header\s*\{[^}]*padding: 12px 52px 20px 4px/s);
