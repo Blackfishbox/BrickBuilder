@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lock, Package, RefreshCw, Shapes, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lock, Package, Shapes, Trash2 } from 'lucide-react';
 import { DialogCloseButton } from '@/components/ui/dialog';
 import {
   getStorageOverview,
@@ -170,11 +170,8 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
       <section className="parts-drawer sm-drawer app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="sm-title" data-testid="dialog-storage">
         <div className="drawer-handle" />
         <div className="drawer-heading">
-          <div><p className="popover-eyebrow">{t('storage.eyebrow')}</p><Dialog.Title asChild><h2 id="sm-title">{t('storage.title')}</h2></Dialog.Title></div>
+          <Dialog.Title asChild><h2 id="sm-title">{t('storage.title')}</h2></Dialog.Title>
           <div className="sm-head-actions">
-            <button type="button" className="icon-button" onClick={() => void refresh()} disabled={loading || busy} aria-label={t('storage.refresh')} data-testid="button-refresh-storage">
-              <RefreshCw size={17} className={loading ? 'spin' : undefined} />
-            </button>
             <DialogCloseButton onClick={onClose} label={t('storage.close')} data-testid="button-close-storage" />
           </div>
         </div>

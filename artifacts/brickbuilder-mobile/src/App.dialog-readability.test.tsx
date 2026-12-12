@@ -1112,6 +1112,9 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   const storageScroll = storage.querySelector<HTMLElement>('[data-testid="storage-scroll-content"]')!;
   expect(storageHeader.contains(storageClose)).toBe(true);
   expect(storageClose.classList.contains("dialog-close-button")).toBe(true);
+  expect(storage.querySelector(".popover-eyebrow")).toBeNull();
+  expect(storage.querySelector("#sm-title")?.textContent).toBe("Manage offline storage");
+  expect(storage.querySelector('[data-testid="button-refresh-storage"]')).toBeNull();
   expect(storage.contains(storageHeader)).toBe(true);
   expect(storageScroll.contains(storageHeader)).toBe(false);
   expect(storageScroll.contains(storage.querySelector('[data-testid="status-browser-storage"]'))).toBe(true);
