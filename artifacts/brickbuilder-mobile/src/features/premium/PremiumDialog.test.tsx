@@ -16,6 +16,8 @@ vi.mock("./store", () => ({ refreshPremium: mocks.refresh, purchasePremium: mock
 let root: Root | undefined, host: HTMLElement;
 afterEach(() => {
   act(() => root?.unmount()); host?.remove(); vi.clearAllMocks(); vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "clipboard");
+  Reflect.deleteProperty(document, "execCommand");
   localStorage.clear();
   mocks.state.active = false; mocks.state.appUserId = "rc-user-123";
 });
@@ -50,8 +52,36 @@ it.each(["en", "de"] as const)("shows the RevenueCat ID instead of purchase acti
   expect(dialog.querySelector('[data-testid="button-premium-restore"]')).toBeNull();
   expect(dialog.querySelector('[data-testid="text-premium-revenuecat-id"]')?.textContent)
     .toContain(locale === "de" ? "RevenueCat-Nutzer-ID: rc-user-123" : "RevenueCat user ID: rc-user-123");
+  expect(dialog.querySelector('[data-testid="button-copy-premium-user-id"]')?.textContent)
+    .toContain(locale === "de" ? "Nutzer-ID kopieren" : "Copy user ID");
   expect(dialog.querySelector("h2")?.textContent).toBe("BrickBuilder Premium");
   expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
+});
+
+it.each(["en", "de"] as const)("copies the RevenueCat user ID in %s", async locale => {
+  mocks.state.active = true;
+  await mount(locale);
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const button = document.querySelector<HTMLButtonElement>('[data-testid="button-copy-premium-user-id"]')!;
+
+  await act(async () => button.click());
+
+  expect(writeText).toHaveBeenCalledWith("rc-user-123");
+  expect([...document.querySelectorAll('[role="status"]')].map(status => status.textContent))
+    .toContain(locale === "de" ? "RevenueCat-Nutzer-ID kopiert." : "RevenueCat user ID copied.");
+});
+it("copies the RevenueCat user ID through the WebView fallback when needed", async () => {
+  mocks.state.active = true;
+  await mount("en");
+  const execCommand = vi.fn(() => true);
+  Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-copy-premium-user-id"]')!.click());
+
+  expect(execCommand).toHaveBeenCalledWith("copy");
+  expect([...document.querySelectorAll('[role="status"]')].map(status => status.textContent))
+    .toContain("RevenueCat user ID copied.");
 });
 it("keeps the Premium heading and close control outside the scroll area", async () => {
   const onClose = vi.fn();

@@ -178,6 +178,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
           </div>
         </div>
 
+        <div className="sm-scroll-content" data-testid="storage-scroll-content">
         <div className="sm-gauge" data-testid="status-browser-storage">
           <div className="sm-gauge-top">
             <HardDrive size={17} />
@@ -264,6 +265,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             </Group>
           </>
         )}
+        </div>
       </section>
       </Dialog.Content>
 

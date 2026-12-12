@@ -1,8 +1,32 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Copy } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import { purchasePremium, refreshPremium, restorePremium } from "./store";
 import { usePremium } from "./usePremium";
+
+async function copyTextToClipboard(value: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return;
+    }
+  } catch {
+    // Try the WebView-compatible fallback below.
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = value;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  let copied = false;
+  try { copied = document.execCommand?.("copy") ?? false; }
+  finally { textarea.remove(); }
+  if (!copied) throw new Error("Clipboard access is unavailable");
+}
 
 export default function PremiumDialog({ onClose }: { onClose(): void }) {
   const { t } = useI18n();
@@ -10,6 +34,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const [copyingUserId, setCopyingUserId] = useState(false);
   const reload = async () => {
     setBusy(true); setMessage(""); setFailed(false);
     try { await refreshPremium(); }
@@ -28,6 +53,16 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
       }
     } catch { setFailed(true); setMessage(t("premium.purchaseFailed")); }
     finally { setBusy(false); }
+  };
+  const copyUserId = async () => {
+    if (!premium.appUserId) return;
+    setCopyingUserId(true); setMessage(""); setFailed(false);
+    try {
+      await copyTextToClipboard(premium.appUserId);
+      setMessage(t("premium.userIdCopied"));
+    } catch {
+      setFailed(true); setMessage(t("premium.userIdCopyFailed"));
+    } finally { setCopyingUserId(false); }
   };
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="gesture-guide-dialog premium-dialog" scrollable={false}
@@ -49,9 +84,14 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
         <p className="text-sm">{t("premium.consent")}</p>
         {premium.active ? <>
           <p role="status">{t("premium.success")}</p>
-          <p data-testid="text-premium-revenuecat-id">
-            {t("premium.revenueCatUserId", { id: premium.appUserId ?? t("premium.userIdUnavailable") })}
-          </p>
+          <div data-testid="text-premium-revenuecat-id">
+            <p>{t("premium.revenueCatUserId", { id: premium.appUserId ?? t("premium.userIdUnavailable") })}</p>
+            {premium.appUserId && <button type="button" className="popover-action" disabled={copyingUserId}
+              onClick={() => void copyUserId()} data-testid="button-copy-premium-user-id">
+              <Copy size={18} aria-hidden="true" />
+              {t(copyingUserId ? "premium.working" : "premium.copyUserId")}
+            </button>}
+          </div>
         </> : <>
           <p>{premium.package ? t("premium.oneTime", { price: premium.package.product.priceString }) : t("premium.unavailable")}</p>
           <button type="button" className="popover-action" disabled={busy || !premium.package}

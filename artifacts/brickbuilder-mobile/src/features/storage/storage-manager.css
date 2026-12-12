@@ -1,9 +1,19 @@
 .sm-scrim { z-index: 74; }
-.sm-drawer { width: min(100%, 620px); max-height: min(90dvh, 820px); overflow-y: auto; overscroll-behavior: contain; }
+.parts-drawer.sm-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 620px);
+  max-height: min(90dvh, 820px);
+  overflow: hidden;
+}
+.sm-scroll-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .sm-drawer .drawer-heading {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  flex: none;
   margin: -9px 0 16px;
   padding: 9px 0 8px;
   background: #faf8f0;

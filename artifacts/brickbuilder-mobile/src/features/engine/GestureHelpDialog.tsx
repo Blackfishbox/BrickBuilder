@@ -82,7 +82,8 @@ export default function GestureHelpDialog({
               <section key={section.title} aria-labelledby={`help-section-${section.title}`}>
                 <h3 id={`help-section-${section.title}`}>{t(section.title)}</h3>
                 <ul className="gesture-guide-buttons">
-                {section.buttons.filter(item => !item.pwaOnly || !isAndroidBuild())
+                {section.buttons.filter(item =>
+                  (!item.pwaOnly || !isAndroidBuild()) && (!item.androidOnly || isAndroidBuild()))
                   .map(({ icon: Icon, title, description, additionalDescription }, index) => (
                     <li key={`${title}-${index}`} className={Icon ? undefined : "gesture-guide-text-only"}>
                       {Icon && <span className="gesture-guide-button-visual" aria-hidden="true"><Icon size={17} /></span>}

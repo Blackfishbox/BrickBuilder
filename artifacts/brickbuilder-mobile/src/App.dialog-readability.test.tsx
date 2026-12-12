@@ -1097,9 +1097,13 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   const storage = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-storage"]')!;
   const storageClose = storage.querySelector<HTMLButtonElement>('[data-testid="button-close-storage"]')!;
   const storageHeader = storage.querySelector<HTMLElement>(".drawer-heading")!;
+  const storageScroll = storage.querySelector<HTMLElement>('[data-testid="storage-scroll-content"]')!;
   expect(storageHeader.contains(storageClose)).toBe(true);
-  expect(storageManagerCss).toMatch(/\.sm-drawer \.drawer-heading\s*\{[^}]*position:\s*sticky/);
-  expect(storageManagerCss).toMatch(/\.sm-drawer \.drawer-heading\s*\{[^}]*top:\s*0/);
+  expect(storage.contains(storageHeader)).toBe(true);
+  expect(storageScroll.contains(storageHeader)).toBe(false);
+  expect(storageScroll.contains(storage.querySelector('[data-testid="status-browser-storage"]'))).toBe(true);
+  expect(cssRule(storageManagerCss, ".parts-drawer.sm-drawer").overflow).toBe("hidden");
+  expect(cssRule(storageManagerCss, ".sm-scroll-content")["overflow-y"]).toBe("auto");
   expect(storageManagerCss).toMatch(/\.sm-confirm \.confirm-actions\s*\{[^}]*position:\s*sticky/);
   expect(cssRule(storageManagerCss, ".sm-confirm")["box-sizing"]).toBe("border-box");
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions")["flex-wrap"]).toBe("wrap");
@@ -1316,6 +1320,7 @@ it.each(["pwa", "android"] as const)("shows the Android Play link only in the %s
   const container = await mount("light", false, language, { platform });
   const projectMenu = container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
   await act(async () => projectMenu.click());
+  expect(container.querySelector('[data-testid="button-open-premium"]') !== null).toBe(platform === "android");
   const link = container.querySelector<HTMLAnchorElement>('[data-testid="link-android-app"]');
   if (platform === "pwa") {
     expect(link?.getAttribute("href")).toBe("https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de");
@@ -1332,6 +1337,13 @@ it.each(["pwa", "android"] as const)("shows the Android Play link only in the %s
   const linkHelp = [...help.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")]
     .find(entry => entry.querySelector("strong")?.textContent?.trim() === "Android-App bei Google Play");
   expect(Boolean(linkHelp)).toBe(platform === "pwa");
+  const premiumHelp = [...help.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")]
+    .find(entry => entry.querySelector("strong")?.textContent?.trim() === "Premium");
+  expect(Boolean(premiumHelp)).toBe(platform === "android");
+  if (premiumHelp) {
+    expect(premiumHelp.textContent?.toLowerCase()).toContain("revenuecat-nutzer-id");
+    expect(premiumHelp.textContent?.toLowerCase()).toContain("kopieren");
+  }
 });
 
 it("shows every mode's gesture help in German", async () => {
