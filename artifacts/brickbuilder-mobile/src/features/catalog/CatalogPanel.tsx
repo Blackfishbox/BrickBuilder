@@ -27,7 +27,7 @@ export default function CatalogPanel() {
       <p>{t("catalog.version", { version: catalogManifest.version, size: Math.round(catalogManifest.bytes / 1024) })}</p>
       <p>{t("catalog.disclaimer")}</p>
       {catalog.status === "error" && <p role="alert">{catalog.error} {t("catalog.unavailable")}</p>}
-      {catalog.status !== "ready" && <button type="button" className="plib-btn" disabled={catalog.status === "loading"} onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.load")}</button>}
+      {catalog.status !== "ready" && <button type="button" className="plib-btn" disabled={catalog.status === "loading"} onClick={() => void ensureCatalog().catch(() => undefined)}>{t(catalog.status === "error" ? "catalog.retry" : "catalog.load")}</button>}
       {c && <>
         <p>{t("catalog.partsColors", { parts: c.parts.toLocaleString(locale), colors: c.colors })}<br />
           {t("catalog.mappingRows", { parts: c.partRows.toLocaleString(locale), colors: c.colorRows.toLocaleString(locale) })}</p>

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import TiltControls, { snapRotationDetent } from "./TiltControls";
+import DraggablePanel from "./DraggablePanel";
 import type { RotationAnchor } from "@/features/connections/rotation-anchors";
 
 let root: ReturnType<typeof createRoot> | undefined;
@@ -265,6 +266,54 @@ it("keeps a dragged panel visible when the visual viewport offset changes", () =
   expect(left + 270).toBeLessThanOrEqual(12 + 330 - 8);
   expect(top).toBeGreaterThanOrEqual(180 + 8);
   expect(top + 208).toBeLessThanOrEqual(180 + 420 - 8);
+});
+
+it.each([
+  { variant: "fine-position", className: "fine-position-panel", width: 240, height: 180 },
+  { variant: "submodel", className: "fine-position-panel submodel-panel", width: 304, height: 320 },
+  { variant: "rotation-selection", className: "rotation-selection-panel", width: 280, height: 300 },
+  { variant: "camera-view", className: "camera-view-panel", width: 240, height: 240 },
+])("keeps the $variant panel inside a resized visual viewport", ({ variant, className, width, height }) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+  const { viewport, setMetrics } = createVisualViewport(390, 844);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  const handleTestId = `button-move-${variant}-panel`;
+  act(() => root!.render(<DraggablePanel className={className} title={variant} headingClassName=""
+    handleTestId={handleTestId} portalOnMobile>
+    <div>Panel content sized for the {variant} controls.</div>
+  </DraggablePanel>));
+
+  const panel = document.body.querySelector<HTMLElement>(`.${className.split(" ")[0]}`)!;
+  vi.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+    x: 24, y: 20, left: 24, top: 20, right: 24 + width, bottom: 20 + height,
+    width, height, toJSON: () => ({}),
+  });
+  const handle = panel.querySelector<HTMLElement>(`[data-testid="${handleTestId}"]`)!;
+  const dispatch = (target: EventTarget, type: string, x: number, y: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerId: { value: 7 }, clientX: { value: x }, clientY: { value: y } });
+    target.dispatchEvent(event);
+  };
+  act(() => {
+    dispatch(handle, "pointerdown", 120, 100);
+    dispatch(window, "pointermove", 700, 800);
+    dispatch(window, "pointerup", 700, 800);
+  });
+
+  const offsetLeft = 12, offsetTop = 64, viewportWidth = 320, viewportHeight = 500;
+  setMetrics(viewportWidth, viewportHeight, offsetLeft, offsetTop);
+  act(() => {
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+  });
+
+  const left = Number.parseFloat(panel.style.left), top = Number.parseFloat(panel.style.top);
+  expect(left).toBeGreaterThanOrEqual(offsetLeft + 8);
+  expect(left + width).toBeLessThanOrEqual(offsetLeft + viewportWidth - 8);
+  expect(top).toBeGreaterThanOrEqual(offsetTop + 8);
+  expect(top + height).toBeLessThanOrEqual(offsetTop + viewportHeight - 8);
 });
 
 it("reclamps a positioned panel when its content grows near the viewport edge", () => {

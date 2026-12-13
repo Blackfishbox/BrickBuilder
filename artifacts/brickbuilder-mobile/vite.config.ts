@@ -6,6 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import geometryManifest from './src/features/formats/geometry-manifest.json' with { type: 'json' };
 import partPackages from './src/features/parts/catalog.json' with { type: 'json' };
 import colorEvidenceManifest from './src/features/catalog/color-evidence-manifest.json' with { type: 'json' };
+import brickPackageFallbackPlugin from './scripts/vite-plugin-brick-package-fallback.mjs';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
@@ -36,6 +37,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    brickPackageFallbackPlugin(),
     VitePWA({
       disable: process.env.VITE_NATIVE_ANDROID === 'true',
       registerType: 'autoUpdate',

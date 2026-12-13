@@ -107,6 +107,41 @@ describe("offline LDraw packages", () => {
     expect((await loadCurrentProject())?.id).toBe(project.id);
   });
 
+  it("retries failed requests and installs bundled packages from verified local chunks", async () => {
+    const bytes = await packageBytes();
+    const transientFailure = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response(new Uint8Array(bytes)));
+    vi.stubGlobal("fetch", transientFailure);
+
+    await installPackage("ldraw-bricks");
+    expect(transientFailure).toHaveBeenCalledTimes(2);
+    expect(transientFailure).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining(PART_PACKAGES[0].url),
+      expect.objectContaining({ cache: "reload", credentials: "omit" }),
+    );
+    expect(await searchLocalParts()).toHaveLength(PART_PACKAGES[0].partCount);
+
+    const persistentFailure = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", persistentFailure);
+    await installPackage("ldraw-bricks");
+    expect(persistentFailure).toHaveBeenCalledTimes(2);
+    expect(await searchLocalParts()).toHaveLength(PART_PACKAGES[0].partCount);
+
+    const platesFailure = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", platesFailure);
+    await installPackage("ldraw-plates");
+    expect(platesFailure).toHaveBeenCalledTimes(2);
+    expect(await searchLocalParts()).toHaveLength(12);
+
+    const binaryFailure = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", binaryFailure);
+    await installPackage("ldraw-default-bricks");
+    expect(binaryFailure).toHaveBeenCalledTimes(2);
+    expect(await searchLocalParts()).toHaveLength(48);
+  });
+
   it("rolls back all package changes when IndexedDB fails mid-transaction", async () => {
     mockPackageDownload(await packageBytes());
     await installPackage("ldraw-bricks");

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { renderView, ViewExportError, type ViewExporter } from "./view-export";
-import { type CollisionProgress } from "./collision-warning";
+import { type CollisionPair, type CollisionProgress } from "./collision-warning";
 import { createCollisionChecker } from "./collision-checker";
 import DraggablePanel from "../editor/DraggablePanel";
 import {
@@ -147,6 +147,7 @@ interface BuilderCanvasProps {
   onPlace: (position: Position3, transform?: Affine, options?: { stayInBuildMode?: boolean; floorSnap?: boolean }) => void;
   onSelect: (id: string | null) => void;
   onInspectPart?: (id: string) => void;
+  onInspectParts?: (ids: readonly string[]) => void;
   /** When enabled, stationary select-mode taps toggle parts in a multi-selection. */
   onToggleSelection?: (id: string | null) => void;
   /** Opens the selected-parts action menu after a stationary long press. */
@@ -607,6 +608,7 @@ export function BuilderCanvas({
   onPlace,
   onSelect,
   onInspectPart,
+  onInspectParts,
   onToggleSelection,
   onLongPressSelected,
   onViewPartTap,
@@ -749,8 +751,21 @@ export function BuilderCanvas({
   const collisionChecker = useMemo(() => createCollisionChecker(), [projectId]);
   useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
   const [collisionState, setCollisionState] = useState<{
-    count: number; uncertain: boolean; uncertainIds: string[]; pending: boolean; failed: boolean; progress: CollisionProgress | null;
-  }>({ count: 0, uncertain: false, uncertainIds: [], pending: false, failed: false, progress: null });
+    count: number; pairs: CollisionPair[]; uncertain: boolean; uncertainIds: string[]; pending: boolean; failed: boolean; progress: CollisionProgress | null;
+  }>({ count: 0, pairs: [], uncertain: false, uncertainIds: [], pending: false, failed: false, progress: null });
+  const [activeCollisionPairKey, setActiveCollisionPairKey] = useState<string | null>(null);
+  const activeCollisionPair = useMemo<CollisionPair | null>(() => {
+    if (!showCollisions || collisionState.pending || !activeCollisionPairKey) return null;
+    return collisionState.pairs.find(([a, b]) => JSON.stringify([a, b]) === activeCollisionPairKey) ?? null;
+  }, [showCollisions, collisionState.pending, collisionState.pairs, activeCollisionPairKey]);
+  const activeCollisionPairRef = useRef<CollisionPair | null>(null);
+  activeCollisionPairRef.current = activeCollisionPair;
+  useEffect(() => {
+    setActiveCollisionPairKey(null);
+  }, [projectId]);
+  useEffect(() => {
+    if (!showCollisions) setActiveCollisionPairKey(null);
+  }, [showCollisions]);
   const [toggleToast, setToggleToast] = useState("");
   const [autoSelectOnTap, setAutoSelectOnTap] = useState(true);
   const autoSelectOnTapRef = useRef(true);
@@ -1087,6 +1102,65 @@ export function BuilderCanvas({
     });
   };
 
+  const focusPartIds = (ids: readonly string[]) => {
+    const camera = cameraRef.current;
+    if (!camera || !ids.length) return;
+    const current = propsRef.current;
+    const idSet = new Set(ids);
+    const bounds = new Box3();
+    for (const brick of current.bricks) {
+      if (idSet.has(brick.id)) bounds.union(brickConstructionBounds(brick));
+    }
+    const selectedImported = current.imported &&
+      sceneModelRef.current === current.imported &&
+      sceneProjectRef.current === current.projectId;
+    if (selectedImported && current.imported) {
+      for (const id of idSet) {
+        if (!current.imported.instances.some(instance => instance.id === id)) continue;
+        const webglBounds = importedRootRef.current
+          ? importedSelectionBounds(importedRootRef.current, id)
+          : null;
+        const softwareBounds = !webglBounds
+          ? softwareSceneRef.current?.instanceBounds.get(id)?.clone()
+          : null;
+        if (webglBounds) bounds.union(webglBounds);
+        else if (softwareBounds) bounds.union(softwareBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
+        else {
+          const sourceBounds = stackingBounds(current.imported).get(id)?.clone();
+          if (sourceBounds) bounds.union(sourceBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
+        }
+      }
+    }
+    if (bounds.isEmpty() && overlayRef.current) {
+      for (const id of idSet) {
+        const collisionBox = overlayRef.current.collisions.get(id);
+        if (collisionBox) bounds.union(collisionBox.clone().translate(new Vector3(0, importedOffsetRef.current, 0)));
+      }
+    }
+    if (bounds.isEmpty()) return;
+
+    const rectangle = hostRef.current?.getBoundingClientRect();
+    if (rectangle && rectangle.width > 0 && rectangle.height > 0) {
+      camera.aspect = rectangle.width / rectangle.height;
+      camera.updateProjectionMatrix();
+    }
+    fitBoundsToView(camera, bounds, cameraStateRef.current);
+    const state = cameraStateRef.current;
+    cameraReferenceRef.current = {
+      distance: state.distance, target: state.target.clone(), theta: state.theta, phi: state.phi,
+    };
+    invalidatorRef.current?.();
+
+    propsRef.current.onViewCameraChange?.({
+      theta: state.theta,
+      phi: state.phi,
+      distance: state.distance,
+      target: state.target.toArray(),
+      referenceDistance: state.distance,
+      referenceTarget: state.target.toArray(),
+    });
+  };
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -1365,6 +1439,9 @@ export function BuilderCanvas({
         const current = propsRef.current;
         const outlineSceneMatches = sceneProjectRef.current === current.projectId && sceneModelRef.current === current.imported;
         overlay.selection = new Set(current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : []);
+        overlay.focusedCollisions = showCollisionsRef.current && activeCollisionPairRef.current
+          ? new Set(activeCollisionPairRef.current)
+          : new Set();
         overlay.selectionColor = showCollisionsRef.current ? "#00b8d9" : "#e45e32";
         const overlayHidden = current.hiddenIds;
         overlay.draw(camera, importedOffsetRef.current, id => {
@@ -1810,9 +1887,12 @@ export function BuilderCanvas({
   }, [showConnections]);
   useEffect(() => {
     const controller = new AbortController();
-    if (overlayRef.current) overlayRef.current.collisions = new Map();
+    if (overlayRef.current) {
+      overlayRef.current.collisions = new Map();
+      overlayRef.current.focusedCollisions = new Set();
+    }
     setCollisionState({
-      count: 0, uncertain: false, uncertainIds: [], pending: showCollisions, failed: false,
+      count: 0, pairs: [], uncertain: false, uncertainIds: [], pending: showCollisions, failed: false,
       progress: showCollisions ? { phase: "preparing", percent: 0 } : null,
     });
     invalidatorRef.current?.();
@@ -1824,14 +1904,18 @@ export function BuilderCanvas({
       }).then(result => {
         if (controller.signal.aborted) return;
         if (overlayRef.current) overlayRef.current.collisions = result.boxes;
+        setActiveCollisionPairKey(currentKey =>
+          currentKey && result.pairs.some(([a, b]) => JSON.stringify([a, b]) === currentKey) ? currentKey : null,
+        );
         setCollisionState({
-          count: result.boxes.size, uncertain: result.uncertain, uncertainIds: result.uncertainIds,
+          count: result.boxes.size, pairs: result.pairs, uncertain: result.uncertain, uncertainIds: result.uncertainIds,
           pending: false, failed: false, progress: null,
         });
         invalidatorRef.current?.();
       }).catch(error => {
         if (!controller.signal.aborted) {
-          setCollisionState({ count: 0, uncertain: true, uncertainIds: [], pending: false, failed: true, progress: null });
+          setActiveCollisionPairKey(null);
+          setCollisionState({ count: 0, pairs: [], uncertain: true, uncertainIds: [], pending: false, failed: true, progress: null });
           setToggleToast(translateRef.current("canvas.collisionFailedToast"));
           console.error(error);
         }
@@ -1840,7 +1924,7 @@ export function BuilderCanvas({
     return () => controller.abort();
   }, [showCollisions, bricks, imported, projectId, buildAttempt, collisionChecker]);
 
-  useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds, showCollisions]);
+  useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds, showCollisions, activeCollisionPair]);
   useEffect(() => { refreshFloating(); }, [bricks]);
   useEffect(() => { refreshFloating(); }, [showFloating]);
 
@@ -2828,15 +2912,87 @@ export function BuilderCanvas({
   const edgeDetailHint = edgeMode === "thick" && (edgeStyle === "thin" || edgeStyle === "none")
     ? t("canvas.reducedEdges")
     : null;
-  const uncertainPartNumbers = new Map<string, number>();
-  const uncertainParts = collisionState.uncertainIds.map(id => {
-    const brick = bricks.find(part => part.id === id);
-    const instance = imported?.instances.find(part => part.id === id);
-    const ldrawId = brick ? BRICK_DEFINITIONS[brick.type].ldrawId : instance?.part.ldrawId ?? instance?.reference ?? id;
-    const number = (uncertainPartNumbers.get(ldrawId) ?? 0) + 1;
-    uncertainPartNumbers.set(ldrawId, number);
-    return { id, number, label: ldrawId.replace(/^(?:parts[\\/])?/i, "").replace(/\.dat$/i, "") };
-  });
+  const bricksById = useMemo(() => new Map(bricks.map(part => [part.id, part])), [bricks]);
+  const instancesById = useMemo(
+    () => new Map((imported?.instances ?? []).map(part => [part.id, part])),
+    [imported],
+  );
+  const confirmedPairs = useMemo(() => {
+    const basePartId = (id: string) => {
+      const brick = bricksById.get(id);
+      const instance = instancesById.get(id);
+      const raw = brick ? BRICK_DEFINITIONS[brick.type].ldrawId : instance?.part.ldrawId ?? instance?.reference ?? id;
+      return raw.replace(/^(?:parts[\\/])?/i, "").replace(/\.dat$/i, "");
+    };
+    const basePartLabel = (id: string) => {
+      const brick = bricksById.get(id);
+      const instance = instancesById.get(id);
+      const partId = basePartId(id);
+      const name = brick
+        ? t(brick.type === "brick-2x4" ? "brick.classic" : brick.type === "brick-2x2" ? "brick.square" : "brick.narrow")
+        : instance?.part.name?.trim();
+      return name
+        ? t("canvas.collisionPartNamedLabel", { name, id: partId })
+        : t("canvas.collisionPartLabel", { id: partId });
+    };
+    const collidingPartIds = new Set<string>();
+    for (const [a, b] of collisionState.pairs) { collidingPartIds.add(a); collidingPartIds.add(b); }
+    const orderedCollidingIds: string[] = [];
+    for (const brick of bricks) if (collidingPartIds.has(brick.id)) orderedCollidingIds.push(brick.id);
+    for (const instance of imported?.instances ?? []) if (collidingPartIds.has(instance.id)) orderedCollidingIds.push(instance.id);
+    const seenCollidingIds = new Set(orderedCollidingIds);
+    for (const id of [...collidingPartIds].sort()) if (!seenCollidingIds.has(id)) orderedCollidingIds.push(id);
+    const collidingLabelTotals = new Map<string, number>();
+    for (const id of orderedCollidingIds) {
+      const partId = basePartId(id);
+      collidingLabelTotals.set(partId, (collidingLabelTotals.get(partId) ?? 0) + 1);
+    }
+    const collidingLabelIndex = new Map<string, number>();
+    const collidingPartLabels = new Map<string, string>();
+    for (const id of orderedCollidingIds) {
+      const partId = basePartId(id);
+      const label = basePartLabel(id);
+      const number = (collidingLabelIndex.get(partId) ?? 0) + 1;
+      collidingLabelIndex.set(partId, number);
+      collidingPartLabels.set(id, (collidingLabelTotals.get(partId) ?? 0) > 1
+        ? t("canvas.collisionPartOccurrence", { label, number })
+        : label);
+    }
+    return collisionState.pairs.map(([a, b]) => ({
+      key: JSON.stringify([a, b]),
+      a,
+      b,
+      firstLabel: collidingPartLabels.get(a) ?? basePartLabel(a),
+      secondLabel: collidingPartLabels.get(b) ?? basePartLabel(b),
+    }));
+  }, [bricks, imported, bricksById, instancesById, collisionState.pairs, t]);
+  const activePairIndex = activeCollisionPairKey
+    ? confirmedPairs.findIndex(pair => pair.key === activeCollisionPairKey)
+    : -1;
+  const inspectCollisionPair = (pair: typeof confirmedPairs[number]) => {
+    setActiveCollisionPairKey(pair.key);
+    if (onInspectParts) onInspectParts([pair.a, pair.b]);
+    else (onInspectPart ?? onSelect)(pair.a);
+    focusPartIds([pair.a, pair.b]);
+  };
+  const stepCollisionPair = (delta: -1 | 1) => {
+    if (!confirmedPairs.length) return;
+    const nextIndex = activePairIndex < 0
+      ? (delta > 0 ? 0 : confirmedPairs.length - 1)
+      : (activePairIndex + delta + confirmedPairs.length) % confirmedPairs.length;
+    inspectCollisionPair(confirmedPairs[nextIndex]);
+  };
+  const uncertainParts = useMemo(() => {
+    const uncertainPartNumbers = new Map<string, number>();
+    return collisionState.uncertainIds.map(id => {
+      const brick = bricksById.get(id);
+      const instance = instancesById.get(id);
+      const ldrawId = brick ? BRICK_DEFINITIONS[brick.type].ldrawId : instance?.part.ldrawId ?? instance?.reference ?? id;
+      const number = (uncertainPartNumbers.get(ldrawId) ?? 0) + 1;
+      uncertainPartNumbers.set(ldrawId, number);
+      return { id, number, label: ldrawId.replace(/^(?:parts[\\/])?/i, "").replace(/\.dat$/i, "") };
+    });
+  }, [bricksById, instancesById, collisionState.uncertainIds]);
   return <div ref={hostRef} className="builder-canvas" data-testid="canvas-3d" style={{ position: "relative" }}>
     {showConstructionControls && toolMode === "view" && <div className={`camera-view-controls${darkMode ? " is-dark" : ""}`}
       style={{ top: cameraControlsOffset ?? (sceneStatus || renderWarning || compatibilityHint || edgeDetailHint || showStartupSoundPrompt ? 72 : undefined) }}
@@ -2936,6 +3092,40 @@ export function BuilderCanvas({
         : collisionState.failed ? t("canvas.collisionFailed")
         : collisionState.uncertain ? t("canvas.collisionUncertain")
         : t("canvas.noCollision")}</div>
+      {!collisionState.pending && confirmedPairs.length > 0 && <div className="canvas-collision-pairs" data-testid="collision-pairs">
+        <div className="canvas-collision-pairs-header">
+          <span>{t(confirmedPairs.length === 1 ? "canvas.collisionPairOne" : "canvas.collisionPairMany", { count: confirmedPairs.length })}</span>
+          {confirmedPairs.length > 1 && <div className="canvas-collision-pair-nav">
+            {activePairIndex >= 0 && <span className="canvas-collision-pair-counter" data-testid="collision-pair-position">
+              {activePairIndex + 1} / {confirmedPairs.length}
+            </span>}
+            <button type="button" data-testid="button-collision-pair-prev" aria-label={t("canvas.previousCollisionPair")}
+              onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+              onClick={() => stepCollisionPair(-1)}>
+              ‹
+            </button>
+            <button type="button" data-testid="button-collision-pair-next" aria-label={t("canvas.nextCollisionPair")}
+              onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+              onClick={() => stepCollisionPair(1)}>
+              ›
+            </button>
+          </div>}
+        </div>
+        <div className="canvas-collision-pairs-list" role="group" aria-label={t("canvas.collisionPairsList")}>
+          {confirmedPairs.map(pair => {
+            const isActive = pair.key === activeCollisionPairKey;
+            return <button key={pair.key} type="button" data-testid="collision-pair"
+              data-collision-pair-a={pair.a} data-collision-pair-b={pair.b}
+              aria-pressed={isActive}
+              aria-label={t("canvas.inspectCollisionPair", { first: pair.firstLabel, second: pair.secondLabel })}
+              title={`${pair.firstLabel} ↔ ${pair.secondLabel}`}
+              onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+              onClick={() => inspectCollisionPair(pair)}>
+              {pair.firstLabel} ↔ {pair.secondLabel}
+            </button>;
+          })}
+        </div>
+      </div>}
       {!collisionState.pending && uncertainParts.length > 0 && <div className="canvas-collision-uncertain-parts" data-testid="collision-uncertain-parts">
         <span>{t("canvas.collisionUncertainParts", { count: uncertainParts.length })}</span>
         <div className="canvas-collision-uncertain-list">
@@ -2944,7 +3134,7 @@ export function BuilderCanvas({
             aria-pressed={selectedId === part.id || Boolean(selectedIds?.includes(part.id))}
             title={`${part.label} · ${part.number}`}
             onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-            onClick={() => (onInspectPart ?? onSelect)(part.id)}>
+            onClick={() => { setActiveCollisionPairKey(null); (onInspectPart ?? onSelect)(part.id); }}>
             {part.label}
           </button>)}
         </div>

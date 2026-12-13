@@ -105,4 +105,34 @@ describe("incremental collision neighborhoods", () => {
     await new CollisionPairIndex().update(entries, query, signal());
     expect(query).not.toHaveBeenCalled();
   });
+  it("exposes canonical confirmed pairs, excludes clear and uncertain pairs, and stays synced across edits and aborts", async () => {
+    const index = new CollisionPairIndex();
+    const a = entry("a", 0), b = entry("b", 0.5), c = entry("c", 1), u1 = entry("u1", 20), u2 = entry("u2", 20.5);
+    const initial = await index.update([a, b, c, u1, u2], (first, second) => {
+      const key = [first, second].sort().join("/");
+      if (key === "u1/u2") return "unknown";
+      if (key === "a/c") return "clear";
+      return "overlap";
+    }, signal());
+    expect(initial.pairs).toEqual([["a", "b"], ["b", "c"]]);
+    expect(initial.uncertainIds).toEqual(["u1", "u2"]);
+    expect([...initial.boxes.keys()].sort()).toEqual(["a", "b", "c"]);
+
+    // Move "a" away from "b": only ["b", "c"] remains; distant uncertain pair stays separate.
+    const moved = await index.update([entry("a", 50), b, c, u1, u2], () => "overlap", signal());
+    expect(moved.pairs).toEqual([["b", "c"]]);
+    expect(moved.uncertainIds).toEqual(["u1", "u2"]);
+
+    // Aborted update must not poison previously committed confirmed pairs.
+    const controller = new AbortController();
+    await expect(index.update([entry("b", 100), c, u1, u2], () => "clear", controller.signal,
+      () => controller.abort())).rejects.toHaveProperty("name", "AbortError");
+    const afterAbort = await index.update([entry("a", 50), b, c, u1, u2], () => "clear", signal());
+    expect(afterAbort.pairs).toEqual([["b", "c"]]);
+
+    // Deleting "c" clears the remaining confirmed pair.
+    const deleted = await index.update([entry("a", 50), b, u1, u2], () => "overlap", signal());
+    expect(deleted.pairs).toEqual([]);
+    expect(deleted.uncertainIds).toEqual(["u1", "u2"]);
+  });
 });

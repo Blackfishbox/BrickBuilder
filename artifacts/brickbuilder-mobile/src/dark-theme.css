@@ -332,6 +332,14 @@
   .plib-catalog-row small, .plib-catalog-row label, .plib-details summary) {
   color: hsl(var(--foreground));
 }
+.dark :is(.plib, .parts-drawer) .plib-error {
+  color: hsl(8 80% 82%);
+}
+.dark .plib .plib-alert {
+  background: hsl(8 38% 22%);
+  border: 1px solid hsl(8 35% 34%);
+  color: hsl(8 80% 82%);
+}
 .dark .plib :is(.drawer-tabs, .plib-pkg, .plib-pkg.is-installed, .plib-doc,
   .plib-doc pre, .plib-thumbnail, .plib-thumbnail.is-ready, .plib-catalog-row,
   .plib-part, .plib-catalog-row button, .plib-catalog-row select, .plib-alert button,

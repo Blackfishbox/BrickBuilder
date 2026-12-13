@@ -126,10 +126,15 @@ export default function InstructionsPanel({
       const builtin = b.type === "brick-2x4" ? "brick.classic" : b.type === "brick-2x2" ? "brick.square" : b.type === "brick-1x2" ? "brick.narrow" : undefined;
       map.set(b.id, { id: b.id, label: builtin ? t(builtin) : BRICK_DEFINITIONS[b.type]?.label ?? b.type, color: b.color });
     }
-    for (const p of document.imported?.instances ?? []) map.set(p.id, {
-      id: p.id, label: p.part.name ?? p.reference, color: p.color?.hex ?? "#c8c3b4",
-      searchText: `${p.part.ldrawId} ${p.reference}`,
-    });
+    for (const p of document.imported?.instances ?? []) {
+      const confirmedBrickLinkNames = p.part.mapping?.status === "confirmed"
+        ? p.part.mapping.candidates.map(candidate => candidate.name).join(" ")
+        : "";
+      map.set(p.id, {
+        id: p.id, label: p.part.name ?? p.reference, color: p.color?.hex ?? "#c8c3b4",
+        searchText: `${p.part.ldrawId} ${p.part.brickLinkId ?? ""} ${p.reference} ${confirmedBrickLinkNames}`,
+      });
+    }
     return map;
   }, [document, t]);
   const stepOf = useMemo(() => {

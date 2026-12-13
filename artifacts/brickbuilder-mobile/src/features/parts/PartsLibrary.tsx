@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bookmark, Check, CloudOff, Download, ExternalLink, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react';
 import { PART_PACKAGES, ensureBundledPackages, installPackage, listInstalledPackages, searchLocalParts } from './library';
+import { formatPartPackageFetchError } from './package-error';
 import type { InstalledPackage, LibraryPart } from './types';
 import './parts-library.css';
 import CatalogPanel from "../catalog/CatalogPanel";
@@ -34,8 +35,11 @@ const categoryLabel = (value: string, t: ReturnType<typeof useI18n>['t']) =>
 const formatBytes = (bytes: number, locale: Locale) =>
   bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} KB`;
 
-const errorText = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message ? error.message : fallback;
+const errorText = (error: unknown, fallback: string, locale: Locale) => {
+  const localizedPackageError = formatPartPackageFetchError(error, locale);
+  if (localizedPackageError) return localizedPackageError;
+  return error instanceof Error && error.message ? error.message : fallback;
+};
 
 interface Props {
   online: boolean;
@@ -91,7 +95,7 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
     setLocalSelectionError("");
     try { await selectPart(part); }
     catch (error) {
-      if (mountedRef.current) setLocalSelectionError(errorText(error, t("catalog.prepareGeometryFailed")));
+      if (mountedRef.current) setLocalSelectionError(errorText(error, t("catalog.prepareGeometryFailed"), locale));
     } finally {
       if (mountedRef.current) setSelectionPending(false);
     }
@@ -124,10 +128,10 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
     } catch (error) {
       if (mountedRef.current) {
         setInstalled([]);
-        setInstalledError(errorText(error, t('parts.installedReadError')));
+        setInstalledError(errorText(error, t('parts.installedReadError'), locale));
       }
     }
-  }, [t]);
+  }, [locale, t]);
 
   useEffect(() => { void loadInstalled(); }, [loadInstalled]);
 
@@ -143,12 +147,12 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
         .catch((error: unknown) => {
           if (active && mountedRef.current) {
             setResults([]);
-            setSearchError(errorText(error, t('parts.localSearchError')));
+            setSearchError(errorText(error, t('parts.localSearchError'), locale));
           }
         });
     }, 160);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [query, category, searchNonce, installed, t]);
+  }, [query, category, searchNonce, installed, locale, t]);
 
   useEffect(() => {
     if (!query.trim()) return;
@@ -179,7 +183,7 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
       await loadInstalled();
     } catch (error) {
       if (!mountedRef.current || signal.aborted) return;
-          setPkgState((s) => ({ ...s, [id]: { status: 'error', error: errorText(error, t('parts.installError')) } }));
+          setPkgState((s) => ({ ...s, [id]: { status: 'error', error: errorText(error, t('parts.installError'), locale) } }));
     }
   };
 

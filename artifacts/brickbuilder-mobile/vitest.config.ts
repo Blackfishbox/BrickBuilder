@@ -2,9 +2,10 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import brickPackageFallbackPlugin from "./scripts/vite-plugin-brick-package-fallback.mjs";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), brickPackageFallbackPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(path.dirname(fileURLToPath(import.meta.url)), "src"),

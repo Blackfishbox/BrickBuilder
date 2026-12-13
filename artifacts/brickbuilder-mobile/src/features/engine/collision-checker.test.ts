@@ -57,11 +57,12 @@ describe("project-scoped collision checker", () => {
     progress.mockClear();
     const current = checker.check([brick], undefined, signal());
     worker.reply({ requestId: 1, progress: { phase: "checking", percent: 90 } });
-    worker.reply({ requestId: 1, boxes: [], uncertain: true });
+    worker.reply({ requestId: 1, boxes: [], pairs: [["stale-a", "stale-b"]], uncertain: true });
     expect(progress).not.toHaveBeenCalled();
-    worker.reply({ requestId: 2, boxes: [["a", [0, 0, 0], [1, 1, 1]]], uncertain: true, uncertainIds: ["a"] });
+    worker.reply({ requestId: 2, boxes: [["a", [0, 0, 0], [1, 1, 1]]], pairs: [["a", "b"]], uncertain: true, uncertainIds: ["a"] });
     const result = await current;
     expect(result.boxes.has("a")).toBe(true);
+    expect(result.pairs).toEqual([["a", "b"]]);
     expect(result.uncertainIds).toEqual(["a"]);
     checker.dispose();
   });
@@ -83,9 +84,11 @@ describe("project-scoped collision checker", () => {
     query.mockClear();
     await checker.check([{ ...brick, color: "#000" }, b], undefined, signal());
     expect(query).not.toHaveBeenCalled();
-    expect((await checker.check([brick, { ...b, x: 20 }], undefined, signal())).boxes.size).toBe(0);
+    expect((await checker.check([brick, { ...b, x: 20 }], undefined, signal())).pairs).toEqual([]);
     expect(query).not.toHaveBeenCalled();
-    expect((await checker.check([brick, b], undefined, signal())).boxes.size).toBe(2);
+    const restored = await checker.check([brick, b], undefined, signal());
+    expect(restored.boxes.size).toBe(2);
+    expect(restored.pairs).toEqual([["a", "b"]]);
     expect(query).toHaveBeenCalledTimes(1);
     checker.dispose();
   });

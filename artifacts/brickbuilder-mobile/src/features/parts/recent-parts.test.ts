@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { clearRecentSearches, pinRecentSearch, readPinnedSearchEntries, readPinnedSearches, readRecentParts, readRecentSearchEntries, readRecentSearches, rememberRecentPart, rememberRecentSearch, removePinnedSearch, removeRecentSearch, unpinRecentSearch } from "./recent-parts";
 import type { LibraryPart } from "./types";
 
@@ -88,4 +88,28 @@ it("clears recent history without clearing pins and removes pins explicitly", ()
 it("cleans malformed and duplicate pinned searches", () => {
   localStorage.setItem("brickbuilder-pinned-searches", JSON.stringify(["", "Brick", " brick ", null, 1]));
   expect(readPinnedSearches()).toEqual(["Brick"]);
+});
+
+it("treats blocked storage reads and writes as unavailable preferences", () => {
+  const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("Storage access denied");
+  });
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("Storage access denied");
+  });
+
+  try {
+    expect(readRecentSearches()).toEqual([]);
+    expect(readPinnedSearches()).toEqual([]);
+    expect(readRecentParts()).toEqual([]);
+    expect(rememberRecentSearch("3001")).toEqual(["3001"]);
+    expect(pinRecentSearch("3001")).toEqual(["3001"]);
+    expect(rememberRecentPart(part(3001))).toEqual([part(3001)]);
+    expect(() => clearRecentSearches()).not.toThrow();
+    expect(getItem).toHaveBeenCalled();
+    expect(setItem).toHaveBeenCalled();
+  } finally {
+    getItem.mockRestore();
+    setItem.mockRestore();
+  }
 });

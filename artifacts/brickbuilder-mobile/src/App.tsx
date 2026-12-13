@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { ViewExporter } from '@/features/engine/view-export';
 import { catalogPalette } from '@/features/formats/colors';
-import { useCatalog } from '@/features/catalog/client';
+import { ensureCatalog, useCatalog } from '@/features/catalog/client';
 import { useBuilder } from '@/features/editor/useBuilder';
 import { matchesPartSearchText } from '@/features/parts/search-normalize';
 import FinePositionControls from '@/features/editor/FinePositionControls';
@@ -1111,6 +1111,22 @@ function App() {
                     advanceTour();
                   }
                 }}
+                onInspectParts={ids => {
+                  const [first, ...rest] = ids;
+                  if (!first) return;
+                  if (first !== editor.selectedId || editor.toolMode !== "select") {
+                    selectionMenuAnchorUpdateRef.current = true;
+                  }
+                  setGroupSelectionOpen(false);
+                  setAdditionalSelectionIds(rest);
+                  editor.select(first, true);
+                  if (tourStep === 4 && tourSelectionModeChosen) {
+                    tourMovedPartIdRef.current = first;
+                    advanceTour();
+                  } else if (tourStep === 6 && first !== tourMovedPartIdRef.current) {
+                    advanceTour();
+                  }
+                }}
                 onToggleSelection={toggleCanvasSelection}
                 onLongPressSelected={(ids, point) => setSelectionContextMenu({
                   ids: [...ids], x: point.x, y: point.y,
@@ -1132,7 +1148,7 @@ function App() {
                 onMoveGroup={editor.moveGroup}
               />}
             </Suspense>
-            {catalog.status === "error" && <div role="status" className="absolute left-3 right-3 top-3 z-10 rounded bg-white p-3 text-sm">{t("catalog.error")} <button type="button" onClick={(event) => openPartsDrawer(event.currentTarget)}>{t("catalog.retry")}</button></div>}
+            {catalog.status === "error" && <div role="status" className="absolute left-3 right-3 top-3 z-10 rounded bg-white p-3 text-sm">{t("catalog.error")} <button type="button" data-testid="button-retry-mapping-catalog" onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button></div>}
             {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{editor.partError}</p>}
             {activeInventoryRow && (
               <div className="inventory-mode-banner" role="status" data-testid="status-inventory-mode">
@@ -1392,7 +1408,7 @@ function App() {
               <button type="button" role="tab" id="tab-inventory" tabIndex={partsTab === 'inventory' ? 0 : -1} aria-controls="panel-inventory" aria-selected={partsTab === 'inventory'} onClick={() => setPartsTab('inventory')} data-testid="tab-inventory">{t("editor.inventoryListTab")}</button>
             </div>
             {editor.partLoading && <p role="status">{t("editor.loadingGeometry")}</p>}
-            {editor.partError && <p role="alert">{editor.partError}</p>}
+            {editor.partError && <p role="alert" className="plib-error">{editor.partError}</p>}
             {partsTab === 'inventory' ? (
               <div id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory">
                 <InventoryPanel

@@ -6,6 +6,7 @@ export interface CollisionEntry {
   signature: string;
   box: Box3;
 }
+export type CollisionPair = [string, string];
 interface Pair { a: string; b: string; result: Exclude<CollisionResult, "clear"> }
 const EPS = 0.0001, CELL = 4, MAX_CELLS = 512;
 function intersects(a: Box3, b: Box3) {
@@ -60,7 +61,7 @@ export class CollisionPairIndex {
   async update(
     entries: CollisionEntry[], query: (a: string, b: string) => CollisionResult,
     signal: AbortSignal, progress?: (percent: number) => void,
-  ): Promise<{ boxes: Map<string, Box3>; uncertain: boolean; uncertainIds: string[] }> {
+  ): Promise<{ boxes: Map<string, Box3>; pairs: CollisionPair[]; uncertain: boolean; uncertainIds: string[] }> {
     signal.throwIfAborted();
     const next = new Map(entries.map(entry => [entry.id, entry]));
     const changed = new Set<string>();
@@ -99,16 +100,23 @@ export class CollisionPairIndex {
     }
     signal.throwIfAborted();
     const boxes = new Map<string, Box3>();
+    const confirmedPairs: CollisionPair[] = [];
     const uncertainIds = new Set<string>();
     for (const pair of pairs.values()) {
       if (pair.result === "unknown") {
         uncertainIds.add(pair.a);
         uncertainIds.add(pair.b);
+      } else {
+        boxes.set(pair.a, next.get(pair.a)!.box.clone());
+        boxes.set(pair.b, next.get(pair.b)!.box.clone());
+        confirmedPairs.push(pair.a < pair.b ? [pair.a, pair.b] : [pair.b, pair.a]);
       }
-      else { boxes.set(pair.a, next.get(pair.a)!.box.clone()); boxes.set(pair.b, next.get(pair.b)!.box.clone()); }
     }
+    confirmedPairs.sort((first, second) =>
+      first[0] < second[0] ? -1 : first[0] > second[0] ? 1 : first[1] < second[1] ? -1 : first[1] > second[1] ? 1 : 0,
+    );
     this.entries = next; this.pairs = pairs;
     progress?.(100);
-    return { boxes, uncertain: uncertainIds.size > 0, uncertainIds: [...uncertainIds].sort() };
+    return { boxes, pairs: confirmedPairs, uncertain: uncertainIds.size > 0, uncertainIds: [...uncertainIds].sort() };
   }
 }

@@ -90,15 +90,18 @@ describe("optional collision diagnostics", () => {
     const controller = new AbortController();
     const colliding = await collisionWarnings([brick, { ...brick, id: "b" }], undefined, controller.signal);
     expect([...colliding.boxes.keys()].sort()).toEqual(["a", "b"]);
+    expect(colliding.pairs).toEqual([["a", "b"]]);
     expect(colliding.uncertain).toBe(false);
     const clear = await collisionWarnings([brick, { ...brick, id: "b", x: 1 }], undefined, controller.signal);
     expect(clear.boxes.size).toBe(0);
+    expect(clear.pairs).toEqual([]);
   });
   it("does not turn overlapping bounds or coplanar open surfaces into warnings", async () => {
     const model = engineFixture(2, 1);
     model.instances[1].matrix = [...model.instances[0].matrix];
     const warnings = await collisionWarnings([], model, new AbortController().signal);
     expect(warnings.boxes.size).toBe(0);
+    expect(warnings.pairs).toEqual([]);
     expect(warnings.uncertain).toBe(true);
     expect(warnings.uncertainIds).toEqual(model.instances.map(instance => instance.id).sort());
   });
@@ -115,6 +118,7 @@ describe("optional collision diagnostics", () => {
     expect(activeConnections(model, model.instances[1].id).length).toBeGreaterThan(0);
     const warnings = await collisionWarnings([], model, new AbortController().signal);
     expect(warnings.boxes.size).toBe(0);
+    expect(warnings.pairs).toEqual([]);
   });
   it.each(["1 0 0 0 1 0 0 0 1", "0 0 1 0 1 0 -1 0 0"])(
     "keeps ordinary connected stacks and touching neighbours unmarked (%s)", async basis => {
@@ -224,6 +228,7 @@ describe("optional collision diagnostics", () => {
     const local = { ...brick, type: "brick-2x4" as const };
     const warnings = await collisionWarnings([local], model, new AbortController().signal, 0);
     expect([...warnings.boxes.keys()].sort()).toEqual([local.id, importedId].sort());
+    expect(warnings.pairs).toEqual([[local.id, importedId].sort()]);
     expect(warnings.uncertain).toBe(false);
   });
   it("uses the imported display offset for mixed collision checks", async () => {
@@ -337,6 +342,7 @@ describe("optional collision diagnostics", () => {
           this.onmessage?.({ data: { progress: { phase: "checking", percent: 42 } } } as MessageEvent);
           this.onmessage?.({ data: {
             boxes: [["a", [0, 0, 0], [1, 1, 1]], ["b", [1, 0, 0], [2, 1, 1]]],
+            pairs: [["a", "b"]],
             uncertain: true,
           } } as MessageEvent);
         });
@@ -346,6 +352,7 @@ describe("optional collision diagnostics", () => {
     vi.stubGlobal("Worker", WorkerStub);
     const result = await collisionWarningsInWorker([brick], undefined, new AbortController().signal, undefined, value => progress.push(value));
     expect([...result.boxes.keys()]).toEqual(["a", "b"]);
+    expect(result.pairs).toEqual([["a", "b"]]);
     expect(result.boxes.get("a")?.min.toArray()).toEqual([0, 0, 0]);
     expect(result.boxes.get("b")?.max.toArray()).toEqual([2, 1, 1]);
     expect(result.uncertain).toBe(true);

@@ -25,6 +25,19 @@ describe("LDraw browser origin allowlist", () => {
     assert.equal(allowedLDrawOrigin("https://localhost"), "https://localhost");
   });
 
+  it("allows exact loopback preview origins only outside production", () => {
+    for (const origin of ["http://localhost", "http://127.0.0.1"]) {
+      assert.equal(
+        allowedLDrawOrigin(origin, { NODE_ENV: "development" }),
+        origin,
+      );
+      assert.equal(
+        allowedLDrawOrigin(origin, { NODE_ENV: "production" }),
+        undefined,
+      );
+    }
+  });
+
   it("rejects unlisted origins and origin lookalikes", () => {
     const environment = { REPLIT_DEV_DOMAIN: "preview.example.replit.dev" };
     for (const origin of [

@@ -6,8 +6,8 @@ import { Capacitor } from "@capacitor/core";
 import { createEmptyDocument } from "@/features/editor/model";
 import FormatDialog from "../FormatDialog";
 import { BrickLinkExportError } from "./export";
-const { exporter, importer } = vi.hoisted(() => ({ exporter: vi.fn(), importer: vi.fn() }));
-vi.mock("../adapters", () => ({ exportModel: exporter, importModelFile: importer, validateImportFile: vi.fn() }));
+const { exporter, importer, preflighter } = vi.hoisted(() => ({ exporter: vi.fn(), importer: vi.fn(), preflighter: vi.fn() }));
+vi.mock("../adapters", () => ({ exportModel: exporter, importModelFile: importer, preflightModelFile: preflighter, validateImportFile: vi.fn() }));
 vi.mock("../../catalog/CatalogPanel", () => ({ default: () => null }));
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
@@ -82,6 +82,10 @@ it("places project creation before the preview and omits the geometry retry butt
   };
   const preview = createEmptyDocument();
   preview.imported = imported;
+  preflighter.mockResolvedValue({
+    format: "ldr", fileName: "model.ldr", fileSizeBytes: 5,
+    instanceCount: 1, uniquePartCount: 1, submodelCount: 1, issues: [],
+  });
   importer.mockResolvedValue(preview);
   const onImport = vi.fn().mockResolvedValue(undefined);
   open("import", createEmptyDocument(), onImport);
@@ -89,6 +93,10 @@ it("places project creation before the preview and omits the geometry retry butt
   Object.defineProperty(input, "files", { configurable: true, value: [new File(["model"], "model.ldr")] });
   await act(async () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-continue-import"]')!.click();
     await Promise.resolve();
   });
 

@@ -5,7 +5,7 @@ import { GEOMETRY_API } from "../features/privacy/geometry-consent";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it("requests the API from the current app origin", async () => {
+it("uses CORS for the preview API while keeping the request on the app origin", async () => {
   const response = new Response("geometry");
   const fetchMock = vi.fn().mockResolvedValue(response);
   vi.stubGlobal("fetch", fetchMock);
@@ -13,7 +13,7 @@ it("requests the API from the current app origin", async () => {
   await expect(requestGeometry("18591.dat")).resolves.toBe(response);
   const expected = new URL("/api/ldraw/file?path=18591.dat", window.location.href).href;
   expect(fetchMock).toHaveBeenCalledWith(expected, expect.objectContaining({
-    mode: "same-origin",
+    mode: "cors",
     credentials: "omit",
     referrerPolicy: "no-referrer",
   }));

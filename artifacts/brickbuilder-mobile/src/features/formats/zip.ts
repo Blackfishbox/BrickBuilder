@@ -16,8 +16,24 @@ interface ZipReadOptions {
   onSkippedEntry?: (name: string, uncompressedBytes: number, reason: string) => void;
 }
 
-/** ZIP32 only. Validate all entry bounds before allocating any decompressed data. */
-export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record<string, Uint8Array> {
+export interface ZipEntryInfo {
+  name: string;
+  size: number;
+  packed: number;
+  encrypted: boolean;
+}
+
+interface ParsedZipEntry {
+  size: number;
+  crc: number;
+  data: number;
+  packed: number;
+  method: number;
+  encrypted: boolean;
+  checkByte: number;
+}
+
+function parseZipDirectory(bytes: Uint8Array, options: ZipReadOptions = {}) {
   if (bytes.length > MAX || bytes.length < 22) throw new Error("Ungültige ZIP-Größe (maximal 32 MiB).");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
@@ -32,7 +48,8 @@ export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record
       start + view.getUint32(end + 12, true) !== end) throw new Error("ZIP64, mehrteilige oder zu große Archive werden nicht unterstützt.");
   let offset = start, total = 0, decodedTotal = 0;
   const requested = options.names && new Set(options.names.map(name => name.toLowerCase()));
-  const entries = new Map<string, { size: number; crc: number; data: number; packed: number; method: number; encrypted: boolean; checkByte: number }>();
+  const entries = new Map<string, ParsedZipEntry>();
+  const allEntries: ZipEntryInfo[] = [];
   const normalizedNames = new Set<string>();
   const ranges: { start: number; end: number }[] = [];
   for (let index = 0; index < count; index++) {
@@ -58,6 +75,8 @@ export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record
     if (data + packed > start || new TextDecoder().decode(bytes.subarray(local + 30, local + 30 + localLen)) !== name) throw new Error("Ungültige ZIP-Datengrenzen.");
     if ((flags & 1) && packed < 12) throw new Error("Verschlüsselter ZIP-Kopf fehlt.");
     ranges.push({ start: local, end: data + packed });
+    const encrypted = Boolean(flags & 1);
+    allEntries.push({ name, size, packed, encrypted });
     if ((!requested && !options.select) || requested?.has(key) || options.select?.(name)) {
       const skipReason = options.skipEntry?.(name, size, decodedTotal);
       if (skipReason) options.onSkippedEntry?.(name, size, skipReason);
@@ -66,7 +85,7 @@ export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record
         if ((decodedTotal += size) > ZIP_LIMITS.decodedBytes) throw new Error("Gelesene ZIP-Daten überschreiten das Speicherbudget von 64 MiB.");
         const crc = view.getUint32(offset + 16, true);
         entries.set(name, {
-          size, crc, data, packed, method, encrypted: Boolean(flags & 1),
+          size, crc, data, packed, method, encrypted,
           checkByte: flags & 8 ? view.getUint16(offset + 12, true) >>> 8 : crc >>> 24,
         });
       }
@@ -78,6 +97,17 @@ export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record
   for (let index = 1; index < ranges.length; index++) {
     if (ranges[index].start < ranges[index - 1].end) throw new Error("Überlappende ZIP-Einträge.");
   }
+  return { allEntries, entries };
+}
+
+/** Validate ZIP32 structure and return entry metadata without decompressing payloads. */
+export function inspectZip(bytes: Uint8Array, options: Pick<ZipReadOptions, "studioEncryption"> = {}): ZipEntryInfo[] {
+  return parseZipDirectory(bytes, { ...options, names: [] }).allEntries;
+}
+
+/** ZIP32 only. Validate all entry bounds before allocating any decompressed data. */
+export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record<string, Uint8Array> {
+  const { entries } = parseZipDirectory(bytes, options);
   const result: Record<string, Uint8Array> = Object.create(null);
   for (const [name, entry] of entries) {
     const payload = bytes.subarray(entry.data, entry.data + entry.packed);

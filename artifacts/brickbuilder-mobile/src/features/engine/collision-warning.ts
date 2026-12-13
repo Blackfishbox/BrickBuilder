@@ -5,15 +5,18 @@ import { OBB } from "three/examples/jsm/math/OBB.js";
 import { importedBrickWarningQuery, importedWarningQuery } from "./imported-collision";
 import { localPartBounds } from "./stacking";
 import { worldMatrix } from "./ldraw-geometry";
-import { CollisionPairIndex, type CollisionEntry } from "./collision-pairs";
+import { CollisionPairIndex, type CollisionEntry, type CollisionPair } from "./collision-pairs";
 import { collisionSourceSignature } from "./collision-sources";
 import { diagnosticMatingRegions } from "../connections/engine";
 import { candidates } from "@workspace/ldraw-source";
 import { referenceLine } from "../formats/ldraw/parser";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
 
+export type { CollisionPair };
+
 export interface CollisionWarnings {
   boxes: Map<string, Box3>;
+  pairs: CollisionPair[];
   uncertain: boolean;
   uncertainIds: string[];
 }
@@ -109,11 +112,12 @@ export async function collisionWarnings(
     return "unknown";
   }, signal, percent => onProgress?.({ phase: "checking", percent }));
   const uncertainIds = [...new Set([...incompleteIds, ...result.uncertainIds])].sort();
-  return { boxes: result.boxes, uncertain: uncertainIds.length > 0, uncertainIds };
+  return { boxes: result.boxes, pairs: result.pairs, uncertain: uncertainIds.length > 0, uncertainIds };
 }
 
 interface WorkerCollisionResult {
   boxes: [string, [number, number, number], [number, number, number]][];
+  pairs?: CollisionPair[];
   uncertain: boolean;
   uncertainIds: string[];
 }
@@ -255,6 +259,7 @@ export async function collisionWarningsInWorker(
       }
       finish(() => resolve({
         boxes: new Map(result.boxes.map(([id, min, max]) => [id, new Box3(new Vector3(...min), new Vector3(...max))])),
+        pairs: result.pairs ?? [],
         uncertain: result.uncertain,
         uncertainIds: result.uncertainIds ?? [],
       }));

@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../premium/usePremium", () => ({ usePremium: () => ({ active: mocks.active, status: "ready" }) }));
 vi.mock("../premium/store", () => ({ premiumActive: () => mocks.active }));
 vi.mock("@/platform/export-file", () => ({ exportFile: mocks.save }));
-vi.mock("./adapters", () => ({ exportModel: vi.fn(), importModelFile: vi.fn(), validateImportFile: vi.fn() }));
+vi.mock("./adapters", () => ({ exportModel: vi.fn(), importModelFile: vi.fn(), preflightModelFile: vi.fn(), validateImportFile: vi.fn() }));
 vi.mock("../catalog/CatalogPanel", () => ({ default: () => null }));
 vi.mock("./ImportPartNotification", () => ({ default: () => null }));
 let root: Root, host: HTMLDivElement;

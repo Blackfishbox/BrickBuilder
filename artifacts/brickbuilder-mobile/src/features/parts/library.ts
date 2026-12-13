@@ -5,8 +5,28 @@ import catalog from "./catalog.json";
 import type { PackageManifest, PackagePayload, LibraryPart } from "./types";
 import { mappingEvidenceSchema } from "./mapping-schema";
 import { matchesPartSearchText } from "./search-normalize";
+import packageFallbacks from "virtual:brickbuilder/package-fallbacks";
 
 export const PART_PACKAGES = catalog as PackageManifest[];
+
+export interface PartPackageFetchDiagnostics {
+  packageId: string;
+  reason: string;
+  url: string;
+  origin: string;
+  frame: "top-level" | "embedded" | "unknown";
+  serviceWorker: string;
+}
+
+export class PartPackageFetchError extends TypeError {
+  readonly code = "PART_PACKAGE_FETCH_FAILED";
+
+  constructor(readonly diagnostics: PartPackageFetchDiagnostics) {
+    super("Part package could not be fetched.");
+    this.name = "PartPackageFetchError";
+  }
+}
+
 const safePath = z.string().regex(/^(parts|p)\/[a-z0-9_/-]+\.dat$/);
 const payloadSchema = z.object({
   id: z.string(),
@@ -92,10 +112,69 @@ export function validatePayload(input: unknown, manifest: PackageManifest): Pack
 export async function installPackage(id: string, signal?: AbortSignal): Promise<void> {
   const manifest = PART_PACKAGES.find(pkg => pkg.id === id);
   if (!manifest) throw new Error("Unbekanntes Teilepaket.");
+  const appUrl = typeof window === "undefined" ? "http://localhost/" : window.location.href;
+  const packageUrl = new URL(`${import.meta.env.BASE_URL}${manifest.url}`, appUrl).href;
   // Default caching permits the PWA precache and Capacitor asset handler offline.
-  const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "omit", signal });
-  if (!response.ok) throw new Error(`Download fehlgeschlagen (HTTP ${response.status}).`);
-  const bytes = await response.arrayBuffer();
+  let response: Response | undefined;
+  let networkError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      response = await fetch(packageUrl, {
+        credentials: "omit",
+        signal,
+        ...(attempt === 1 ? { cache: "reload" as RequestCache } : {}),
+      });
+      break;
+    } catch (error) {
+      if (signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error;
+      networkError = error;
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 180));
+    }
+  }
+  let bytes: ArrayBuffer;
+  if (response) {
+    if (!response.ok) throw new Error(`Download fehlgeschlagen (HTTP ${response.status}).`);
+    bytes = await response.arrayBuffer();
+  } else if (manifest.bundled && packageFallbacks[manifest.id]) {
+    // Public part assets are also available as on-demand app chunks. If the
+    // preview proxy cannot fetch one, installation still works from the same
+    // reviewed bytes, with the normal length/hash/licence validation intact.
+    try {
+      const packageBase64 = await packageFallbacks[manifest.id]();
+      const binary = atob(packageBase64);
+      const fallbackBytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) {
+        fallbackBytes[index] = binary.charCodeAt(index);
+      }
+      bytes = fallbackBytes.buffer;
+    } catch (fallbackError) {
+      const reason = networkError instanceof Error ? networkError.message : "Unbekannter Netzwerkfehler";
+      const fallbackReason = fallbackError instanceof Error ? fallbackError.message : "Unbekannter Fallback-Fehler";
+      const origin = typeof window === "undefined" ? "unknown" : window.location.origin;
+      const frame: PartPackageFetchDiagnostics["frame"] = typeof window === "undefined"
+        ? "unknown" : window.top === window.self ? "top-level" : "embedded";
+      const serviceWorker = typeof navigator === "undefined"
+        ? "unknown" : navigator.serviceWorker?.controller?.scriptURL ?? "none";
+      throw new PartPackageFetchError({
+        packageId: manifest.id,
+        reason: `${reason}; local fallback failed: ${fallbackReason}`,
+        url: packageUrl,
+        origin,
+        frame,
+        serviceWorker,
+      });
+    }
+  } else {
+    const reason = networkError instanceof Error ? networkError.message : "Unbekannter Netzwerkfehler";
+    const origin = typeof window === "undefined" ? "unknown" : window.location.origin;
+    const frame: PartPackageFetchDiagnostics["frame"] = typeof window === "undefined"
+      ? "unknown" : window.top === window.self ? "top-level" : "embedded";
+    const serviceWorker = typeof navigator === "undefined"
+      ? "unknown" : navigator.serviceWorker?.controller?.scriptURL ?? "none";
+    throw new PartPackageFetchError({
+      packageId: manifest.id, reason, url: packageUrl, origin, frame, serviceWorker,
+    });
+  }
   if (bytes.byteLength !== manifest.bytes) throw new Error("Unvollständiger Paketdownload.");
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");

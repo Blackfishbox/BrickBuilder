@@ -30,19 +30,27 @@ it("retains actual worker results across add, move, delete, restore and canceled
   });
   const keys = (result: any) => result.boxes.map(([id]: [string]) => id).sort();
   const a = brick("a", 0), b = brick("b", 0), c = brick("c", 100), d = brick("d", 100);
-  expect(keys(await ask([a, b, c, d]))).toEqual(["a", "b", "c", "d"]);
+  const first = await ask([a, b, c, d]);
+  expect(keys(first)).toEqual(["a", "b", "c", "d"]);
+  expect(first.pairs).toEqual([["a", "b"], ["c", "d"]]);
   expect(query).toHaveBeenCalledTimes(2); query.mockClear();
 
   await ask([{ ...a, color: "#000" }, b, c, d]);
   expect(query).not.toHaveBeenCalled();
   const moved = { ...a, x: 20 };
-  expect(keys(await ask([moved, b, c, d]))).toEqual(["c", "d"]);
+  const afterMove = await ask([moved, b, c, d]);
+  expect(keys(afterMove)).toEqual(["c", "d"]);
+  expect(afterMove.pairs).toEqual([["c", "d"]]);
   expect(query).not.toHaveBeenCalled();
   const added = brick("e", 20);
-  expect(keys(await ask([moved, b, c, d, added]))).toEqual(["a", "c", "d", "e"]);
+  const afterAdd = await ask([moved, b, c, d, added]);
+  expect(keys(afterAdd)).toEqual(["a", "c", "d", "e"]);
+  expect(afterAdd.pairs).toEqual([["a", "e"], ["c", "d"]]);
   expect(query).toHaveBeenCalledTimes(1); query.mockClear();
 
-  expect(keys(await ask([moved, b, c, d]))).toEqual(["c", "d"]);
+  const afterDelete = await ask([moved, b, c, d]);
+  expect(keys(afterDelete)).toEqual(["c", "d"]);
+  expect(afterDelete.pairs).toEqual([["c", "d"]]);
   expect(query).not.toHaveBeenCalled();
   await ask([moved, b, c, d, added]);
   expect(query).toHaveBeenCalledTimes(1); query.mockClear();
@@ -51,15 +59,19 @@ it("retains actual worker results across add, move, delete, restore and canceled
   expect(query).toHaveBeenCalledTimes(1); query.mockClear();
 
   expect((await ask([{ ...moved, x: 300 }, b, c, d, added], true)).error.name).toBe("AbortError");
-  expect(keys(await ask(latest))).toEqual(["a", "c", "d", "e"]);
+  const afterCancel = await ask(latest);
+  expect(keys(afterCancel)).toEqual(["a", "c", "d", "e"]);
+  expect(afterCancel.pairs).toEqual([["a", "e"], ["c", "d"]]);
   expect(query).not.toHaveBeenCalled();
 
   const ambiguous = engineFixture(2, 1);
   ambiguous.instances[1].matrix = [...ambiguous.instances[0].matrix];
   const uncertain = await ask([], false, ambiguous);
   expect(uncertain.uncertain).toBe(true);
+  expect(uncertain.pairs).toEqual([]);
   expect(uncertain.uncertainIds).toEqual(ambiguous.instances.map(instance => instance.id).sort());
   const resolved = await ask([], false, { ...ambiguous, instances: ambiguous.instances.slice(1) });
   expect(resolved.uncertain).toBe(false);
+  expect(resolved.pairs).toEqual([]);
   expect(resolved.uncertainIds).toEqual([]);
 });

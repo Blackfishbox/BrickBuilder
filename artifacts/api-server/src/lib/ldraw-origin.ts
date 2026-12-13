@@ -1,5 +1,6 @@
 type OriginEnvironment = {
   LDRAW_ALLOWED_ORIGINS?: string;
+  NODE_ENV?: string;
   REPLIT_DEV_DOMAIN?: string;
   REPLIT_DOMAINS?: string;
 };
@@ -41,6 +42,13 @@ export function allowedLDrawOrigin(
   // Capacitor Android uses this exact WebView origin (androidScheme: https).
   // The endpoint only serves public, verified LDraw files and does not accept writes.
   allowed.add("https://localhost");
+  // The Replit development preview proxy can present its app origin as one of
+  // these exact loopback origins while forwarding Sec-Fetch-Site: cross-site.
+  // Never enable loopback origins on a production API.
+  if (environment.NODE_ENV !== "production") {
+    allowed.add("http://localhost");
+    allowed.add("http://127.0.0.1");
+  }
   for (const domain of [
     environment.REPLIT_DEV_DOMAIN,
     ...(environment.REPLIT_DOMAINS ?? "").split(","),

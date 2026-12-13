@@ -19,7 +19,59 @@ const issueMessages: Record<string, MessageId> = {
   "io-geometry-file-limit": "import.issue.ioGeometryFileLimit",
   "io-geometry-total-limit": "import.issue.ioGeometryTotalLimit",
   "io-instructions-limit": "import.issue.ioInstructionsLimit",
+  "preflight-large-model": "import.issue.preflightLargeModel",
+  "preflight-large-file": "import.issue.preflightLargeFile",
 };
+
+const knownImportErrors: [RegExp, MessageId][] = [
+  [/^Unterstützte Dateien: JSON, LDR, MPD, IO\.$/i, "format.error.unsupportedFormat"],
+  [/^Die Datei überschreitet 32 MiB\.$/i, "format.error.fileTooLarge"],
+  [/^IO-Variante ohne model\.ldr wird nicht unterstützt\.$/i, "format.error.ioMissingModel"],
+  [/^Ungültige ZIP-Größe/i, "format.error.zipInvalidSize"],
+  [/^ZIP-Endverzeichnis fehlt\.$/i, "format.error.zipCorrupt"],
+  [/^ZIP64, mehrteilige oder zu große Archive werden nicht unterstützt\.$/i, "format.error.zipUnsupportedArchive"],
+  [/^Beschädigtes ZIP-Verzeichnis\.$/i, "format.error.zipCorrupt"],
+  [/^ZIP-Eintrag zu groß, verschlüsselt oder nicht unterstützt\.$/i, "format.error.zipUnsupportedEntry"],
+  [/^ZIP-Dateinamen müssen ASCII oder UTF-8 verwenden\.$/i, "format.error.zipInvalidName"],
+  [/^Unsicherer oder doppelter ZIP-Pfad\.$/i, "format.error.zipUnsafePath"],
+  [/^ZIP-Kopf stimmt nicht überein\.$/i, "format.error.zipCorrupt"],
+  [/^Ungültige ZIP-Datengrenzen\.$/i, "format.error.zipCorrupt"],
+  [/^Verschlüsselter ZIP-Kopf fehlt\.$/i, "format.error.zipCorrupt"],
+  [/^ZIP-Verzeichnislänge stimmt nicht\.$/i, "format.error.zipCorrupt"],
+  [/^Überlappende ZIP-Einträge\.$/i, "format.error.zipCorrupt"],
+  [/^ZIP-Prüfsumme oder Größe ungültig:/i, "format.error.zipChecksum"],
+  [/^ZIP-Eintrag zu groß \(maximal 32 MiB/i, "format.error.zipEntryTooLarge"],
+  [/^Gelesene ZIP-Daten überschreiten das Speicherbudget/i, "format.error.zipMemoryBudget"],
+  [/^Modelldatei zu groß oder ungültig\.$/i, "format.error.modelTooLargeOrInvalid"],
+  [/^Doppeltes Untermodell\.$/i, "format.error.duplicateSubmodel"],
+  [/^Zu viele Untermodelle\.$/i, "format.error.tooManySubmodels"],
+  [/^Zyklische Untermodellreferenz:/i, "format.error.cyclicSubmodel"],
+  [/^Untermodellhierarchie zu tief\.$/i, "format.error.submodelTooDeep"],
+  [/^Maximal 10\.000 Teileinstanzen\.$/i, "format.error.tooManyInstances"],
+  [/^Das Modell enthält keine Teileinstanzen\.$/i, "format.error.emptyModel"],
+  [/^Ungültige LDraw-Referenzzeile\.$/i, "format.error.invalidReference"],
+  [/^Ungültige LDraw-Matrix\.$/i, "format.error.invalidMatrix"],
+  [/^Ungültiger LDraw-Farbcode\.$/i, "format.error.invalidColor"],
+  [/^Unsichere Teilreferenz\.$/i, "format.error.unsafeReference"],
+  [/^Transformation außerhalb sicherer Grenzen\.$/i, "format.error.invalidMatrix"],
+  [/^Unsicherer Baugruppenname im IO-Archiv\.$/i, "format.error.unsafeReference"],
+];
+
+export function localizedImportError(
+  error: unknown,
+  t: (id: MessageId, values?: Record<string, string | number>) => string,
+): string {
+  if (error instanceof TypeError && /utf-?8|encoded data/i.test(error.message)) {
+    return t("format.error.invalidUtf8");
+  }
+  if (error instanceof Error) {
+    for (const [pattern, key] of knownImportErrors) {
+      if (pattern.test(error.message)) return t(key);
+    }
+    if (error.message) return error.message;
+  }
+  return t("format.readFailure");
+}
 
 export function localizedImportIssue(
   issue: Pick<ImportIssue, "code" | "reference" | "fallbackReference" | "count">,

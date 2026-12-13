@@ -308,6 +308,15 @@ it("shares the fine-adjustment palette across floating menus", () => {
   expect(floatingMenuCss).toContain(".dark {");
 });
 
+it("keeps part selection errors readable in dark mode", () => {
+  expect(cssRule(darkThemeCss, ".dark :is(.plib, .parts-drawer) .plib-error").color)
+    .toBe("hsl(8 80% 82%)");
+  expect(cssRule(darkThemeCss, ".dark .plib .plib-alert")).toMatchObject({
+    background: "hsl(8 38% 22%)",
+    color: "hsl(8 80% 82%)",
+  });
+});
+
 it("moves the getting-started tour to the right on short landscape screens", () => {
   const landscape = editorCss.slice(editorCss.indexOf("@media (orientation: landscape) and (max-height: 560px)"));
   const tourStart = landscape.indexOf(".getting-started-tour.is-main-menu-step {");

@@ -5,11 +5,12 @@ import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle } from 'luci
 import { DialogCloseButton } from '@/components/ui/dialog';
 import type { BuilderDocument } from '@/features/editor/model';
 import type { ImportedModel } from './types';
-import { exportModel, importModelFile, validateImportFile } from './adapters';
+import { exportModel, importModelFile, preflightModelFile, validateImportFile } from './adapters';
 import ImportPartNotification from './ImportPartNotification';
 import { importDiagnostics } from './import-diagnostics';
 import CatalogPanel from '../catalog/CatalogPanel';
 import type { GeometryProgress } from './online-geometry';
+import { formatPreflightBytes, type ModelImportPreflight } from './preflight';
 import { BrickLinkExportError, type PartsListIssue } from './bricklink/export';
 import './format-dialog.css';
 import { exportFile } from '@/platform/export-file';
@@ -17,7 +18,7 @@ import { importFileAccept } from '@/platform/import-file';
 import { isAndroidBuild, remoteGeometryEnabled } from '@/features/privacy/geometry-consent';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { MessageId } from '@/i18n/messages';
-import { localizedImportIssue } from './issue-message';
+import { localizedImportError, localizedImportIssue } from './issue-message';
 import { usePremium } from '../premium/usePremium';
 import { canExportPhoto, requirePhotoExportAccess } from '../premium/photo-export-access';
 
@@ -144,10 +145,13 @@ export function Report({ model, bricks }: { model?: ImportedModel; bricks: numbe
 
 export default function FormatDialog({ document, viewExporterRef, initialMode = 'import', initialFile = null,
   autoImportInitialFile = false, onClose, onImport, onUnlockPremium }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const premium = usePremium();
   const photoLocked = isAndroidBuild() && !premium.active;
   const [preview, setPreview] = useState<BuilderDocument | null>(null);
+  const [preflight, setPreflight] = useState<ModelImportPreflight | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [preflightBusy, setPreflightBusy] = useState(false);
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -179,16 +183,12 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     return () => window.removeEventListener('keydown', onKey);
   }, [creating, onClose]);
 
-  const pick = async (file: File | undefined) => {
-    const id = ++token.current;
-    controller.current?.abort();
-    const operation = new AbortController(); controller.current = operation;
+  const runImport = async (file: File, id: number, operation: AbortController) => {
+    setPreflight(null);
+    setPendingFile(null);
     setProgress(null);
-    setPreview(null); setError(''); setBusy(false);
-    if (!file) return;
-    setFileName(file.name);
-    try { validateImportFile(file); }
-    catch (e) { setError(e instanceof Error ? e.message : t('format.readFailure')); return; }
+    setPreview(null);
+    setError('');
     setBusy(true);
     try {
       const doc = await importModelFile(file, { signal: operation.signal,
@@ -203,8 +203,64 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         }
       }
     } catch (e) {
-      if (id === token.current) setError(e instanceof Error ? e.message : t('format.readFailure'));
+      if (id === token.current) setError(localizedImportError(e, t));
     } finally { if (id === token.current) setBusy(false); }
+  };
+
+  const pick = async (file: File | undefined) => {
+    const id = ++token.current;
+    controller.current?.abort();
+    const operation = new AbortController(); controller.current = operation;
+    setProgress(null);
+    setPreflight(null);
+    setPendingFile(null);
+    setPreflightBusy(false);
+    setPreview(null); setError(''); setBusy(false);
+    if (!file) return;
+    setFileName(file.name);
+    try { validateImportFile(file); }
+    catch (e) { setError(localizedImportError(e, t)); return; }
+    if (autoImportInitialFile && file === initialFile) {
+      await runImport(file, id, operation);
+      return;
+    }
+    setPreflightBusy(true);
+    try {
+      const checked = await preflightModelFile(file, { signal: operation.signal });
+      if (id !== token.current) return;
+      setPreflightBusy(false);
+      if (!checked) {
+        await runImport(file, id, operation);
+        return;
+      }
+      setPreflight(checked);
+      setPendingFile(file);
+    } catch (e) {
+      if (id === token.current) {
+        setPreflightBusy(false);
+        setError(localizedImportError(e, t));
+      }
+    }
+  };
+
+  const continueFromPreflight = async () => {
+    if (!pendingFile || busy || creating) return;
+    const file = pendingFile;
+    const id = ++token.current;
+    controller.current?.abort();
+    const operation = new AbortController(); controller.current = operation;
+    await runImport(file, id, operation);
+  };
+
+  const cancelPreflight = () => {
+    ++token.current;
+    controller.current?.abort();
+    setPreflight(null);
+    setPendingFile(null);
+    setPreflightBusy(false);
+    setFileName('');
+    setError('');
+    setProgress(null);
   };
 
   useEffect(() => {
@@ -311,6 +367,10 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
             <span><b>{fileName || t('format.chooseFile')}</b><small>{t('format.fileSupport')}</small></span>
             <input type="file" accept={importFileAccept('model')} disabled={creating} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} data-testid="input-import-file" />
           </label>
+          {preflightBusy && <div className="fmt-loading" role="status" data-testid="status-preflight-loading">
+            <LoaderCircle className="spin" size={15} />
+            <span>{t('format.preflightChecking')}</span>
+          </div>}
           {busy && <div className="fmt-loading" role="status" style={{ flexWrap: 'wrap' }}>
             <LoaderCircle className="spin" size={15} />
             <span>{progress ? t('format.checkParts', { roots: progress.roots, total: progress.total, files: progress.files, size: (progress.bytes / 1024 / 1024).toFixed(1) }) : t('format.fileLoading')}
@@ -318,12 +378,94 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
             <button type="button" onClick={() => controller.current?.abort()} data-testid="button-cancel-geometry">{t('format.cancelDownload')}</button>
           </div>}
           {error && <div className="fmt-error" role="alert" data-testid="status-import-error">{error}</div>}
+          {preflight && !busy && !preview && (
+            <div className="fmt-preflight" role="region" aria-label={t('format.preflightTitle')} data-testid="import-preflight">
+              <p className="fmt-label" style={{ margin: 0 }}>{t('format.preflightTitle')}</p>
+              <div className="fmt-source">
+                <strong>{preflight.fileName}</strong>
+                <span>{preflight.format.toUpperCase()}</span>
+              </div>
+              <div className="fmt-stats">
+                <div><b>{formatPreflightBytes(preflight.fileSizeBytes, locale)}</b><small>{t('format.preflightFileSize')}</small></div>
+                <div><b>{preflight.instanceCount}</b><small>{t('format.instances')}</small></div>
+                <div><b>{preflight.uniquePartCount}</b><small>{t('format.parts')}</small></div>
+                <div data-testid="import-preflight-local-parts">
+                  <b>{preflight.locallyAvailablePartCount}</b><small>{t('format.preflightPartsOffline')}</small>
+                </div>
+                <div data-testid="import-preflight-online-parts">
+                  <b>{preflight.requiresOnlineLookupPartCount}</b><small>{t('format.preflightPartsOnline')}</small>
+                </div>
+                <div><b>{preflight.submodelCount}</b><small>{t('format.preflightSubmodels')}</small></div>
+              </div>
+              {preflight.archive && (
+                <div className="fmt-preflight-archive" data-testid="import-preflight-archive">
+                  <strong>{t('format.preflightArchiveHeading')}</strong>
+                  <ul>
+                    <li>{t('format.preflightArchiveEntries', { count: preflight.archive.entryCount })}</li>
+                    <li>
+                      {preflight.archive.hasInstructions
+                        ? t(
+                            preflight.archive.instructionsSkipped
+                              ? 'format.preflightArchiveInstructionsSkipped'
+                              : 'format.preflightArchiveInstructions',
+                            { size: formatPreflightBytes(preflight.archive.instructionsBytes, locale) },
+                          )
+                        : t('format.preflightArchiveNoInstructions')}
+                    </li>
+                    {preflight.archive.customPartCount > 0 && (
+                      <li>{t('format.preflightArchiveCustomParts', {
+                        count: preflight.archive.customPartCount,
+                        size: formatPreflightBytes(preflight.archive.customPartBytes, locale),
+                      })}</li>
+                    )}
+                    {preflight.archive.embeddedAssemblyCount > 0 && (
+                      <li>{t('format.preflightArchiveAssemblies', { count: preflight.archive.embeddedAssemblyCount })}</li>
+                    )}
+                    {preflight.archive.skippedCustomPartCount > 0 && (
+                      <li>{t('format.preflightArchiveSkippedParts', { count: preflight.archive.skippedCustomPartCount })}</li>
+                    )}
+                    {preflight.archive.otherEntryCount > 0 && (
+                      <li>{t('format.preflightArchiveOther', { count: preflight.archive.otherEntryCount })}</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+              {preflight.issues.length > 0 ? (
+                <>
+                  <div className="fmt-warn" role="status" data-testid="import-preflight-warnings">
+                    <AlertTriangle size={15} />
+                    <span>{preflight.issues.length === 1 ? t('format.preflightRisks.one') : t('format.preflightRisks', { count: preflight.issues.length })}</span>
+                  </div>
+                  <details className="fmt-details" open>
+                    <summary>{t('format.warningsTitle', { count: preflight.issues.length })} <ChevronDown size={14} /></summary>
+                    <ul>{preflight.issues.map((issue, index) => (
+                      <li key={index}>
+                        <code>{issue.code}</code>
+                        <span>{localizedImportIssue(issue, t, issue.message)}</span>
+                        {issue.reference && <small>{issue.reference}</small>}
+                      </li>
+                    ))}</ul>
+                  </details>
+                </>
+              ) : (
+                <p className="fmt-muted" style={{ margin: 0 }}>{t('format.preflightReady')}</p>
+              )}
+              <div className="fmt-preflight-actions">
+                <button type="button" className="cancel-button fmt-preflight-cancel" onClick={cancelPreflight} data-testid="button-cancel-preflight">
+                  {t('format.preflightCancel')}
+                </button>
+                <button type="button" className="confirm-button fmt-preflight-continue" onClick={() => void continueFromPreflight()} data-testid="button-continue-import">
+                  {t('format.preflightContinue')}
+                </button>
+              </div>
+            </div>
+          )}
           {preview && (
             <button type="button" className="confirm-button fmt-create" onClick={() => void create()} disabled={creating || busy} data-testid="button-create-imported">
               {creating ? <><LoaderCircle className="spin" size={15} /> {t('format.creating')}</> : t('format.createProject')}
             </button>
           )}
-          {(preview || !busy) && (
+          {(preview || (!busy && !preflight && !preflightBusy)) && (
             <>
               <p className="fmt-label">{preview ? t('format.preview') : t('format.currentProject')}</p>
               <Report model={shown.imported} bricks={shown.bricks.length} />

@@ -44,7 +44,10 @@ export async function requestGeometry(path: string): Promise<Response> {
   );
   try {
     return await fetch(url.href, {
-      mode: nativeAndroid ? "cors" : "same-origin",
+      // Replit's preview proxy can mark its API route as cross-site even though
+      // the app uses the same preview origin. The API still enforces its exact
+      // origin allowlist and exposes only the integrity headers we consume.
+      mode: "cors",
       signal: AbortSignal.timeout(15_000),
       credentials: "omit",
       referrerPolicy: "no-referrer",

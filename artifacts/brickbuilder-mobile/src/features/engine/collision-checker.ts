@@ -1,7 +1,7 @@
 import { Box3, Vector3 } from "three";
 import type { Brick } from "../editor/model";
 import type { ImportedModel } from "../formats/types";
-import { collisionModelSnapshot, collisionWarnings, type CollisionProgress, type CollisionWarnings } from "./collision-warning";
+import { collisionModelSnapshot, collisionWarnings, type CollisionPair, type CollisionProgress, type CollisionWarnings } from "./collision-warning";
 import { CollisionPairIndex } from "./collision-pairs";
 
 interface Response {
@@ -9,6 +9,7 @@ interface Response {
   progress?: CollisionProgress;
   error?: { name: string; message: string };
   boxes?: [string, [number, number, number], [number, number, number]][];
+  pairs?: CollisionPair[];
   uncertain?: boolean;
   uncertainIds?: string[];
 }
@@ -38,6 +39,7 @@ export function createCollisionChecker() {
       if (data.error) request.finish(Object.assign(new Error(data.error.message), { name: data.error.name }));
       else if (data.boxes) request.finish(undefined, {
         boxes: new Map(data.boxes.map(([id, min, max]) => [id, new Box3(new Vector3(...min), new Vector3(...max))])),
+        pairs: data.pairs ?? [],
         uncertain: Boolean(data.uncertain),
         uncertainIds: data.uncertainIds ?? [],
       });

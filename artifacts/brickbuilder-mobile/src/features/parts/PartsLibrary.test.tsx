@@ -125,6 +125,51 @@ it("lets the user choose a quantity and place that many local parts", async () =
   }
 });
 
+it("loads and selects search results when browser storage reads and writes are blocked", async () => {
+  await builderDatabase.open();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    new Response(readFileSync(resolve("public", url.replace(/^.*?parts\//, "parts/")))),
+  ));
+  const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("Storage access denied");
+  });
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("Storage access denied");
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const select = vi.fn();
+  try {
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={select} />));
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      expect(host.querySelector('[data-testid="input-search-library"]')).not.toBeNull();
+    }, { timeout: 15_000 });
+
+    const searchInput = host.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 220)); });
+      expect(host.querySelector('[data-testid="part-entry-3001"]')).not.toBeNull();
+    }, { timeout: 5_000 });
+
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-library-part-3001"]')!.click());
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ ldrawId: "3001" }));
+    expect(host.querySelector(".plib-results [role=\"alert\"]")).toBeNull();
+    expect(getItem).toHaveBeenCalled();
+    expect(setItem).toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    getItem.mockRestore();
+    setItem.mockRestore();
+  }
+});
+
 it("reruns, removes, and clears saved searches from the parts library", async () => {
   await builderDatabase.open();
   vi.stubGlobal("fetch", vi.fn(async (url: string) =>

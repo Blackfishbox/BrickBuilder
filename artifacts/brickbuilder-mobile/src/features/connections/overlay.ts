@@ -15,6 +15,7 @@ export class ConnectionOverlay {
   previews: Contact[] = [];
   floating = new Map<string, Box3>();
   collisions = new Map<string, Box3>();
+  focusedCollisions: ReadonlySet<string> = new Set();
   selection: ReadonlySet<string> = new Set();
   selectionColor = "#e45e32";
   private readonly outlines = new PartOutlines();
@@ -86,8 +87,16 @@ export class ConnectionOverlay {
       ...[...this.floating.keys()].map(id => [id, "#c52236"] as const),
       ...[...this.collisions.keys()].map(id => [id, "#e87918"] as const),
     ]);
+    const focusedCollisionIds: string[] = [];
+    for (const id of this.focusedCollisions) {
+      if (!this.collisions.has(id)) continue;
+      focusedCollisionIds.push(id);
+      marked.delete(id);
+      marked.set(id, "#00b8d9");
+    }
     for (const id of this.selection) { marked.delete(id); marked.set(id, this.selectionColor); }
-    const hasSelection = this.selection.size > 0;
+    const priorityIds = new Set([...this.selection, ...focusedCollisionIds]);
+    const hasPriority = priorityIds.size > 0;
     const drawPart = (id: string, color: string, priority = true) => {
       let part: OutlinePart | null = null;
       try {
@@ -108,14 +117,14 @@ export class ConnectionOverlay {
       }
       if (box) this.rectangles.add(box, width, height, color);
     };
-    for (const id of this.selection) {
+    for (const id of priorityIds) {
       const color = marked.get(id);
       if (!color) continue;
       drawPart(id, color, true);
     }
     for (const [id, color] of marked) {
-      if (this.selection.has(id)) continue;
-      drawPart(id, color, !hasSelection);
+      if (priorityIds.has(id)) continue;
+      drawPart(id, color, !hasPriority);
     }
     const outlined = new Set(marked.keys());
     if (!context) { this.rectangles.finishFrame(); return; }
@@ -172,6 +181,6 @@ export class ConnectionOverlay {
   }
   dispose(): void {
     this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear();
-    this.selection = new Set(); this.outlines.dispose(); this.rectangles.dispose(); this.canvas.remove();
+    this.focusedCollisions = new Set(); this.selection = new Set(); this.outlines.dispose(); this.rectangles.dispose(); this.canvas.remove();
   }
 }

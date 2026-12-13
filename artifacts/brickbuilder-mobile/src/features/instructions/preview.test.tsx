@@ -904,7 +904,7 @@ it("finds instruction parts by German aliases, English names, and identifiers", 
   expect(part("part-narrow")).not.toBeNull();
 });
 
-it("finds imported instruction parts by LDraw number with or without the dat suffix", () => {
+it("finds imported instruction parts by LDraw and confirmed BrickLink IDs", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   const source = createEmptyDocument("Imported instruction part search");
@@ -914,7 +914,19 @@ it("finds imported instruction parts by LDraw number with or without the dat suf
     originalBytes: [], sourceText, ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
   };
   source.imported.instances[0]!.part = {
-    ...source.imported.instances[0]!.part, ldrawId: "3001", name: "Imported brick label",
+    ...source.imported.instances[0]!.part, ldrawId: "3001", brickLinkId: "3001a", name: "Imported brick label",
+    mapping: { status: "confirmed", candidates: [
+      {
+        ldrawId: "3001", brickLinkId: "3001a", name: "Catalog searchable name", variant: "Exact part",
+        sourceUrl: "https://example.com/part", sourceLine: "verified mapping", sourceSha256: "a".repeat(64),
+        author: "Test source", license: "CC0-1.0", mappingSet: "test", version: "1",
+      },
+      {
+        ldrawId: "3001", brickLinkId: "3001a", name: "Second verified catalog name", variant: "Same confirmed ID",
+        sourceUrl: "https://example.com/part", sourceLine: "second verified mapping", sourceSha256: "c".repeat(64),
+        author: "Test source", license: "CC0-1.0", mappingSet: "test", version: "1",
+      },
+    ] },
   };
   source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
     { id: "step-one", title: "Step 1", notes: "", partIds: [source.imported.instances[0]!.id] },
@@ -935,6 +947,72 @@ it("finds imported instruction parts by LDraw number with or without the dat suf
   setQuery("3001.dat");
   expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
   expect(host.textContent).toContain("Imported brick label");
+
+  setQuery("3001a");
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+  expect(host.textContent).toContain("Imported brick label");
+
+  setQuery(source.imported.instances[0]!.id);
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+  expect(host.textContent).toContain("Imported brick label");
+
+  setQuery("Imported brick label");
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+
+  setQuery("Catalog searchable name");
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+  expect(host.textContent).toContain("Imported brick label");
+  expect(host.textContent).not.toContain("Catalog searchable name");
+
+  setQuery("Second verified catalog name");
+  expect(host.querySelector(`[data-testid="checkbox-instructions-part-${source.imported.instances[0]!.id}"]`)).not.toBeNull();
+});
+
+it("does not search ambiguous or unknown BrickLink mapping names", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const source = createEmptyDocument("Unconfirmed imported instruction part search");
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat",
+    "1 4 20 0 0 1 0 0 0 1 0 0 0 1 parts/3002.dat",
+  ].join("\n");
+  source.imported = {
+    version: 1, format: "ldr", sourceName: "Unconfirmed imported instruction part search",
+    originalBytes: [], sourceText, ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  const evidence = (ldrawId: string, brickLinkId: string, name: string) => ({
+    ldrawId, brickLinkId, name, variant: "Candidate",
+    sourceUrl: "https://example.com/part", sourceLine: "candidate mapping", sourceSha256: "b".repeat(64),
+    author: "Test source", license: "CC0-1.0" as const, mappingSet: "test", version: "1",
+  });
+  const [ambiguous, unknown] = source.imported.instances;
+  ambiguous!.part.mapping = { status: "ambiguous", candidates: [
+    evidence("3001", "3001a", "Ambiguous catalog name"),
+    evidence("3001", "3001b", "Another ambiguous catalog name"),
+  ] };
+  unknown!.part.mapping = { status: "unknown", candidates: [
+    evidence("3002", "3002x", "Unknown catalog name"),
+  ] };
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "step-one", title: "Step 1", notes: "", partIds: source.imported.instances.map(instance => instance.id) },
+  ] };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={async () => {}} />));
+
+  const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
+  const setQuery = (query: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const part = (id: string) => host.querySelector(`[data-testid="checkbox-instructions-part-${id}"]`);
+
+  setQuery("Ambiguous catalog name");
+  expect(part(ambiguous!.id)).toBeNull();
+  expect(part(unknown!.id)).toBeNull();
+  setQuery("Unknown catalog name");
+  expect(part(ambiguous!.id)).toBeNull();
+  expect(part(unknown!.id)).toBeNull();
 });
 
 it("keeps the step-delete confirmation readable in dark mode", () => {

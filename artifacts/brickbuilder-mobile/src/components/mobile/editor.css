@@ -334,9 +334,26 @@
   max-height: calc(100dvh - 16px); overflow-y: auto;
 }
 .canvas-collision-heading { margin-bottom: 4px; }
+.canvas-collision-pairs { margin-top: 6px; font-size: 11px; }
+.canvas-collision-pairs-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.canvas-collision-pair-nav { display: inline-flex; align-items: center; gap: 4px; }
+.canvas-collision-pair-counter { font-size: 10px; opacity: 0.8; white-space: nowrap; }
+.canvas-collision-pair-nav button,
+.canvas-collision-pairs-list button {
+  pointer-events: auto; min-height: 28px; border: 1px solid hsl(var(--border)); border-radius: 7px;
+  padding: 3px 7px; background: hsl(var(--background)); color: hsl(var(--foreground));
+  font-size: 10px; line-height: 1.2; cursor: pointer;
+}
+.canvas-collision-pair-nav button { min-width: 28px; padding: 3px 6px; font-weight: 700; }
+.canvas-collision-pairs-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 80px; margin-top: 4px; overflow-y: auto; }
+.canvas-collision-pairs-list button[aria-pressed="true"],
 .canvas-collision-uncertain-list button[aria-pressed="true"] {
   outline: 2px solid #00b8d9; outline-offset: -2px; background: hsl(var(--accent));
 }
+.canvas-collision-pairs-list button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.canvas-collision-pair-nav button:focus-visible,
+.canvas-collision-pairs-list button:focus-visible,
+.canvas-collision-uncertain-list button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
 .canvas-collision-uncertain-parts { margin-top: 5px; font-size: 11px; }
 .canvas-collision-uncertain-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 64px; margin-top: 4px; overflow-y: auto; }
 .canvas-collision-uncertain-list button {
@@ -344,7 +361,6 @@
   padding: 3px 7px; background: hsl(var(--background)); color: hsl(var(--foreground));
   font-size: 10px; line-height: 1.2; cursor: pointer;
 }
-.canvas-collision-uncertain-list button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
 .canvas-control-toggle {
   box-sizing: border-box;
   border-width: 1px;

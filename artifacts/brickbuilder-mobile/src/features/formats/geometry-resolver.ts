@@ -20,6 +20,92 @@ interface Snapshot {
   parts: { ldrawId: string; name: string; file: string }[];
   legalDocuments: PackagePayload["legalDocuments"];
 }
+
+export interface LocalGeometryAvailability {
+  uniquePartCount: number;
+  locallyAvailablePartCount: number;
+  requiresOnlineLookupPartCount: number;
+}
+
+/**
+ * Count referenced roots whose full geometry closure already exists in the
+ * uploaded file, installed library, or offline retrieval cache. This only
+ * reads local stores; it never loads the bundled snapshot or contacts a server.
+ */
+export async function inspectLocalGeometryAvailability(
+  references: string[],
+  resources: Record<string, ModelGeometryFile> = Object.create(null),
+): Promise<LocalGeometryAvailability> {
+  const key = (reference: string) => {
+    try { return normalizeReference(reference); } catch { return reference.toLowerCase(); }
+  };
+  const needed = [...new Set(references.map(key))];
+  const available: Record<string, ModelGeometryFile> = Object.create(null);
+  for (const file of Object.values(resources)) available[file.path] = file;
+  for (const file of await builderDatabase.libraryFiles.toArray()) available[file.path] ??= file;
+  const cached = await builderDatabase.geometrySnapshots.toArray();
+  for (const snapshot of cached) for (const file of snapshot.files) {
+    available[file.path] ??= file;
+  }
+
+  const validatedCache = new Set<string>();
+  const invalidCache = new Set<string>();
+  const isComplete = async (path: string, chain: Set<string>, visited: Set<string>): Promise<boolean> => {
+    if (chain.has(path) || chain.size > 48 || visited.size > 3000) return false;
+    if (visited.has(path)) return true;
+    const file = available[path];
+    if (!file) return false;
+    if (file.sha256 && !validatedCache.has(path)) {
+      if (invalidCache.has(path)) return false;
+      try {
+        const bytes = new TextEncoder().encode(file.content);
+        if (await hashBytes(bytes) !== file.sha256 || bytes.length !== file.byteLength) throw new Error("Cache-Prüfsumme ungültig.");
+        const inspected = inspectFile(file.path, bytes, file.sourceUrl === `${UNOFFICIAL}${file.path}` ? UNOFFICIAL : OFFICIAL);
+        if (inspected.sourceUrl !== file.sourceUrl || inspected.license !== file.license || inspected.author !== file.author) throw new Error("Cache-Herkunft ungültig.");
+        validatedCache.add(path);
+      } catch {
+        invalidCache.add(path);
+        return false;
+      }
+    }
+    const nextChain = new Set(chain).add(path);
+    try {
+      for (const reference of dependencies(file.content)) {
+        const child = candidates(reference).find(candidate => available[candidate]);
+        if (!child || !await isComplete(child, nextChain, visited)) return false;
+      }
+    } catch {
+      return false;
+    }
+    visited.add(path);
+    return true;
+  };
+
+  let locallyAvailablePartCount = 0;
+  for (const reference of needed) {
+    try {
+      const alternatives = [reference, printedGeometryReference(reference), baseGeometryFallback(reference)]
+        .filter((candidate): candidate is string => Boolean(candidate));
+      let complete = false;
+      for (const candidate of [...new Set(alternatives)]) {
+        const root = candidates(candidate).find(path => available[path]);
+        if (root && await isComplete(root, new Set(), new Set())) {
+          complete = true;
+          break;
+        }
+      }
+      if (complete) locallyAvailablePartCount++;
+    } catch {
+      // Invalid references cannot be confirmed as locally renderable.
+    }
+  }
+  return {
+    uniquePartCount: needed.length,
+    locallyAvailablePartCount,
+    requiresOnlineLookupPartCount: needed.length - locallyAvailablePartCount,
+  };
+}
+
 export async function resolveGeometry(model: ImportedModel, options: ResolveOptions = {}): Promise<void> {
   if (typeof Worker !== "undefined") await ensureCatalog().catch(() => undefined);
   const managedIssues = new Set(["geometry-download", "missing-part", "geometry-invalid", "geometry-color",

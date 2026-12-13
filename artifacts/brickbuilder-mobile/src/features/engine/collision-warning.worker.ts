@@ -1,4 +1,4 @@
-import { collisionWarnings, type CollisionProgress } from "./collision-warning";
+import { collisionWarnings, type CollisionPair, type CollisionProgress } from "./collision-warning";
 import type { Brick } from "../editor/model";
 import type { ImportedModel } from "../formats/types";
 import { CollisionPairIndex } from "./collision-pairs";
@@ -14,6 +14,7 @@ interface CollisionWorkerRequest {
 
 interface SerializedCollisionResult {
   boxes: [string, [number, number, number], [number, number, number]][];
+  pairs: CollisionPair[];
   uncertain: boolean;
   uncertainIds: string[];
 }
@@ -47,6 +48,7 @@ workerScope.onmessage = event => {
       );
       post({
         boxes: [...result.boxes].map(([id, box]) => [id, box.min.toArray(), box.max.toArray()]),
+        pairs: result.pairs,
         uncertain: result.uncertain,
         uncertainIds: result.uncertainIds,
       });

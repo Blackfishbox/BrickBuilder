@@ -17,6 +17,7 @@ import { compilePart, worldMatrix } from "./ldraw-geometry";
 import * as importedScenes from "./imported-scene";
 import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
 import { cameraAxisEndpoints } from "./camera-views";
+import { LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
 import * as snapping from "../connections/engine";
 import type { Contact } from "../connections/types";
 import { readFileSync } from "node:fs";
@@ -1670,6 +1671,8 @@ describe("frame-coalesced drag transactions", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
       selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onInspectPart: vi.fn(), onPlace: vi.fn() };
     const model = contactStack("3003", "3001", "rounded");
+    model.instances[0].part.name = "Catalog square brick";
+    model.instances[1].part.name = "";
     await act(async () => root.render(<BuilderCanvas {...props} imported={model} />));
     await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
     expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
@@ -1691,11 +1694,109 @@ describe("frame-coalesced drag transactions", () => {
     await act(async () => uncertainParts[1].click());
     expect(props.onInspectPart).toHaveBeenLastCalledWith(uncertainParts[1].dataset.uncertainPartId);
     expect(props.onSelect).not.toHaveBeenCalled();
-    await act(async () => root.render(<BuilderCanvas {...props} imported={contactStack("3003", "3001", "rounded", .5)} />));
+    const collidingModel = contactStack("3003", "3001", "rounded", .5);
+    collidingModel.instances[0].part.name = "Catalog square brick";
+    collidingModel.instances[1].part.name = "";
+    await act(async () => root.render(<BuilderCanvas {...props} imported={collidingModel} />));
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
+    const pair = element.querySelector<HTMLButtonElement>("[data-testid='collision-pair']")!;
+    expect(pair.textContent?.split(" ↔ ").sort()).toEqual(["3001", "Catalog square brick (3003)"]);
+    expect(pair.title.split(" ↔ ").sort()).toEqual(["3001", "Catalog square brick (3003)"]);
     await act(async () => root.render(<BuilderCanvas {...props} imported={contactStack("3003", "3001", "rounded")} />));
     expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
       .toBe("Keine Kollisionen erkannt");
+  });
+  it("keeps repeated imported collision parts distinct when names are blank or differ", async () => {
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
+      selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    const cases = [
+      { names: ["", ""] as const, labels: ["3001 #1", "3001 #2"] },
+      { names: ["", "Named catalog part"] as const, labels: ["3001 #1", "Named catalog part (3001) #2"] },
+      { names: ["First catalog name", "Second catalog name"] as const,
+        labels: ["First catalog name (3001) #1", "Second catalog name (3001) #2"] },
+    ];
+
+    for (const [index, { names, labels }] of cases.entries()) {
+      const model = contactStack("3001", "3001", "rounded", .5);
+      model.instances.forEach((instance, partIndex) => { instance.part.name = names[partIndex]; });
+      await act(async () => root.render(<BuilderCanvas {...props} projectId={`repeated-imported-collision-${index}`} imported={model} />));
+      const toggle = element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!;
+      if (toggle.getAttribute("aria-pressed") !== "true") await act(async () => toggle.click());
+
+      const pair = element.querySelector<HTMLButtonElement>("[data-testid='collision-pair']")!;
+      expect(pair.textContent?.split(" ↔ ").sort()).toEqual(labels);
+      expect(pair.title.split(" ↔ ").sort()).toEqual(labels);
+      expect(pair.textContent?.split(" ↔ ").every(label => label.includes("3001"))).toBe(true);
+      expect(pair.textContent).toContain("#1");
+      expect(pair.textContent).toContain("#2");
+    }
+  });
+  it("shows each imported part ID when colliding catalog names match", async () => {
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
+      selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    const model = contactStack("3003", "3001", "rounded", .5);
+    model.instances.forEach(instance => { instance.part.name = "Shared catalog name"; });
+    await act(async () => root.render(
+      <BuilderCanvas {...props} projectId="same-catalog-name-different-ids" imported={model} />,
+    ));
+    await act(async () => element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!.click());
+
+    const pair = element.querySelector<HTMLButtonElement>("[data-testid='collision-pair']")!;
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
+      .toContain("2 Teile kollidieren");
+    expect(pair.textContent?.split(" ↔ ").sort()).toEqual([
+      "Shared catalog name (3001)",
+      "Shared catalog name (3003)",
+    ]);
+    expect(pair.title.split(" ↔ ").sort()).toEqual([
+      "Shared catalog name (3001)",
+      "Shared catalog name (3003)",
+    ]);
+  });
+  it("numbers only repeated imported parts in confirmed pairs as collision results change", async () => {
+    const props = { projectId: "partial-repeated-imported-collisions", bricks: [], selectedId: null,
+      selectedType: "brick-1x2" as const, selectedColor: "#fff", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    const source = contactStack("3001", "3001", "rounded", .5);
+    const instanceIds = Array.from({ length: 6 }, (_, index) => `same-part-${index}`);
+    const modelWithPairs = (pairs: [number, number][]) => {
+      const pairByInstance = new Map<number, { pairIndex: number; partIndex: number }>();
+      pairs.forEach(([first, second], pairIndex) => {
+        pairByInstance.set(first, { pairIndex, partIndex: 0 });
+        pairByInstance.set(second, { pairIndex, partIndex: 1 });
+      });
+      const instances = instanceIds.map((id, index) => {
+        const pair = pairByInstance.get(index);
+        const sourcePart = source.instances[pair?.partIndex ?? 0];
+        const matrix = [...sourcePart.matrix] as typeof sourcePart.matrix;
+        matrix[3] += pair ? pair.pairIndex * 500 : 2000 + index * 1000;
+        return { ...sourcePart, id, matrix, part: { ...sourcePart.part, name: "" } };
+      });
+      return { ...source, instances };
+    };
+    const renderModel = async (model: ImportedModel) => {
+      await act(async () => root.render(<BuilderCanvas {...props} imported={model} />));
+      const toggle = element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!;
+      if (toggle.getAttribute("aria-pressed") !== "true") await act(async () => toggle.click());
+      return [...element.querySelectorAll<HTMLButtonElement>("[data-testid='collision-pair']")];
+    };
+
+    const firstPairs = await renderModel(modelWithPairs([[1, 2], [3, 4]]));
+    expect(firstPairs).toHaveLength(2);
+    expect(firstPairs.map(pair => [pair.dataset.collisionPairA, pair.dataset.collisionPairB])).toEqual([
+      [instanceIds[1], instanceIds[2]],
+      [instanceIds[3], instanceIds[4]],
+    ]);
+    expect(firstPairs.map(pair => pair.textContent)).toEqual([
+      "3001 #1 ↔ 3001 #2",
+      "3001 #3 ↔ 3001 #4",
+    ]);
+
+    const changedPairs = await renderModel(modelWithPairs([[0, 5]]));
+    expect(changedPairs).toHaveLength(1);
+    expect([changedPairs[0].dataset.collisionPairA, changedPairs[0].dataset.collisionPairB])
+      .toEqual([instanceIds[0], instanceIds[5]]);
+    expect(changedPairs[0].textContent).toBe("3001 #1 ↔ 3001 #2");
   });
   it("drags the collision notice by its grip without capturing a canvas gesture", async () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
@@ -1820,19 +1921,148 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
     await act(async () => workers[0].onmessage?.({ data: {
       requestId: 3, uncertain: true, boxes: bricks.map(part => [part.id, [-0.5, 0, -1], [0.5, 1.2, 1]]),
-      uncertainIds: ["new"],
+      pairs: [["new", "peer"]], uncertainIds: ["new"],
     } } as MessageEvent));
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("Einige Geometrien nicht eindeutig prüfbar");
+    expect(element.querySelectorAll("[data-testid='collision-pair']")).toHaveLength(1);
+    expect(element.querySelector("[data-testid='collision-pair']")?.getAttribute("data-collision-pair-a")).toBe("new");
+    expect(element.querySelector("[data-testid='collision-pair']")?.getAttribute("data-collision-pair-b")).toBe("peer");
     expect(element.querySelector("[data-testid='uncertain-collision-part']")?.getAttribute("data-uncertain-part-id")).toBe("new");
     act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="another-project" />));
     expect(workers).toHaveLength(2);
     expect(workers[0].terminated).toBe(true);
+    expect(element.querySelector("[data-testid='collision-pair']")).toBeNull();
     expect(element.querySelector("[data-testid='uncertain-collision-part']")).toBeNull();
     sendProgress(workers[0], 87, 3);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
     sendProgress(workers[1], 25);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("25 %");
+  });
+  it("lists and navigates confirmed collision pairs, focuses exact occurrences, and syncs across edits, undo/redo and project switches", async () => {
+    const first: Brick = { id: "b1", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };
+    const second: Brick = { id: "b2", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };
+    const third: Brick = { id: "b3", type: "brick-2x4", color: "#fff", x: 20, y: 0, z: 0, rotation: 0 };
+    const fourth: Brick = { id: "b4", type: "brick-2x2", color: "#fff", x: 20, y: 0, z: 0, rotation: 0 };
+    const onInspectParts = vi.fn();
+    const onInspectPart = vi.fn();
+    const props = {
+      projectId: "pair-navigation",
+      bricks: [first, second, third, fourth],
+      selectedId: null as string | null,
+      selectedIds: [] as string[],
+      selectedType: "brick-1x2" as const,
+      selectedColor: "#fff",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onInspectPart,
+      onInspectParts,
+      onPlace: vi.fn(),
+    };
+    const render = async (overrides: Partial<typeof props> = {}) => {
+      await act(async () => root.render(<BuilderCanvas {...props} {...overrides} />));
+    };
+    await render();
+    const toggle = element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!;
+    await act(async () => toggle.click());
+
+    const pairButtons = () => [...element.querySelectorAll<HTMLButtonElement>("[data-testid='collision-pair']")];
+    expect(pairButtons()).toHaveLength(2);
+    expect(pairButtons().map(button => button.textContent)).toEqual([
+      "Schmaler Stein (3004) #1 ↔ Schmaler Stein (3004) #2",
+      "Klassischer Stein (3001) ↔ Quadratischer Stein (3003)",
+    ]);
+    expect(pairButtons()[0].title).toBe("Schmaler Stein (3004) #1 ↔ Schmaler Stein (3004) #2");
+    expect(pairButtons()[0].getAttribute("aria-label"))
+      .toBe("Kollisionspaar prüfen: Schmaler Stein (3004) #1 und Schmaler Stein (3004) #2");
+    expect(element.querySelector("[data-testid='collision-uncertain-parts']")).toBeNull();
+
+    // Selecting the first pair inspects both exact occurrences, focuses camera, and keeps warning panel open.
+    await act(async () => pairButtons()[0].click());
+    expect(onInspectParts).toHaveBeenLastCalledWith(["b1", "b2"]);
+    expect(pairButtons()[0].getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector("[data-testid='collision-pair-position']")?.textContent).toBe("1 / 2");
+    expect(element.querySelector("[data-testid='collision-warning']")).not.toBeNull();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    const firstTargetX = observed.cameraPose!.target[0];
+
+    // Next / Previous buttons step between pairs without losing warning state.
+    await act(async () => element.querySelector<HTMLButtonElement>("[data-testid='button-collision-pair-next']")!.click());
+    expect(onInspectParts).toHaveBeenLastCalledWith(["b3", "b4"]);
+    expect(pairButtons()[1].getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector("[data-testid='collision-pair-position']")?.textContent).toBe("2 / 2");
+    expect(observed.cameraPose!.target[0]).toBeGreaterThan(firstTargetX + 10);
+
+    await act(async () => element.querySelector<HTMLButtonElement>("[data-testid='button-collision-pair-prev']")!.click());
+    expect(onInspectParts).toHaveBeenLastCalledWith(["b1", "b2"]);
+    expect(pairButtons()[0].getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector("[data-testid='collision-pair-position']")?.textContent).toBe("1 / 2");
+
+    // Moving b1 away clears the first pair; only the second pair remains selectable.
+    let history = createHistory({ ...createEmptyDocument("Pairs"), bricks: [first, second, third, fourth] });
+    history = commit(history, { ...history.document, bricks: [{ ...first, x: -10 }, second, third, fourth] });
+    await render({ bricks: history.document.bricks });
+    expect(pairButtons()).toHaveLength(1);
+    expect(pairButtons()[0].dataset.collisionPairA).toBe("b3");
+    expect(pairButtons()[0].dataset.collisionPairB).toBe("b4");
+    expect(pairButtons()[0].getAttribute("aria-pressed")).toBe("false");
+
+    // Undo restores the first pair; redo clears it again.
+    history = undo(history);
+    await render({ bricks: history.document.bricks });
+    expect(pairButtons()).toHaveLength(2);
+    history = redo(history);
+    await render({ bricks: history.document.bricks });
+    expect(pairButtons()).toHaveLength(1);
+
+    // Deleting b4 clears all confirmed pairs; no stale pairs remain.
+    await render({ bricks: [{ ...first, x: -10 }, second, third] });
+    expect(pairButtons()).toHaveLength(0);
+    expect(element.querySelector("[data-testid='collision-pairs']")).toBeNull();
+    expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
+      .toBe("Keine Kollisionen erkannt");
+
+    // Switching projects clears any previous pair state and loads the new project's pairs.
+    await render({ projectId: "pair-navigation-two", bricks: [first, second] });
+    expect(pairButtons()).toHaveLength(1);
+    expect(pairButtons()[0].dataset.collisionPairA).toBe("b1");
+    expect(pairButtons()[0].dataset.collisionPairB).toBe("b2");
+    expect(pairButtons()[0].getAttribute("aria-pressed")).toBe("false");
+  });
+  it.each([
+    ["en", "Show collision warnings", "Narrow brick (3004) #1 ↔ Narrow brick (3004) #2",
+      "Inspect colliding pair Narrow brick (3004) #1 and Narrow brick (3004) #2"],
+    ["de", "Kollisionswarnung anzeigen", "Schmaler Stein (3004) #1 ↔ Schmaler Stein (3004) #2",
+      "Kollisionspaar prüfen: Schmaler Stein (3004) #1 und Schmaler Stein (3004) #2"],
+  ] as const)("keeps collision pair names, IDs, and occurrences localized in %s", async (locale, toggleLabel, pairLabel, pairDescription) => {
+    const previousLocale = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, locale);
+    try {
+      const first: Brick = { id: "collision-label-first", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };
+      const second: Brick = { ...first, id: "collision-label-second" };
+      const props = {
+        projectId: `collision-label-${locale}`,
+        bricks: [first, second],
+        selectedId: null,
+        selectedType: "brick-1x2" as const,
+        selectedColor: "#fff",
+        toolMode: "select" as const,
+        onMove: vi.fn(),
+        onSelect: vi.fn(),
+        onPlace: vi.fn(),
+      };
+      await act(async () => root.render(<BuilderCanvas {...props} />));
+      await act(async () => element.querySelector<HTMLButtonElement>(`[aria-label="${toggleLabel}"]`)!.click());
+
+      const pair = element.querySelector<HTMLButtonElement>("[data-testid='collision-pair']");
+      expect(pair?.textContent).toBe(pairLabel);
+      expect(pair?.title).toBe(pairLabel);
+      expect(pair?.getAttribute("aria-label")).toBe(pairDescription);
+    } finally {
+      if (previousLocale === null) localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+      else localStorage.setItem(LANGUAGE_STORAGE_KEY, previousLocale);
+    }
   });
   it("clears worker progress after failure and ignores later messages from that worker", async () => {
     const workers: {

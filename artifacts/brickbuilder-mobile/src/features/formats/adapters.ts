@@ -1,12 +1,13 @@
 import type { BuilderDocument } from "@/features/editor/model";
 import { importInternal, exportInternal } from "./internal/adapter";
-import { importLDraw } from "./ldraw/import";
+import { importLDraw, preflightLDraw } from "./ldraw/import";
 import { exportLDR } from "./ldraw/export";
 import { importMPD } from "./mpd/import";
 import { exportMPD } from "./mpd/export";
-import { importIO } from "./io/import";
+import { importIO, preflightIO } from "./io/import";
 import { exportIO } from "./io/export";
 import type { ResolveOptions } from "./online-geometry";
+import type { ModelImportPreflight } from "./preflight";
 import { exportBrickLink } from "./bricklink/export";
 import { ensureCatalog } from "../catalog/client";
 
@@ -17,6 +18,24 @@ export function validateImportFile(file: Pick<File, "name" | "size">): void {
   // project-owned resources. The source-file transport limit cannot apply to it;
   // importInternal still enforces the decoded model and resource limits.
   if (format !== "json" && file.size > 32 * 1024 * 1024) throw new Error("Die Datei überschreitet 32 MiB.");
+}
+
+/** Inspect LDR, MPD or IO files without fetching or resolving geometry. Returns null for JSON backups. */
+export async function preflightModelFile(
+  file: File,
+  options: { signal?: AbortSignal } = {},
+): Promise<ModelImportPreflight | null> {
+  options.signal?.throwIfAborted();
+  validateImportFile(file);
+  const format = file.name.split(".").pop()?.toLowerCase();
+  if (format === "json") return null;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  options.signal?.throwIfAborted();
+  switch (format) {
+    case "io": return preflightIO(bytes, file.name);
+    case "mpd": return preflightLDraw(bytes, file.name, "mpd");
+    default: return preflightLDraw(bytes, file.name, "ldr");
+  }
 }
 
 export async function importModelFile(file: File, options: ResolveOptions = {}): Promise<BuilderDocument> {
