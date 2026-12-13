@@ -200,7 +200,10 @@ describe("FormatDialog import preflight step", () => {
       await Promise.resolve();
     });
 
-    expect(importer).toHaveBeenCalledWith(file, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(importer).toHaveBeenCalledWith(file, expect.objectContaining({
+      signal: expect.any(AbortSignal),
+      retry: true,
+    }));
     expect(host.querySelector('[data-testid="import-preflight"]')).toBeNull();
     expect(host.querySelector('[data-testid="notification-import-parts"]')?.textContent).toContain("99999");
     expect(host.querySelector('[data-testid="button-create-imported"]')).not.toBeNull();

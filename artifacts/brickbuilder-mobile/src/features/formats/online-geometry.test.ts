@@ -119,6 +119,17 @@ describe("approved recursive acquisition", () => {
     vi.stubGlobal("fetch", serve({ "parts/inventory-retry.dat": licensed() }));
     expect((await prepareLibraryPart(inventoryPart("inventory-retry"))).model.instances[0].part.status).toBe("resolved");
   });
+  it("retries cached file-import geometry failures when the user imports again", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const source = encode(ref("file-import-retry.dat"));
+    vi.stubGlobal("fetch", serve({ "parts/file-import-retry.dat": 404 }));
+    const failed = await importLDraw(source, "file-import-retry.ldr");
+    expect(failed.imported!.instances[0].part.status).toBe("missing");
+
+    vi.stubGlobal("fetch", serve({ "parts/file-import-retry.dat": licensed() }));
+    const retried = await importLDraw(source, "file-import-retry.ldr", "ldr", source, { retry: true });
+    expect(retried.imported!.instances[0].part.status).toBe("resolved");
+  });
   it("normalizes without accepting URLs, traversal, encoded paths or arbitrary namespaces", () => {
     expect(normalizeReference(" S\\Test.DAT ")).toBe("s/test.dat");
     expect(candidates("48\\edge.dat")).toEqual(["parts/48/edge.dat", "p/48/edge.dat"]);
