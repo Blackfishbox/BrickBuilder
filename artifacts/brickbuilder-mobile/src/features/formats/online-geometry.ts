@@ -54,7 +54,18 @@ async function transport(path: string) {
       for (let attempt = 0; attempt < 2; attempt++) {
         requireGeometryPermission();
         if (blockedUntil > Date.now()) throw new DownloadError("Quelle gedrosselt. Später erneut versuchen.", 429, blockedUntil);
-        const response = await requestGeometry(path);
+        let response: Response;
+        try {
+          response = await requestGeometry(path);
+        } catch (error) {
+          const interrupted = error instanceof DOMException &&
+            ["AbortError", "TimeoutError"].includes(error.name);
+          if (attempt === 0 && !interrupted) {
+            await new Promise(resolve => setTimeout(resolve, 250));
+            continue;
+          }
+          throw error;
+        }
         requireGeometryPermission();
         if (!response.ok) {
           const delay = retryDelay(response.headers.get("retry-after"));
@@ -130,7 +141,7 @@ export class OnlineGeometry {
         return { ...file, sha256: await hashBytes(result.bytes), byteLength: result.bytes.length,
           retrievedAt: new Date().toISOString(), retrievalSource: result.snapshot };
       })().catch(error => {
-        if (error instanceof DownloadError && (error.status === 429 || error.status === 502)) this.stopped = error.message;
+        if (error instanceof DownloadError && error.status === 429) this.stopped = error.message;
         throw error;
       });
       this.pending.set(path, request);

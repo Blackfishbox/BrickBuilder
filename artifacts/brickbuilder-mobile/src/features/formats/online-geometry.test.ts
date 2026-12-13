@@ -25,6 +25,7 @@ import { writeStudioInstructions, readStudioInstructions } from "@/features/inst
 import { exportInstructionPDF } from "@/features/instructions/pdf";
 import { exportStudioLayoutPDF } from "@/features/instructions/studio-pdf";
 import type { InstructionImageRenderer } from "@/features/instructions/render";
+import { writeZip } from "./zip";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const licensed = (body = "3 16 0 0 0 20 0 0 0 20 0") =>
@@ -129,6 +130,59 @@ describe("approved recursive acquisition", () => {
     vi.stubGlobal("fetch", serve({ "parts/file-import-retry.dat": licensed() }));
     const retried = await importLDraw(source, "file-import-retry.ldr", "ldr", source, { retry: true });
     expect(retried.imported!.instances[0].part.status).toBe("resolved");
+  });
+  it("continues a Studio IO import after one part stays offline and retries it on reimport", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const calls: string[] = [];
+    const normalFetch = serve({
+      "parts/39793.dat": licensed(),
+      "parts/48989.dat": licensed(),
+      "parts/43093.dat": licensed(),
+    }, calls);
+    let failedRootAttempts = 2;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      const path = new URL(url, "https://test.invalid").searchParams.get("path");
+      if (path === "parts/39793.dat" && failedRootAttempts > 0) {
+        failedRootAttempts--;
+        throw new TypeError("Failed to fetch");
+      }
+      return normalFetch(input);
+    }));
+    const refs = ["39793.dat", "48989.dat", "43093.dat", "43093.dat"];
+    const archive = writeZip({
+      "model.ldr": encode(refs.map(reference => ref(reference)).join("\n")),
+    });
+
+    const first = await importIO(archive, "synthetic-tgx.io", { retry: true });
+    expect(first.imported!.instances.map(instance => instance.part.status)).toEqual([
+      "missing", "resolved", "resolved", "resolved",
+    ]);
+    expect(first.imported!.issues.find(issue => issue.reference === "39793.dat")?.message)
+      .toContain("Failed to fetch");
+    expect(calls).toContain("parts/48989.dat");
+    expect(calls).toContain("parts/43093.dat");
+
+    const retried = await importIO(archive, "synthetic-tgx.io", { retry: true });
+    expect(retried.imported!.instances.every(instance => instance.part.status === "resolved")).toBe(true);
+  });
+  it("retries one transient Studio IO geometry fetch within the same import", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const normalFetch = serve({ "parts/39793.dat": licensed() });
+    let failedAttempts = 1;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const path = new URL(String(input), "https://test.invalid").searchParams.get("path");
+      if (path === "parts/39793.dat" && failedAttempts > 0) {
+        failedAttempts--;
+        throw new TypeError("Failed to fetch");
+      }
+      return normalFetch(input);
+    }));
+    const archive = writeZip({ "model.ldr": encode(ref("39793.dat")) });
+
+    const imported = await importIO(archive, "synthetic-tgx-retry.io", { retry: true });
+    expect(imported.imported!.instances[0].part.status).toBe("resolved");
+    expect(imported.imported!.issues.some(issue => issue.code === "missing-part")).toBe(false);
   });
   it("normalizes without accepting URLs, traversal, encoded paths or arbitrary namespaces", () => {
     expect(normalizeReference(" S\\Test.DAT ")).toBe("s/test.dat");
