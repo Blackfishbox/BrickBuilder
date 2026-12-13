@@ -2140,6 +2140,23 @@ function openProjectMenu(container: HTMLElement) {
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
 }
 
+async function selectImportFileFromMenu(container: HTMLElement) {
+  const picker = container.querySelector<HTMLInputElement>('[data-testid="input-import-file-menu"]')!;
+  const pickerClick = vi.spyOn(picker, "click").mockImplementation(() => {});
+  openProjectMenu(container);
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
+  expect(pickerClick).toHaveBeenCalledTimes(1);
+  Object.defineProperty(picker, "files", {
+    configurable: true,
+    value: [new File([JSON.stringify(createEmptyDocument("Picker test"))], "picker.json", { type: "application/json" })],
+  });
+  await act(async () => {
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+    await Promise.resolve();
+  });
+  return container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
+}
+
 it("keeps Premium directly below privacy and accessible after purchase on Android", async () => {
   const container = await mount("light");
   openProjectMenu(container);
@@ -2187,9 +2204,7 @@ it.each(["light", "dark"] as const)(
     expect(cssRule(editorCss, ".dialog-close-button").width).toBe("48px");
     act(() => closeButton.click());
 
-    openProjectMenu(container);
-    act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
-    dialog = container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
+    dialog = await selectImportFileFromMenu(container);
     expect(dialog.querySelector<HTMLInputElement>('[data-testid="input-import-file"]')).not.toBeNull();
     expect(dialog.querySelector('[data-testid^="tab-format-"]')).toBeNull();
     expect([...dialog.querySelectorAll(".fmt-section h3")].some(heading => /^(Importieren|Exportieren)$/.test(heading.textContent?.trim() ?? ""))).toBe(false);
@@ -2239,9 +2254,7 @@ it("hides the Android import completeness warning when online geometry is enable
   const container = await mount("light");
   expect(setRemoteGeometryEnabled(true)).toBe(true);
 
-  openProjectMenu(container);
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
-  const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
+  const dialog = await selectImportFileFromMenu(container);
 
   expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')).toBeNull();
 });
@@ -2249,9 +2262,7 @@ it("hides the Android import completeness warning when online geometry is enable
 it("shows the Android import warning in English too", async () => {
   const container = await mount("light", false, "en");
 
-  openProjectMenu(container);
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
-  const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
+  const dialog = await selectImportFileFromMenu(container);
 
   expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')?.textContent)
     .toContain("The import may be incomplete");

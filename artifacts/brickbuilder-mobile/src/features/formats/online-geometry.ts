@@ -21,6 +21,8 @@ const inflight = new Map<string, Promise<{ bytes: Uint8Array; snapshot: string }
 let active = 0;
 const queue: (() => void)[] = [];
 let blockedUntil = 0;
+const SHORT_COOLDOWN_MS = 5_000;
+const wait = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
 const abortError = () => new DOMException("Nachladen abgebrochen.", "AbortError");
 function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return promise;
@@ -53,7 +55,13 @@ async function transport(path: string) {
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         requireGeometryPermission();
-        if (blockedUntil > Date.now()) throw new DownloadError("Quelle gedrosselt. Später erneut versuchen.", 429, blockedUntil);
+        if (blockedUntil > Date.now()) {
+          const remaining = blockedUntil - Date.now();
+          if (remaining > SHORT_COOLDOWN_MS) {
+            throw new DownloadError("Quelle gedrosselt. Später erneut versuchen.", 429, blockedUntil);
+          }
+          await wait(remaining);
+        }
         let response: Response;
         try {
           response = await requestGeometry(path);
@@ -61,7 +69,7 @@ async function transport(path: string) {
           const interrupted = error instanceof DOMException &&
             ["AbortError", "TimeoutError"].includes(error.name);
           if (attempt === 0 && !interrupted) {
-            await new Promise(resolve => setTimeout(resolve, 250));
+            await wait(250);
             continue;
           }
           throw error;
@@ -71,8 +79,8 @@ async function transport(path: string) {
           const delay = retryDelay(response.headers.get("retry-after"));
           if (response.status === 429) blockedUntil = Date.now() + delay;
           await response.body?.cancel();
-          if (attempt === 0 && (response.status === 502 || (response.status === 429 && delay <= 2000))) {
-            await new Promise(resolve => setTimeout(resolve, delay)); continue;
+          if (attempt === 0 && (response.status === 502 || (response.status === 429 && delay <= SHORT_COOLDOWN_MS))) {
+            await wait(delay); continue;
           }
           throw new DownloadError(`Geometriequelle: HTTP ${response.status}${response.status === 429 ? " – gedrosselt; später erneut versuchen" : ""}.`,
             response.status, Date.now() + (response.status === 404 ? 600_000 : delay));
@@ -114,6 +122,7 @@ async function transport(path: string) {
 export class OnlineGeometry {
   private pending = new Map<string, Promise<LibraryFile>>();
   private legal?: Promise<PackagePayload["legalDocuments"]>;
+  private lastProgressAt = 0;
   files = 0;
   bytes = 0;
   stopped?: string;
@@ -123,7 +132,7 @@ export class OnlineGeometry {
       for (const [path, error] of negative) if (error.status !== 429 || error.until <= Date.now()) negative.delete(path);
     }
   }
-  async get(path: string): Promise<LibraryFile> {
+  async get(path: string, reference = path): Promise<LibraryFile> {
     this.options.signal?.throwIfAborted();
     if (this.stopped) throw new Error(this.stopped);
     let request = this.pending.get(path);
@@ -132,6 +141,12 @@ export class OnlineGeometry {
       request = (async () => {
         const result = await abortable(transport(path), this.options.signal);
         this.bytes += result.bytes.length; this.files++;
+        if (this.options.onProgress && (this.files === 1 || Date.now() - this.lastProgressAt >= 200)) {
+          this.lastProgressAt = Date.now();
+          this.options.onProgress({
+            files: this.files, bytes: this.bytes, roots: 0, total: 0, reference,
+          });
+        }
         if (this.bytes > 32 * 1024 * 1024) {
           this.stopped = "Downloadbudget von 32 MiB erreicht.";
           throw new Error(this.stopped);
@@ -141,7 +156,8 @@ export class OnlineGeometry {
         return { ...file, sha256: await hashBytes(result.bytes), byteLength: result.bytes.length,
           retrievedAt: new Date().toISOString(), retrievalSource: result.snapshot };
       })().catch(error => {
-        if (error instanceof DownloadError && error.status === 429) this.stopped = error.message;
+        if (error instanceof DownloadError && error.status === 429 &&
+            error.until - Date.now() > SHORT_COOLDOWN_MS) this.stopped = error.message;
         throw error;
       });
       this.pending.set(path, request);
@@ -163,7 +179,7 @@ export class OnlineGeometry {
 }
 export async function findOnline(reference: string, provider: OnlineGeometry) {
   for (const path of candidates(reference)) {
-    try { return await provider.get(path); }
+    try { return await provider.get(path, reference); }
     catch (error) { if (!(error instanceof DownloadError) || error.status !== 404) throw error; }
   }
   throw new Error(`LDraw-Datei nicht verfügbar: ${reference}`);

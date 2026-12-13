@@ -67,6 +67,7 @@ import type { InstructionPart } from '@/features/instructions/parts';
 import type { PreparedExport } from '@/platform/export-file';
 import { sharePreparedExport } from '@/platform/export-file';
 import { watchForOpenedIOFiles } from '@/platform/io-file-open';
+import { importFileAccept } from '@/platform/import-file';
 import { useAndroidBackLayer } from '@/platform/android-back';
 import { installAndroidExitSave } from '@/platform/android-exit-save';
 import PremiumDialog from '@/features/premium/PremiumDialog';
@@ -122,6 +123,7 @@ function App() {
   const [colorsOpen, setColorsOpen] = useState(false);
   const [projectMenu, setProjectMenu] = useState(false);
   const projectMenuOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const menuImportInputRef = useRef<HTMLInputElement | null>(null);
   const projectMenuRef = useRef<HTMLDivElement | null>(null);
   const colorDrawerOpenerRef = useRef<HTMLElement | null>(null);
   const colorDrawerRef = useRef<HTMLElement | null>(null);
@@ -160,6 +162,7 @@ function App() {
   const [saveMessage, setSaveMessage] = useState('');
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [externalImportFile, setExternalImportFile] = useState<File | null>(null);
+  const [menuImportFile, setMenuImportFile] = useState<File | null>(null);
   const viewExporterRef = useRef<ViewExporter | null>(null);
   const instructionExportRef = useRef<PreparedExport | null>(null);
   const [formatsMode, setFormatsMode] = useState<'import' | 'export'>('import');
@@ -305,6 +308,7 @@ function App() {
     void watchForOpenedIOFiles(
       file => {
         if (!active) return;
+        setMenuImportFile(null);
         setExternalImportFile(file);
         setFormatsMode('import');
         setFormatsOpen(true);
@@ -812,6 +816,22 @@ function App() {
   return (
     <main className={`editor-shell workbench-grain${isAndroidBuild() ? "" : " pwa-editor"}`}
       data-testid="editor-workspace">
+      <input
+        ref={menuImportInputRef}
+        type="file"
+        accept={importFileAccept('model')}
+        hidden
+        data-testid="input-import-file-menu"
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          setExternalImportFile(null);
+          setMenuImportFile(file);
+          setFormatsMode('import');
+          setFormatsOpen(true);
+        }}
+      />
       <header className="topbar">
         <div className="project-wrap" ref={projectMenuRef}>
           <button
@@ -876,7 +896,12 @@ function App() {
               <button type="button" className="popover-action" onClick={() => setConfirmNew(true)} data-testid="button-new-project">
                 <CONTROL_SYMBOLS.newProject size={20} aria-hidden="true" /> {t("project.newAction")}
               </button>
-              <button type="button" className="popover-action" onClick={() => { setFormatsMode('import'); setFormatsOpen(true); setProjectMenu(false); }} data-testid="button-open-import">
+              <button type="button" className="popover-action" onClick={() => {
+                setFormatsMode('import');
+                setMenuImportFile(null);
+                setProjectMenu(false);
+                menuImportInputRef.current?.click();
+              }} data-testid="button-open-import">
                 <CONTROL_SYMBOLS.importProject size={20} aria-hidden="true" /> {t("project.import")}
               </button>
               <button type="button" className="popover-action" onClick={() => { setFormatsMode('export'); setFormatsOpen(true); setProjectMenu(false); }} data-testid="button-open-export">
@@ -1478,11 +1503,11 @@ function App() {
         </div>
       )}
       {formatsOpen && <FormatDialog document={editor.document} viewExporterRef={viewExporterRef}
-        initialMode={formatsMode} initialFile={externalImportFile} autoImportInitialFile={!!externalImportFile}
+        initialMode={formatsMode} initialFile={externalImportFile ?? menuImportFile} autoImportInitialFile={!!externalImportFile}
         onUnlockPremium={() => {
           setPremiumReturnToExport(true); setFormatsOpen(false); setPremiumOpen(true);
         }}
-        onClose={() => { setFormatsOpen(false); setExternalImportFile(null); }} onImport={editor.importProject} />}
+        onClose={() => { setFormatsOpen(false); setExternalImportFile(null); setMenuImportFile(null); }} onImport={editor.importProject} />}
       {(gestureHelpOpen || welcomeOpen && !editor.hasSavedProjectsAtStartup && editor.brickCount === 0) && <GestureHelpDialog
         onClose={() => setGestureHelpOpen(false)}
         welcome={welcomeOpen}

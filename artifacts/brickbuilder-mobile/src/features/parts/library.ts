@@ -5,6 +5,7 @@ import catalog from "./catalog.json";
 import type { PackageManifest, PackagePayload, LibraryPart } from "./types";
 import { mappingEvidenceSchema } from "./mapping-schema";
 import { matchesPartSearchText } from "./search-normalize";
+import { resolvePartMapping } from "./bricklink-evidence";
 import packageFallbacks from "virtual:brickbuilder/package-fallbacks";
 
 export const PART_PACKAGES = catalog as PackageManifest[];
@@ -235,7 +236,14 @@ export async function searchLocalParts(query = "", category = ""): Promise<Libra
   // No network path here: installed catalogue remains available offline.
   const parts = await builderDatabase.libraryParts.toArray();
   return parts.filter(part => {
-    const text = `${part.name} ${part.ldrawId} ${part.category} ${part.keywords.join(" ")}`;
+    let confirmedNames = "";
+    if (query.trim()) {
+      const mapping = resolvePartMapping(part.ldrawId, [part]);
+      if (mapping.status === "confirmed") {
+        confirmedNames = mapping.candidates.map(candidate => candidate.name).join(" ");
+      }
+    }
+    const text = `${part.name} ${part.ldrawId} ${part.category} ${part.keywords.join(" ")} ${confirmedNames}`;
     return (!category || part.category === category) && matchesPartSearchText(query, text);
   }).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
 }

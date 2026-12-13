@@ -5,6 +5,7 @@ import { formatPartPackageFetchError } from './package-error';
 import type { InstalledPackage, LibraryPart } from './types';
 import './parts-library.css';
 import CatalogPanel from "../catalog/CatalogPanel";
+import { useCatalog } from "../catalog/client";
 import PartThumbnail from "./PartThumbnail";
 import CatalogPartSearch from "./CatalogPartSearch";
 import PartPlacementControl from "./PartPlacementControl";
@@ -56,6 +57,7 @@ interface Props {
 
 export default function PartsLibrary({ online, highlightSearch = false, selectedPartId, selectedColor = "#B40000", selectedColorCode = "4", paletteRevision, loading = false, selectionError, onSelect, onPlaceQuantity }: Props) {
   const { locale, t } = useI18n();
+  const catalog = useCatalog();
   const controllerRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const [installed, setInstalled] = useState<InstalledPackage[] | null>(null);
@@ -152,7 +154,7 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
         });
     }, 160);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [query, category, searchNonce, installed, locale, t]);
+  }, [query, category, searchNonce, installed, locale, t, catalog.status]);
 
   useEffect(() => {
     if (!query.trim()) return;

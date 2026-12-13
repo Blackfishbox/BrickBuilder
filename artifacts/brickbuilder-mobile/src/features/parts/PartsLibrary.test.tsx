@@ -5,6 +5,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { builderDatabase } from "@/storage/database";
+import type { CatalogIndex } from "../catalog/data";
+import { installCatalogIndex } from "../catalog/state";
 import PartsLibrary from "./PartsLibrary";
 import { readRecentParts, readRecentSearchEntries, readRecentSearches } from "./recent-parts";
 import { readFavoriteParts } from "./favorite-parts";
@@ -15,9 +17,58 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  installCatalogIndex();
   vi.unstubAllGlobals();
   localStorage.clear();
   await builderDatabase.delete();
+});
+
+it("refreshes the current local search after confirmed catalog mappings load", async () => {
+  await builderDatabase.open();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    new Response(readFileSync(resolve("public", url.replace(/^.*?parts\//, "parts/")))),
+  ));
+  const fixture = {
+    id: "test:catalog-search", packageId: "test", ldrawId: "catalogpart",
+    name: "Unrelated local name", category: "Steine", keywords: [], file: "parts/catalogpart.dat",
+  };
+  await builderDatabase.libraryParts.put(fixture);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PartsLibrary online={false} onSelect={vi.fn()} />));
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="input-search-library"]')).not.toBeNull(), {
+      timeout: 15_000,
+    });
+    const searchInput = host.querySelector<HTMLInputElement>('[data-testid="input-search-library"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "New Confirmed Name");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 220)); });
+      expect(host.querySelector('[data-testid="status-library-empty"]')).not.toBeNull();
+    }, { timeout: 5_000 });
+
+    const index: CatalogIndex = {
+      parts: { catalogpart: [{ rb: "confirmed-row", name: "New Confirmed Name", bl: ["confirmed-id"] }] },
+      colors: {},
+      allColors: [],
+      coverage: {
+        parts: 0, colors: 0, partRows: 0, colorRows: 0,
+        ldrawParts: 0, confirmedParts: 0, ambiguousParts: 0, unknownParts: 0,
+        ldrawColors: 0, confirmedColors: 0, ambiguousColors: 0, unknownColors: 0,
+      },
+    };
+    await act(async () => installCatalogIndex(index));
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="part-entry-catalogpart"]')).not.toBeNull(), {
+      timeout: 5_000,
+    });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 it("automatically shows offline parts, bounds rendered results, filters categories and selects a part", async () => {

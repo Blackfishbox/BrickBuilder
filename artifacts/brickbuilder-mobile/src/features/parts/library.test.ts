@@ -5,6 +5,8 @@ import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builderDatabase, loadCurrentProject, saveProject } from "@/storage/database";
 import { createEmptyDocument } from "@/features/editor/model";
+import type { CatalogIndex } from "../catalog/data";
+import { installCatalogIndex } from "../catalog/state";
 import {
   getLocalPartFiles, installPackage, listInstalledPackages,
   PART_PACKAGES, searchLocalParts, validatePayload,
@@ -23,9 +25,54 @@ describe("offline LDraw packages", () => {
     await builderDatabase.open();
   });
   afterEach(async () => {
+    installCatalogIndex();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     await builderDatabase.delete();
+  });
+
+  it("searches confirmed mapping names but excludes ambiguous and unknown names", async () => {
+    const parts = [
+      {
+        id: "test:confirmed-catalog", packageId: "test", ldrawId: "3001",
+        name: "Local brick fixture", category: "Steine", keywords: [], file: "parts/3001.dat",
+      },
+      {
+        id: "test:ambiguous-catalog", packageId: "test", ldrawId: "3002",
+        name: "Local plate fixture", category: "Platten", keywords: [], file: "parts/3002.dat",
+      },
+      {
+        id: "test:unknown-catalog", packageId: "test", ldrawId: "3003",
+        name: "Local tile fixture", category: "Fliesen", keywords: [], file: "parts/3003.dat",
+        brickLinkId: "unverified-mapping-name",
+      },
+      {
+        id: "test:confirmed-explicit", packageId: "test", ldrawId: "3023a",
+        name: "Local pin fixture", category: "Platten", keywords: [], file: "parts/3023a.dat",
+      },
+    ];
+    const catalogIndex: CatalogIndex = {
+      parts: {
+        "3001": [{ rb: "confirmed-row", name: "Confirmed Catalog Name", bl: ["confirmed-id"] }],
+        "3002": [{ rb: "ambiguous-row", name: "Ambiguous Catalog Name", bl: ["first-id", "second-id"] }],
+      },
+      colors: {},
+      allColors: [],
+      coverage: {
+        parts: 0, colors: 0, partRows: 0, colorRows: 0,
+        ldrawParts: 0, confirmedParts: 0, ambiguousParts: 0, unknownParts: 0,
+        ldrawColors: 0, confirmedColors: 0, ambiguousColors: 0, unknownColors: 0,
+      },
+    };
+    await builderDatabase.libraryParts.bulkPut(parts);
+    installCatalogIndex(catalogIndex);
+
+    expect(await searchLocalParts("Confirmed Catalog Name")).toEqual([parts[0]]);
+    expect(await searchLocalParts("Ambiguous Catalog Name")).toEqual([]);
+    expect(await searchLocalParts("unverified-mapping-name")).toEqual([]);
+    expect(await searchLocalParts("Flat Pin")).toEqual([parts[3]]);
+    expect(await searchLocalParts("3023a")).toEqual([parts[3]]);
+    expect(await searchLocalParts("Local pin fixture")).toEqual([parts[3]]);
   });
 
   it("ships complete packages with verified hashes, attribution, and original license headers", async () => {

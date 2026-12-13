@@ -80,6 +80,22 @@ describe('failed-part notifications', () => {
     expect(container.textContent).toContain('LDraw 54321');
   });
 
+  it('shows a localized HTTP cause when online geometry could not be downloaded', async () => {
+    const doc = model([instance('39793.dat')]);
+    doc.issues = [{
+      code: 'missing-part',
+      reference: '39793.dat',
+      message: '39793.dat: Geometriequelle: HTTP 429 – gedrosselt; später erneut versuchen.',
+    }];
+    localStorage.setItem('brickbuilder-language', 'en');
+    await act(async () => root.render(<ImportPartNotification model={doc} />));
+    expect(container.textContent).toContain('Geometry downloads are temporarily rate-limited (HTTP 429).');
+
+    localStorage.setItem('brickbuilder-language', 'de');
+    await act(async () => root.render(<ImportPartNotification model={doc} />));
+    expect(container.textContent).toContain('Geometrie-Downloads sind vorübergehend begrenzt (HTTP 429).');
+  });
+
   it('keeps the notification visible in previews and restores it when another project opens', async () => {
     const doc = model([instance('99999.dat')]);
     await act(async () => root.render(<ImportPartNotification model={doc} dismissible={false} />));

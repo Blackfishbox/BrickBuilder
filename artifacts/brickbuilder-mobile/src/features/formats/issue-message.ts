@@ -88,3 +88,27 @@ export function localizedImportIssue(
     type: lineType ?? "",
   });
 }
+
+export function localizedImportFailureDetail(
+  reasons: readonly string[],
+  t: (id: MessageId, values?: Record<string, string | number>) => string,
+): string | undefined {
+  const detail = reasons.join(" ");
+  const status = detail.match(/\bHTTP\s+(\d{3})\b/i)?.[1];
+  if (status === "429") return t("import.issue.rateLimited");
+  if (status === "404") return t("import.issue.sourceMissing");
+  if (status) return t("import.issue.httpFailure", { status });
+  if (/failed to fetch|networkerror|network request failed|xhr-netzwerkfehler|netzwerkfehler|net::err_/i.test(detail)) {
+    return t("import.issue.networkFailure");
+  }
+  if (/timeout|timed out|zeitüberschreit|zeitlimit/i.test(detail)) {
+    return t("import.issue.requestTimeout");
+  }
+  if (/download.?budget|file.?budget|datei.?budget|32\s*MiB|überschreitet 2 MiB/i.test(detail)) {
+    return t("import.issue.downloadLimit");
+  }
+  if (/LDraw-Datei nicht verfügbar|geometry .* unavailable|geometry is unavailable/i.test(detail)) {
+    return t("import.issue.sourceMissing");
+  }
+  return undefined;
+}

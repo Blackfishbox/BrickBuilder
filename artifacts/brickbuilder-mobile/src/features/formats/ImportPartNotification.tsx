@@ -4,7 +4,7 @@ import type { ImportedModel } from './types';
 import { getImportPartFailures } from './import-failures';
 import './import-part-notification.css';
 import { useI18n } from '@/i18n/I18nProvider';
-import { localizedImportIssue } from './issue-message';
+import { localizedImportFailureDetail, localizedImportIssue } from './issue-message';
 
 interface Props {
   model?: ImportedModel;
@@ -39,13 +39,17 @@ export default function ImportPartNotification({ model, dismissible = true, floa
       </div>
       <p>{t('import.notRendered')}: {count} {t(count === 1 ? 'import.instance' : 'import.instances')} · {failures.length} {t(failures.length === 1 ? 'import.partNumber' : 'import.partNumbers')}</p>
       <ul aria-label={t('import.nonImportable')} tabIndex={0}>
-        {failures.map(part => (
-          <li key={part.reference.toLowerCase()}>
-            <strong>LDraw {part.ldrawId} · {part.count}×</strong>
-            {part.brickLinkIds.length > 0 && <span>BrickLink {part.brickLinkIds.join(', ')}</span>}
-            {part.reasonCodes.map(code => <span key={code}>{localizedImportIssue({ code, reference: part.reference }, t)}</span>)}
-          </li>
-        ))}
+        {failures.map(part => {
+          const detail = localizedImportFailureDetail(part.reasons, t);
+          return (
+            <li key={part.reference.toLowerCase()}>
+              <strong>LDraw {part.ldrawId} · {part.count}×</strong>
+              {part.brickLinkIds.length > 0 && <span>BrickLink {part.brickLinkIds.join(', ')}</span>}
+              {part.reasonCodes.map(code => <span key={code}>{localizedImportIssue({ code, reference: part.reference }, t)}</span>)}
+              {detail && <small data-testid={`import-part-diagnostic-${part.ldrawId}`}>{detail}</small>}
+            </li>
+          );
+        })}
       </ul>
     </aside>
   );

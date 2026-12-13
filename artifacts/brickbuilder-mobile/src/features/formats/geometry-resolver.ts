@@ -182,9 +182,14 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   })) await loadSnapshot();
   const included = new Set<string>();
   const graph: Record<string, string[]> = Object.create(null);
-  const online = new OnlineGeometry(options);
-  const downloaded = new Set<string>();
   let completed = 0;
+  const online = new OnlineGeometry({
+    ...options,
+    onProgress: options.onProgress
+      ? value => options.onProgress?.({ ...value, roots: completed, total: needed.length })
+      : undefined,
+  });
+  const downloaded = new Set<string>();
   const progress = (reference?: string) => options.onProgress?.({
     files: online.files, bytes: online.bytes, roots: completed, total: needed.length, reference,
   });
