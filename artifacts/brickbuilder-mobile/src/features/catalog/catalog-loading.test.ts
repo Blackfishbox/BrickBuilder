@@ -24,7 +24,7 @@ describe.skipIf(!existsSync(path))("approved catalog through client, worker and 
     });
   });
   afterAll(() => { vi.unstubAllGlobals(); installCatalogIndex(); });
-  it("imports exact XML quantities/colors, reopens offline and preserves data on failed repair", async () => {
+  it("imports exact XML quantities/colors, reopens offline and repairs a corrupt cache from the approved bundle", async () => {
     const bytes = new Uint8Array(readFileSync(path));
     const fetcher = vi.fn(async () => new Response(bytes, { headers: { "Content-Type": "application/octet-stream" } }));
     vi.stubGlobal("fetch", fetcher);
@@ -62,13 +62,13 @@ describe.skipIf(!existsSync(path))("approved catalog through client, worker and 
     expect(new Set(coneResults.map(row => row.id)).size).toBe(57);
     expect(coneResults.flatMap(row => row.mappings).filter(mapping => mapping[1] === "LD" && mapping[4] === "True")).toHaveLength(58);
     expect(fetcher).toHaveBeenCalledOnce();
-    // A later corrupt catalog and failed connection cannot remove the inventory or evidence.
+    // A corrupt cache repairs from the approved bundle when the API route is offline.
     installCatalogIndex();
     await builderDatabase.catalogSnapshots.put({ id: manifest.sha256, bytes: new Uint8Array([1]) });
-    await expect(ensureCatalog()).rejects.toThrow("offline");
+    await expect(ensureCatalog()).resolves.toBeUndefined();
+    expect(await builderDatabase.catalogSnapshots.get(manifest.sha256)).toMatchObject({ bytes });
     expect((await loadCurrentProject())!.inventory).toEqual(preview.inventory);
     expect(await builderDatabase.catalogSnapshots.get(evidence.sha256)).toMatchObject({ bytes: new Uint8Array([9]) });
-    fetcher.mockResolvedValue(new Response(bytes));
     await ensureCatalog();
     expect((await resolveStoredInventory(preview.inventory)).resolutions).toEqual(preview.resolutions);
   });

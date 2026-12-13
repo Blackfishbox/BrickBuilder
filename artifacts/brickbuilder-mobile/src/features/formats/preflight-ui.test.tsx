@@ -35,12 +35,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderDialog(options: { onImport?: ReturnType<typeof vi.fn>; onClose?: ReturnType<typeof vi.fn> } = {}) {
+function renderDialog(options: {
+  document?: ReturnType<typeof createEmptyDocument>;
+  onImport?: ReturnType<typeof vi.fn>;
+  onClose?: ReturnType<typeof vi.fn>;
+} = {}) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = window.document.createElement("div");
   window.document.body.appendChild(host);
   root = createRoot(host);
-  const current = createEmptyDocument("Existing Project");
+  const current = options.document ?? createEmptyDocument("Existing Project");
   const onImport = options.onImport ?? vi.fn().mockResolvedValue(undefined);
   const onClose = options.onClose ?? vi.fn();
   act(() => {
@@ -64,6 +68,38 @@ async function selectFile(file: File) {
 }
 
 describe("FormatDialog import preflight step", () => {
+  it("does not show data from the already-open imported project", () => {
+    const current = createEmptyDocument("Previously imported project");
+    current.imported = {
+      version: 1,
+      format: "ldr",
+      sourceName: "previous-import.ldr",
+      originalBytes: [],
+      sourceText: "",
+      root: "main.ldr",
+      sections: {},
+      instances: [{
+        id: "old-part",
+        reference: "99999.dat",
+        colorCode: "4",
+        matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+        sourcePath: ["main.ldr", "1"],
+        part: { ldrawId: "99999", status: "missing" },
+      }],
+      issues: [{ code: "missing-part", reference: "99999.dat", message: "Previous import issue" }],
+      resources: {},
+      legalDocuments: [],
+    };
+
+    renderDialog({ document: current });
+
+    expect(host.querySelector('[data-testid="format-report"]')).toBeNull();
+    expect(host.querySelector('[data-testid="notification-import-parts"]')).toBeNull();
+    expect(host.textContent).not.toContain("Previously imported project");
+    expect(host.textContent).not.toContain("previous-import.ldr");
+    expect(host.textContent).not.toContain("Aktuelles Projekt");
+  });
+
   it("shows IO preflight summary before geometry loading and cancels without touching the project", async () => {
     const preflight: ModelImportPreflight = {
       format: "io",
@@ -111,7 +147,7 @@ describe("FormatDialog import preflight step", () => {
     });
 
     expect(host.querySelector('[data-testid="import-preflight"]')).toBeNull();
-    expect(host.textContent).toContain("Aktuelles Projekt");
+    expect(host.textContent).not.toContain("Aktuelles Projekt");
     expect(importer).not.toHaveBeenCalled();
     expect(onImport).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

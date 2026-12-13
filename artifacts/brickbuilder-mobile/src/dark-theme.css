@@ -418,6 +418,14 @@
 .dark .sm-drawer .sm-warning,
 .dark .sm-drawer .sm-danger { background: hsl(8 38% 22%); color: hsl(8 80% 82%); border-color: hsl(8 35% 34%); }
 .dark .canvas-part-error { background: hsl(var(--card)); color: hsl(var(--destructive)); }
+.dark .catalog-warning-banner,
+.dark .catalog-retry-panel {
+  border-color: hsl(var(--border));
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.dark .catalog-retry-button { border-color: #e7a38a; background: #a9442f; color: #fff8ed; }
+.dark .catalog-retry-button:hover { background: #8f3928; }
 .dark .inventory-mode-banner { background: hsl(164 35% 23%); color: hsl(40 28% 91%); }
 .dark .ins-shell .ins-note {
   background: hsl(222 40% 13%); color: hsl(204 48% 88%); border-color: hsl(216 35% 30%);

@@ -77,4 +77,26 @@ describe("catalog transport recovery", () => {
     await expect(loadSnapshot(options)).rejects.toThrow();
     await expect(loadSnapshot(options)).resolves.toEqual({ version: "test" });
   });
+  it("loads the approved bundled snapshot when the preview cannot fetch the API route", async () => {
+    const { options, fetcher } = setup();
+    fetcher.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    options.fallback = vi.fn(async () => good);
+    await expect(loadSnapshot(options)).resolves.toEqual({ version: "test" });
+    expect(options.fallback).toHaveBeenCalledOnce();
+    expect(options.save).toHaveBeenCalledWith(good);
+  });
+  it("uses the approved bundled snapshot when the API route returns an error", async () => {
+    const { options, fetcher } = setup();
+    fetcher.mockResolvedValueOnce(new Response("", { status: 503 }));
+    options.fallback = vi.fn(async () => good);
+    await expect(loadSnapshot(options)).resolves.toEqual({ version: "test" });
+    expect(options.fallback).toHaveBeenCalledOnce();
+  });
+  it("rejects the bundled fallback if its integrity check fails", async () => {
+    const { options, fetcher } = setup();
+    fetcher.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    options.fallback = vi.fn(async () => new Uint8Array([0]));
+    await expect(loadSnapshot(options)).rejects.toThrow("Katalogdownload und freigegebene lokale Katalogdatei");
+    expect(options.save).not.toHaveBeenCalled();
+  });
 });

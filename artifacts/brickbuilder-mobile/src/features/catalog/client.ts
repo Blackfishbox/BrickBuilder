@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { builderDatabase } from "@/storage/database";
 import manifest from "./manifest.json";
 import evidenceManifest from "./color-evidence-manifest.json";
+import loadCatalogFallback from "virtual:brickbuilder/catalog-fallback";
 import { getColorEvidenceState, subscribeColorEvidence, updateColorEvidenceState } from "./color-evidence-state";
 import type { Inventory, InventoryPreview } from "../inventory/types";
 import { MAX_LIST_BYTES } from "../inventory/types";
@@ -85,6 +86,12 @@ export function ensureCatalog(): Promise<void> {
       read: async () => (await builderDatabase.catalogSnapshots.get(manifest.sha256))?.bytes,
       remove: () => builderDatabase.catalogSnapshots.delete(manifest.sha256),
       save: async bytes => { await builderDatabase.catalogSnapshots.put({ id: manifest.sha256, bytes }); },
+      fallback: async () => {
+        const binary = atob(await loadCatalogFallback());
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        return bytes;
+      },
       validate: async bytes => {
         const result = await request({ type: "load", bytes, sha256: manifest.sha256 });
         if (result.version !== manifest.version) throw new Error("Katalogversion stimmt nicht. App und Katalogdatei gemeinsam aktualisieren.");

@@ -61,9 +61,11 @@ it("places a requested LDraw quantity in one editor action and selects the final
   vi.mocked(prepareLibraryPart).mockResolvedValue(prepared);
   await act(async () => { root!.render(<Harness />); });
   await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => { editor.setToolMode("view"); });
+  await act(async () => { await vi.waitFor(() => expect(editor.partLoading).toBe(false)); });
   let placed = false;
   await act(async () => { placed = await editor.placeLibraryQuantity(part, 5); });
-  expect(placed).toBe(true);
+  expect(placed, editor.partError ?? "placement was rejected").toBe(true);
   expect(editor.document.imported?.instances).toHaveLength(5);
   expect(editor.toolMode).toBe("select");
   expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("brickPlacement");
@@ -87,6 +89,7 @@ it("handles loading, editable inventory colors, fast taps, stock, catalog exit a
   root = createRoot(container);
   await act(async () => { root!.render(<Harness />); });
   await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => { editor.setToolMode("view"); });
   const inventory = parseInventory("part_id,color_id,quantity\n3001,5,1", "self-authored.csv");
   await act(async () => editor.replacePartsInventory(inventory, editor.document.id));
   const choice = { listId: inventory.id, rowId: inventory.rows[0].id, ldrawId: "test", colorCode: "4" };
@@ -194,6 +197,7 @@ it("prepares inventory geometry before one undoable, separated bulk placement", 
   root = createRoot(container);
   await act(async () => { root!.render(<Harness />); });
   await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => { editor.setToolMode("view"); });
   const source = createEmptyDocument("Parts already on the surface");
   source.bricks.push({ id: "existing", type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
   await act(async () => editor.importProject(source));

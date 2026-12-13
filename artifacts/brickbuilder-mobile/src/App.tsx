@@ -1148,7 +1148,11 @@ function App() {
                 onMoveGroup={editor.moveGroup}
               />}
             </Suspense>
-            {catalog.status === "error" && <div role="status" className="absolute left-3 right-3 top-3 z-10 rounded bg-white p-3 text-sm">{t("catalog.error")} <button type="button" data-testid="button-retry-mapping-catalog" onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button></div>}
+            {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
+              <p>{t("catalog.error")}</p>
+              <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"
+                onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button>
+            </div>}
             {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{editor.partError}</p>}
             {activeInventoryRow && (
               <div className="inventory-mode-banner" role="status" data-testid="status-inventory-mode">

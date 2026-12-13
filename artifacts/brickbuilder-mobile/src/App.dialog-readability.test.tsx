@@ -784,7 +784,7 @@ it("opens the English gesture guide from the header after theme and language", a
   const helpScrollArea = dialog.querySelector<HTMLElement>(".gesture-guide-scroll-area")!;
   expect(helpHeader.contains(helpIntro)).toBe(false);
   expect(helpScrollArea.contains(helpIntro)).toBe(true);
-  expect(dialog.textContent).toContain("App guide: modes, buttons, and gestures");
+  expect(dialog.textContent).toContain("This guide covers the app's modes, buttons, and gestures.");
   expect(dialog.textContent).toContain("Build mode");
   expect(dialog.textContent).toContain("Long-press a selected part");
   expect(dialog.textContent).toContain("Duplicate to copy all selected parts");
@@ -1405,7 +1405,7 @@ it("shows every mode's gesture help in German", async () => {
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
 
-  expect(dialog.textContent).toContain("Hilfe: Modi, Schaltflächen und Gesten");
+  expect(dialog.textContent).toContain("Diese Hilfe erklärt Modi, Schaltflächen und Gesten.");
   expect(dialog.textContent).toContain("Ansichtsmodus");
   expect(dialog.textContent).toContain("Auswahlmodus");
   expect(dialog.textContent).toContain("Baumodus");

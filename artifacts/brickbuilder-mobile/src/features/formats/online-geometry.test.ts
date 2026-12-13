@@ -218,6 +218,25 @@ describe("approved recursive acquisition", () => {
     expect(model.instances[0].part.status).toBe("resolved");
     expect(fetcher.mock.calls.every(([url]) => String(url).includes(manifest.url))).toBe(true);
   });
+  it("loads imported geometry from the approved local bundle when Replit cannot fetch its binary asset", async () => {
+    vi.stubGlobal("fetch", serve({}));
+    const doc = await importLDraw(encode(ref("3001.dat")), "bundle-fallback.ldr", "ldr", undefined, { online: false });
+    const model = doc.imported!;
+    model.resources = {};
+    model.instances[0].part.status = "missing";
+    await builderDatabase.geometrySnapshots.clear();
+
+    const fetcher = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubGlobal("Worker", undefined);
+    await resolveGeometry(model, { online: false });
+
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(String(fetcher.mock.calls[0][0])).toContain(manifest.url);
+    expect(model.instances[0].part.status).toBe("resolved");
+    expect(model.resources["parts/3001.dat"]).toBeDefined();
+    expect(model.issues.some(issue => issue.code === "geometry-download")).toBe(false);
+  });
   it("renders an unprinted base shape when a printed BrickLink reference is unavailable", async () => {
     const original = encode(ref("bl_3070pb001.dat"));
     const calls: string[] = [];

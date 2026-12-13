@@ -342,8 +342,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     }
   };
 
-  const shown = (preview ?? document) as WithImported;
-
   return (
     <div className="drawer-scrim fmt-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !creating) close(); }}>
       <section className="parts-drawer fmt-drawer app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="fmt-title" data-testid="dialog-formats">
@@ -465,11 +463,11 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               {creating ? <><LoaderCircle className="spin" size={15} /> {t('format.creating')}</> : t('format.createProject')}
             </button>
           )}
-          {(preview || (!busy && !preflight && !preflightBusy)) && (
+          {preview && (
             <>
-              <p className="fmt-label">{preview ? t('format.preview') : t('format.currentProject')}</p>
-              <Report model={shown.imported} bricks={shown.bricks.length} />
-              {preview && !shown.imported && <p className="fmt-muted">{t('format.checkedJson', { count: shown.bricks.length })}</p>}
+              <p className="fmt-label">{t('format.preview')}</p>
+              <Report model={preview.imported} bricks={preview.bricks.length} />
+              {!preview.imported && <p className="fmt-muted">{t('format.checkedJson', { count: preview.bricks.length })}</p>}
             </>
           )}
         </div>}

@@ -12,7 +12,7 @@
 }
 .import-part-notification-floating {
   position: fixed;
-  z-index: 60;
+  z-index: 19;
   top: calc(65px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);

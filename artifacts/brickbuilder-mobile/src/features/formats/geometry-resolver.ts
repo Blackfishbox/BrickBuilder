@@ -1,4 +1,5 @@
 import { gunzipSync } from "fflate";
+import loadGeometryFallback from "virtual:brickbuilder/geometry-fallback";
 import { builderDatabase } from "@/storage/database";
 import type { LibraryFile, PackagePayload } from "../parts/types";
 import type { ImportedModel, ModelGeometryFile } from "./types";
@@ -142,17 +143,35 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   const needed = [...new Set(model.instances.map(i => key(i.reference)))];
   let snapshot: Snapshot | undefined;
   let snapshotAttempted = false;
+  async function decodeSnapshot(bytes: Uint8Array): Promise<Snapshot> {
+    if (bytes.length !== manifest.bytes) throw new Error("Paketgröße stimmt nicht.");
+    const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+    if (Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") !== manifest.sha256) {
+      throw new Error("Prüfsumme stimmt nicht.");
+    }
+    return JSON.parse(new TextDecoder().decode(gunzipSync(bytes))) as Snapshot;
+  }
   async function loadSnapshot() {
     if (snapshotAttempted) return;
     snapshotAttempted = true;
     try {
-      const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "omit", signal: options.signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length !== manifest.bytes) throw new Error("Paketgröße stimmt nicht.");
-      const digest = await crypto.subtle.digest("SHA-256", bytes);
-      if (Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") !== manifest.sha256) throw new Error("Prüfsumme stimmt nicht.");
-      snapshot = JSON.parse(new TextDecoder().decode(gunzipSync(bytes))) as Snapshot;
+      let networkError: unknown;
+      try {
+        const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "omit", signal: options.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        snapshot = await decodeSnapshot(new Uint8Array(await response.arrayBuffer()));
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+        networkError = error;
+        try {
+          const binary = atob(await loadGeometryFallback());
+          const bytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+          snapshot = await decodeSnapshot(bytes);
+        } catch (fallbackError) {
+          throw new AggregateError([networkError, fallbackError], "Geometriepaket und freigegebener lokaler Ersatz konnten nicht geladen werden.");
+        }
+      }
       for (const file of snapshot.files) available[file.path] ??= file;
     } catch (error) {
       model.issues.push({ code: "geometry-download", message: `Geometriepaket nicht verfügbar: ${error instanceof Error ? error.message : String(error)}. Fehlende Teile bleiben erhalten; Import später mit Netzwerk erneut versuchen.` });
