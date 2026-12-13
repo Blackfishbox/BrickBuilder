@@ -26,7 +26,7 @@ describe("catalog transport recovery", () => {
     expect(options.remove).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledExactlyOnceWith(options.url, expect.objectContaining({
       cache: "no-store",
-      credentials: "omit",
+      credentials: "same-origin",
     }));
     expect(options.save).toHaveBeenCalledWith(good);
   });

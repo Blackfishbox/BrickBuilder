@@ -49,7 +49,10 @@ export async function requestGeometry(path: string): Promise<Response> {
       // origin allowlist and exposes only the integrity headers we consume.
       mode: "cors",
       signal: AbortSignal.timeout(15_000),
-      credentials: "omit",
+      // The app sets no cookies. Same-origin requests keep the browser default
+      // so a private hosting proxy (such as Replit's preview access check) can
+      // admit them; the cross-origin Android API never receives credentials.
+      credentials: nativeAndroid ? "omit" : "same-origin",
       referrerPolicy: "no-referrer",
     });
   } catch (error) {

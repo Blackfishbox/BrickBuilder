@@ -166,7 +166,7 @@ describe("offline LDraw packages", () => {
     expect(transientFailure).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining(PART_PACKAGES[0].url),
-      expect.objectContaining({ cache: "reload", credentials: "omit" }),
+      expect.objectContaining({ cache: "reload", credentials: "same-origin" }),
     );
     expect(await searchLocalParts()).toHaveLength(PART_PACKAGES[0].partCount);
 

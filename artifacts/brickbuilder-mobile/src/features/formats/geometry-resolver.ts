@@ -157,7 +157,7 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     try {
       let networkError: unknown;
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "omit", signal: options.signal });
+        const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "same-origin", signal: options.signal });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         snapshot = await decodeSnapshot(new Uint8Array(await response.arrayBuffer()));
       } catch (error) {

@@ -121,7 +121,7 @@ export async function installPackage(id: string, signal?: AbortSignal): Promise<
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       response = await fetch(packageUrl, {
-        credentials: "omit",
+        credentials: "same-origin",
         signal,
         ...(attempt === 1 ? { cache: "reload" as RequestCache } : {}),
       });

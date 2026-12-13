@@ -35,7 +35,7 @@ export async function loadSnapshot<T>(options: {
   // Some previews cannot fetch API binary routes, so the approved bundled
   // snapshot is the integrity-checked fallback for every transport failure.
   try {
-    const response = await fetch(options.url, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(30000) });
+    const response = await fetch(options.url, { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(30000) });
     if (!response.ok) {
       throw new Error(`Katalogdownload: HTTP ${response.status}. ${response.status === 404
         ? "Freigegebene Katalogdatei fehlt; App aktualisieren bzw. Serverpfad prüfen."

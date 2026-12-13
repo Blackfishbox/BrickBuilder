@@ -107,6 +107,9 @@ export function localizedImportFailureDetail(
   if (/keine lokale geometrie verfügbar|online geometry (?:is )?disabled|no local geometry available/i.test(detail)) {
     return t("import.issue.onlineDisabled");
   }
+  if (/Prüfsumme fehlt|Quellherkunft fehlt|checksum (?:is )?missing|provenance (?:is )?missing/i.test(detail)) {
+    return t("import.issue.unexpectedResponse");
+  }
   if (/download.?budget|file.?budget|datei.?budget|32\s*MiB|überschreitet 2 MiB/i.test(detail)) {
     return t("import.issue.downloadLimit");
   }

@@ -14,7 +14,7 @@ it("uses CORS for the preview API while keeping the request on the app origin", 
   const expected = new URL("/api/ldraw/file?path=18591.dat", window.location.href).href;
   expect(fetchMock).toHaveBeenCalledWith(expected, expect.objectContaining({
     mode: "cors",
-    credentials: "omit",
+    credentials: "same-origin",
     referrerPolicy: "no-referrer",
   }));
 });
