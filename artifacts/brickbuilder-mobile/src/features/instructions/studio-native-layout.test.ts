@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { Euler, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "../engine/instruction-camera";
-import { studioCalloutStep, studioFrameHeight, studioPdfStep, studioResizeSlots } from "./studio-native-layout";
+import { studioCalloutStep, studioCameraScale, studioFrameHeight, studioPdfStep, studioResizeSlots } from "./studio-native-layout";
 import { createEmptyDocument } from "../editor/model";
 import { parseLDraw } from "../formats/ldraw/parser";
 
@@ -57,6 +57,10 @@ it("keeps source zoom consistent across slots rather than magnifying each small 
   expect(studioFrameHeight({ cameraScale: "170" }, 50, 200)).toBeCloseTo(4.25);
   expect(studioFrameHeight({ DefaultCameraControlInfo_cameraScale: "340" }, 50, 200)).toBeCloseTo(8.5);
   expect(studioFrameHeight({}, 50, 200)).toBeUndefined();
+  expect(studioCameraScale({ cameraScale: "250" })).toBe(250);
+  expect(studioCameraScale({ cameraScale: "125" })).toBe(125);
+  expect(studioCameraScale({ cameraScale: "500" })).toBe(500);
+  expect(studioCameraScale({ cameraScale: "0" })).toBeUndefined();
 });
 
 it("removes the parent occurrence's tilt from a callout without changing its source matrices", () => {

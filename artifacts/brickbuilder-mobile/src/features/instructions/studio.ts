@@ -2,6 +2,13 @@ import { XMLParser } from "fast-xml-parser";
 import type { InstructionPlan } from "./types";
 import { instructionStepSchema } from "./types";
 import { studioNodes, validateStudioXml } from "./studio-layout";
+import { studioCameraScale, studioPdfStep } from "./studio-native-layout";
+
+function studioAttributes(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value).filter(([key]) => key.startsWith("@_"))
+    .map(([key, entry]) => [key.slice(2), String(entry)]));
+}
 
 /** Only documented-by-fixture display settings are interpreted; all source bytes stay archived. */
 export function readStudioInstructions(xml: string, plan: InstructionPlan): InstructionPlan {
@@ -23,6 +30,16 @@ export function readStudioInstructions(xml: string, plan: InstructionPlan): Inst
   if (matches) {
     const pages = parsed.Instruction.Pages?.Page;
     for (const page of Array.isArray(pages) ? pages : pages ? [pages] : []) {
+      let savedCamera: NonNullable<InstructionPlan["steps"][number]["camera"]> | undefined;
+      const hasBrickBuilderStepData =
+        typeof page.BrickBuilderTitle === "string" || typeof page.BrickBuilderNotes === "string";
+      if (typeof page.BrickBuilderCamera === "string") {
+        try {
+          savedCamera = instructionStepSchema.shape.camera.parse(JSON.parse(page.BrickBuilderCamera));
+        } catch {
+          warnings.push("Eine gespeicherte BrickBuilder-Schrittansicht ist ungültig und wurde nicht übernommen.");
+        }
+      }
       const slots = page.Slot;
       for (const slot of Array.isArray(slots) ? slots : slots ? [slots] : []) {
         const pageSteps = slot.Step;
@@ -31,20 +48,32 @@ export function readStudioInstructions(xml: string, plan: InstructionPlan): Inst
           if (!Number.isInteger(index)) continue;
           for (const step of steps.filter((step, position) => (step.sourceIndex ?? position) === index)) {
             const preview = stored.StepPreview;
-            const angle = preview?.["@_modelAngle"] ?? preview?.["@_DefaultCameraControlInfo_modelAngle"];
-            if (typeof angle === "string") {
-              const radians = angle.trim().split(/\s+/).map(Number);
-              if (radians.length === 3 && radians.every(Number.isFinite)) {
-                step.rotation = radians.map(value => value * 180 / Math.PI) as [number, number, number];
+            const attributes = studioAttributes(preview);
+            const hasSourceView = ["modelAngle", "DefaultCameraControlInfo_modelAngle", "cameraAngle",
+              "DefaultCameraControlInfo_cameraAngle"].some(key => Object.hasOwn(attributes, key));
+            const hasSourceOrbit = ["cameraAngle", "DefaultCameraControlInfo_cameraAngle"]
+              .some(key => Object.hasOwn(attributes, key));
+            if (hasSourceOrbit && !savedCamera && !hasBrickBuilderStepData) {
+              const converted = studioPdfStep({ ...step, rotation: undefined, camera: undefined }, attributes);
+              if (converted.rotation) step.studioViewRotation = converted.rotation;
+            } else if (hasSourceView) {
+              const angle = attributes.modelAngle ?? attributes.DefaultCameraControlInfo_modelAngle;
+              if (angle) {
+                const radians = angle.trim().split(/\s+/).map(Number);
+                if (radians.length === 3 && radians.every(Number.isFinite)) {
+                  step.rotation = radians.map(value => value * 180 / Math.PI) as [number, number, number];
+                }
               }
+              delete step.studioViewRotation;
             }
+            const cameraScale = !savedCamera && !hasBrickBuilderStepData
+              ? studioCameraScale(attributes)
+              : undefined;
+            delete step.studioCameraScale;
+            if (cameraScale !== undefined) step.studioCameraScale = cameraScale;
             if (typeof page.BrickBuilderTitle === "string") step.title = page.BrickBuilderTitle.slice(0, 160);
             if (typeof page.BrickBuilderNotes === "string") step.notes = page.BrickBuilderNotes.slice(0, 2000);
-            if (typeof page.BrickBuilderCamera === "string") {
-              try {
-                step.camera = instructionStepSchema.shape.camera.parse(JSON.parse(page.BrickBuilderCamera));
-              } catch { warnings.push("Eine gespeicherte BrickBuilder-Schrittansicht ist ungültig und wurde nicht übernommen."); }
-            }
+            if (savedCamera) step.camera = savedCamera;
           }
         }
       }

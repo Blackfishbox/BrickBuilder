@@ -336,6 +336,39 @@ it("persists manual preview camera changes independently for each step", () => {
   expect(preview.mock.lastCall![0].viewCamera).toEqual(saved);
 });
 
+it("uses imported Studio zoom until the user saves a custom step camera", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument();
+  source.bricks = [{ id: "b", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  source.instructions = { version: 1, edited: false, source: "studio", warnings: [], steps: [
+    { id: "studio-step", title: "Schritt 1", notes: "", partIds: ["b"], studioCameraScale: 1.8, studioViewRotation: [12, 24, 36] },
+  ] };
+  let saved = source;
+  function Harness() {
+    const [doc, setDoc] = useState(source);
+    return <InstructionsPanel document={doc} onChange={plan => setDoc(current => {
+      const updated = updateInstructions(current, plan);
+      saved = updated;
+      return updated;
+    })} onClose={() => {}} onExportPDF={async () => {}} />;
+  }
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<Harness />));
+  expect(preview.mock.lastCall![0].viewStudioCameraScale).toBe(1.8);
+  expect(preview.mock.lastCall![0].viewRotation).toEqual([12, 24, 36]);
+
+  const camera = {
+    theta: 1.1, phi: 0.9, distance: 8, target: [0, 0, 0] as [number, number, number],
+    referenceDistance: 16, referenceTarget: [0, 0, 0] as [number, number, number],
+  };
+  act(() => preview.mock.lastCall![0].onViewCameraChange(camera));
+  expect(preview.mock.lastCall![0].viewCamera).toEqual(camera);
+  expect(preview.mock.lastCall![0].viewStudioCameraScale).toBeUndefined();
+  expect(preview.mock.lastCall![0].viewRotation).not.toEqual([12, 24, 36]);
+  expect(saved.instructions?.steps[0].studioViewRotation).toBeUndefined();
+  expect(saved.instructions?.steps[0].studioCameraScale).toBe(1.8);
+});
+
 it("removes instruction edit fields while keeping touch rotation and its reset", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument();

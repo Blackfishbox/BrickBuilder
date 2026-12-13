@@ -13,6 +13,7 @@ export const instructionStepSchema = z.object({
   partIds: z.array(z.string().min(1).max(160)).max(10000),
   callouts: z.array(instructionCalloutSchema).max(100).optional(),
   rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
+  studioViewRotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
   camera: z.object({
     theta: z.number().finite(),
     phi: z.number().finite(),
@@ -21,6 +22,7 @@ export const instructionStepSchema = z.object({
     referenceDistance: z.number().positive().finite(),
     referenceTarget: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
   }).optional(),
+  studioCameraScale: z.number().positive().finite().max(100_000).optional(),
   sourceIndex: z.number().int().nonnegative().optional(),
   sourceAssembly: z.array(z.number().int().nonnegative()).max(48).optional(),
 });

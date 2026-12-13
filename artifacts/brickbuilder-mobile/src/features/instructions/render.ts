@@ -212,7 +212,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         };
         checkContext();
         renderer.setClearColor(0xffffff, style?.transparentBackground ? 0 : 1);
-        const rotation = step.rotation ?? [0, 0, 0];
+        const rotation = step.studioViewRotation ?? step.rotation ?? [0, 0, 0];
         pivot.rotation.set(...rotation.map(angle => angle * Math.PI / 180) as [number, number, number]);
         const renderSize = fitAspect ? studioRenderSize(fitAspect) : INSTRUCTION_RENDER_SIZE;
         if (output.width !== renderSize.width || output.height !== renderSize.height) {

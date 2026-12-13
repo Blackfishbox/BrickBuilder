@@ -5,6 +5,8 @@ import { effectiveInstructions, sourceInstructionPlan } from "./model";
 import { readStudioInstructions } from "./studio";
 import { writeZip } from "../formats/zip";
 import { includeIOAssemblies } from "../formats/io/assemblies";
+import { studioPdfStep } from "./studio-native-layout";
+import { importIO } from "../formats/io/import";
 
 const source = [
   "0 FILE main.ldr",
@@ -62,6 +64,57 @@ it("includes callout-only steps when validating Studio's serialized sequence", (
   const plan = readStudioInstructions(layout, document.instructions!);
   expect(plan.warnings).toEqual([]);
   expect(plan.steps.find(step => step.sourceIndex === 2)!.rotation![1]).toBeCloseTo(180 / Math.PI);
+});
+
+it("imports Studio step camera zoom and orientation without changing occurrence membership", () => {
+  const document = fixture();
+  const sourcePlan = document.instructions!;
+  const layout = `<Instruction><Pages>${[0, 1, 2, 3, 4].map(index =>
+    `<Page><Slot><Step SerializedIndex="${index}"><StepPreview cameraAngle="-0.6154797 0.7853982" modelAngle="0 0 0" cameraScale="125"/></Step></Slot></Page>`
+  ).join("")}</Pages></Instruction>`;
+  const plan = readStudioInstructions(layout, sourcePlan);
+
+  expect(plan.steps).toHaveLength(sourcePlan.steps.length);
+  expect(plan.steps.map(step => step.partIds)).toEqual(sourcePlan.steps.map(step => step.partIds));
+  expect(plan.steps.every(step => step.studioCameraScale === 125)).toBe(true);
+  const expectedView = studioPdfStep({ ...sourcePlan.steps[0], rotation: undefined, camera: undefined }, {
+    cameraAngle: "-0.6154797 0.7853982", modelAngle: "0 0 0",
+  }).rotation;
+  expect(plan.steps.map(step => step.studioViewRotation)).toEqual(plan.steps.map(() => expectedView));
+  expect(new Set(plan.steps.flatMap(step => step.partIds))).toEqual(
+    new Set(document.imported!.instances.map(part => part.id)),
+  );
+});
+
+it("carries Studio camera and exact part assignments through an IO archive import", async () => {
+  const model = [
+    "0 FILE model.ldr",
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat", "0 STEP",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3002.dat", "0 STEP",
+  ].join("\n");
+  const preview = `<StepPreview cameraAngle="-0.6154797 0.7853982" modelAngle="0 0 0" cameraScale="125"/>`;
+  const instructions = `<Instruction><Pages><Page><Slot><Step SerializedIndex="0">${preview}</Step></Slot></Page>` +
+    `<Page><Slot><Step SerializedIndex="1">${preview}</Step></Slot></Page></Pages></Instruction>`;
+  const geometry = "3 16 0 0 0 20 0 0 20 0 20 0 0 20";
+  const document = await importIO(writeZip({
+    "model.ldr": new TextEncoder().encode(model),
+    "model.ins": new TextEncoder().encode(instructions),
+    "CustomParts/3001.dat": new TextEncoder().encode(geometry),
+    "CustomParts/3002.dat": new TextEncoder().encode(geometry),
+  }), "synthetic-studio-instructions.io", { online: false });
+
+  expect(document.instructions?.source).toBe("studio");
+  expect(document.instructions?.steps).toHaveLength(2);
+  expect(document.instructions?.steps.map(step => step.partIds)).toEqual([
+    [document.imported!.instances[0].id],
+    [document.imported!.instances[1].id],
+  ]);
+  expect(document.instructions?.steps.map(step => step.studioCameraScale)).toEqual([125, 125]);
+  expect(document.instructions?.steps[0].studioViewRotation).toEqual(
+    studioPdfStep({ id: "expected", title: "", notes: "", partIds: [] }, {
+      cameraAngle: "-0.6154797 0.7853982", modelAngle: "0 0 0",
+    }).rotation,
+  );
 });
 
 it("repairs untouched saved Studio plans while retaining original layout edits", () => {

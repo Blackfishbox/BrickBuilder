@@ -318,6 +318,7 @@ describe("local construction instructions", () => {
     const restored = readStudioInstructions(writeStudioInstructions(plan), { ...plan, steps: plan.steps.map(step => ({ ...step, rotation: undefined, title: "" })) });
     expect(restored.source).toBe("studio");
     expect(restored.steps[0].rotation![1]).toBeCloseTo(90);
+    expect(restored.steps[0].studioCameraScale).toBeUndefined();
     expect(restored.steps[0].title).toBe(plan.steps[0].title);
     expect(() => readStudioInstructions('<!DOCTYPE Instruction><Instruction/>', plan)).toThrow();
     expect(() => readStudioInstructions("<Bad/>", plan)).toThrow();

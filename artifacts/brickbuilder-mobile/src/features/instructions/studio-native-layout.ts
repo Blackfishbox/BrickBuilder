@@ -72,6 +72,13 @@ export function studioFrameHeight(preview: Attributes | undefined, slotHeight: n
     ? 2 * scale / 20 * slotHeight / pageHeight : undefined;
 }
 
+/** Read Studio's orthographic half-height in LDU. */
+export function studioCameraScale(preview: Attributes): number | undefined {
+  const scale = Number(preview.cameraScale ?? preview.DefaultCameraControlInfo_cameraScale);
+  if (!Number.isFinite(scale) || scale <= 0 || scale > 100_000) return undefined;
+  return scale;
+}
+
 /** Callouts show a submodel in its own frame, not tilted in its parent assembly. */
 export function studioCalloutStep(document: BuilderDocument, step: InstructionStep, ids: string[], occurrence?: readonly number[]): InstructionStep {
   const model = document.imported;
