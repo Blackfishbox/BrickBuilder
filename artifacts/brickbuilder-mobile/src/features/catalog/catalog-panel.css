@@ -1,0 +1,47 @@
+.catalog-panel > summary {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.catalog-panel > summary span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.catalog-panel-content {
+  min-width: 0;
+  padding: 0 10px 10px;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.catalog-panel-content p {
+  margin: 8px 0;
+}
+
+.catalog-panel-content :is(label, ul, li, a, details, pre) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.catalog-panel-content input,
+.catalog-panel-content select {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.catalog-panel-content input {
+  display: block;
+}
+
+.catalog-panel-content ul {
+  padding-inline-start: 18px;
+}
+
+.catalog-panel-content pre {
+  white-space: pre-wrap;
+}

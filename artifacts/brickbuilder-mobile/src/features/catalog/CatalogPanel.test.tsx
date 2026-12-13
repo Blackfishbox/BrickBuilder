@@ -61,6 +61,8 @@ it("shows one localized error and an actionable retry above the collapsed catalo
   await renderPanel();
   const retryPanel = container.querySelector('[data-testid="catalog-retry-panel"]');
   const details = container.querySelector('[data-testid="catalog-panel"]');
+  expect(details?.querySelector("summary span")?.textContent).toBe("catalog.full · catalog.notLoaded");
+  expect(details?.querySelector(".catalog-panel-content")).not.toBeNull();
   expect(retryPanel?.textContent).toBe(
     "The full mapping catalog is unavailable. Verified mappings remain usable.Retry loading catalog",
   );

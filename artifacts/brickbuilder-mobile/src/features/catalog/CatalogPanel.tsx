@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { catalogManifest, ensureCatalog, searchFullCatalog, useCatalog, type CatalogSearchResult } from "./client";
 import { useI18n } from "@/i18n/I18nProvider";
+import "./catalog-panel.css";
 
 export default function CatalogPanel() {
   const catalog = useCatalog();
@@ -28,8 +29,9 @@ export default function CatalogPanel() {
         <button type="button" className="catalog-retry-button"
           onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button>
       </div>}
-      <details className="fmt-details" onToggle={event => setOpen(event.currentTarget.open)} data-testid="catalog-panel">
-        <summary style={{ minHeight: 44 }}>{t("catalog.full")} · {catalog.status === "ready" ? t("catalog.offline") : catalog.status === "loading" ? t("catalog.checking") : t("catalog.notLoaded")}</summary>
+      <details className="fmt-details catalog-panel" onToggle={event => setOpen(event.currentTarget.open)} data-testid="catalog-panel">
+        <summary><span>{t("catalog.full")} · {catalog.status === "ready" ? t("catalog.offline") : catalog.status === "loading" ? t("catalog.checking") : t("catalog.notLoaded")}</span></summary>
+        <div className="catalog-panel-content">
         <p>{t("catalog.version", { version: catalogManifest.version, size: Math.round(catalogManifest.bytes / 1024) })}</p>
         <p>{t("catalog.disclaimer")}</p>
         {catalog.status !== "ready" && catalog.status !== "error" && <button type="button" className="plib-btn"
@@ -53,6 +55,7 @@ export default function CatalogPanel() {
         <p><a href="https://rebrickable.com/downloads/" target="_blank" rel="noreferrer">{t("catalog.sourceFiles")}</a> · <a href={catalogManifest.termsUrl} target="_blank" rel="noreferrer">{t("color.terms")}</a></p>
         <details><summary>{t("catalog.provenance")}</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10 }}>{JSON.stringify(catalogManifest, null, 2)}</pre></details>
         <p>{catalogManifest.attribution}</p>
+        </div>
       </details>
     </>
   );
