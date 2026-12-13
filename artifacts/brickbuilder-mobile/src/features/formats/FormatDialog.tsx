@@ -191,7 +191,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     setError('');
     setBusy(true);
     try {
-      const doc = await importModelFile(file, { signal: operation.signal, retry: true,
+      const doc = await importModelFile(file, { signal: operation.signal, retry: true, online: true,
         onProgress: value => { if (id === token.current) setProgress(value); } });
       if (id === token.current) {
         setPreview(doc);
