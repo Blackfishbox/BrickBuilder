@@ -39,6 +39,17 @@ vi.mock("./auto-generate", async importOriginal => {
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
 
+function documentWithInstructionSteps(count: number): BuilderDocument {
+  const source = createEmptyDocument("Step navigation");
+  source.instructions = {
+    version: 1, edited: true, source: "manual", warnings: [],
+    steps: Array.from({ length: count }, (_, index) => ({
+      id: `step-${index + 1}`, title: `Step ${index + 1}`, notes: "", partIds: [],
+    })),
+  };
+  return source;
+}
+
 it("uses Android back to close instruction help before leaving the instruction view", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument("Synthetic back navigation");
@@ -335,6 +346,40 @@ it("persists manual preview camera changes independently for each step", () => {
   expect(preview.mock.lastCall![0].viewCamera).toBeUndefined();
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-prev"]')!.click());
   expect(preview.mock.lastCall![0].viewCamera).toEqual(saved);
+});
+
+it("keeps the step navigation below the canvas and adds first/last shortcuts past ten steps", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = documentWithInstructionSteps(11);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
+
+  const previewSection = host.querySelector(".ins-preview");
+  const stepper = host.querySelector<HTMLElement>('[data-testid="navigation-instructions-steps"]');
+  expect(stepper?.parentElement).toBe(previewSection);
+  expect(stepper?.previousElementSibling).toBe(host.querySelector(".ins-model"));
+  expect(stepper?.closest(".ins-model")).toBeNull();
+  const firstStep = host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-first-step"]');
+  const lastStep = host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-last-step"]');
+  expect(firstStep).not.toBeNull();
+  expect(lastStep).not.toBeNull();
+  expect(firstStep?.textContent).toBe("");
+  expect(lastStep?.textContent).toBe("");
+
+  act(() => lastStep!.click());
+  expect(host.querySelector<HTMLInputElement>('[data-testid="input-instructions-step-number"]')?.value).toBe("11");
+  act(() => firstStep!.click());
+  expect(host.querySelector<HTMLInputElement>('[data-testid="input-instructions-step-number"]')?.value).toBe("1");
+});
+
+it("hides first/last page shortcuts for ten or fewer steps", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = documentWithInstructionSteps(10);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
+
+  expect(host.querySelector('[data-testid="button-instructions-first-step"]')).toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-last-step"]')).toBeNull();
 });
 
 it("uses imported Studio zoom until the user saves a custom step camera", () => {

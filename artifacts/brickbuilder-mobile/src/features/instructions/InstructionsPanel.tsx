@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
-import { ChevronLeft, ChevronRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
 import { DialogCloseButton } from "@/components/ui/dialog";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
@@ -467,8 +467,15 @@ export default function InstructionsPanel({
               onMove={noop}
             />
           )}
-          <div className="ins-stepper">
-            <button className="ins-icon" onClick={() => go(current - 1)} disabled={current === 0} aria-label={t("instruction.previous")} data-testid="button-instructions-prev"><ChevronLeft size={20} /></button>
+          </div>
+          <nav className="ins-stepper" aria-label={t("instruction.steps")} data-testid="navigation-instructions-steps">
+            {plan.steps.length > 10 && (
+              <button className="ins-icon" onClick={() => go(0)} disabled={current === 0}
+                aria-label={t("instruction.firstStep")} title={t("instruction.firstStep")}
+                data-testid="button-instructions-first-step"><ChevronsLeft size={19} /></button>
+            )}
+            <button className="ins-icon" onClick={() => go(current - 1)} disabled={current === 0}
+              aria-label={t("instruction.previous")} data-testid="button-instructions-prev"><ChevronLeft size={20} /></button>
             <label className="ins-jump">
               <span className="sr-only">{t("instruction.stepNumberField")}</span>
               <input type="number" inputMode="numeric" min={1} max={plan.steps.length} value={current + 1}
@@ -476,9 +483,14 @@ export default function InstructionsPanel({
                 data-testid="input-instructions-step-number" />
               <span>/ {plan.steps.length}</span>
             </label>
-            <button className="ins-icon" onClick={() => go(current + 1)} disabled={current === plan.steps.length - 1} aria-label={t("instruction.next")} data-testid="button-instructions-next"><ChevronRight size={20} /></button>
-          </div>
-          </div>
+            <button className="ins-icon" onClick={() => go(current + 1)} disabled={current === plan.steps.length - 1}
+              aria-label={t("instruction.next")} data-testid="button-instructions-next"><ChevronRight size={20} /></button>
+            {plan.steps.length > 10 && (
+              <button className="ins-icon" onClick={() => go(plan.steps.length - 1)} disabled={current === plan.steps.length - 1}
+                aria-label={t("instruction.lastStep")} title={t("instruction.lastStep")}
+                data-testid="button-instructions-last-step"><ChevronsRight size={19} /></button>
+            )}
+          </nav>
         </section>
 
         <section className="ins-side">

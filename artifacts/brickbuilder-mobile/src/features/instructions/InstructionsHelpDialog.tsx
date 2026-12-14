@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, EyeDashed, FileDown, ListOrdered, Plus, ScanSquare, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Plus, ScanSquare, Trash2 } from "lucide-react";
 import { AppLogo } from "@/features/engine/control-symbols";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -33,7 +33,7 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
               <ul className="gesture-guide-buttons">
                 {action(null, "instruction.help.dragTitle", "instruction.help.drag")}
                 {action(null, "instruction.resetRotation", "instruction.help.resetRotation")}
-                {action(<span className="instruction-guide-arrow-pair"><ChevronLeft size={16} /><ChevronRight size={16} /></span>,
+                {action(<span className="instruction-guide-arrow-pair"><ChevronsLeft size={16} /><ChevronsRight size={16} /></span>,
                   "instruction.help.navigateTitle", "instruction.help.navigate")}
               </ul>
             </section>
