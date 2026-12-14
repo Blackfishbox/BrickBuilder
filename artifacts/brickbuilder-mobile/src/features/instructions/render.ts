@@ -227,8 +227,12 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         camera.left = -radius * 1.12 * aspect; camera.right = -camera.left;
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
+        const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
+        const mirrorStudioView = useStudioPreviewCamera && !!step.studioViewRotation;
+        camera.scale.x = mirrorStudioView ? -1 : 1;
+        camera.updateMatrixWorld(true);
         pivot.position.set(0, 0, 0);
-        if (style?.useStudioPreviewCamera && !step.camera) {
+        if (useStudioPreviewCamera) {
           const scale = step.studioCameraScale;
           if (scale) {
             const halfHeight = scale / 20;

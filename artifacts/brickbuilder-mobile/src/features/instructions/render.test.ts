@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { Box3, BufferGeometry, Color, InstancedMesh, LineSegments, LineBasicMaterial, Matrix4, Mesh, ShaderMaterial, Vector3, type Camera, type Scene } from "three";
+import { Box3, BufferGeometry, Color, Group, InstancedMesh, LineSegments, LineBasicMaterial, Matrix4, Mesh, OrthographicCamera, ShaderMaterial, Vector3, type Camera, type Scene } from "three";
 import { createEmptyDocument, type BuilderDocument } from "../editor/model";
 import { createLocalBrickGeometry } from "../engine/local-brick-geometry";
 import { brickTransformMatrix } from "../editor/brick-transform";
@@ -97,6 +97,37 @@ it("matches tilted and stacked local geometry and projected triangles in both PD
     }
     expect(JSON.stringify(document)).toBe(before);
   } finally { webgl.dispose(); software.dispose(); }
+});
+
+it("mirrors native Studio views for the preview-matched renderer only", async () => {
+  const context = { globalCompositeOperation: "", drawImage() {} };
+  vi.stubGlobal("document", { createElement: () => ({
+    width: 0, height: 0, getContext: () => context, toDataURL: () => "data:image/png;base64,test",
+  }) });
+  const document = createEmptyDocument();
+  document.bricks = [{ id: "native", type: "brick-2x4", color: "#000000", x: 0, y: 0, z: 0, rotation: 0 }];
+  const renderer = await createInstructionRenderer(document);
+  const step = {
+    id: "native-step", title: "", notes: "", partIds: ["native"],
+    studioViewRotation: [12, 24, 36] as [number, number, number],
+    studioCameraScale: 125,
+    studioCameraTarget: [2, -1, 3] as [number, number, number],
+  };
+  try {
+    renderer.image(new Set(step.partIds), step, undefined, undefined, [], undefined, { useStudioPreviewCamera: true });
+    const [scene, camera] = frames.mock.lastCall! as [Scene, Camera];
+    expect(camera.scale.x).toBe(-1);
+    expect((camera as OrthographicCamera).top).toBeCloseTo(6.25);
+    const pivot = scene.children.find(child => child instanceof Group) as Group;
+    expect(pivot.rotation.x).toBeCloseTo(12 * Math.PI / 180);
+    expect(pivot.rotation.y).toBeCloseTo(24 * Math.PI / 180);
+    expect(pivot.rotation.z).toBeCloseTo(36 * Math.PI / 180);
+
+    renderer.image(new Set(step.partIds), step);
+    expect((frames.mock.lastCall![1] as Camera).scale.x).toBe(1);
+  } finally {
+    renderer.dispose();
+  }
 });
 
 it("brightens only dark faces in the Studio software-rendering fallback", async () => {

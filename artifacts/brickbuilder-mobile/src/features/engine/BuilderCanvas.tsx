@@ -116,6 +116,8 @@ interface BuilderCanvasProps {
   edgeMode?: EdgeMode;
   /** Presentation only: never changes project part transforms. */
   viewRotation?: readonly [number, number, number];
+  /** Mirrors native Studio instruction views to match their Studio PDF pages. */
+  mirrorInstructionView?: boolean;
   /** Suppresses model-load audio and autoplay prompts in presentation-only canvases. */
   muteModelLoadSound?: boolean;
   /** Keeps imported models stationary in presentation-only canvases. */
@@ -591,6 +593,7 @@ export function BuilderCanvas({
   muteModelLoadSound = false,
   suppressModelLoadAnimation = false,
   viewRotation,
+  mirrorInstructionView = false,
   viewCamera,
   viewStudioCameraScale,
   viewStudioCameraTarget,
@@ -854,6 +857,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
+    mirrorInstructionView,
     viewCamera, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
@@ -1019,6 +1023,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
+    mirrorInstructionView,
     viewCamera, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
@@ -1350,9 +1355,12 @@ export function BuilderCanvas({
         // Rebuild from the untouched touch-camera state each time: step changes
         // must not accumulate rotations or rebuild thousands of model meshes.
         const state = cameraStateRef.current;
+        camera.scale.x = 1;
         makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
         updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
         applyInstructionCameraRotation(camera, state.target, propsRef.current.viewRotation);
+        camera.scale.x = propsRef.current.mirrorInstructionView ? -1 : 1;
+        camera.updateMatrixWorld(true);
         const activeRenderer = rendererRef.current;
         if (!activeRenderer || activeRenderer === failedRenderer) return;
         if (activeRenderer instanceof WebGLRenderer) {
@@ -1669,7 +1677,7 @@ export function BuilderCanvas({
 
   useEffect(() => {
     invalidatorRef.current?.();
-  }, [viewRotation?.[0], viewRotation?.[1], viewRotation?.[2]]);
+  }, [viewRotation?.[0], viewRotation?.[1], viewRotation?.[2], mirrorInstructionView]);
 
   useEffect(() => {
     invalidatorRef.current?.();

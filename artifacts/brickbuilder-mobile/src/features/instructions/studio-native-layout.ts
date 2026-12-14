@@ -59,8 +59,9 @@ export function studioPdfStep(step: InstructionStep, preview?: Attributes): Inst
   const angles = new Euler().setFromQuaternion(orientation, "XYZ");
   return {
     ...step,
-    // Studio and our LDraw renderer use opposite handedness. The PDF mirrors
-    // the resulting diagram horizontally; this is its corresponding observer.
+    // Studio and our LDraw renderer use opposite handedness. Studio PDF pages
+    // mirror the rendered diagram horizontally; preview-matched paths must do
+    // the same after applying this observer rotation.
     rotation: [angles.x, angles.y, angles.z].map(angle => angle * 180 / Math.PI) as [number, number, number],
   };
 }

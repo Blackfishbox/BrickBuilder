@@ -143,6 +143,8 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
+        camera.scale.x = useStudioPreviewCamera && !!step.studioViewRotation ? -1 : 1;
+        camera.updateMatrixWorld(true);
         const previewRotation = useStudioPreviewCamera
           ? step.studioViewRotation ?? step.rotation ?? [0, 0, 0]
           : step.rotation ?? [0, 0, 0];
