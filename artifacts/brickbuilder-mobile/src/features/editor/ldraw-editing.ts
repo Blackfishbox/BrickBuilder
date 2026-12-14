@@ -11,10 +11,11 @@ import { importLDraw } from "../formats/ldraw/import";
 import { referenceLine } from "../formats/ldraw/parser";
 import { compilePart, worldMatrix } from "../engine/ldraw-geometry";
 import { localPartBounds, stackingBounds } from "../engine/stacking";
+import { groundedTransform } from "./positioning";
 import type { InventoryChoice } from "../inventory/types";
 import { allocatedCounts, MAX_INVENTORY_SPREAD_UNITS, type InventorySpreadRequest, requireAvailable } from "../inventory/accounting";
 import { getImportPartFailures } from "../formats/import-failures";
-import { brickBounds, brickTransformMatrix } from "./brick-transform";
+import { brickBounds, brickTransformMatrix, clampBrickToGround } from "./brick-transform";
 
 export interface PreparedPart {
   part: LibraryPart;
@@ -248,6 +249,54 @@ export function tiltImported(document: BuilderDocument, id: string, tiltX: numbe
       tiltBaseMatrix, matrix,
     };
   });
+}
+
+/** Apply a relative tilt adjustment to selected local and imported parts. */
+export function setSelectionTilt(
+  document: BuilderDocument,
+  primaryId: string,
+  axis: "x" | "z",
+  angle: number,
+  ids: Iterable<string>,
+  importedFloor = 0,
+): BuilderDocument {
+  if (!Number.isFinite(angle) || !Number.isFinite(importedFloor)) return document;
+  const normalized = normalizeTiltAngle(angle);
+  const primary = document.imported?.instances.find(instance => instance.id === primaryId)
+    ?? document.bricks.find(brick => brick.id === primaryId);
+  if (!primary) return document;
+  const delta = normalized - (axis === "x" ? primary.tiltX ?? 0 : primary.tiltZ ?? 0);
+  if (Math.abs(delta) < 1e-9) return document;
+  let next = document;
+  for (const id of new Set(ids)) {
+    const imported = next.imported?.instances.find(instance => instance.id === id);
+    if (imported && next.imported) {
+      const tiltX = axis === "x" ? normalizeTiltAngle((imported.tiltX ?? 0) + delta) : imported.tiltX ?? 0;
+      const tiltZ = axis === "z" ? normalizeTiltAngle((imported.tiltZ ?? 0) + delta) : imported.tiltZ ?? 0;
+      if (tiltX === (imported.tiltX ?? 0) && tiltZ === (imported.tiltZ ?? 0)) continue;
+      const tilted = tiltImported(next, id, tiltX, tiltZ);
+      const changed = tilted.imported!.instances.find(instance => instance.id === id)!;
+      try {
+        const grounded = groundedTransform(tilted.imported!, id,
+          { x: changed.matrix[3] / 20, y: -changed.matrix[7] / 20, z: changed.matrix[11] / 20 },
+          importedFloor, changed.matrix);
+        next = moveImported(tilted, id,
+          { x: grounded[3] / 20, y: -grounded[7] / 20, z: grounded[11] / 20 }, false, grounded);
+      } catch {
+        next = tilted;
+      }
+      continue;
+    }
+    const brick = next.bricks.find(value => value.id === id);
+    if (!brick) continue;
+    const tiltX = axis === "x" ? normalizeTiltAngle((brick.tiltX ?? 0) + delta) : brick.tiltX ?? 0;
+    const tiltZ = axis === "z" ? normalizeTiltAngle((brick.tiltZ ?? 0) + delta) : brick.tiltZ ?? 0;
+    if (tiltX === (brick.tiltX ?? 0) && tiltZ === (brick.tiltZ ?? 0)) continue;
+    const changed = clampBrickToGround({ ...brick, tiltX: tiltX || undefined, tiltZ: tiltZ || undefined });
+    next = { ...next, updatedAt: new Date().toISOString(),
+      bricks: next.bricks.map(value => value.id === id ? changed : value) };
+  }
+  return next;
 }
 export function setImportedRotation(
   document: BuilderDocument, id: string, rotationY: number,

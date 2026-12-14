@@ -486,7 +486,7 @@ it("offers accessible preset buttons for every common X and Z tilt angle", () =>
   ]);
 });
 
-it("brackets Y-rotation pointer gestures so the editor can save them as one history step", () => {
+it("brackets pointer gestures on every rotation-menu axis as one history step", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const onRotateStart = vi.fn(), onRotateEnd = vi.fn();
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
@@ -500,8 +500,8 @@ it("brackets Y-rotation pointer gestures so the editor can save them as one hist
     dispatchTouchPointer(xSlider, "pointerdown");
     dispatchTouchPointer(xSlider, "pointerup");
   });
-  expect(onRotateStart).toHaveBeenCalledTimes(1);
-  expect(onRotateEnd).toHaveBeenCalledTimes(1);
+  expect(onRotateStart.mock.calls.map(([axis]) => axis)).toEqual(["y", "x"]);
+  expect(onRotateEnd.mock.calls.map(([axis]) => axis)).toEqual(["y", "x"]);
 });
 
 it("resets the double-tapped rotation or tilt slider without affecting the others", () => {

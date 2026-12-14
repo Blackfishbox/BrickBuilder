@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import "./tilt-controls.css";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { RotationAnchor } from "@/features/connections/rotation-anchors";
@@ -43,8 +43,8 @@ export default function TiltControls({
 }: {
   rotationY?: number;
   onRotate?(angle: number): void;
-  onRotateStart?(): void;
-  onRotateEnd?(): void;
+  onRotateStart?(axis?: SliderAxis): void;
+  onRotateEnd?(axis?: SliderAxis): void;
   tiltX: number;
   tiltZ: number;
   onTilt(axis: "x" | "z", angle: number): void;
@@ -61,8 +61,29 @@ export default function TiltControls({
   const gesture = useRef<TouchGesture | null>(null);
   const lastTap = useRef<SliderTap | null>(null);
   const lastReset = useRef<{ axis: SliderAxis; at: number } | null>(null);
+  const activeEditAxis = useRef<SliderAxis | null>(null);
+  const keyboardEditAxis = useRef<SliderAxis | null>(null);
+  const [draftAngle, setDraftAngle] = useState<{ axis: SliderAxis; value: number } | null>(null);
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = open ?? internalOpen;
+  const shownRotationY = draftAngle?.axis === "y" ? draftAngle.value : rotationY;
+  const shownTiltX = draftAngle?.axis === "x" ? draftAngle.value : tiltX;
+  const shownTiltZ = draftAngle?.axis === "z" ? draftAngle.value : tiltZ;
+
+  const beginEdit = (axis: SliderAxis) => {
+    if (activeEditAxis.current) return;
+    activeEditAxis.current = axis;
+    const value = axis === "y" ? rotationY : axis === "x" ? tiltX : tiltZ;
+    setDraftAngle({ axis, value });
+    onRotateStart?.(axis);
+  };
+
+  const finishEdit = (axis: SliderAxis) => {
+    if (activeEditAxis.current !== axis) return;
+    activeEditAxis.current = null;
+    onRotateEnd?.(axis);
+    setDraftAngle(current => current?.axis === axis ? null : current);
+  };
 
   const setMenuOpen = (next: boolean) => {
     if (open === undefined) setInternalOpen(next);
@@ -71,8 +92,10 @@ export default function TiltControls({
 
   const reset = (axis: SliderAxis) => {
     lastReset.current = { axis, at: performance.now() };
+    beginEdit(axis);
     if (axis === "y") onRotate?.(0);
     else onTilt(axis, 0);
+    finishEdit(axis);
   };
 
   const beginTouch = (axis: SliderAxis, event: ReactPointerEvent<HTMLInputElement>) => {
@@ -118,33 +141,65 @@ export default function TiltControls({
 
   const adjustRotation = (raw: string) => {
     const angle = Number(raw);
-    if (Number.isFinite(angle)) onRotate?.(Math.max(0, Math.min(360, snapRotationDetent(angle))));
+    if (Number.isFinite(angle)) {
+      const next = Math.max(0, Math.min(360, snapRotationDetent(angle)));
+      if (activeEditAxis.current === "y") setDraftAngle({ axis: "y", value: next });
+      onRotate?.(next);
+    }
   };
 
   const setRotationDetent = (angle: typeof ROTATION_DETENTS[number]) => {
-    onRotateStart?.();
+    beginEdit("y");
+    setDraftAngle({ axis: "y", value: angle });
     onRotate?.(angle);
-    onRotateEnd?.();
+    finishEdit("y");
   };
 
   const adjustTilt = (axis: "x" | "z", raw: string) => {
     const angle = Number(raw);
-    if (Number.isFinite(angle)) onTilt(axis, Math.max(-180, Math.min(179, Math.round(angle))));
+    if (Number.isFinite(angle)) {
+      const next = Math.max(-180, Math.min(179, Math.round(angle)));
+      if (activeEditAxis.current === axis) setDraftAngle({ axis, value: next });
+      onTilt(axis, next);
+    }
+  };
+
+  const setTiltDetent = (axis: "x" | "z", angle: typeof TILT_DETENTS[number]) => {
+    beginEdit(axis);
+    setDraftAngle({ axis, value: angle });
+    onTilt(axis, angle);
+    finishEdit(axis);
   };
 
   const sliderEvents = (axis: SliderAxis) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLInputElement>) => {
       beginTouch(axis, event);
-      if (axis === "y") onRotateStart?.();
+      beginEdit(axis);
     },
     onPointerMove: (event: ReactPointerEvent<HTMLInputElement>) => moveTouch(axis, event),
     onPointerUp: (event: ReactPointerEvent<HTMLInputElement>) => {
       endTouch(axis, event);
-      if (axis === "y") onRotateEnd?.();
+      finishEdit(axis);
     },
     onPointerCancel: () => {
       endTouchSequence();
-      if (axis === "y") onRotateEnd?.();
+      finishEdit(axis);
+    },
+    onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) return;
+      if (keyboardEditAxis.current === axis) return;
+      keyboardEditAxis.current = axis;
+      beginEdit(axis);
+    },
+    onKeyUp: () => {
+      if (keyboardEditAxis.current !== axis) return;
+      keyboardEditAxis.current = null;
+      finishEdit(axis);
+    },
+    onBlur: () => {
+      if (keyboardEditAxis.current !== axis) return;
+      keyboardEditAxis.current = null;
+      finishEdit(axis);
     },
     onDoubleClick: (event: ReactMouseEvent<HTMLInputElement>) => doubleClick(axis, event),
     title: t("tilt.reset"),
@@ -187,24 +242,24 @@ export default function TiltControls({
             max="360"
             step="1"
             aria-label={t("tilt.rotation")}
-            aria-valuetext={t("tilt.degrees", { degrees: Math.round(rotationY) })}
+            aria-valuetext={t("tilt.degrees", { degrees: Math.round(shownRotationY) })}
             data-testid="slider-rotation-y"
-            value={Math.max(0, Math.min(360, Math.round(rotationY)))}
+            value={Math.max(0, Math.min(360, Math.round(shownRotationY)))}
             onChange={event => adjustRotation(event.currentTarget.value)}
             {...sliderEvents("y")}
           />
-          <output htmlFor={`${controlId}-slider-y`} data-testid="value-rotation-y">{Math.round(rotationY)}°</output>
+          <output htmlFor={`${controlId}-slider-y`} data-testid="value-rotation-y">{Math.round(shownRotationY)}°</output>
           <div className="tilt-rotation-detents" aria-label={t("tilt.rotationPresets")}>
             {ROTATION_DETENTS.map(angle => (
               <button key={angle} type="button" aria-label={t("tilt.setRotation", { degrees: angle })}
-                aria-pressed={Math.round(rotationY) === angle}
+                aria-pressed={Math.round(shownRotationY) === angle}
                 data-testid={`button-rotation-detent-${angle}`}
                 onClick={() => setRotationDetent(angle)}>{angle}°</button>
             ))}
           </div>
         </div>
         {(["x", "z"] as const).map(axis => {
-          const angle = axis === "x" ? tiltX : tiltZ;
+          const angle = axis === "x" ? shownTiltX : shownTiltZ;
           const axisLabel = t(axis === "x" ? "tilt.x" : "tilt.z");
           return (
             <div className="tilt-axis-control" key={axis}>
@@ -230,7 +285,7 @@ export default function TiltControls({
                     aria-label={t("tilt.setTilt", { axis: axisLabel, degrees: detent })}
                     aria-pressed={Math.round(angle) === detent}
                     data-testid={`button-tilt-detent-${axis}-${detent}`}
-                    onClick={() => onTilt(axis, detent)}>{detent}°</button>
+                    onClick={() => setTiltDetent(axis, detent)}>{detent}°</button>
                 ))}
               </div>
             </div>

@@ -85,7 +85,7 @@ export class SelectionRotationGizmo {
       button.dataset.sign = String(sign);
       button.dataset.testid = `rotation-handle-${axis}-${sign > 0 ? "positive" : "negative"}`;
       button.tabIndex = 0;
-      button.innerHTML = '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 13a11 11 0 1 1 1.3 10.7"/><path d="m5 20 4.3 3.7 3.4-4.5"/></svg><span class="selection-rotation-axis" aria-hidden="true"></span>';
+      button.innerHTML = '<svg viewBox="0 0 36 36" aria-hidden="true"><path class="rotation-arrow-outline" d="M8 13a11 11 0 1 1 1.3 10.7"/><path class="rotation-arrow-outline" d="m5 20 4.3 3.7 3.4-4.5"/><path class="rotation-arrow" d="M8 13a11 11 0 1 1 1.3 10.7"/><path class="rotation-arrow" d="m5 20 4.3 3.7 3.4-4.5"/></svg><span class="selection-rotation-axis" aria-hidden="true"></span>';
       button.querySelector(".selection-rotation-axis")!.textContent = axis.toUpperCase();
       button.addEventListener("pointerdown", event => this.startDrag(key, event));
       button.addEventListener("pointermove", event => this.moveDrag(event));

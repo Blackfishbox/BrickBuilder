@@ -166,11 +166,18 @@ interface BuilderCanvasProps {
   onStartSelectionRotation?: () => void;
   onChangeSelectionRotation?: (axis: RotationAxis, deltaDegrees: number, pivot: [number, number, number], importedOffset: number) => void;
   onEndSelectionRotation?: () => void;
+  rotationPreviewControllerRef?: MutableRefObject<RotationPreviewController | null>;
   onViewPartTap?: (id: string) => void;
   onOpenRotationControls?: (id: string) => void;
   onMove: (id: string, position: Position3, transform?: Affine) => void;
   onMoveGroup?: (ids: readonly string[], delta: Position3) => void;
 }
+
+export type RotationPreviewController = {
+  begin(ids: readonly string[]): void;
+  previewMembers(bricks: readonly Brick[], imported?: ImportedModel): void;
+  end(): void;
+};
 
 type LocalPreviewSlot = { draw: InstancedMesh | Mesh; index: number };
 type SelectionRotationPreview = {
@@ -679,6 +686,7 @@ export function BuilderCanvas({
   onStartSelectionRotation,
   onChangeSelectionRotation,
   onEndSelectionRotation,
+  rotationPreviewControllerRef,
   onViewPartTap,
   onOpenRotationControls,
   onMove,
@@ -1136,10 +1144,10 @@ export function BuilderCanvas({
     onChangeSelectionRotation,
     onEndSelectionRotation,
   };
-  const beginSelectionRotationPreview = () => {
+  const beginSelectionRotationPreview = (idsOverride?: readonly string[]) => {
     const current = propsRef.current;
     const selectedIds = [...new Set(current.selectedIds?.length
-      ? current.selectedIds
+      ? idsOverride ?? current.selectedIds
       : current.selectedId ? [current.selectedId] : [])];
     const selected = new Set(selectedIds);
     const imported = current.imported
@@ -1156,19 +1164,17 @@ export function BuilderCanvas({
       lastDeltaDegrees: 0,
     };
   };
-  const previewSelectionRotation = (
-    axis: RotationAxis,
-    deltaDegrees: number,
-    pivot: [number, number, number],
-    importedOffset: number,
-  ) => {
+  const applySelectionPreviewMembers = (bricks: readonly Brick[], imported?: ImportedModel) => {
     const preview = rotationPreviewRef.current;
-    if (!preview || Math.abs(deltaDegrees) < 1e-6) return;
-    preview.lastDeltaDegrees = deltaDegrees;
-    const rotated = rotateSelectionMembersAroundAxis(
-      preview.bricks, preview.imported, preview.selectedIds, axis, deltaDegrees, pivot, importedOffset,
-    );
-    for (const brick of rotated.bricks) {
+    if (!preview) return;
+    const unchangedBricks = bricks.length === preview.bricks.length &&
+      bricks.every((brick, index) => brick === preview.bricks[index]);
+    const previousInstances = preview.imported?.instances ?? [];
+    const nextInstances = imported?.instances ?? [];
+    const unchangedImported = nextInstances.length === previousInstances.length &&
+      nextInstances.every((instance, index) => instance === previousInstances[index]);
+    preview.lastDeltaDegrees = unchangedBricks && unchangedImported ? 0 : 1;
+    for (const brick of bricks) {
       const slots = preview.localSlots.get(brick.id);
       if (!slots) continue;
       const matrix = brickTransformMatrix(brick);
@@ -1183,11 +1189,25 @@ export function BuilderCanvas({
     const root = importedRootRef.current;
     const index = root ? instanceIndex(root) : undefined;
     const software = softwareSceneRef.current;
-    for (const instance of rotated.imported?.instances ?? []) {
+    for (const instance of imported?.instances ?? []) {
       if (index) index.preview(instance.id, instance.matrix);
       else if (software) previewSoftware(software, instance.id, instance.matrix);
     }
     invalidatorRef.current?.();
+  };
+  const previewSelectionRotation = (
+    axis: RotationAxis,
+    deltaDegrees: number,
+    pivot: [number, number, number],
+    importedOffset: number,
+  ) => {
+    const preview = rotationPreviewRef.current;
+    if (!preview || Math.abs(deltaDegrees) < 1e-6) return;
+    preview.lastDeltaDegrees = deltaDegrees;
+    const rotated = rotateSelectionMembersAroundAxis(
+      preview.bricks, preview.imported, preview.selectedIds, axis, deltaDegrees, pivot, importedOffset,
+    );
+    applySelectionPreviewMembers(rotated.bricks, rotated.imported);
   };
   const endSelectionRotationPreview = () => {
     const preview = rotationPreviewRef.current;
@@ -1195,6 +1215,18 @@ export function BuilderCanvas({
     for (const [draw, frustumCulled] of preview.unculledDraws) draw.frustumCulled = frustumCulled;
     rotationPreviewRef.current = null;
   };
+  useEffect(() => {
+    if (!rotationPreviewControllerRef) return;
+    const controller: RotationPreviewController = {
+      begin: ids => beginSelectionRotationPreview(ids),
+      previewMembers: (bricks, imported) => applySelectionPreviewMembers(bricks, imported),
+      end: endSelectionRotationPreview,
+    };
+    rotationPreviewControllerRef.current = controller;
+    return () => {
+      if (rotationPreviewControllerRef.current === controller) rotationPreviewControllerRef.current = null;
+    };
+  }, [rotationPreviewControllerRef]);
   const playModelLoadedSound = () => {
     if (!propsRef.current.muteModelLoadSound) playSoundEffect("modelLoaded");
   };

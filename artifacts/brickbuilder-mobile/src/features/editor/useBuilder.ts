@@ -27,7 +27,7 @@ import { getColorEvidenceState } from "../catalog/color-evidence-state";
 import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
-import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, setSelectionTilt, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { inheritStackingBounds, localPartBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { constructionTransform } from "../connections/engine";
@@ -955,49 +955,21 @@ export function useBuilder() {
 
   const setSelectedTilt = useCallback((axis: "x" | "z", angle: number, ids: readonly string[] = selectedId ? [selectedId] : []) => {
     if (!selectedId || !Number.isFinite(angle)) return;
-    const normalized = normalizeTiltAngle(angle);
-    updateDocument(document => {
-      const primary = document.imported?.instances.find(instance => instance.id === selectedId)
-        ?? document.bricks.find(brick => brick.id === selectedId);
-      const delta = normalized - (axis === "x" ? primary?.tiltX ?? 0 : primary?.tiltZ ?? 0);
-      let next = document;
-      for (const id of new Set(ids)) {
-        next = applyTilt(next, id);
-      }
-      return next;
-      function applyTilt(document: BuilderDocument, id: string): BuilderDocument {
-        const imported = document.imported?.instances.find(instance => instance.id === id);
-        if (imported && document.imported) {
-          const tiltX = axis === "x" ? normalizeTiltAngle((imported.tiltX ?? 0) + delta) : imported.tiltX ?? 0;
-          const tiltZ = axis === "z" ? normalizeTiltAngle((imported.tiltZ ?? 0) + delta) : imported.tiltZ ?? 0;
-          if (tiltX === (imported.tiltX ?? 0) && tiltZ === (imported.tiltZ ?? 0)) return document;
-          const tilted = tiltImported(document, id, tiltX, tiltZ);
-          const model = tilted.imported!;
-          const changed = model.instances.find(instance => instance.id === id)!;
-          try {
-            const floor = constructionGround(document.imported);
-            const grounded = groundedTransform(model, id,
-              { x: changed.matrix[3] / 20, y: -changed.matrix[7] / 20, z: changed.matrix[11] / 20 },
-              floor, changed.matrix);
-            return moveImported(tilted, id,
-              { x: grounded[3] / 20, y: -grounded[7] / 20, z: grounded[11] / 20 }, false, grounded);
-          } catch {
-            return tilted;
-          }
-        }
-        const brick = document.bricks.find(value => value.id === id);
-        if (!brick) return document;
-        const tiltX = axis === "x" ? normalizeTiltAngle((brick.tiltX ?? 0) + delta) : brick.tiltX ?? 0;
-        const tiltZ = axis === "z" ? normalizeTiltAngle((brick.tiltZ ?? 0) + delta) : brick.tiltZ ?? 0;
-        if (tiltX === (brick.tiltX ?? 0) && tiltZ === (brick.tiltZ ?? 0)) return document;
-        const changed = clampBrickToGround({ ...brick, tiltX: tiltX || undefined, tiltZ: tiltZ || undefined });
-        return {
-          ...document,
-          updatedAt: new Date().toISOString(),
-          bricks: document.bricks.map(value => value.id === id ? changed : value),
-        };
-      }
-    });
+    const transaction = rotationEditRef.current;
+    const document = transaction?.document ?? historyRef.current.document;
+    const nextDocument = setSelectionTilt(
+      document, selectedId, axis, angle, ids,
+      document.imported ? constructionGround(document.imported) : 0,
+    );
+    if (nextDocument === document) return;
+    if (transaction) {
+      const next = { ...transaction, document: nextDocument };
+      historyRef.current = next;
+      documentRef.current = nextDocument;
+      setHistory(next);
+      return;
+    }
+    updateDocument(() => nextDocument);
   }, [constructionGround, selectedId, updateDocument]);
 
   const beginSelectedRotationEdit = useCallback(() => {
@@ -1178,6 +1150,7 @@ export function useBuilder() {
     selectedType,
     selectedColor,
     selectedColorCode,
+    getConstructionGround: constructionGround,
     selectedPart: preparedPart?.part ?? null,
     placementPreview: preparedPart,
     selectedInstance: document.imported?.instances.find(instance => instance.id === selectedId) ?? null,

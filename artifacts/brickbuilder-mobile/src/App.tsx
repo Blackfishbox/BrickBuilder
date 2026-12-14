@@ -13,6 +13,7 @@ import { modelSubmodels, submodelHiddenPartIds } from '@/features/editor/submode
 import GroupSelectionItem, { type GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
 import {
   BRICK_DEFINITIONS,
+  type BuilderDocument,
   type BrickType,
   type ToolMode,
 } from '@/features/editor/model';
@@ -62,6 +63,8 @@ import { isAndroidBuild } from '@/features/privacy/geometry-consent';
 import { isGeneratedProjectName } from '@/i18n/project-name';
 import { rotationAnchors } from '@/features/connections/rotation-anchors';
 import { importedControlAngles, importedRotationOffset, importedTiltOffset } from '@/features/editor/imported-control-angles';
+import { rotateSelection, setSelectionTilt } from '@/features/editor/ldraw-editing';
+import type { RotationPreviewController } from '@/features/engine/BuilderCanvas';
 import { displayColorName } from '@/features/catalog/color-evidence';
 import type { InstructionPart } from '@/features/instructions/parts';
 import type { PreparedExport } from '@/platform/export-file';
@@ -93,6 +96,20 @@ type SelectionRotationGesture = {
   pivot: [number, number, number];
   importedOffset: number;
   ids: string[];
+};
+type RotationMenuGesture = {
+  axis: "x" | "y" | "z";
+  ids: string[];
+  primaryId: string;
+  baseDocument: BuilderDocument;
+  importedFloor: number;
+  rotationPivot: [number, number, number] | null;
+  baseRotationY: number | null;
+  baseTiltX: number | null;
+  baseTiltZ: number | null;
+  initialAngle: number;
+  lastAngle: number;
+  previewedAngle: number | null;
 };
 
 function isTutorialTwoByTwoPart(ldrawId: string): boolean {
@@ -183,6 +200,9 @@ function App() {
   const openRotationForRef = useRef<string | null>(null);
   const [rotationPivot, setRotationPivot] = useState<[number, number, number] | null>(null);
   const selectionRotationGestureRef = useRef<SelectionRotationGesture | null>(null);
+  const rotationPreviewControllerRef = useRef<RotationPreviewController | null>(null);
+  const rotationMenuGestureRef = useRef<RotationMenuGesture | null>(null);
+  const rotationMenuPreviewFrameRef = useRef<number | null>(null);
   const [storageOpen, setStorageOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [gestureHelpOpen, setGestureHelpOpen] = useState(false);
@@ -533,16 +553,131 @@ function App() {
   const rotationControlValue = importedAngles?.rotationY ?? selectedLegacy?.rotation ?? 0;
   const tiltXControlValue = importedAngles?.tiltX ?? selectedLegacy?.tiltX ?? 0;
   const tiltZControlValue = importedAngles?.tiltZ ?? selectedLegacy?.tiltZ ?? 0;
-  const applyRotationControl = (angle: number) => editor.setSelectedRotation(
-    importedAngles ? importedRotationOffset(angle, importedAngles.baseRotationY) : angle,
-    rotationTargetIds,
-    rotationPivot,
-  );
-  const applyTiltControl = (axis: "x" | "z", angle: number) => editor.setSelectedTilt(
-    axis,
-    importedAngles ? importedTiltOffset(angle, axis === "x" ? importedAngles.baseTiltX : importedAngles.baseTiltZ) : angle,
-    rotationTargetIds,
-  );
+  const previewRotationMenuGesture = () => {
+    const gesture = rotationMenuGestureRef.current;
+    if (!gesture) return;
+    const nextDocument = gesture.axis === "y"
+      ? rotateSelection(
+        gesture.baseDocument,
+        gesture.ids,
+        gesture.primaryId,
+        gesture.baseRotationY === null
+          ? gesture.lastAngle
+          : importedRotationOffset(gesture.lastAngle, gesture.baseRotationY),
+        gesture.importedFloor,
+        gesture.rotationPivot,
+      )
+      : setSelectionTilt(
+        gesture.baseDocument,
+        gesture.primaryId,
+        gesture.axis,
+        gesture.axis === "x" && gesture.baseTiltX !== null
+          ? importedTiltOffset(gesture.lastAngle, gesture.baseTiltX)
+          : gesture.axis === "z" && gesture.baseTiltZ !== null
+            ? importedTiltOffset(gesture.lastAngle, gesture.baseTiltZ)
+            : gesture.lastAngle,
+        gesture.ids,
+        gesture.importedFloor,
+      );
+    rotationPreviewControllerRef.current?.previewMembers(nextDocument.bricks, nextDocument.imported);
+    gesture.previewedAngle = gesture.lastAngle;
+  };
+  const queueRotationMenuPreview = (axis: "x" | "y" | "z", angle: number) => {
+    const gesture = rotationMenuGestureRef.current;
+    if (!gesture || gesture.axis !== axis) return;
+    gesture.lastAngle = Math.round(angle);
+    if (rotationMenuPreviewFrameRef.current !== null) return;
+    rotationMenuPreviewFrameRef.current = requestAnimationFrame(() => {
+      rotationMenuPreviewFrameRef.current = null;
+      previewRotationMenuGesture();
+    });
+  };
+  const beginRotationMenuEdit = (axis: "x" | "y" | "z" = "y") => {
+    if (rotationMenuGestureRef.current || !editor.selectedId) return;
+    const ids = [...new Set(rotationTargetIds)];
+    const requested = new Set(ids);
+    const baseDocument: BuilderDocument = {
+      ...editor.document,
+      bricks: editor.document.bricks.filter(brick => requested.has(brick.id)),
+      imported: editor.document.imported
+        ? { ...editor.document.imported,
+          instances: editor.document.imported.instances.filter(instance => requested.has(instance.id)) }
+        : undefined,
+    };
+    const initialAngle = axis === "y"
+      ? rotationControlValue
+      : axis === "x" ? tiltXControlValue : tiltZControlValue;
+    rotationMenuGestureRef.current = {
+      axis,
+      ids,
+      primaryId: editor.selectedId,
+      baseDocument,
+      importedFloor: editor.imported ? editor.getConstructionGround(editor.imported) : 0,
+      rotationPivot: rotationPivot ? [...rotationPivot] : null,
+      baseRotationY: importedAngles?.baseRotationY ?? null,
+      baseTiltX: importedAngles?.baseTiltX ?? null,
+      baseTiltZ: importedAngles?.baseTiltZ ?? null,
+      initialAngle,
+      lastAngle: initialAngle,
+      previewedAngle: null,
+    };
+    editor.beginSelectedRotationEdit();
+    rotationPreviewControllerRef.current?.begin(ids);
+  };
+  const finishRotationMenuEdit = (axis?: "x" | "y" | "z") => {
+    const gesture = rotationMenuGestureRef.current;
+    if (!gesture || (axis && axis !== gesture.axis)) return;
+    if (rotationMenuPreviewFrameRef.current !== null) {
+      cancelAnimationFrame(rotationMenuPreviewFrameRef.current);
+      rotationMenuPreviewFrameRef.current = null;
+      previewRotationMenuGesture();
+    } else if (gesture.previewedAngle !== gesture.lastAngle) {
+      previewRotationMenuGesture();
+    }
+    if (gesture.lastAngle !== gesture.initialAngle) {
+      if (gesture.axis === "y") {
+        editor.setSelectedRotation(
+          gesture.baseRotationY === null
+            ? gesture.lastAngle
+            : importedRotationOffset(gesture.lastAngle, gesture.baseRotationY),
+          gesture.ids,
+          gesture.rotationPivot,
+        );
+      } else {
+        const baseline = gesture.axis === "x" ? gesture.baseTiltX : gesture.baseTiltZ;
+        editor.setSelectedTilt(
+          gesture.axis,
+          baseline === null ? gesture.lastAngle : importedTiltOffset(gesture.lastAngle, baseline),
+          gesture.ids,
+        );
+      }
+    }
+    editor.endSelectedRotationEdit();
+    rotationPreviewControllerRef.current?.end();
+    rotationMenuGestureRef.current = null;
+  };
+  const applyRotationControl = (angle: number) => {
+    if (rotationMenuGestureRef.current?.axis === "y") {
+      queueRotationMenuPreview("y", angle);
+      return;
+    }
+    editor.setSelectedRotation(
+      importedAngles ? importedRotationOffset(angle, importedAngles.baseRotationY) : angle,
+      rotationTargetIds,
+      rotationPivot,
+    );
+  };
+  const applyTiltControl = (axis: "x" | "z", angle: number) => {
+    if (rotationMenuGestureRef.current?.axis === axis) {
+      queueRotationMenuPreview(axis, angle);
+      return;
+    }
+    editor.setSelectedTilt(
+      axis,
+      importedAngles ? importedTiltOffset(angle, axis === "x" ? importedAngles.baseTiltX : importedAngles.baseTiltZ) : angle,
+      rotationTargetIds,
+    );
+  };
   const deleteSelection = () => editor.deleteSelected(rotationTargetIds);
   const changeSelectionHeight = (delta: number) => editor.changeHeight(delta, rotationTargetIds);
   const nudgeSelection = (delta: { x: number; y: number; z: number }) =>
@@ -1119,6 +1254,7 @@ function App() {
                 selectedId={editor.selectedId}
                 selectedIds={rotationTargetIds}
                 selectedRotationAnchor={rotationPivot}
+                rotationPreviewControllerRef={rotationPreviewControllerRef}
                 onStartSelectionRotation={() => {
                   selectionRotationGestureRef.current = null;
                   editor.beginSelectedRotationEdit();
@@ -1253,7 +1389,7 @@ function App() {
                 rotationY={rotationControlValue}
                 darkMode={theme === 'dark'}
                 onRotate={applyRotationControl} onTilt={applyTiltControl}
-                onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
+                onRotateStart={beginRotationMenuEdit} onRotateEnd={finishRotationMenuEdit}
                 open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                  portalOnMobile
                 anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
@@ -1355,7 +1491,7 @@ function App() {
                     rotationY={rotationControlValue}
                     darkMode={theme === 'dark'}
                     onRotate={applyRotationControl} onTilt={applyTiltControl}
-                    onRotateStart={editor.beginSelectedRotationEdit} onRotateEnd={editor.endSelectedRotationEdit}
+                    onRotateStart={beginRotationMenuEdit} onRotateEnd={finishRotationMenuEdit}
                     open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                     anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
                   <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}

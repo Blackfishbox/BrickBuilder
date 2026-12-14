@@ -212,6 +212,9 @@ async function mount(
     setSelectedColor: vi.fn(),
     setSelectedRotation: vi.fn(),
     setSelectedTilt: vi.fn(),
+    beginSelectedRotationEdit: vi.fn(),
+    endSelectedRotationEdit: vi.fn(),
+    getConstructionGround: vi.fn(() => 0),
     setToolMode: vi.fn(),
     startNewProject: vi.fn(),
     undo: vi.fn(),
@@ -1816,6 +1819,61 @@ it("opens the rotation panel with the selected imported part's current values", 
   expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')?.value).toBe("90");
   expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-tilt-x"]')?.value).toBe("12");
   expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-tilt-z"]')?.value).toBe("-24");
+});
+
+it("previews rotation-menu slider movement without updating the editor until release", async () => {
+  const host = await mount("light", true);
+  const previewController = { begin: vi.fn(), previewMembers: vi.fn(), end: vi.fn() };
+  canvasProps.current.rotationPreviewControllerRef.current = previewController;
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-tilt-controls"]')!.click());
+  const slider = documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')!;
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const pointer = (type: string) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, { pointerType: { value: "mouse" }, clientX: { value: 10 }, clientY: { value: 10 } });
+    return event;
+  };
+
+  act(() => {
+    slider.dispatchEvent(pointer("pointerdown"));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, "90");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  expect(editor.beginSelectedRotationEdit).toHaveBeenCalledTimes(1);
+  expect(editor.setSelectedRotation).not.toHaveBeenCalled();
+  expect(previewController.begin).toHaveBeenCalledWith(["selected-brick"]);
+  expect(frames).toHaveLength(1);
+  act(() => frames.shift()?.(0));
+  expect(previewController.previewMembers).toHaveBeenCalledTimes(1);
+  expect(editor.setSelectedRotation).not.toHaveBeenCalled();
+
+  act(() => slider.dispatchEvent(pointer("pointerup")));
+  expect(editor.setSelectedRotation).toHaveBeenCalledWith(90, ["selected-brick"], null);
+  expect(editor.endSelectedRotationEdit).toHaveBeenCalledTimes(1);
+  expect(previewController.end).toHaveBeenCalledTimes(1);
+
+  const tiltSlider = documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-tilt-x"]')!;
+  act(() => {
+    tiltSlider.dispatchEvent(pointer("pointerdown"));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(tiltSlider, "45");
+    tiltSlider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(editor.setSelectedTilt).not.toHaveBeenCalled();
+  act(() => frames.shift()?.(0));
+  expect(previewController.previewMembers).toHaveBeenCalledTimes(2);
+  expect(editor.setSelectedTilt).not.toHaveBeenCalled();
+
+  act(() => tiltSlider.dispatchEvent(pointer("pointerup")));
+  expect(editor.setSelectedTilt).toHaveBeenCalledWith("x", 45, ["selected-brick"]);
+  expect(editor.beginSelectedRotationEdit).toHaveBeenCalledTimes(2);
+  expect(editor.endSelectedRotationEdit).toHaveBeenCalledTimes(2);
+  expect(previewController.end).toHaveBeenCalledTimes(2);
 });
 
 it("starts in English and switches the visible app labels to German", async () => {

@@ -48,6 +48,10 @@ it("shows six axis handles and turns a drag into one axis rotation edit", () => 
   expect(buttons.every(button => button.style.display === "grid")).toBe(true);
   expect(buttons.map(button => button.querySelector(".selection-rotation-axis")?.textContent))
     .toEqual(["X", "X", "Y", "Y", "Z", "Z"]);
+  expect(buttons.every(button =>
+    button.querySelectorAll(".rotation-arrow-outline").length === 2 &&
+    button.querySelectorAll(".rotation-arrow").length === 2,
+  )).toBe(true);
 
   const pointer = (type: string, pointerId: number, clientX: number, clientY: number) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
