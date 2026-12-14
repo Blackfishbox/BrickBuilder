@@ -910,8 +910,14 @@ it("restores the fitted instruction camera after switching steps and returning",
     onPlace: vi.fn(),
     onViewCameraChange,
   };
-  const renderStep = (viewStepId: string, viewCamera?: InstructionCamera, viewStudioCameraScale?: number) => {
-    act(() => root.render(<BuilderCanvas {...props} viewStepId={viewStepId} viewCamera={viewCamera} viewStudioCameraScale={viewStudioCameraScale} />));
+  const renderStep = (
+    viewStepId: string,
+    viewCamera?: InstructionCamera,
+    viewStudioCameraScale?: number,
+    viewStudioCameraTarget?: readonly [number, number, number],
+  ) => {
+    act(() => root.render(<BuilderCanvas {...props} viewStepId={viewStepId} viewCamera={viewCamera}
+      viewStudioCameraScale={viewStudioCameraScale} viewStudioCameraTarget={viewStudioCameraTarget} />));
     flushFrame();
   };
 
@@ -944,6 +950,12 @@ it("restores the fitted instruction camera after switching steps and returning",
   renderStep("studio-zoom", undefined, studioCameraScale);
   expectCameraPose({
     target: fittedCamera.target,
+    distance: (studioCameraScale / 20) / Math.tan(42 * Math.PI / 360),
+  });
+
+  renderStep("studio-target-and-zoom", undefined, studioCameraScale, [2, -1, 3]);
+  expectCameraPose({
+    target: [2, -1, 3],
     distance: (studioCameraScale / 20) / Math.tan(42 * Math.PI / 360),
   });
 

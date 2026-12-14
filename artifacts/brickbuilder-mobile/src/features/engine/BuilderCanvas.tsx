@@ -123,6 +123,8 @@ interface BuilderCanvasProps {
   viewCamera?: InstructionCamera;
   /** Studio orthographic half-height in LDU; applied after the model has been fitted. */
   viewStudioCameraScale?: number;
+  /** Studio target point converted to renderer-space studs. */
+  viewStudioCameraTarget?: readonly [number, number, number];
   viewStepId?: string;
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
   /** Occurrence IDs for the current instruction step; undefined disables step focus. */
@@ -589,6 +591,7 @@ export function BuilderCanvas({
   viewRotation,
   viewCamera,
   viewStudioCameraScale,
+  viewStudioCameraTarget,
   viewStepId,
   onViewCameraChange,
   finePositionBasisRef,
@@ -848,7 +851,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStudioCameraScale, onViewCameraChange,
+    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -997,7 +1000,11 @@ export function BuilderCanvas({
     const fov = cameraRef.current?.fov ?? 42;
     const studioDistance = scale ? Math.max(0.1, (scale / 20) / Math.tan(fov * Math.PI / 360)) : undefined;
     state.distance = stored?.distance ?? studioDistance ?? reference.distance;
-    state.target.copy(stored ? new Vector3(...stored.target) : reference.target);
+    state.target.copy(stored
+      ? new Vector3(...stored.target)
+      : propsRef.current.viewStudioCameraTarget
+        ? new Vector3(...propsRef.current.viewStudioCameraTarget)
+        : reference.target);
     const basisRef = propsRef.current.finePositionBasisRef;
     if (basisRef) basisRef.current = cameraGroundBasis(state.theta, state.phi);
     invalidatorRef.current?.();
@@ -1009,7 +1016,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStudioCameraScale, onViewCameraChange,
+    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -1666,7 +1673,10 @@ export function BuilderCanvas({
   useEffect(() => { refreshInstructionFocus(); }, [
     instructionFocusIds, instructionHighlightEnabled, instructionFadePreviousParts,
   ]);
-  useEffect(() => { if (viewStepId) restoreStepCamera(); }, [viewStepId, viewCamera, viewStudioCameraScale]);
+  useEffect(() => { if (viewStepId) restoreStepCamera(); }, [
+    viewStepId, viewCamera, viewStudioCameraScale,
+    viewStudioCameraTarget?.[0], viewStudioCameraTarget?.[1], viewStudioCameraTarget?.[2],
+  ]);
 
   useEffect(() => {
     assemblyAnimationRef.current?.();
