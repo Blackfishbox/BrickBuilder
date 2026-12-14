@@ -1182,7 +1182,7 @@ export function BuilderCanvas({
     if (!host) return;
 
     const scene = new Scene();
-    scene.background = new Color(darkMode ? "#111a18" : "#eef1ec");
+    scene.background = new Color(hideConstructionGround && darkMode ? "#4b5158" : darkMode ? "#111a18" : "#eef1ec");
     const camera = new PerspectiveCamera(42, 1, 0.1, 4000);
     const overlay = new ConnectionOverlay(host);
     overlayRef.current = overlay;
@@ -1559,7 +1559,7 @@ export function BuilderCanvas({
     const grid = scene?.getObjectByName("construction-grid");
     if (!scene || !(board instanceof Mesh) || !(board.material instanceof MeshLambertMaterial) ||
       !(grid instanceof LineSegments) || !(grid.material instanceof LineBasicMaterial)) return;
-    scene.background = new Color(darkMode ? "#111a18" : "#eef1ec");
+    scene.background = new Color(hideConstructionGround && darkMode ? "#4b5158" : darkMode ? "#111a18" : "#eef1ec");
     board.visible = !hideConstructionGround;
     grid.visible = !hideConstructionGround;
     board.material.color.set(darkMode ? "#1d2b26" : "#e1e6df");

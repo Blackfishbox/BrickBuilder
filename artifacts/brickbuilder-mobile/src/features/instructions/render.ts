@@ -1,7 +1,8 @@
 import {
   AmbientLight, Box3, BufferGeometry, Color, DirectionalLight,
   Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4,
-  Mesh, LineSegments, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, OrthographicCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer,
+  Mesh, LineSegments, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Euler, OrthographicCamera, Quaternion, Scene,
+  ShaderMaterial, Vector3, WebGLRenderer,
 } from "three";
 import type { BrickType, BuilderDocument } from "../editor/model";
 import { brickTransformMatrix } from "../editor/brick-transform";
@@ -87,6 +88,8 @@ function configureInstructionEdges(root: Group, width: number, height: number): 
 
 export interface InstructionImageStyle {
   onPartBounds?: (bounds: ProjectedPartBounds) => void;
+  /** Normal PDF only: mirror the native Studio preview's source camera framing. */
+  useStudioPreviewCamera?: boolean;
   preserveColors?: boolean;
   silhouetteHighlight?: boolean;
   studioEdges?: boolean;
@@ -224,6 +227,24 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         camera.left = -radius * 1.12 * aspect; camera.right = -camera.left;
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
+        pivot.position.set(0, 0, 0);
+        if (style?.useStudioPreviewCamera && !step.camera) {
+          const scale = step.studioCameraScale;
+          if (scale) {
+            const halfHeight = scale / 20;
+            camera.top = halfHeight;
+            camera.bottom = -halfHeight;
+            camera.left = -halfHeight * renderSize.width / renderSize.height;
+            camera.right = halfHeight * renderSize.width / renderSize.height;
+            camera.zoom = 1;
+            camera.updateProjectionMatrix();
+          }
+          const target = new Vector3(...(step.studioCameraTarget ?? [0, 0, 0])).sub(center);
+          const pivotRotation = new Quaternion().setFromEuler(new Euler(
+            ...rotation.map(angle => angle * Math.PI / 180) as [number, number, number],
+          ));
+          pivot.position.copy(target).sub(target.clone().applyQuaternion(pivotRotation));
+        }
         for (const [id, material] of brickMaterials) {
           material.color.copy(brickColors.get(id)!);
           if (highlightIds !== undefined && !style?.preserveColors &&

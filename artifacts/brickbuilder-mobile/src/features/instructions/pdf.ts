@@ -3,7 +3,9 @@ import { collectByteSource } from "../../types/byte-source";
 import { instructionPdfChunks } from "./pdf-output";
 import { yieldPdfExecution } from "../../platform/pdf-background";
 import type { BuilderDocument } from "../editor/model";
-import { effectiveInstructions, instructionPartIds } from "./model";
+import {
+  effectiveInstructions, instructionPartIds, instructionPlanHasNativeStudioStructure, instructionVisiblePartIds,
+} from "./model";
 import type { InstructionPlan } from "./types";
 import { renderInstructionImage, type InstructionImageRenderer } from "./render";
 import { createExportInstructionRenderer } from "./export-renderer";
@@ -51,6 +53,7 @@ export async function exportInstructionPdfChunks(
   renderCallout?: typeof import("./callouts").instructionCalloutImage,
 ): Promise<AsyncIterable<Uint8Array>> {
   const plan = effectiveInstructions({ ...document, instructions: input });
+  const nativeStructureMatches = instructionPlanHasNativeStudioStructure(document, plan);
   const locale = options.locale ?? "de";
   options.signal?.throwIfAborted();
   const budget = new PdfPageBudget(options.maxContentPages);
@@ -90,11 +93,10 @@ export async function exportInstructionPdfChunks(
       const highlightEnabled = options.highlight ?? false;
       const fadeEnabled = options.fadePreviousParts ?? false;
       const highlightIds = (highlightEnabled || fadeEnabled) && index > 0 ? instructionHighlightIds(document, step) : undefined;
-      const exportStep = step.studioPreviewRotation
-        ? { ...step, studioViewRotation: step.studioPreviewRotation }
-        : step;
-      const image = await renderInstructionImage(renderer, visible, exportStep, highlightIds, undefined, [], undefined, {
+      const renderVisible = instructionVisiblePartIds(document, plan, index, nativeStructureMatches);
+      const image = await renderInstructionImage(renderer, renderVisible, step, highlightIds, undefined, [], undefined, {
         highlightNewParts: highlightEnabled, fadePreviousParts: fadeEnabled,
+        useStudioPreviewCamera: true,
       });
       pdf.addImage(image, image.startsWith("data:image/png") ? "PNG" : "JPEG", 15, imageY, 180, 136.8, undefined, "FAST");
       let y = imageY + 145;

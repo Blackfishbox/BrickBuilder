@@ -14,7 +14,6 @@ export const instructionStepSchema = z.object({
   callouts: z.array(instructionCalloutSchema).max(100).optional(),
   rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
   studioViewRotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
-  studioPreviewRotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
   camera: z.object({
     theta: z.number().finite(),
     phi: z.number().finite(),

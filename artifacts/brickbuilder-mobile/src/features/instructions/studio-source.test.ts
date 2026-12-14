@@ -5,7 +5,7 @@ import { effectiveInstructions, sourceInstructionPlan } from "./model";
 import { readStudioInstructions } from "./studio";
 import { writeZip } from "../formats/zip";
 import { includeIOAssemblies } from "../formats/io/assemblies";
-import { studioCameraTarget, studioPreviewRotation, studioPdfStep } from "./studio-native-layout";
+import { studioCameraTarget, studioPdfStep } from "./studio-native-layout";
 import { importIO } from "../formats/io/import";
 
 const source = [
@@ -77,10 +77,6 @@ it("imports Studio step camera zoom and orientation without changing occurrence 
   expect(plan.steps).toHaveLength(sourcePlan.steps.length);
   expect(plan.steps.map(step => step.partIds)).toEqual(sourcePlan.steps.map(step => step.partIds));
   expect(plan.steps.every(step => step.studioCameraScale === 125)).toBe(true);
-  const expectedView = studioPreviewRotation({
-    cameraAngle: "-0.6154797 0.7853982", modelAngle: "0 0 0",
-  });
-  expect(plan.steps.map(step => step.studioPreviewRotation)).toEqual(plan.steps.map(() => expectedView));
   expect(plan.steps.map(step => step.studioViewRotation)).toEqual(plan.steps.map(step =>
     studioPdfStep({ ...step, rotation: undefined, camera: undefined }, {
       cameraAngle: "-0.6154797 0.7853982", modelAngle: "0 0 0",
@@ -100,11 +96,10 @@ it("imports Studio camera target into viewer coordinates without changing PDF ca
   expect(plan.steps.every(step => step.studioCameraTarget?.join(",") === "2,-1,3")).toBe(true);
   expect(studioCameraTarget({ DefaultCameraControlInfo_TargetPos: "40 20 -60" })).toEqual([2, -1, 3]);
   const attrs = { cameraAngle: "-0.6154797 0.7853982", modelAngle: "0.2 -0.4 0.7" };
-  expect(plan.steps[0].studioPreviewRotation).toEqual(studioPreviewRotation(attrs));
   expect(plan.steps[0].studioViewRotation).toEqual(
     studioPdfStep({ ...plan.steps[0], rotation: undefined, camera: undefined }, attrs).rotation,
   );
-  // The PDF path keeps its independent, already-correct source conversion.
+  // The live view uses the exact converted angle produced for Studio PDF pages.
   expect(plan.steps[0].studioViewRotation).toEqual(
     studioPdfStep({ id: "step", title: "", notes: "", partIds: [] }, attrs).rotation,
   );
@@ -135,8 +130,10 @@ it("carries Studio camera and exact part assignments through an IO archive impor
   ]);
   expect(document.instructions?.steps.map(step => step.studioCameraScale)).toEqual([125, 125]);
   expect(document.instructions?.steps.map(step => step.studioCameraTarget)).toEqual([undefined, undefined]);
-  expect(document.instructions?.steps[0].studioPreviewRotation).toEqual(
-    studioPreviewRotation({ cameraAngle: "-0.6154797 0.7853982", modelAngle: "0 0 0" }),
+  expect(document.instructions?.steps[0].studioViewRotation).toEqual(
+    studioPdfStep(document.instructions!.steps[0], {
+      cameraAngle: "-0.6154797 0.7853982", modelAngle: "0 0 0",
+    }).rotation,
   );
 });
 

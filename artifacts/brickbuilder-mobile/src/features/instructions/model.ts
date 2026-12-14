@@ -177,11 +177,42 @@ export function updateInstructions(document: BuilderDocument, plan: InstructionP
 }
 
 export function instructionView(document: BuilderDocument, plan: InstructionPlan, index: number): BuilderDocument {
-  const visible = new Set(plan.steps.slice(0, index + 1).flatMap(step => step.partIds));
+  const visible = instructionVisiblePartIds(document, plan, index);
   return {
     ...document, bricks: document.bricks.filter(part => visible.has(part.id)),
     ...(document.imported ? { imported: {
       ...document.imported, instances: document.imported.instances.filter(part => visible.has(part.id)),
     } } : {}),
   };
+}
+
+/** Native subassembly scoping is valid only while source step structure is intact. */
+export function instructionPlanHasNativeStudioStructure(document: BuilderDocument, plan: InstructionPlan): boolean {
+  if (plan.source !== "studio" || !document.imported || document.imported.format !== "io") return false;
+  const source = sourceInstructionPlan(document.imported);
+  if (source.steps.length !== plan.steps.length) return false;
+  return plan.steps.every((step, index) => {
+    const original = source.steps[index];
+    const sameAssembly = (step.sourceAssembly ?? []).join("/") === (original.sourceAssembly ?? []).join("/");
+    const sameParts = step.partIds.length === original.partIds.length &&
+      step.partIds.every((id, partIndex) => id === original.partIds[partIndex]);
+    return sameAssembly && sameParts &&
+      (step.sourceIndex ?? index) === (original.sourceIndex ?? index);
+  });
+}
+
+/** Previously built parts stay visible, but only within the active subassembly. */
+export function instructionVisiblePartIds(
+  document: BuilderDocument, plan: InstructionPlan, index: number,
+  nativeStructureMatches = instructionPlanHasNativeStudioStructure(document, plan),
+): Set<string> {
+  const built = new Set(plan.steps.slice(0, index + 1).flatMap(step => step.partIds));
+  const scope = plan.steps[index]?.sourceAssembly;
+  if (!nativeStructureMatches || !scope?.length || !document.imported) return built;
+  const scoped = new Set(document.imported.instances
+    .filter(part => scope.every((value, depth) => part.sourceOccurrence?.[depth] === value))
+    .map(part => part.id));
+  // If a source occurrence was removed or remapped, keep the regular model view
+  // instead of making the instruction preview appear blank.
+  return scoped.size ? new Set([...built].filter(id => scoped.has(id))) : built;
 }

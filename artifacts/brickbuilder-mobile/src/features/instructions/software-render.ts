@@ -142,9 +142,32 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         camera.left = -radius * 1.12 * aspect; camera.right = -camera.left;
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
+        const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
+        const previewRotation = useStudioPreviewCamera
+          ? step.studioViewRotation ?? step.rotation ?? [0, 0, 0]
+          : step.rotation ?? [0, 0, 0];
+        if (useStudioPreviewCamera && step.studioCameraScale) {
+          const halfHeight = step.studioCameraScale / 20;
+          camera.left = -halfHeight * width / height;
+          camera.right = halfHeight * width / height;
+          camera.top = halfHeight;
+          camera.bottom = -halfHeight;
+          camera.zoom = 1;
+          camera.updateProjectionMatrix();
+        }
         const rotation = new Matrix4().makeRotationFromEuler(new Euler(
-          ...(step.rotation ?? [0, 0, 0]).map(angle => angle * Math.PI / 180) as [number, number, number],
+          ...previewRotation.map(angle => angle * Math.PI / 180) as [number, number, number],
         ));
+        const pivotTarget = useStudioPreviewCamera
+          ? new Vector3(...(step.studioCameraTarget ?? [0, 0, 0])).sub(center)
+          : new Vector3();
+        const projectPoint = (point: Vector3) => {
+          point.sub(center);
+          if (useStudioPreviewCamera) point.sub(pivotTarget);
+          point.applyMatrix4(rotation);
+          if (useStudioPreviewCamera) point.add(pivotTarget);
+          return point;
+        };
         if (fitAspect) {
           const fitBounds = new Box3();
           const partBounds = new Map<string, Box3>();
@@ -153,13 +176,13 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             const box = style?.onPartBounds ? partBounds.get(face.id) ?? new Box3() : undefined;
             if (box) partBounds.set(face.id, box);
             for (let offset = 0; offset < 9; offset += 3) {
-              fitBounds.expandByPoint(vertex.fromArray(face.points, offset).sub(center)
-                .applyMatrix4(rotation).applyMatrix4(camera.matrixWorldInverse));
+              fitBounds.expandByPoint(projectPoint(vertex.fromArray(face.points, offset))
+                .applyMatrix4(camera.matrixWorldInverse));
               box?.expandByPoint(vertex);
             }
           }
           for (const arrowPoint of fitBounds.isEmpty() ? studioModelArrowPoints(
-            modelArrows, center, step.rotation ?? [0, 0, 0],
+            modelArrows, center, previewRotation,
           ) : []) fitBounds.expandByPoint(arrowPoint.applyMatrix4(camera.matrixWorldInverse));
           fitStudioCamera(camera, fitBounds, width / height, minimumFrameHeight);
           style?.onPartBounds?.(projectInstructionPartBounds(partBounds, camera));
@@ -168,9 +191,9 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         const highlighted = new Set<string>();
         for (const face of faces) {
           if (!visible.has(face.id)) continue;
-          a.fromArray(face.points, 0).sub(center).applyMatrix4(rotation);
-          b.fromArray(face.points, 3).sub(center).applyMatrix4(rotation);
-          c.fromArray(face.points, 6).sub(center).applyMatrix4(rotation);
+          projectPoint(a.fromArray(face.points, 0));
+          projectPoint(b.fromArray(face.points, 3));
+          projectPoint(c.fromArray(face.points, 6));
           if ((style?.highlightNewParts ?? true) && highlightIds?.has(face.id)) {
             highlighted.add(face.id);
           }

@@ -915,9 +915,12 @@ it("restores the fitted instruction camera after switching steps and returning",
     viewCamera?: InstructionCamera,
     viewStudioCameraScale?: number,
     viewStudioCameraTarget?: readonly [number, number, number],
+    hideConstructionGround = false,
+    darkMode = false,
   ) => {
     act(() => root.render(<BuilderCanvas {...props} viewStepId={viewStepId} viewCamera={viewCamera}
-      viewStudioCameraScale={viewStudioCameraScale} viewStudioCameraTarget={viewStudioCameraTarget} />));
+      viewStudioCameraScale={viewStudioCameraScale} viewStudioCameraTarget={viewStudioCameraTarget}
+      hideConstructionGround={hideConstructionGround} darkMode={darkMode} />));
     flushFrame();
   };
 
@@ -958,6 +961,14 @@ it("restores the fitted instruction camera after switching steps and returning",
     target: [2, -1, 3],
     distance: (studioCameraScale / 20) / Math.tan(42 * Math.PI / 360),
   });
+  renderStep("studio-callout", undefined, studioCameraScale, undefined, true);
+  expect(observed.scene3d?.getObjectByName("construction-floor")?.visible).toBe(false);
+  expect(observed.scene3d?.getObjectByName("construction-grid")?.visible).toBe(false);
+  renderStep("studio-dark-callout", undefined, studioCameraScale, undefined, true, true);
+  expect((observed.scene3d?.background as Color).getHexString()).toBe("4b5158");
+  renderStep("ordinary-step");
+  expect(observed.scene3d?.getObjectByName("construction-floor")?.visible).toBe(true);
+  expect(observed.scene3d?.getObjectByName("construction-grid")?.visible).toBe(true);
 
   renderStep("first", fittedCamera);
   expectCameraPose({ target: fittedCamera.target, distance: fittedCamera.distance });

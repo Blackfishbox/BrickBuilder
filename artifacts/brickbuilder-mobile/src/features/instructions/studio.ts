@@ -2,7 +2,7 @@ import { XMLParser } from "fast-xml-parser";
 import type { InstructionPlan } from "./types";
 import { instructionStepSchema } from "./types";
 import { studioNodes, validateStudioXml } from "./studio-layout";
-import { studioCameraScale, studioCameraTarget, studioPdfStep, studioPreviewRotation } from "./studio-native-layout";
+import { studioCameraScale, studioCameraTarget, studioPdfStep } from "./studio-native-layout";
 
 function studioAttributes(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object") return {};
@@ -56,8 +56,6 @@ export function readStudioInstructions(xml: string, plan: InstructionPlan): Inst
             if (hasSourceOrbit && !savedCamera && !hasBrickBuilderStepData) {
               const pdfView = studioPdfStep({ ...step, rotation: undefined, camera: undefined }, attributes);
               if (pdfView.rotation) step.studioViewRotation = pdfView.rotation;
-              const rotation = studioPreviewRotation(attributes);
-              if (rotation) step.studioPreviewRotation = rotation;
             } else if (hasSourceView) {
               const angle = attributes.modelAngle ?? attributes.DefaultCameraControlInfo_modelAngle;
               if (angle) {
@@ -67,7 +65,6 @@ export function readStudioInstructions(xml: string, plan: InstructionPlan): Inst
                 }
               }
               delete step.studioViewRotation;
-              delete step.studioPreviewRotation;
             }
             const cameraScale = !savedCamera && !hasBrickBuilderStepData
               ? studioCameraScale(attributes)

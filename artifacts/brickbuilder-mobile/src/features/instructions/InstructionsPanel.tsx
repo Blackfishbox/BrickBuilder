@@ -277,13 +277,12 @@ export default function InstructionsPanel({
   const rotation = useMemo(() => instructionRotationFromCameraPose(
     step.camera?.theta ?? DEFAULT_INSTRUCTION_THETA,
     step.camera?.phi ?? DEFAULT_INSTRUCTION_PHI,
-    step.studioPreviewRotation ?? step.studioViewRotation ?? step.rotation,
-  ), [step.camera?.theta, step.camera?.phi, step.rotation, step.studioViewRotation, step.studioPreviewRotation]);
+    step.studioViewRotation ?? step.rotation,
+  ), [step.camera?.theta, step.camera?.phi, step.rotation, step.studioViewRotation]);
   const resetRotation = () => {
     patchStep({
       rotation: undefined,
       studioViewRotation: undefined,
-      studioPreviewRotation: undefined,
       camera: step.camera ? { ...step.camera, theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI } : undefined,
     });
   };
@@ -441,7 +440,7 @@ export default function InstructionsPanel({
               muteModelLoadSound
               suppressModelLoadAnimation
               darkMode={darkMode}
-              viewRotation={step.studioPreviewRotation ?? step.studioViewRotation ?? step.rotation}
+              viewRotation={step.studioViewRotation ?? step.rotation}
               viewStepId={step.id}
               viewCamera={step.camera}
               viewStudioCameraScale={step.camera ? undefined : step.studioCameraScale}
@@ -450,7 +449,6 @@ export default function InstructionsPanel({
               onViewCameraChange={(camera, rotation) => patchStep({
                 camera,
                 studioViewRotation: undefined,
-                studioPreviewRotation: undefined,
                 ...(rotation ? { rotation } : {}),
               })}
               instructionFocusIds={focusIds}

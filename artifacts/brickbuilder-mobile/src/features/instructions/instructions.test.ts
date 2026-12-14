@@ -7,13 +7,15 @@ import { readZip, writeZip } from "../formats/zip";
 import { exportIO } from "../formats/io/export";
 import { exportInternal, importInternal } from "../formats/internal/adapter";
 import { builderDatabase, loadProject, saveProject } from "@/storage/database";
-import { effectiveInstructions, instructionView, sourceInstructionPlan, updateInstructions } from "./model";
+import {
+  effectiveInstructions, instructionPlanHasNativeStudioStructure, instructionView,
+  instructionVisiblePartIds, sourceInstructionPlan, updateInstructions,
+} from "./model";
 import { readStudioInstructions, writeStudioInstructions } from "./studio";
 import { exportInstructionPDF } from "./pdf";
 import type { InstructionImageRenderer } from "./render";
 import { exportMPD } from "../formats/mpd/export";
 import { instructionPlanSchema } from "./types";
-import { studioPreviewRotation } from "./studio-native-layout";
 import { createSoftwareInstructionRenderer } from "./software-render";
 import { instructionCalloutPartIds, instructionHighlightIds } from "./callouts";
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
@@ -127,6 +129,24 @@ function fixture(source = `${line()}\n0 STEP\n${line("3003", 40)}\n0 STEP\n`) {
   };
   document.instructions = sourceInstructionPlan(document.imported);
   return document;
+}
+function nestedStudioFixture() {
+  const source = [
+    "0 FILE main.ldr",
+    "1 16 0 0 0 1 0 0 0 1 0 0 0 1 child.ldr", "0 STEP",
+    "1 16 80 0 0 1 0 0 0 1 0 0 0 1 child.ldr", "0 STEP",
+    "1 15 0 0 40 1 0 0 0 1 0 0 0 1 3001.dat", "0 STEP",
+    "0 FILE child.ldr",
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3020.dat", "0 STEP",
+    "1 1 0 -8 0 1 0 0 0 1 0 0 0 1 3710.dat", "0 STEP",
+  ].join("\n");
+  const document = fixture(source);
+  const sourcePlan = sourceInstructionPlan(document.imported!);
+  const indices = [...new Set(sourcePlan.steps.map((step, index) => step.sourceIndex ?? index))];
+  const xml = `<Instruction><Pages>${indices.map(index =>
+    `<Page><Slot><Step SerializedIndex="${index}"><StepPreview cameraAngle="-0.6154797 0.7853982" modelAngle="0 0 0" cameraScale="125"/></Step></Slot></Page>`
+  ).join("")}</Pages></Instruction>`;
+  return { document, plan: readStudioInstructions(xml, sourcePlan) };
 }
 
 function pdfLinkDestinations(bytes: Uint8Array): string[] {
@@ -255,6 +275,42 @@ describe("local construction instructions", () => {
     const all = doc.instructions!.steps.flatMap(step => step.partIds);
     expect(new Set(all).size).toBe(2);
     expect(new Set(all)).toEqual(new Set(doc.imported!.instances.map(part => part.id)));
+  });
+
+  it("limits callout subassembly views to that occurrence until the plan contains an unscoped step", () => {
+    const { document, plan } = nestedStudioFixture();
+    const index = plan.steps.findIndex(step => step.sourceAssembly?.[0] === 2);
+    expect(index).toBeGreaterThan(0);
+    expect(instructionPlanHasNativeStudioStructure(document, plan)).toBe(true);
+    const scope = plan.steps[index].sourceAssembly!;
+    const built = new Set(plan.steps.slice(0, index + 1).flatMap(step => step.partIds));
+    const expected = new Set(document.imported!.instances
+      .filter(part => built.has(part.id) && scope.every((value, depth) => part.sourceOccurrence?.[depth] === value))
+      .map(part => part.id));
+    expect(expected.size).toBeGreaterThan(0);
+    expect(instructionVisiblePartIds(document, plan, index)).toEqual(expected);
+    expect(instructionView(document, plan, index).imported!.instances.map(part => part.id)).toEqual([...expected]);
+
+    const metadataEdit = { ...plan, edited: true,
+      steps: plan.steps.map((step, stepIndex) => stepIndex === index ? { ...step, notes: "camera remains attached" } : step) };
+    expect(instructionPlanHasNativeStudioStructure(document, metadataEdit)).toBe(true);
+    expect(instructionVisiblePartIds(document, metadataEdit, index)).toEqual(expected);
+
+    const addedStep = { ...plan, edited: true, steps: [...plan.steps,
+      { id: "new-step", title: "", notes: "", partIds: [] }] };
+    const cumulative = new Set(plan.steps.slice(0, index + 1).flatMap(step => step.partIds));
+    expect(instructionPlanHasNativeStudioStructure(document, addedStep)).toBe(false);
+    expect(instructionVisiblePartIds(document, addedStep, index)).toEqual(cumulative);
+    expect(instructionView(document, addedStep, index).imported!.instances.map(part => part.id).sort())
+      .toEqual([...cumulative].sort());
+  });
+
+  it("falls back to the normal visible model if a stored subassembly occurrence no longer exists", () => {
+    const doc = fixture();
+    const ids = doc.imported!.instances.map(part => part.id);
+    const plan = { version: 1 as const, edited: false, source: "studio" as const, warnings: [],
+      steps: [{ id: "removed-occurrence", title: "", notes: "", partIds: ids, sourceAssembly: [999] }] };
+    expect(instructionVisiblePartIds(doc, plan, 0, true)).toEqual(new Set(ids));
   });
 
   it("shows a submodel-only parent step as a callout", () => {
@@ -436,7 +492,7 @@ describe("local construction instructions", () => {
     const doc = fixture();
     const plan = sourceInstructionPlan(doc.imported!);
     const xml = `<Instruction><Pages>${plan.steps.map((_, index) =>
-      `<Page><Slot><Step SerializedIndex="${index}"><StepPreview cameraAngle="-0.6154797 0.7853982" modelAngle="0.2 -0.4 0.7" cameraScale="125"/></Step></Slot></Page>`
+      `<Page><Slot><Step SerializedIndex="${index}"><StepPreview cameraAngle="-0.6154797 0.7853982" modelAngle="0.2 -0.4 0.7" cameraScale="125" TargetPos="40 20 -60"/></Step></Slot></Page>`
     ).join("")}</Pages></Instruction>`;
     doc.instructions = readStudioInstructions(xml, plan);
     const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
@@ -446,10 +502,26 @@ describe("local construction instructions", () => {
     await exportInstructionPDF(doc, doc.instructions, { omitBranding: true }, async () => renderer, async () => png);
 
     const step = image.mock.calls.find(([, rendered]) => rendered.id !== "completed-model-overview")?.[1];
-    expect(step?.studioPreviewRotation).toEqual(studioPreviewRotation({
-      cameraAngle: "-0.6154797 0.7853982", modelAngle: "0.2 -0.4 0.7",
-    }));
-    expect(step?.studioViewRotation).toEqual(step?.studioPreviewRotation);
+    expect(step?.studioViewRotation).toEqual(doc.instructions?.steps[0].studioViewRotation);
+    expect(step?.studioCameraScale).toBe(125);
+    expect(step?.studioCameraTarget).toEqual([2, -1, 3]);
+    expect(image.mock.calls[0][6]).toMatchObject({ useStudioPreviewCamera: true });
+  });
+
+  it("hides unrelated occurrences from normal PDF images inside a subassembly", async () => {
+    const { document, plan } = nestedStudioFixture();
+    const index = plan.steps.findIndex(step => step.sourceAssembly?.[0] === 2);
+    const step = plan.steps[index];
+    const expected = instructionVisiblePartIds(document, plan, index);
+    const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const image = vi.fn<InstructionImageRenderer["image"]>(() => png);
+    const renderer = { image, dispose: vi.fn() };
+
+    await exportInstructionPDF(document, plan, { omitBranding: true }, async () => renderer, async () => png);
+
+    const subassemblyCall = image.mock.calls.find(([, rendered]) => rendered.id === step.id);
+    expect(subassemblyCall?.[0]).toEqual(expected);
+    expect(subassemblyCall?.[0].size).toBeGreaterThan(0);
   });
 
   it("includes saved LDraw attribution and license records without changing the project", async () => {
