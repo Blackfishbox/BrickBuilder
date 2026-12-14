@@ -1,5 +1,5 @@
-import { Box3, Euler, Matrix4, Vector3 } from "three";
-import type { BuilderDocument, Position3 } from "./model";
+import { Box3, Euler, Matrix4, Quaternion, Vector3 } from "three";
+import type { Brick, BuilderDocument, Position3 } from "./model";
 import { normalizeTiltAngle } from "./brick-transform";
 import { clampRotationAngle } from "./model";
 import type { ImportedInstance, ImportedModel, Affine } from "../formats/types";
@@ -14,7 +14,7 @@ import { localPartBounds, stackingBounds } from "../engine/stacking";
 import type { InventoryChoice } from "../inventory/types";
 import { allocatedCounts, MAX_INVENTORY_SPREAD_UNITS, type InventorySpreadRequest, requireAvailable } from "../inventory/accounting";
 import { getImportPartFailures } from "../formats/import-failures";
-import { brickBounds } from "./brick-transform";
+import { brickBounds, brickTransformMatrix } from "./brick-transform";
 
 export interface PreparedPart {
   part: LibraryPart;
@@ -398,6 +398,131 @@ export function rotateSelection(
   }
   return next === document ? document : { ...next, updatedAt: new Date().toISOString() };
 }
+
+/** Return transformed selection members only, suitable for high-frequency 3D previews. */
+export function rotateSelectionMembersAroundAxis(
+  sourceBricks: readonly Brick[],
+  sourceImported: ImportedModel | undefined,
+  ids: Iterable<string>,
+  axis: "x" | "y" | "z",
+  deltaDegrees: number,
+  pivot: [number, number, number],
+  importedOffset = 0,
+  importedFloor = 0,
+): { bricks: Brick[]; imported?: ImportedModel } {
+  if (!Number.isFinite(deltaDegrees) || Math.abs(deltaDegrees) < 1e-9 ||
+    !pivot.every(Number.isFinite) || !Number.isFinite(importedOffset) || !Number.isFinite(importedFloor)) {
+    return { bricks: sourceBricks.map(brick => brick), ...(sourceImported ? { imported: sourceImported } : {}) };
+  }
+  const selected = new Set(ids);
+  if (!selected.size) return { bricks: sourceBricks.map(brick => brick), ...(sourceImported ? { imported: sourceImported } : {}) };
+
+  const direction = axis === "x" ? new Vector3(1, 0, 0) :
+    axis === "y" ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1);
+  const center = new Vector3(...pivot);
+  const aroundPivot = new Matrix4().makeTranslation(center.x, center.y, center.z)
+    .multiply(new Matrix4().makeRotationAxis(direction, deltaDegrees * Math.PI / 180))
+    .multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z));
+  const localTransforms = new Map<string, Brick>();
+  const importedTransforms = new Map<string, Matrix4>();
+  let lift = 0;
+
+  for (const brick of sourceBricks) {
+    if (!selected.has(brick.id)) continue;
+    const matrix = aroundPivot.clone().multiply(brickTransformMatrix(brick));
+    const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3();
+    matrix.decompose(position, quaternion, scale);
+    const euler = new Euler().setFromQuaternion(quaternion, "XYZ");
+    const transformed = {
+      ...brick,
+      x: position.x,
+      y: position.y,
+      z: position.z,
+      rotation: ((euler.y * 180 / Math.PI) % 360 + 360) % 360,
+      tiltX: normalizeTiltAngle(euler.x * 180 / Math.PI) || undefined,
+      tiltZ: normalizeTiltAngle(euler.z * 180 / Math.PI) || undefined,
+    };
+    lift = Math.max(lift, -brickBounds(transformed).min.y);
+    localTransforms.set(brick.id, transformed);
+  }
+
+  if (sourceImported) {
+    for (const instance of sourceImported.instances) {
+      if (!selected.has(instance.id)) continue;
+      const displayMatrix = worldMatrix(instance.matrix);
+      displayMatrix.elements[13] += importedOffset;
+      displayMatrix.premultiply(aroundPivot);
+      try {
+        const bounds = localPartBounds(sourceImported, instance.reference).clone().applyMatrix4(displayMatrix);
+        if (!bounds.isEmpty()) lift = Math.max(lift, importedFloor + importedOffset - bounds.min.y);
+      } catch {
+        // A missing part may still be rotated from its stored transform.
+      }
+      importedTransforms.set(instance.id, displayMatrix);
+    }
+  }
+  if (!localTransforms.size && !importedTransforms.size) {
+    return { bricks: sourceBricks.map(brick => brick), ...(sourceImported ? { imported: sourceImported } : {}) };
+  }
+  lift = Math.max(0, lift);
+
+  const bricks = sourceBricks.map(brick => {
+    const transformed = localTransforms.get(brick.id);
+    return transformed ? { ...transformed, y: transformed.y + lift } : brick;
+  });
+  let imported = sourceImported;
+  if (imported && importedTransforms.size) {
+    imported = {
+      ...imported,
+      edited: true,
+      instances: imported.instances.map(instance => {
+        const transformedMatrix = importedTransforms.get(instance.id);
+        if (!transformedMatrix) return instance;
+        const displayMatrix = transformedMatrix.clone();
+        displayMatrix.elements[13] += lift - importedOffset;
+        const {
+          rotationY: _rotationY,
+          rotationBaseMatrix: _rotationBase,
+          rotationPivot: _rotationPivot,
+          tiltBaseMatrix: _tiltBase,
+          tiltX: _tiltX,
+          tiltZ: _tiltZ,
+          ...rest
+        } = instance;
+        return { ...rest, matrix: affineFromWorldMatrix(displayMatrix) };
+      }),
+    };
+  }
+  return { bricks, ...(imported ? { imported } : {}) };
+}
+
+/** Apply a live, absolute axis drag to a rigid selection around the shown pivot. */
+export function rotateSelectionAroundAxis(
+  document: BuilderDocument,
+  ids: Iterable<string>,
+  axis: "x" | "y" | "z",
+  deltaDegrees: number,
+  pivot: [number, number, number],
+  importedOffset = 0,
+  importedFloor = 0,
+): BuilderDocument {
+  const rotated = rotateSelectionMembersAroundAxis(
+    document.bricks, document.imported, ids, axis, deltaDegrees, pivot, importedOffset, importedFloor,
+  );
+  if (rotated.bricks === document.bricks && rotated.imported === document.imported) return document;
+  const sameBricks = rotated.bricks.every((brick, index) => brick === document.bricks[index]);
+  const sameImported = rotated.imported === document.imported ||
+    (rotated.imported?.instances.every((instance, index) => instance === document.imported?.instances[index]) &&
+      rotated.imported?.edited === document.imported?.edited);
+  if (sameBricks && sameImported) return document;
+  return {
+    ...document,
+    updatedAt: new Date().toISOString(),
+    bricks: rotated.bricks,
+    ...(rotated.imported ? { imported: rotated.imported } : {}),
+  };
+}
+
 export function moveImported(document: BuilderDocument, id: string, position: Position3, snapXZ = true, transform?: Affine): BuilderDocument {
   return editImported(document, id, instance => {
     if (transform && (transform.length !== 12 || !transform.every(Number.isFinite))) throw new Error("Ungültige Verbindungstransformation.");

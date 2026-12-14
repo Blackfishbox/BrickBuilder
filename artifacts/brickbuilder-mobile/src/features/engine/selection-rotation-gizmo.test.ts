@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+import { Box3, PerspectiveCamera, Vector3 } from "three";
+import { afterEach, expect, it, vi } from "vitest";
+import { SelectionRotationGizmo, type RotationHandleLabels } from "./selection-rotation-gizmo";
+
+const labels: RotationHandleLabels = {
+  group: "Selected-part rotation handles",
+  handles: {
+    "x:1": "Rotate around X axis", "x:-1": "Rotate around X axis",
+    "y:1": "Rotate around Y axis", "y:-1": "Rotate around Y axis",
+    "z:1": "Rotate around Z axis", "z:-1": "Rotate around Z axis",
+  },
+};
+
+const hosts: HTMLElement[] = [];
+const gizmos: SelectionRotationGizmo[] = [];
+
+function setup() {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  hosts.push(host);
+  vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+    x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, toJSON: () => ({}),
+  } as DOMRect);
+  const camera = new PerspectiveCamera(42, 4 / 3, 0.1, 100);
+  camera.position.set(8, 7, 10);
+  camera.lookAt(0, 0, 0);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+  return { host, camera, bounds: new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1)) };
+}
+
+afterEach(() => {
+  gizmos.splice(0).forEach(gizmo => gizmo.dispose());
+  hosts.splice(0).forEach(host => host.remove());
+  vi.restoreAllMocks();
+});
+
+it("shows six axis handles and turns a drag into one axis rotation edit", () => {
+  const { host, camera, bounds } = setup();
+  const onStart = vi.fn(), onChange = vi.fn(), onEnd = vi.fn();
+  const gizmo = new SelectionRotationGizmo(host, { onStart, onChange, onEnd });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels);
+
+  const buttons = [...gizmo.root.querySelectorAll<HTMLButtonElement>(".selection-rotation-handle")];
+  expect(buttons).toHaveLength(6);
+  expect(buttons.every(button => button.style.display === "grid")).toBe(true);
+  expect(buttons.map(button => button.querySelector(".selection-rotation-axis")?.textContent))
+    .toEqual(["X", "X", "Y", "Y", "Z", "Z"]);
+
+  const pointer = (type: string, pointerId: number, clientX: number, clientY: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      pointerId: { value: pointerId }, clientX: { value: clientX }, clientY: { value: clientY },
+    });
+    return event;
+  };
+  buttons.forEach((button, index) => {
+    const arrowAngle = Number.parseFloat(button.style.getPropertyValue("--rotation-arrow-angle")) - 90;
+    const pointerId = index + 1;
+    button.dispatchEvent(pointer("pointerdown", pointerId, 100, 100));
+    button.dispatchEvent(pointer("pointermove", pointerId, 100 + Math.cos(arrowAngle * Math.PI / 180) * 32,
+      100 + Math.sin(arrowAngle * Math.PI / 180) * 32));
+    button.dispatchEvent(pointer("pointerup", pointerId, 100, 100));
+  });
+
+  expect(onStart).toHaveBeenCalledTimes(6);
+  expect(onEnd).toHaveBeenCalledTimes(6);
+  expect(onChange).toHaveBeenCalledTimes(6);
+  expect(new Set(onChange.mock.calls.map(([axis]) => axis))).toEqual(new Set(["x", "y", "z"]));
+  expect(onChange.mock.calls.every(([, delta]) => delta > 0 && Number.isInteger(delta))).toBe(true);
+  expect(onChange.mock.calls.every(([, , pivot]) => pivot.length === 3)).toBe(true);
+});
+
+it("hides the handles when selection is absent", () => {
+  const { host, camera, bounds } = setup();
+  const gizmo = new SelectionRotationGizmo(host, {
+    onStart: vi.fn(), onChange: vi.fn(), onEnd: vi.fn(),
+  });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels);
+  gizmo.update(camera, new Box3(), false, labels);
+  expect(gizmo.root.style.display).toBe("none");
+  expect([...gizmo.root.querySelectorAll("button")].every(button => button.style.display === "none")).toBe(true);
+});
+
+it("coalesces frequent pointer moves to one preview update per animation frame", () => {
+  const { host, camera, bounds } = setup();
+  const onChange = vi.fn();
+  const gizmo = new SelectionRotationGizmo(host, { onStart: vi.fn(), onChange, onEnd: vi.fn() });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels);
+  let drawFrame: FrameRequestCallback | undefined;
+  const schedule = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+    drawFrame = callback;
+    return 8;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const button = gizmo.root.querySelector<HTMLButtonElement>('[data-axis="y"][data-sign="1"]')!;
+  const angle = Number.parseFloat(button.style.getPropertyValue("--rotation-arrow-angle")) - 90;
+  const pointer = (type: string, pointerId: number, clientX: number, clientY: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      pointerId: { value: pointerId }, clientX: { value: clientX }, clientY: { value: clientY },
+    });
+    return event;
+  };
+  button.dispatchEvent(pointer("pointerdown", 12, 20, 20));
+  expect(gizmo.readout.textContent).toBe("Y +0°");
+  expect(Number.parseFloat(gizmo.readout.style.left)).toBeCloseTo(200, 0);
+  expect(Number.parseFloat(gizmo.readout.style.top)).toBeCloseTo(150, 0);
+  const moveAlongTangent = (distance: number) => button.dispatchEvent(pointer(
+    "pointermove", 12,
+    20 + Math.cos(angle * Math.PI / 180) * distance,
+    20 + Math.sin(angle * Math.PI / 180) * distance,
+  ));
+  moveAlongTangent(8);
+  moveAlongTangent(24);
+  expect(schedule).toHaveBeenCalledOnce();
+  expect(onChange).not.toHaveBeenCalled();
+  drawFrame?.(16);
+  expect(onChange).toHaveBeenCalledOnce();
+  expect(onChange.mock.calls[0][1]).toBeGreaterThan(0);
+  expect(gizmo.readout.textContent).toMatch(/^Y \+\d+°$/);
+  expect(Number.isInteger(onChange.mock.calls[0][1])).toBe(true);
+  button.dispatchEvent(pointer("pointerup", 12, 20, 20));
+  expect(gizmo.readout.style.display).toBe("none");
+});

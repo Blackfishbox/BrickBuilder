@@ -815,6 +815,44 @@ it("applies one Y rotation to a selected local and imported group", async () => 
   expect(editor.imported!.instances[0].rotationY).toBe(90);
 });
 
+it("records a dragged 3D axis rotation as one undoable group edit", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<Harness />));
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceDocument = {
+    ...createEmptyDocument(),
+    bricks: [
+      { id: "gizmo-a", type: "brick-2x2" as const, color: "#B40000", x: 0, y: 1, z: 0, rotation: 0 },
+      { id: "gizmo-b", type: "brick-1x2" as const, color: "#0055bb", x: 4, y: 1, z: 0, rotation: 0 },
+    ],
+  };
+  await act(async () => editor.importProject(sourceDocument));
+  await act(async () => editor.select("gizmo-a"));
+  const pivot: [number, number, number] = [2, 1.4, 0];
+  await act(async () => {
+    editor.beginSelectedRotationEdit();
+    editor.rotateSelectedAroundAxis("x", 12, pivot, ["gizmo-a", "gizmo-b"]);
+    editor.rotateSelectedAroundAxis("x", 34, pivot, ["gizmo-a", "gizmo-b"]);
+    expect(editor.canUndo).toBe(false);
+    editor.endSelectedRotationEdit();
+  });
+  const rotated = editor.bricks;
+  expect(rotated[0].tiltX).toBeCloseTo(34);
+  expect(rotated[1].tiltX).toBeCloseTo(34);
+  expect(editor.canUndo).toBe(true);
+
+  await act(async () => editor.undo());
+  expect(editor.bricks).toEqual(sourceDocument.bricks);
+  await act(async () => editor.redo());
+  expect(editor.bricks).toEqual(rotated);
+});
+
 it("moves a mixed selected group together as one saveable undo step", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });

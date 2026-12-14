@@ -202,6 +202,21 @@
 .boot-screen { display: flex; align-items: center; justify-content: center; gap: 12px; color: #52685d; font: 500 13px var(--app-font-sans); }
 .canvas-loading { display: grid; width: 100%; height: 100%; place-items: center; color: #718177; font-size: 12px; }
 .builder-canvas,.builder-webgl-canvas { display: block; width: 100%; height: 100%; }
+.selection-rotation-gizmo { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.selection-rotation-handle {
+  position: absolute; display: grid; place-items: center; width: 48px; height: 48px;
+  padding: 0; border: 2px solid var(--rotation-axis-color); border-radius: 999px;
+  background: rgba(22, 31, 38, .88); color: #fff; box-shadow: 0 2px 8px #0008;
+  pointer-events: auto; touch-action: none; transform: translate(-50%, -50%);
+  -webkit-tap-highlight-color: transparent;
+}
+.selection-rotation-handle[data-axis="x"] { --rotation-axis-color: #ff806c; }
+.selection-rotation-handle[data-axis="y"] { --rotation-axis-color: #91df68; }
+.selection-rotation-handle[data-axis="z"] { --rotation-axis-color: #49dbe9; }
+.selection-rotation-handle svg { position: absolute; inset: 8px; width: 28px; height: 28px; fill: none; stroke: var(--rotation-axis-color); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transform: rotate(var(--rotation-arrow-angle, 0deg)); }
+.selection-rotation-axis { position: relative; z-index: 1; padding: 1px 3px; border-radius: 4px; background: #172128; color: #fff; font: 800 11px/1.1 var(--app-font-mono); text-shadow: 0 1px 2px #000; }
+.selection-rotation-readout { position: absolute; z-index: 2; min-width: 58px; padding: 6px 9px; border: 1px solid #ffffff75; border-radius: 8px; background: #101820f2; color: #fff; box-shadow: 0 2px 9px #0009; font: 800 14px/1.1 var(--app-font-mono); text-align: center; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); }
+.selection-rotation-handle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .popover-eyebrow { margin: 0 0 8px; font: 500 9px var(--app-font-mono); letter-spacing: .15em; color: #a75842; }
 .rename-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; color: #56635c; }
 .project-name-input { box-sizing: border-box; width: 100%; height: 38px; padding: 0 10px; color: #263e37; background: #f3f0e6; border: 1px solid #ddd8ca; border-radius: 8px; outline: 0; font-size: 13px; }

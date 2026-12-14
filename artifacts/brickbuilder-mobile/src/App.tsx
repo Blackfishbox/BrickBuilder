@@ -87,6 +87,13 @@ const BRICKS = Object.entries(BRICK_DEFINITIONS).map(([type, definition]) => ({
 const BuilderCanvas = lazy(() => import('@/features/engine/BuilderCanvas'));
 const InstructionsPanel = lazy(() => import('@/features/instructions/InstructionsPanel'));
 const THICK_EDGES_STORAGE_KEY = "brickbuilder-thick-edges";
+type SelectionRotationGesture = {
+  axis: "x" | "y" | "z";
+  deltaDegrees: number;
+  pivot: [number, number, number];
+  importedOffset: number;
+  ids: string[];
+};
 
 function isTutorialTwoByTwoPart(ldrawId: string): boolean {
   return ldrawId.replace(/\\/g, "/").split("/").pop()?.replace(/\.dat$/i, "").toLowerCase() === "3003";
@@ -175,6 +182,7 @@ function App() {
   const [isolatedHiddenPartIds, setIsolatedHiddenPartIds] = useState<ReadonlySet<string>>(() => new Set());
   const openRotationForRef = useRef<string | null>(null);
   const [rotationPivot, setRotationPivot] = useState<[number, number, number] | null>(null);
+  const selectionRotationGestureRef = useRef<SelectionRotationGesture | null>(null);
   const [storageOpen, setStorageOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [gestureHelpOpen, setGestureHelpOpen] = useState(false);
@@ -1111,6 +1119,25 @@ function App() {
                 selectedId={editor.selectedId}
                 selectedIds={rotationTargetIds}
                 selectedRotationAnchor={rotationPivot}
+                onStartSelectionRotation={() => {
+                  selectionRotationGestureRef.current = null;
+                  editor.beginSelectedRotationEdit();
+                }}
+                onChangeSelectionRotation={(axis, deltaDegrees, pivot, importedOffset) => {
+                  selectionRotationGestureRef.current = {
+                    axis, deltaDegrees, pivot, importedOffset, ids: [...rotationTargetIds],
+                  };
+                }}
+                onEndSelectionRotation={() => {
+                  const gesture = selectionRotationGestureRef.current;
+                  selectionRotationGestureRef.current = null;
+                  if (gesture && Math.abs(gesture.deltaDegrees) >= 1e-6) {
+                    editor.rotateSelectedAroundAxis(
+                      gesture.axis, gesture.deltaDegrees, gesture.pivot, gesture.ids, gesture.importedOffset,
+                    );
+                  }
+                  editor.endSelectedRotationEdit();
+                }}
                 selectedType={editor.selectedType}
                 selectedColor={editor.selectedColor}
                  selectedColorCode={editor.selectedColorCode}

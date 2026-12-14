@@ -746,6 +746,85 @@ describe("temporary rotation anchor marker", () => {
   }
 });
 
+describe("selection rotation gizmo", () => {
+  for (const webgl of [true, false]) {
+    it(`shows six draggable axis handles only in Select mode with a callback in ${webgl ? "WebGL" : "compatibility"} mode`, async () => {
+      observed.webglEnabled = webgl;
+      const model = engineFixture(1, 3);
+      const onChangeSelectionRotation = vi.fn();
+      const props = {
+        projectId: `selection-rotation-gizmo-${webgl}`,
+        bricks: [], imported: model, selectedId: model.instances[0].id,
+        selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+        onChangeSelectionRotation,
+        onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(webgl ? observed.scene3d?.children.some(child => instanceIndex(child as Group)) : observed.scene).toBeTruthy());
+      });
+      flushFrame();
+
+      const handles = [...element.querySelectorAll<HTMLButtonElement>('[data-testid^="rotation-handle-"]')];
+      expect(handles).toHaveLength(6);
+      expect(handles.every(handle => handle.style.display === "grid")).toBe(true);
+      expect(handles.map(handle => handle.dataset.axis)).toEqual(["x", "x", "y", "y", "z", "z"]);
+
+      act(() => root.render(<BuilderCanvas {...props} toolMode="build" />));
+      flushFrame();
+      expect(handles.every(handle => handle.style.display === "none")).toBe(true);
+    });
+  }
+
+  it("previews an imported rotation in the GPU scene without replacing document matrices", async () => {
+    observed.webglEnabled = true;
+    const model = engineFixture(1, 3);
+    const id = model.instances[0].id;
+    const onStartSelectionRotation = vi.fn();
+    const onChangeSelectionRotation = vi.fn();
+    const onEndSelectionRotation = vi.fn();
+    act(() => root.render(<BuilderCanvas projectId="rotation-preview-only" bricks={[]} imported={model}
+      selectedId={id} selectedType="brick-2x4" selectedColor="#B40000" toolMode="select"
+      onStartSelectionRotation={onStartSelectionRotation}
+      onChangeSelectionRotation={onChangeSelectionRotation}
+      onEndSelectionRotation={onEndSelectionRotation}
+      onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+    });
+    flushFrame();
+
+    const modelRoot = observed.scene3d!.children.find(child => instanceIndex(child as Group)) as Group;
+    const index = instanceIndex(modelRoot)!;
+    const entry = index.records.get(id)!;
+    const faceSlot = entry.slots.find(slot => slot.draw instanceof InstancedMesh)!;
+    const before = new Matrix4();
+    faceSlot.draw.getMatrixAt(faceSlot.index, before);
+    const button = element.querySelector<HTMLButtonElement>('[data-testid="rotation-handle-z-positive"]')!;
+    const direction = Number.parseFloat(button.style.getPropertyValue("--rotation-arrow-angle")) - 90;
+    const pointer = (type: string, pointerId: number, clientX: number, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        pointerId: { value: pointerId }, clientX: { value: clientX }, clientY: { value: clientY },
+      });
+      return event;
+    };
+    button.dispatchEvent(pointer("pointerdown", 21, 100, 100));
+    button.dispatchEvent(pointer("pointermove", 21,
+      100 + Math.cos(direction * Math.PI / 180) * 28,
+      100 + Math.sin(direction * Math.PI / 180) * 28));
+    button.dispatchEvent(pointer("pointerup", 21, 100, 100));
+
+    const after = new Matrix4();
+    faceSlot.draw.getMatrixAt(faceSlot.index, after);
+    expect(after.equals(before)).toBe(false);
+    expect(entry.instance.matrix).toEqual(model.instances[0].matrix);
+    expect(onStartSelectionRotation).toHaveBeenCalledOnce();
+    expect(onChangeSelectionRotation).toHaveBeenCalledOnce();
+    expect(onEndSelectionRotation).toHaveBeenCalledOnce();
+  });
+});
+
 function currentImportedBounds(webgl: boolean): Box3 {
   const bounds = new Box3();
   if (webgl) {

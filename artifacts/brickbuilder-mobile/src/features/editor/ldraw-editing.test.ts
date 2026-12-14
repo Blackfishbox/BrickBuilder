@@ -3,7 +3,7 @@ import { Euler, Matrix4, Ray, Vector3 } from "three";
 import { createEmptyDocument } from "./model";
 import { brickBounds } from "./brick-transform";
 import { commit, createHistory, redo, undo } from "./history";
-import { editImported, enrichImportedGeometry, moveImported, placePreparedPart, placePreparedPartBatch, recolorImported, rotateImported, rotateSelection, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { editImported, enrichImportedGeometry, moveImported, placePreparedPart, placePreparedPartBatch, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { MAX_PART_BATCH_PLACEMENT_UNITS } from "../parts/placement-limits";
 import { importedControlAngles } from "./imported-control-angles";
 import { parseLDraw } from "../formats/ldraw/parser";
@@ -180,6 +180,34 @@ describe("editable imported LDraw instances", () => {
     const saved = await loadProject(rotated.id);
     expect(saved?.bricks).toEqual(rotated.bricks);
     expect(saved?.imported).toEqual(rotated.imported);
+  });
+  it.each(["x", "y", "z"] as const)("rotates every local member rigidly around the %s axis", axis => {
+    const document = createEmptyDocument();
+    document.bricks = [
+      { id: "axis-a", type: "brick-2x2", color: "#B40000", x: 0, y: 1, z: 0, rotation: 0 },
+      { id: "axis-b", type: "brick-1x2", color: "#0055bb", x: 4, y: 1, z: 0, rotation: 0 },
+      { id: "unselected", type: "brick-2x2", color: "#006400", x: 20, y: 0, z: 0, rotation: 0 },
+    ];
+    const rotated = rotateSelectionAroundAxis(document, ["axis-a", "axis-b"], axis, 37, [2, 1.4, 0]);
+    const [first, second] = rotated.bricks;
+    expect(rotated.bricks[2]).toEqual(document.bricks[2]);
+    expect(Math.hypot(second.x - first.x, second.y - first.y, second.z - first.z)).toBeCloseTo(4);
+    expect(first.rotation !== 0 || first.tiltX !== undefined || first.tiltZ !== undefined).toBe(true);
+    expect(second.rotation !== 0 || second.tiltX !== undefined || second.tiltZ !== undefined).toBe(true);
+    expect(first.y).toBeGreaterThanOrEqual(0);
+  });
+  it("bakes a dragged imported axis rotation into selected matrices only", () => {
+    const document = fixture();
+    const [selected, untouched] = document.imported!.instances;
+    const rotated = rotateSelectionAroundAxis(document, [selected.id], "z", 28, [0, 0, 0]);
+    const changed = rotated.imported!.instances.find(instance => instance.id === selected.id)!;
+    const unchanged = rotated.imported!.instances.find(instance => instance.id === untouched.id)!;
+    expect(changed.matrix).not.toEqual(selected.matrix);
+    expect(changed.rotationY).toBeUndefined();
+    expect(changed.tiltX).toBeUndefined();
+    expect(changed.tiltZ).toBeUndefined();
+    expect(unchanged).toEqual(untouched);
+    expect(rotated.imported!.edited).toBe(true);
   });
   it("lifts a rotated tilted group above the floor without changing its vertical spacing", () => {
     const tilted = {

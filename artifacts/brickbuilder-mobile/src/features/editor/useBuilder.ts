@@ -27,7 +27,7 @@ import { getColorEvidenceState } from "../catalog/color-evidence-state";
 import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
-import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { inheritStackingBounds, localPartBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { constructionTransform } from "../connections/engine";
@@ -1039,6 +1039,33 @@ export function useBuilder() {
     ));
   }, [constructionGround, selectedId, updateDocument]);
 
+  const rotateSelectedAroundAxis = useCallback((
+    axis: "x" | "y" | "z",
+    deltaDegrees: number,
+    pivot: [number, number, number],
+    selectedIds: readonly string[],
+    importedOffset = 0,
+  ) => {
+    const initialDocument = rotationEditRef.current?.document ?? historyRef.current.document;
+    const nextDocument = rotateSelectionAroundAxis(
+      initialDocument,
+      selectedIds,
+      axis,
+      deltaDegrees,
+      pivot,
+      importedOffset,
+      initialDocument.imported ? constructionGround(initialDocument.imported) : 0,
+    );
+    if (rotationEditRef.current) {
+      const next = { ...rotationEditRef.current, document: nextDocument };
+      historyRef.current = next;
+      documentRef.current = nextDocument;
+      setHistory(next);
+      return;
+    }
+    updateDocument(() => nextDocument);
+  }, [constructionGround, updateDocument]);
+
   const deleteSelected = useCallback((ids: readonly string[] = selectedId ? [selectedId] : []) => {
     const requested = new Set(ids);
     if (!requested.size) return;
@@ -1176,6 +1203,7 @@ export function useBuilder() {
     nudgeSelected,
     rotateSelected,
     setSelectedRotation,
+    rotateSelectedAroundAxis,
     beginSelectedRotationEdit,
     endSelectedRotationEdit,
     setSelectedTilt,

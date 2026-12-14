@@ -6,6 +6,7 @@ import DraggablePanel from "../editor/DraggablePanel";
 import {
   BoxGeometry,
   Box3,
+  BufferAttribute,
   BufferGeometry,
   Color,
   Group,
@@ -60,9 +61,10 @@ import type { ConnectionTransform } from "../connections/types";
 import { createBuilderLighting, SOFTWARE_LIGHTING, softwareLightIntensity } from "./lighting";
 import type { Affine, ImportedModel } from "../formats/types";
 import { cameraGesture, type GestureStart, type PointerPoint } from "./camera-gesture";
-import { appearanceCode, type PreparedPart } from "../editor/ldraw-editing";
+import { appearanceCode, rotateSelectionMembersAroundAxis, type PreparedPart } from "../editor/ldraw-editing";
 import { resolveColor } from "../formats/colors";
 import type { EdgeMode } from "./edge-mode";
+import { SelectionRotationGizmo, type RotationAxis, type RotationHandleLabels } from "./selection-rotation-gizmo";
 import {
   setWideLineResolution, THICK_EDGE_WIDTH_PX, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
   deriveLineNormals,
@@ -161,10 +163,60 @@ interface BuilderCanvasProps {
   onToggleSelection?: (id: string | null) => void;
   /** Opens the selected-parts action menu after a stationary long press. */
   onLongPressSelected?: (ids: readonly string[], point: PointerPoint) => void;
+  onStartSelectionRotation?: () => void;
+  onChangeSelectionRotation?: (axis: RotationAxis, deltaDegrees: number, pivot: [number, number, number], importedOffset: number) => void;
+  onEndSelectionRotation?: () => void;
   onViewPartTap?: (id: string) => void;
   onOpenRotationControls?: (id: string) => void;
   onMove: (id: string, position: Position3, transform?: Affine) => void;
   onMoveGroup?: (ids: readonly string[], delta: Position3) => void;
+}
+
+type LocalPreviewSlot = { draw: InstancedMesh | Mesh; index: number };
+type SelectionRotationPreview = {
+  sourceBricks: readonly Brick[];
+  sourceImported?: ImportedModel;
+  selectedIds: string[];
+  bricks: Brick[];
+  imported?: ImportedModel;
+  localSlots: Map<string, LocalPreviewSlot[]>;
+  unculledDraws: Map<InstancedMesh | Mesh, boolean>;
+  lastDeltaDegrees: number;
+};
+
+function indexLocalPreviewSlots(root: Group | null, selectedIds: ReadonlySet<string>): Map<string, LocalPreviewSlot[]> {
+  const slots = new Map<string, LocalPreviewSlot[]>();
+  if (!root) return slots;
+  root.traverse(object => {
+    if (!(object instanceof InstancedMesh || object instanceof Mesh)) return;
+    const ids = object.userData.brickIds as string[] | undefined;
+    if (!ids) return;
+    ids.forEach((id, index) => {
+      if (!selectedIds.has(id)) return;
+      const matches = slots.get(id) ?? [];
+      matches.push({ draw: object, index });
+      slots.set(id, matches);
+    });
+  });
+  return slots;
+}
+
+function writeLocalPreviewMatrix(slot: LocalPreviewSlot, matrix: Matrix4): void {
+  const { draw, index } = slot;
+  if (draw instanceof InstancedMesh) {
+    draw.setMatrixAt(index, matrix);
+    draw.instanceMatrix.addUpdateRange(index * 16, 16);
+    draw.instanceMatrix.needsUpdate = true;
+    return;
+  }
+  const elements = matrix.elements;
+  for (let row = 0; row < 3; row++) {
+    const attribute = draw.geometry.getAttribute(`instanceRow${row}`) as BufferAttribute | undefined;
+    if (!attribute) continue;
+    attribute.setXYZW(index, elements[row], elements[4 + row], elements[8 + row], elements[12 + row]);
+    attribute.addUpdateRange(index * 4, 4);
+    attribute.needsUpdate = true;
+  }
 }
 
 interface DragMember {
@@ -624,12 +676,34 @@ export function BuilderCanvas({
   onInspectParts,
   onToggleSelection,
   onLongPressSelected,
+  onStartSelectionRotation,
+  onChangeSelectionRotation,
+  onEndSelectionRotation,
   onViewPartTap,
   onOpenRotationControls,
   onMove,
   onMoveGroup,
 }: BuilderCanvasProps) {
   const { locale, t } = useI18n();
+  const rotationHandleLabels = useMemo<RotationHandleLabels>(() => ({
+    group: t("canvas.rotationHandles"),
+    handles: {
+      "x:1": t("canvas.rotateAxis", { axis: "X" }),
+      "x:-1": t("canvas.rotateAxis", { axis: "X" }),
+      "y:1": t("canvas.rotateAxis", { axis: "Y" }),
+      "y:-1": t("canvas.rotateAxis", { axis: "Y" }),
+      "z:1": t("canvas.rotateAxis", { axis: "Z" }),
+      "z:-1": t("canvas.rotateAxis", { axis: "Z" }),
+    },
+    formatDegrees: degrees => Math.round(degrees).toLocaleString(locale),
+    angleLabel: (axis, degrees) => t("canvas.rotationAngle", {
+      axis: axis.toUpperCase(),
+      direction: degrees < 0 ? "−" : "+",
+      angle: Math.round(Math.abs(degrees)).toLocaleString(locale),
+    }),
+  }), [locale, t]);
+  const rotationHandleLabelsRef = useRef(rotationHandleLabels);
+  rotationHandleLabelsRef.current = rotationHandleLabels;
   const cameraViewsPanelId = `camera-views-panel-${useId().replace(/:/g, "")}`;
   const [cameraViewsOpen, setCameraViewsOpen] = useState(false);
   const localeRef = useRef(locale);
@@ -639,6 +713,8 @@ export function BuilderCanvas({
   const hostRef = useRef<HTMLDivElement>(null);
   const cameraAxisIndicatorRef = useRef<SVGSVGElement>(null);
   const rotationAnchorMarkerRef = useRef<HTMLDivElement>(null);
+  const rotationGizmoRef = useRef<SelectionRotationGizmo | null>(null);
+  const rotationPreviewRef = useRef<SelectionRotationPreview | null>(null);
   const sceneRef = useRef<Scene | null>(null);
   const cameraRef = useRef<PerspectiveCamera | null>(null);
   const rendererRef = useRef<WebGLRenderer | FallbackRenderer | null>(null);
@@ -887,6 +963,9 @@ export function BuilderCanvas({
     moveConnectedAbove,
     multiSelectOnTap,
     onToggleSelection,
+    onStartSelectionRotation,
+    onChangeSelectionRotation,
+    onEndSelectionRotation,
   });
   const displayedProjectRef = useRef(projectId);
   useLayoutEffect(() => {
@@ -1053,6 +1132,68 @@ export function BuilderCanvas({
     moveConnectedAbove,
     multiSelectOnTap,
     onToggleSelection,
+    onStartSelectionRotation,
+    onChangeSelectionRotation,
+    onEndSelectionRotation,
+  };
+  const beginSelectionRotationPreview = () => {
+    const current = propsRef.current;
+    const selectedIds = [...new Set(current.selectedIds?.length
+      ? current.selectedIds
+      : current.selectedId ? [current.selectedId] : [])];
+    const selected = new Set(selectedIds);
+    const imported = current.imported
+      ? { ...current.imported, instances: current.imported.instances.filter(instance => selected.has(instance.id)) }
+      : undefined;
+    rotationPreviewRef.current = {
+      sourceBricks: current.bricks,
+      sourceImported: current.imported,
+      selectedIds,
+      bricks: current.bricks.filter(brick => selected.has(brick.id)),
+      imported,
+      localSlots: indexLocalPreviewSlots(brickRootRef.current, selected),
+      unculledDraws: new Map(),
+      lastDeltaDegrees: 0,
+    };
+  };
+  const previewSelectionRotation = (
+    axis: RotationAxis,
+    deltaDegrees: number,
+    pivot: [number, number, number],
+    importedOffset: number,
+  ) => {
+    const preview = rotationPreviewRef.current;
+    if (!preview || Math.abs(deltaDegrees) < 1e-6) return;
+    preview.lastDeltaDegrees = deltaDegrees;
+    const rotated = rotateSelectionMembersAroundAxis(
+      preview.bricks, preview.imported, preview.selectedIds, axis, deltaDegrees, pivot, importedOffset,
+    );
+    for (const brick of rotated.bricks) {
+      const slots = preview.localSlots.get(brick.id);
+      if (!slots) continue;
+      const matrix = brickTransformMatrix(brick);
+      for (const slot of slots) {
+        if (!preview.unculledDraws.has(slot.draw)) {
+          preview.unculledDraws.set(slot.draw, slot.draw.frustumCulled);
+          slot.draw.frustumCulled = false;
+        }
+        writeLocalPreviewMatrix(slot, matrix);
+      }
+    }
+    const root = importedRootRef.current;
+    const index = root ? instanceIndex(root) : undefined;
+    const software = softwareSceneRef.current;
+    for (const instance of rotated.imported?.instances ?? []) {
+      if (index) index.preview(instance.id, instance.matrix);
+      else if (software) previewSoftware(software, instance.id, instance.matrix);
+    }
+    invalidatorRef.current?.();
+  };
+  const endSelectionRotationPreview = () => {
+    const preview = rotationPreviewRef.current;
+    if (!preview || Math.abs(preview.lastDeltaDegrees) >= 1e-6) return;
+    for (const [draw, frustumCulled] of preview.unculledDraws) draw.frustumCulled = frustumCulled;
+    rotationPreviewRef.current = null;
   };
   const playModelLoadedSound = () => {
     if (!propsRef.current.muteModelLoadSound) playSoundEffect("modelLoaded");
@@ -1192,6 +1333,21 @@ export function BuilderCanvas({
     const camera = new PerspectiveCamera(42, 1, 0.1, 4000);
     const overlay = new ConnectionOverlay(host);
     overlayRef.current = overlay;
+    const rotationGizmo = new SelectionRotationGizmo(host, {
+      onStart: () => {
+        beginSelectionRotationPreview();
+        propsRef.current.onStartSelectionRotation?.();
+      },
+      onChange: (axis, deltaDegrees, pivot) => {
+        previewSelectionRotation(axis, deltaDegrees, pivot, importedOffsetRef.current);
+        propsRef.current.onChangeSelectionRotation?.(axis, deltaDegrees, pivot, importedOffsetRef.current);
+      },
+      onEnd: () => {
+        propsRef.current.onEndSelectionRotation?.();
+        endSelectionRotationPreview();
+      },
+    });
+    rotationGizmoRef.current = rotationGizmo;
     let failedRenderer: WebGLRenderer | null = null;
     const recover = (renderer: WebGLRenderer) => {
       if (rendererRef.current !== renderer || failedRenderer === renderer) return;
@@ -1418,6 +1574,7 @@ export function BuilderCanvas({
             propsRef.current.hiddenIds,
           );
         }
+        let rotationGizmoPivot: Vector3 | null = null;
         const marker = rotationAnchorMarkerRef.current;
         const selectedAnchor = propsRef.current.selectedRotationAnchor;
         const selectedInstance = selectedAnchor && propsRef.current.selectedId
@@ -1443,9 +1600,10 @@ export function BuilderCanvas({
               displayMatrix[11] = drag.destination.z * 20;
             }
           }
-          const screenPoint = new Vector3(...selectedAnchor)
+          rotationGizmoPivot = new Vector3(...selectedAnchor)
             .applyMatrix4(worldMatrix(displayMatrix));
-          screenPoint.y += importedOffsetRef.current;
+          rotationGizmoPivot.y += importedOffsetRef.current;
+          const screenPoint = rotationGizmoPivot.clone();
           screenPoint.project(camera);
           if (screenPoint.x >= -1 && screenPoint.x <= 1 &&
             screenPoint.y >= -1 && screenPoint.y <= 1 &&
@@ -1468,15 +1626,34 @@ export function BuilderCanvas({
           : new Set();
         overlay.selectionColor = showCollisionsRef.current ? "#00b8d9" : "#e45e32";
         const overlayHidden = current.hiddenIds;
-        overlay.draw(camera, importedOffsetRef.current, id => {
+        const outlineBounds = (id: string) => {
           if (overlayHidden?.has(id)) return null;
           const box = !outlineSceneMatches ? null : importedRootRef.current
             ? instanceIndex(importedRootRef.current)?.records.get(id)?.bounds : softwareSceneRef.current?.instanceBounds.get(id);
           if (box) return box;
           const local = brickRootRef.current ? importedSelectionBounds(brickRootRef.current, id) : null;
           return local?.translate(new Vector3(0, -importedOffsetRef.current, 0)) ?? null;
+        };
+        overlay.draw(camera, importedOffsetRef.current, id => {
+          return outlineBounds(id);
         }, (id, boundsOnly) => overlayHidden?.has(id) ? null : partOutlineGeometry(id, outlineSceneMatches ? importedRootRef.current : null, brickRootRef.current,
           outlineSceneMatches ? softwareSceneRef.current : undefined, importedOffsetRef.current, boundsOnly));
+        const selectedBounds = new Box3();
+        const selectionIds = current.selectedIds?.length
+          ? current.selectedIds
+          : current.selectedId ? [current.selectedId] : [];
+        for (const id of selectionIds) {
+          const bounds = outlineBounds(id);
+          if (bounds) selectedBounds.union(bounds.clone().translate(new Vector3(0, importedOffsetRef.current, 0)));
+        }
+        rotationGizmo.update(
+          camera,
+          selectedBounds,
+          current.toolMode === "select" && selectionIds.length > 0 && !dragRef.current &&
+            !!current.onChangeSelectionRotation,
+          rotationHandleLabelsRef.current,
+          rotationGizmoPivot,
+        );
         const focus = propsRef.current.instructionFocusIds;
         if (focus?.size && propsRef.current.instructionHighlightEnabled) {
           const { bricks, imported } = propsRef.current;
@@ -1523,6 +1700,7 @@ export function BuilderCanvas({
     return () => {
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
+      rotationGizmo.dispose(); if (rotationGizmoRef.current === rotationGizmo) rotationGizmoRef.current = null;
       overlay.dispose(); if (overlayRef.current === overlay) overlayRef.current = null;
       resizeObserver.disconnect();
       if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
@@ -2019,6 +2197,13 @@ export function BuilderCanvas({
   }, [bricks, selectedId, selectedIds, rendererVersion, hiddenIds]);
 
   useEffect(() => {
+    const preview = rotationPreviewRef.current;
+    if (preview && (preview.sourceBricks !== bricks || preview.sourceImported !== imported)) {
+      rotationPreviewRef.current = null;
+    }
+  }, [bricks, imported]);
+
+  useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
@@ -2472,6 +2657,7 @@ export function BuilderCanvas({
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      if (rotationGizmoRef.current?.isDragging) return;
       // Overlay form controls (especially the range slider) must keep their
       // pointer gestures instead of starting a camera drag on the canvas host.
       if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status, [data-canvas-overlay]")) return;
