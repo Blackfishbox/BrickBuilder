@@ -125,6 +125,8 @@ interface BuilderCanvasProps {
   viewStudioCameraScale?: number;
   /** Studio target point converted to renderer-space studs. */
   viewStudioCameraTarget?: readonly [number, number, number];
+  /** Hide builder-only ground and grid in native Studio instruction previews. */
+  hideConstructionGround?: boolean;
   viewStepId?: string;
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
   /** Occurrence IDs for the current instruction step; undefined disables step focus. */
@@ -592,6 +594,7 @@ export function BuilderCanvas({
   viewCamera,
   viewStudioCameraScale,
   viewStudioCameraTarget,
+  hideConstructionGround = false,
   viewStepId,
   onViewCameraChange,
   finePositionBasisRef,
@@ -851,7 +854,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, onViewCameraChange,
+    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -1016,7 +1019,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, onViewCameraChange,
+    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -1557,11 +1560,13 @@ export function BuilderCanvas({
     if (!scene || !(board instanceof Mesh) || !(board.material instanceof MeshLambertMaterial) ||
       !(grid instanceof LineSegments) || !(grid.material instanceof LineBasicMaterial)) return;
     scene.background = new Color(darkMode ? "#111a18" : "#eef1ec");
+    board.visible = !hideConstructionGround;
+    grid.visible = !hideConstructionGround;
     board.material.color.set(darkMode ? "#1d2b26" : "#e1e6df");
     grid.material.color.set(darkMode ? "#91ad9b" : "#96a99d");
     grid.material.opacity = darkMode ? 0.72 : 0.62;
     invalidatorRef.current?.();
-  }, [darkMode]);
+  }, [darkMode, hideConstructionGround]);
 
   useEffect(() => {
     const previous = placementContextRef.current;

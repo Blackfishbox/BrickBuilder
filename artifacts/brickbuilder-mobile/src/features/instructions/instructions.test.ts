@@ -13,6 +13,7 @@ import { exportInstructionPDF } from "./pdf";
 import type { InstructionImageRenderer } from "./render";
 import { exportMPD } from "../formats/mpd/export";
 import { instructionPlanSchema } from "./types";
+import { studioPreviewRotation } from "./studio-native-layout";
 import { createSoftwareInstructionRenderer } from "./software-render";
 import { instructionCalloutPartIds, instructionHighlightIds } from "./callouts";
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from "three";
@@ -429,6 +430,26 @@ describe("local construction instructions", () => {
     expect(image.mock.calls[2][6]).toEqual({ transparentBackground: true, studioEdges: true });
     expect(dispose).toHaveBeenCalledOnce();
     expect(progress).toHaveBeenLastCalledWith(2, 2);
+  });
+
+  it("uses the visible Studio preview orientation in the normal PDF export", async () => {
+    const doc = fixture();
+    const plan = sourceInstructionPlan(doc.imported!);
+    const xml = `<Instruction><Pages>${plan.steps.map((_, index) =>
+      `<Page><Slot><Step SerializedIndex="${index}"><StepPreview cameraAngle="-0.6154797 0.7853982" modelAngle="0.2 -0.4 0.7" cameraScale="125"/></Step></Slot></Page>`
+    ).join("")}</Pages></Instruction>`;
+    doc.instructions = readStudioInstructions(xml, plan);
+    const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const image = vi.fn<InstructionImageRenderer["image"]>(() => png);
+    const renderer = { image, dispose: vi.fn() };
+
+    await exportInstructionPDF(doc, doc.instructions, { omitBranding: true }, async () => renderer, async () => png);
+
+    const step = image.mock.calls.find(([, rendered]) => rendered.id !== "completed-model-overview")?.[1];
+    expect(step?.studioPreviewRotation).toEqual(studioPreviewRotation({
+      cameraAngle: "-0.6154797 0.7853982", modelAngle: "0.2 -0.4 0.7",
+    }));
+    expect(step?.studioViewRotation).toEqual(step?.studioPreviewRotation);
   });
 
   it("includes saved LDraw attribution and license records without changing the project", async () => {

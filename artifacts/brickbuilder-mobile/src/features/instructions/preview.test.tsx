@@ -327,6 +327,7 @@ it("persists manual preview camera changes independently for each step", () => {
   }
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<Harness />));
+  expect(preview.mock.lastCall![0].hideConstructionGround).toBe(false);
   const saved = { theta: 1.4, phi: 0.8, distance: 12, target: [1, 2, 3], referenceDistance: 20, referenceTarget: [0, 0, 0] };
   act(() => preview.mock.lastCall![0].onViewCameraChange(saved));
   expect(preview.mock.lastCall![0].viewCamera).toEqual(saved);
@@ -357,6 +358,7 @@ it("uses imported Studio zoom until the user saves a custom step camera", () => 
   act(() => root!.render(<Harness />));
   expect(preview.mock.lastCall![0].viewStudioCameraScale).toBe(1.8);
   expect(preview.mock.lastCall![0].viewStudioCameraTarget).toEqual([2, -1, 3]);
+  expect(preview.mock.lastCall![0].hideConstructionGround).toBe(true);
   expect(preview.mock.lastCall![0].viewRotation).toEqual([12, 24, 36]);
 
   const camera = {

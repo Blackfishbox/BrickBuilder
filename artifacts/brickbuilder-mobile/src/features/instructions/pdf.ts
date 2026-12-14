@@ -90,7 +90,10 @@ export async function exportInstructionPdfChunks(
       const highlightEnabled = options.highlight ?? false;
       const fadeEnabled = options.fadePreviousParts ?? false;
       const highlightIds = (highlightEnabled || fadeEnabled) && index > 0 ? instructionHighlightIds(document, step) : undefined;
-      const image = await renderInstructionImage(renderer, visible, step, highlightIds, undefined, [], undefined, {
+      const exportStep = step.studioPreviewRotation
+        ? { ...step, studioViewRotation: step.studioPreviewRotation }
+        : step;
+      const image = await renderInstructionImage(renderer, visible, exportStep, highlightIds, undefined, [], undefined, {
         highlightNewParts: highlightEnabled, fadePreviousParts: fadeEnabled,
       });
       pdf.addImage(image, image.startsWith("data:image/png") ? "PNG" : "JPEG", 15, imageY, 180, 136.8, undefined, "FAST");
