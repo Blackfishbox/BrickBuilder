@@ -36,7 +36,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("shows six axis handles and turns a drag into one axis rotation edit", () => {
+it("shows one handle per axis and supports dragging in both directions", () => {
   const { host, camera, bounds } = setup();
   const onStart = vi.fn(), onChange = vi.fn(), onEnd = vi.fn();
   const gizmo = new SelectionRotationGizmo(host, { onStart, onChange, onEnd });
@@ -44,10 +44,10 @@ it("shows six axis handles and turns a drag into one axis rotation edit", () => 
   gizmo.update(camera, bounds, true, labels);
 
   const buttons = [...gizmo.root.querySelectorAll<HTMLButtonElement>(".selection-rotation-handle")];
-  expect(buttons).toHaveLength(6);
+  expect(buttons).toHaveLength(3);
   expect(buttons.every(button => button.style.display === "grid")).toBe(true);
   expect(buttons.map(button => button.querySelector(".selection-rotation-axis")?.textContent))
-    .toEqual(["X", "X", "Y", "Y", "Z", "Z"]);
+    .toEqual(["X", "Y", "Z"]);
   expect(buttons.every(button =>
     button.querySelectorAll(".rotation-arrow-outline").length === 2 &&
     button.querySelectorAll(".rotation-arrow").length === 2,
@@ -62,18 +62,26 @@ it("shows six axis handles and turns a drag into one axis rotation edit", () => 
   };
   buttons.forEach((button, index) => {
     const arrowAngle = Number.parseFloat(button.style.getPropertyValue("--rotation-arrow-angle")) - 90;
-    const pointerId = index + 1;
-    button.dispatchEvent(pointer("pointerdown", pointerId, 100, 100));
-    button.dispatchEvent(pointer("pointermove", pointerId, 100 + Math.cos(arrowAngle * Math.PI / 180) * 32,
-      100 + Math.sin(arrowAngle * Math.PI / 180) * 32));
-    button.dispatchEvent(pointer("pointerup", pointerId, 100, 100));
+    for (const [direction, distance] of [[1, 32], [-1, -32]] as const) {
+      const pointerId = index * 2 + (direction > 0 ? 1 : 2);
+      button.dispatchEvent(pointer("pointerdown", pointerId, 100, 100));
+      button.dispatchEvent(pointer("pointermove", pointerId,
+        100 + Math.cos(arrowAngle * Math.PI / 180) * distance,
+        100 + Math.sin(arrowAngle * Math.PI / 180) * distance));
+      button.dispatchEvent(pointer("pointerup", pointerId, 100, 100));
+    }
   });
 
   expect(onStart).toHaveBeenCalledTimes(6);
   expect(onEnd).toHaveBeenCalledTimes(6);
   expect(onChange).toHaveBeenCalledTimes(6);
   expect(new Set(onChange.mock.calls.map(([axis]) => axis))).toEqual(new Set(["x", "y", "z"]));
-  expect(onChange.mock.calls.every(([, delta]) => delta > 0 && Number.isInteger(delta))).toBe(true);
+  for (const axis of ["x", "y", "z"] as const) {
+    const axisChanges = onChange.mock.calls.filter(([changedAxis]) => changedAxis === axis);
+    expect(axisChanges.some(([, delta]) => delta > 0)).toBe(true);
+    expect(axisChanges.some(([, delta]) => delta < 0)).toBe(true);
+  }
+  expect(onChange.mock.calls.every(([, delta]) => Number.isInteger(delta))).toBe(true);
   expect(onChange.mock.calls.every(([, , pivot]) => pivot.length === 3)).toBe(true);
 });
 

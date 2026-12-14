@@ -43,9 +43,9 @@ const RADIALS: Record<RotationAxis, Vector3> = {
 };
 
 const HANDLES: readonly { axis: RotationAxis; sign: 1 | -1 }[] = [
-  { axis: "x", sign: 1 }, { axis: "x", sign: -1 },
-  { axis: "y", sign: 1 }, { axis: "y", sign: -1 },
-  { axis: "z", sign: 1 }, { axis: "z", sign: -1 },
+  { axis: "x", sign: 1 },
+  { axis: "y", sign: 1 },
+  { axis: "z", sign: 1 },
 ];
 
 export class SelectionRotationGizmo {
