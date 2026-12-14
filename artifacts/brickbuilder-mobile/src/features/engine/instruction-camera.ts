@@ -1,7 +1,16 @@
-import { Euler, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import { Euler, PerspectiveCamera, Quaternion, Vector3, type Camera } from "three";
 
 export const DEFAULT_INSTRUCTION_THETA = 0.72;
 export const DEFAULT_INSTRUCTION_PHI = 0.93;
+
+/** Reflect clip-space X; camera.scale is intentionally ignored by Three.js cameras. */
+export function setInstructionCameraMirrorX(camera: Camera, mirrored: boolean): void {
+  const elements = camera.projectionMatrix.elements;
+  const currentlyMirrored = elements[0] < 0;
+  if (currentlyMirrored === mirrored) return;
+  for (const index of [0, 4, 8, 12]) elements[index] *= -1;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
 
 /** Inverse camera rotation gives the same model view as the PDF's XYZ pivot. */
 export function applyInstructionCameraRotation(

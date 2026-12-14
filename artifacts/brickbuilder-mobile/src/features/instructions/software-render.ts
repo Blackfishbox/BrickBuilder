@@ -10,6 +10,7 @@ import { resolveColor } from "../formats/colors";
 import type { InstructionImageRenderer } from "./render";
 import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlightOccurrences, instructionGroupFrames } from "./outlines";
 import { applyPdfStepCamera, fitStudioCamera, setPdfDefaultCamera, studioRenderSize } from "./camera";
+import { setInstructionCameraMirrorX } from "../engine/instruction-camera";
 import { NORMAL_EDGE_CONTRAST } from "../engine/wide-lines";
 import { drawStudioModelArrows, studioModelArrowPoints, type StudioModelArrow } from "./studio-objects";
 import { drawHighlightSilhouette } from "./silhouette";
@@ -143,8 +144,7 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
-        camera.scale.x = useStudioPreviewCamera && !!step.studioViewRotation ? -1 : 1;
-        camera.updateMatrixWorld(true);
+        const mirrorStudioView = useStudioPreviewCamera && !!step.studioViewRotation;
         const previewRotation = useStudioPreviewCamera
           ? step.studioViewRotation ?? step.rotation ?? [0, 0, 0]
           : step.rotation ?? [0, 0, 0];
@@ -187,8 +187,10 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             modelArrows, center, previewRotation,
           ) : []) fitBounds.expandByPoint(arrowPoint.applyMatrix4(camera.matrixWorldInverse));
           fitStudioCamera(camera, fitBounds, width / height, minimumFrameHeight);
+          setInstructionCameraMirrorX(camera, mirrorStudioView);
           style?.onPartBounds?.(projectInstructionPartBounds(partBounds, camera));
         }
+        setInstructionCameraMirrorX(camera, mirrorStudioView);
         const projected: { points: number[]; depth: number; color: string; alpha: number; highlighted: boolean }[] = [];
         const highlighted = new Set<string>();
         for (const face of faces) {

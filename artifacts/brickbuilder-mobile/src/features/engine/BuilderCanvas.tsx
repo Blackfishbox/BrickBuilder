@@ -34,6 +34,7 @@ import {
   DEFAULT_INSTRUCTION_PHI,
   DEFAULT_INSTRUCTION_THETA,
   instructionRotationFromCameraPose,
+  setInstructionCameraMirrorX,
 } from "./instruction-camera";
 import { applyInstructionFocus, installInstructionFocus, instructionDisplayColor } from "./instruction-focus";
 import { createImportedGroup, createImportedGroupAsync, disposeImportedScene, importedSceneDetail, SceneBudgetExceeded, type SceneViewport } from "./imported-scene";
@@ -1355,12 +1356,11 @@ export function BuilderCanvas({
         // Rebuild from the untouched touch-camera state each time: step changes
         // must not accumulate rotations or rebuild thousands of model meshes.
         const state = cameraStateRef.current;
-        camera.scale.x = 1;
+        setInstructionCameraMirrorX(camera, false);
         makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
         updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
         applyInstructionCameraRotation(camera, state.target, propsRef.current.viewRotation);
-        camera.scale.x = propsRef.current.mirrorInstructionView ? -1 : 1;
-        camera.updateMatrixWorld(true);
+        setInstructionCameraMirrorX(camera, propsRef.current.mirrorInstructionView);
         const activeRenderer = rendererRef.current;
         if (!activeRenderer || activeRenderer === failedRenderer) return;
         if (activeRenderer instanceof WebGLRenderer) {

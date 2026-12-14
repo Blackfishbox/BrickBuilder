@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from "three";
-import { applyInstructionCameraRotation } from "../engine/instruction-camera";
+import {
+  applyInstructionCameraRotation, DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA,
+  setInstructionCameraMirrorX,
+} from "../engine/instruction-camera";
 import { createEmptyDocument } from "../editor/model";
 import { instructionParts } from "./pdf";
 import { IDENTITY } from "../formats/ldraw/parser";
+import { studioPdfStep } from "./studio-native-layout";
 
 describe("live instruction rotations", () => {
   for (const angles of [[90, 0, 0], [0, 90, 0], [0, 0, 90], [25, -70, 130], [0, 0, 0]] as [number, number, number][]) {
@@ -24,6 +28,36 @@ describe("live instruction rotations", () => {
       expect(softwareRight.distanceTo(new Vector3().setFromMatrixColumn(camera.matrixWorld, 0))).toBeLessThan(1e-10);
     });
   }
+
+  it("matches Studio PDF's horizontal mirror for the native source view", () => {
+    const converted = studioPdfStep(
+      { id: "studio", title: "", notes: "", partIds: [] },
+      { cameraAngle: "-0.5235988 0.7853982", modelAngle: "0 0 0" },
+    ).rotation!;
+    const pdfCamera = new PerspectiveCamera(42, 1, 0.1, 2000);
+    pdfCamera.position.set(
+      Math.sin(DEFAULT_INSTRUCTION_PHI) * Math.sin(DEFAULT_INSTRUCTION_THETA),
+      Math.cos(DEFAULT_INSTRUCTION_PHI),
+      Math.sin(DEFAULT_INSTRUCTION_PHI) * Math.cos(DEFAULT_INSTRUCTION_THETA),
+    ).multiplyScalar(20);
+    pdfCamera.lookAt(0, 0, 0);
+    pdfCamera.updateMatrixWorld(true);
+    const liveCamera = pdfCamera.clone();
+    const modelRotation = new Quaternion().setFromEuler(new Euler(
+      ...converted.map(angle => angle * Math.PI / 180) as [number, number, number], "XYZ",
+    ));
+    applyInstructionCameraRotation(liveCamera, new Vector3(), converted);
+    const pdfWithoutMirror = source => source.clone().applyQuaternion(modelRotation).project(pdfCamera);
+    const noMirrorPoint = new Vector3(-2, 0, 1).project(liveCamera);
+    console.log("unmirrored relation", pdfWithoutMirror(new Vector3(-2, 0, 1)).toArray(), noMirrorPoint.toArray());
+    setInstructionCameraMirrorX(liveCamera, true);
+    for (const source of [new Vector3(-2, 0, 1), new Vector3(3, 1, -4), new Vector3(1, -3, 2)]) {
+      const expected = source.clone().applyQuaternion(modelRotation).project(pdfCamera);
+      expected.x *= -1;
+      const actual = source.clone().project(liveCamera);
+      expect(actual.distanceTo(expected)).toBeLessThan(1e-8);
+    }
+  });
 
   it("resets the up vector and handles large finite angles without overflow", () => {
     const camera = new PerspectiveCamera(), target = new Vector3();

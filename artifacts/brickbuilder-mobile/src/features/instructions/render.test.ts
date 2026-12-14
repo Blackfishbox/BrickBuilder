@@ -116,7 +116,7 @@ it("mirrors native Studio views for the preview-matched renderer only", async ()
   try {
     renderer.image(new Set(step.partIds), step, undefined, undefined, [], undefined, { useStudioPreviewCamera: true });
     const [scene, camera] = frames.mock.lastCall! as [Scene, Camera];
-    expect(camera.scale.x).toBe(-1);
+    expect(camera.projectionMatrix.elements[0]).toBeLessThan(0);
     expect((camera as OrthographicCamera).top).toBeCloseTo(6.25);
     const pivot = scene.children.find(child => child instanceof Group) as Group;
     expect(pivot.rotation.x).toBeCloseTo(12 * Math.PI / 180);
@@ -124,7 +124,7 @@ it("mirrors native Studio views for the preview-matched renderer only", async ()
     expect(pivot.rotation.z).toBeCloseTo(36 * Math.PI / 180);
 
     renderer.image(new Set(step.partIds), step);
-    expect((frames.mock.lastCall![1] as Camera).scale.x).toBe(1);
+    expect((frames.mock.lastCall![1] as Camera).projectionMatrix.elements[0]).toBeGreaterThan(0);
   } finally {
     renderer.dispose();
   }

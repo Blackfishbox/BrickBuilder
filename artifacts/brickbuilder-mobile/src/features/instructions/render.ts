@@ -19,6 +19,7 @@ import { drawStudioModelArrows, studioModelArrowPoints, type StudioModelArrow } 
 import { drawHighlightSilhouette } from "./silhouette";
 import { configureStudioEdges, configureStudioPartLighting, setStudioPartLighting } from "./studio-edges";
 import { INSTRUCTION_LIGHTING } from "../engine/lighting";
+import { setInstructionCameraMirrorX } from "../engine/instruction-camera";
 import { releaseBetweenInstructionImages } from "./image-resources";
 import { projectInstructionPartBounds, type ProjectedPartBounds } from "./part-projection";
 
@@ -229,8 +230,6 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
         const mirrorStudioView = useStudioPreviewCamera && !!step.studioViewRotation;
-        camera.scale.x = mirrorStudioView ? -1 : 1;
-        camera.updateMatrixWorld(true);
         pivot.position.set(0, 0, 0);
         if (useStudioPreviewCamera) {
           const scale = step.studioCameraScale;
@@ -321,6 +320,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
           fitStudioCamera(camera, fitBounds, renderSize.width / renderSize.height, minimumFrameHeight);
           style?.onPartBounds?.(projectInstructionPartBounds(partBounds, camera));
         }
+        setInstructionCameraMirrorX(camera, mirrorStudioView);
         setStudioPartLighting(assembly, style?.studioDarkPartLift ?? false);
         renderer.render(scene, camera);
         checkContext();

@@ -970,9 +970,9 @@ it("restores the fitted instruction camera after switching steps and returning",
   renderStep("studio-dark-callout", undefined, studioCameraScale, undefined, true, true);
   expect((observed.scene3d?.background as Color).getHexString()).toBe("4b5158");
   renderStep("native-studio-mirror", undefined, studioCameraScale, undefined, true, false, [12, 24, 36], true);
-  expect(observed.camera!.scale.x).toBe(-1);
+  expect(observed.camera!.projectionMatrix.elements[0]).toBeLessThan(0);
   renderStep("ordinary-step");
-  expect(observed.camera!.scale.x).toBe(1);
+  expect(observed.camera!.projectionMatrix.elements[0]).toBeGreaterThan(0);
   expect(observed.scene3d?.getObjectByName("construction-floor")?.visible).toBe(true);
   expect(observed.scene3d?.getObjectByName("construction-grid")?.visible).toBe(true);
 
