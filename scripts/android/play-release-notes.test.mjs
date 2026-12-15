@@ -130,56 +130,50 @@ const githubApi = ({ runs = [], jobs = {} } = {}) => async url => {
   if (runId) return apiResponse({ jobs: jobs[runId] ?? [] });
   throw new Error(`Unexpected GitHub API URL: ${url}`);
 };
-const successfulAlpha = [{ name: "Publish closed test (alpha)", conclusion: "success" }];
+const successfulProduction = [{ name: "Publish production release", conclusion: "success" }];
 
-test("uses alpha publication even if production is waiting, cancelled or failed", async () => {
-  const productionOutcomes = [
-    { status: "in_progress", conclusion: null },
-    { status: "completed", conclusion: "cancelled" },
-    { status: "completed", conclusion: "failure" },
-  ];
-  for (const [index, production] of productionOutcomes.entries()) {
-    const run = {
-      ...release,
-      id: 190 + index,
-      status: production.status,
-      conclusion: production.conclusion,
-    };
-    const sha = await previousPublishedCommit(env, async (url, options) => {
-      assert.equal(options.headers.Authorization, "Bearer test-only");
-      if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
-        assert.equal(url.searchParams.get("branch"), "main");
-        assert.equal(url.searchParams.get("status"), null);
-        assert.equal(url.searchParams.get("sort"), "created");
-        assert.equal(url.searchParams.get("direction"), "desc");
-        return apiResponse({ workflow_runs: [run] });
-      }
-      if (url.pathname.endsWith(`/actions/runs/${run.id}/jobs`)) {
-        return apiResponse({ jobs: [
-          ...successfulAlpha,
-          { name: "Publish production release", conclusion: production.conclusion },
-        ] });
-      }
-      throw new Error(`Unexpected GitHub API URL: ${url}`);
-    });
-    assert.equal(sha, release.head_sha);
-  }
+test("uses only a successful production upload as the release baseline", async () => {
+  const run = { ...release, id: 190 };
+  const sha = await previousPublishedCommit(env, async (url, options) => {
+    assert.equal(options.headers.Authorization, "Bearer test-only");
+    if (url.pathname.endsWith("/actions/workflows/android-google-play.yml/runs")) {
+      assert.equal(url.searchParams.get("branch"), "main");
+      assert.equal(url.searchParams.get("status"), null);
+      assert.equal(url.searchParams.get("sort"), "created");
+      assert.equal(url.searchParams.get("direction"), "desc");
+      return apiResponse({ workflow_runs: [run] });
+    }
+    if (url.pathname.endsWith(`/actions/runs/${run.id}/jobs`)) {
+      return apiResponse({ jobs: successfulProduction });
+    }
+    throw new Error(`Unexpected GitHub API URL: ${url}`);
+  });
+  assert.equal(sha, release.head_sha);
 });
 
-test("does not treat an unsuccessful alpha job as a published baseline", async () => {
-  const run = { ...release, id: 191, run_number: 19, conclusion: "failure" };
+test("does not advance the baseline for pending or unsuccessful production jobs", async () => {
+  const pending = { ...release, id: 191, run_number: 20, status: "in_progress", conclusion: null };
+  const failed = { ...release, id: 192, run_number: 19, conclusion: "failure" };
+  const previous = { ...release, id: 193, run_number: 18, head_sha: "c".repeat(40) };
   const sha = await previousPublishedCommit(env, githubApi({
-    runs: [run],
-    jobs: { [run.id]: [{ name: "Publish closed test (alpha)", conclusion: "failure" }] },
+    runs: [pending, failed, previous],
+    jobs: {
+      [pending.id]: [
+        { name: "Publish closed test (alpha)", conclusion: "success" },
+        { name: "Publish production release", conclusion: null },
+      ],
+      [failed.id]: [{ name: "Publish production release", conclusion: "failure" }],
+      [previous.id]: successfulProduction,
+    },
   }));
-  assert.equal(sha, null);
+  assert.equal(sha, previous.head_sha);
 });
 
-test("ignores build-only runs and retains the successful alpha commit provenance", async () => {
+test("ignores build-only runs and retains successful production commit provenance", async () => {
   const buildOnly = { ...release, id: 195, name: "Build signed Google Play AAB" };
   const sha = await previousPublishedCommit(env, githubApi({
     runs: [buildOnly, release],
-    jobs: { [release.id]: successfulAlpha },
+    jobs: { [release.id]: successfulProduction },
   }));
   assert.equal(sha, release.head_sha);
 });
@@ -188,24 +182,24 @@ test("first release has no invented history baseline", async () => {
   assert.equal(await previousPublishedCommit(env, githubApi()), null);
 });
 
-test("rejects a newer alpha publication but ignores a newer unpublished run", async () => {
+test("rejects a newer production publication but ignores a newer unpublished run", async () => {
   const newer = { ...release, id: 210, run_number: 21, head_sha: "b".repeat(40) };
   await assert.rejects(previousPublishedCommit(env, githubApi({
     runs: [newer],
-    jobs: { [newer.id]: successfulAlpha },
+    jobs: { [newer.id]: successfulProduction },
   })), /newer/);
 
   const failedNewer = { ...newer, id: 211 };
   assert.equal(await previousPublishedCommit(env, githubApi({
     runs: [failedNewer, release],
     jobs: {
-      [failedNewer.id]: [{ name: "Publish closed test (alpha)", conclusion: "failure" }],
-      [release.id]: successfulAlpha,
+      [failedNewer.id]: [{ name: "Publish production release", conclusion: "failure" }],
+      [release.id]: successfulProduction,
     },
   })), release.head_sha);
 });
 
-test("paginates workflow runs and alpha publishing jobs", async () => {
+test("paginates workflow runs and production publishing jobs", async () => {
   const irrelevantRuns = Array.from({ length: 100 }, (_, index) => ({
     ...release, id: 300 + index, name: "Build signed Google Play AAB",
   }));
@@ -220,7 +214,7 @@ test("paginates workflow runs and alpha publishing jobs", async () => {
     if (url.pathname.endsWith(`/actions/runs/${release.id}/jobs`)) {
       const jobs = url.searchParams.get("page") === "1"
         ? Array.from({ length: 100 }, (_, index) => ({ name: `Unrelated job ${index}`, conclusion: "success" }))
-        : successfulAlpha;
+        : successfulProduction;
       return apiResponse({ jobs });
     }
     throw new Error(`Unexpected GitHub API URL: ${url}`);

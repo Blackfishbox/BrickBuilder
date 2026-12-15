@@ -7,13 +7,14 @@ const workflow = readFileSync(
   "utf8",
 );
 
-test("main pushes publish to alpha automatically", () => {
+test("main pushes wait for production approval and upload directly to production", () => {
   assert.match(workflow, /push:\s*\n\s+branches:\s*\[main\]/);
   assert.match(
     workflow,
-    /publish:\s*\n\s+name: Publish closed test \(alpha\)\s*\n\s+needs: android\s*\n\s+if: github\.ref == 'refs\/heads\/main'/,
+    /production:\s*\n\s+name: Publish production release\s*\n\s+needs: android\s*\n\s+if: github\.ref == 'refs\/heads\/main'/,
   );
-  assert.doesNotMatch(workflow, /publish_alpha:/);
-  assert.match(workflow, /production:\s*\n\s+name: Publish production release\s*\n\s+needs: \[android, publish\]/);
   assert.match(workflow, /environment: production/);
+  assert.match(workflow, /name: Publish the signed bundle directly to production/);
+  assert.match(workflow, /tracks: production/);
+  assert.doesNotMatch(workflow, /name: Publish closed test \(alpha\)|tracks: alpha|publish_alpha:/);
 });

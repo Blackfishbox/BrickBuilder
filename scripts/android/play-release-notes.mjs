@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { pathToFileURL } from "node:url";
 
 const workflowName = "Build Android App and Deploy to Google Play Store";
-const alphaPublishJobName = "Publish closed test (alpha)";
+const productionPublishJobName = "Publish production release";
 const outputDirectory = "generated-artifacts/google-play/whatsnew";
 const githubPageSize = 100;
 const githubMaxPages = 10;
@@ -144,9 +144,9 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
         throw new Error("Unexpected GitHub workflow run metadata.");
       }
 
-      // The alpha job is the publication boundary. The workflow may still be
-      // waiting for production approval, or production may later fail/cancel.
-      let alphaPublished = false;
+      // Production publication is the release boundary. A build-only run or a
+      // production job waiting for approval does not advance the notes baseline.
+      let productionPublished = false;
       for (let jobsPage = 1; jobsPage <= githubMaxPages; jobsPage += 1) {
         const jobsUrl = new URL(
           `${base}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${run.id}/jobs`,
@@ -156,16 +156,16 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
         }).toString();
         const { jobs } = await fetchJson(jobsUrl, "job");
         if (!Array.isArray(jobs)) throw new Error("Unexpected GitHub job response.");
-        if (jobs.some(job => job.name === alphaPublishJobName && job.conclusion === "success")) {
-          alphaPublished = true;
+        if (jobs.some(job => job.name === productionPublishJobName && job.conclusion === "success")) {
+          productionPublished = true;
           break;
         }
         if (jobs.length < githubPageSize) break;
         if (jobsPage === githubMaxPages) {
-          throw new Error("Closed-alpha publish job not found within 1,000 jobs. Review the release baseline.");
+          throw new Error("Production publish job not found within 1,000 jobs. Review the release baseline.");
         }
       }
-      if (!alphaPublished) continue;
+      if (!productionPublished) continue;
       if (Number(run.run_number) > Number(env.GITHUB_RUN_NUMBER)) {
         throw new Error("A newer workflow has already published. Refusing to publish an older version.");
       }
@@ -252,7 +252,7 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `## Google Play release notes · Closed test (alpha)\n\n### German · de-DE\n\n${notes.de}\n\n### English · en-US\n\n${notes.en}\n`,
+      `## Google Play release notes · Production\n\n### German · de-DE\n\n${notes.de}\n\n### English · en-US\n\n${notes.en}\n`,
     );
   }
 }
