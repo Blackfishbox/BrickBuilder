@@ -246,6 +246,10 @@
         button.setAttribute("aria-label", language === "en" ? "Switch language to German" : "Sprache auf Englisch umstellen");
       };
       let language = "en";
+      try {
+        const preferred = navigator.language || navigator.languages?.[0] || "";
+        language = preferred.trim().replaceAll("_", "-").split("-", 1)[0].toLowerCase() === "de" ? "de" : "en";
+      } catch {}
       try { const stored = localStorage.getItem(key); if (stored === "de" || stored === "en") language = stored; } catch {}
       setLanguage(language);
       button.addEventListener("click", () => {

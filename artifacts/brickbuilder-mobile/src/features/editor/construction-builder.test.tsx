@@ -608,6 +608,59 @@ it("clamps legacy saved bricks and allows fine steps without grid rounding", asy
   expect(editor.document.bricks[0].y).toBe(0);
 });
 
+it("plays placement sound only for a grounded or connected part", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => {
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    await vi.waitFor(() => expect(editor.selectedPart?.ldrawId).toBe("3001"));
+  });
+
+  const resources = Object.fromEntries(["bricks", "plates"].flatMap(group =>
+    JSON.parse(readFileSync(resolve(`public/parts/ldraw-${group}-2026-10-31.json`), "utf8")).files,
+  ).map(file => [file.path, file])) as ImportedModel["resources"];
+  function model(sourceText: string): ImportedModel {
+    const imported: ImportedModel = { version: 1, format: "ldr", sourceName: "sound-test.ldr", sourceText,
+      originalBytes: Array.from(new TextEncoder().encode(sourceText)), ...parseLDraw(sourceText), resources, legalDocuments: [] };
+    imported.instances.forEach(instance => { instance.part.status = "resolved"; });
+    return imported;
+  }
+  const base = model("1 4 4.6 -24 3.4 1 0 0 0 1 0 0 0 1 3001.dat");
+  await act(async () => { await editor.importProject({ ...createEmptyDocument(), imported: base }); });
+  const prepared: PreparedPart = { bottom: -0.4, part: {
+    id: "plate", packageId: "test", ldrawId: "3022", name: "Plate 2 x 2", category: "", keywords: [], file: "parts/3022.dat",
+  }, model: model("1 4 0 0 0 1 0 0 0 1 0 0 0 1 3022.dat") };
+  vi.mocked(prepareLibraryPart).mockResolvedValue(prepared);
+
+  await act(async () => { await editor.selectLibraryPart(prepared.part); });
+  vi.mocked(playSoundEffect).mockClear();
+  await act(async () => editor.place({ x: 20, y: 2, z: 20 }));
+  const raisedPart = editor.imported!.instances.at(-1)!;
+  expect(activeConnections(editor.imported!, raisedPart.id)).toHaveLength(0);
+  expect(stackingBounds(editor.imported!).get(raisedPart.id)!.min.y).toBeGreaterThan(0.01);
+  expect(playSoundEffect).not.toHaveBeenCalled();
+
+  await act(async () => { await editor.selectLibraryPart(prepared.part); });
+  vi.mocked(playSoundEffect).mockClear();
+  await act(async () => editor.place({ x: 40, y: 0, z: 40 }));
+  const groundedPart = editor.imported!.instances.at(-1)!;
+  expect(stackingBounds(editor.imported!).get(groundedPart.id)!.min.y).toBeCloseTo(0);
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("brickPlacement");
+
+  await act(async () => { await editor.selectLibraryPart(prepared.part); });
+  vi.mocked(playSoundEffect).mockClear();
+  await act(async () => editor.place({ x: 0.28, y: 1.4, z: 0.2 }));
+  const connectedPart = editor.imported!.instances.at(-1)!;
+  expect(activeConnections(editor.imported!, connectedPart.id).length).toBeGreaterThan(0);
+  expect(stackingBounds(editor.imported!).get(connectedPart.id)!.min.y).toBeGreaterThan(0.01);
+  expect(playSoundEffect).toHaveBeenCalledExactlyOnceWith("brickPlacement");
+});
+
 it("tilts selected local bricks, preserves undo and keeps the real bottom above ground", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });

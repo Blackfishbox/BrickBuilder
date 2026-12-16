@@ -54,6 +54,23 @@ it.each(pages)("defaults to English and switches $file to German", ({ file, engl
   }
 });
 
+it("defaults the standalone app privacy policy to the browser language", () => {
+  const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
+    runScripts: "dangerously",
+    url: "https://brickbuilder.test/",
+    beforeParse(window) {
+      Object.defineProperty(window.navigator, "language", { configurable: true, value: "de-DE" });
+      Object.defineProperty(window.navigator, "languages", { configurable: true, value: ["de-DE", "en-US"] });
+    },
+  });
+  try {
+    expect(dom.window.document.documentElement.lang).toBe("de");
+    expect(dom.window.document.querySelector('[data-copy="title"]')?.textContent).toBe("Datenschutzerklärung");
+  } finally {
+    dom.window.close();
+  }
+});
+
 it("keeps the privacy contact email visible after switching languages", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     runScripts: "dangerously",

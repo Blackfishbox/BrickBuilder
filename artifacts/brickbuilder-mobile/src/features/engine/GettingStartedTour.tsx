@@ -9,7 +9,6 @@ const STEPS = [
   ["gettingStarted.step.selectMode.title", "gettingStarted.step.selectMode.description"],
   ["gettingStarted.step.select.title", "gettingStarted.step.select.description"],
   ["gettingStarted.step.move.title", "gettingStarted.step.move.description"],
-  ["gettingStarted.step.selectOther.title", "gettingStarted.step.selectOther.description"],
   ["gettingStarted.step.changeColor.title", "gettingStarted.step.changeColor.description"],
   ["gettingStarted.step.instructions.title", "gettingStarted.step.instructions.description"],
   ["gettingStarted.step.autoGenerate.title", "gettingStarted.step.autoGenerate.description"],
@@ -38,7 +37,7 @@ export default function GettingStartedTour({
   }, [step]);
 
   return (
-    <aside className={`getting-started-tour${placement === "inline" ? " is-inline" : ""}${placement === "overlay" && step === 8 ? " is-main-menu-step" : ""}`}
+    <aside className={`getting-started-tour${placement === "inline" ? " is-inline" : ""}${placement === "overlay" && step === 7 ? " is-main-menu-step" : ""}`}
       aria-label={t("gettingStarted.title")} data-testid="getting-started-tour">
       <div className="getting-started-tour-topline">
         <span>{t("gettingStarted.progress", { current: step + 1, total: STEPS.length })}</span>

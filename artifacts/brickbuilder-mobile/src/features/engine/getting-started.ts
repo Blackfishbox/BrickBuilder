@@ -2,8 +2,8 @@ import { activeConnections } from "@/features/connections/engine";
 import type { ImportedModel } from "@/features/formats/types";
 
 export const GETTING_STARTED_STORAGE_KEY = "brickbuilder-getting-started";
-export const GETTING_STARTED_STEPS = 11;
-const STORAGE_VERSION = 4;
+export const GETTING_STARTED_STEPS = 10;
+const STORAGE_VERSION = 5;
 
 export interface GettingStartedState {
   seen: boolean;
@@ -24,7 +24,9 @@ export function readGettingStartedState(storage?: Storage): GettingStartedState 
     const savedStep = record.step;
     const savedStepIsValid = Number.isInteger(savedStep)
       && (savedStep as number) >= 0
-      && (savedStep as number) < 10;
+      // Version 4 had one additional step. Treat its final paused step as valid
+      // so version migration restarts that tour instead of dismissing it.
+      && (savedStep as number) < GETTING_STARTED_STEPS + 1;
     // The guided flow has materially changed. Restart only paused tours from
     // older versions; completed/dismissed tours remain completed.
     const step = record.version === STORAGE_VERSION

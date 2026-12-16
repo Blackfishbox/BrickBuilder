@@ -80,9 +80,17 @@ describe("system and saved color theme", () => {
     expect(meta.content).toBe("#214a42");
   });
 
-  it("still applies a theme when storage writes fail", () => {
-    const storage = { setItem: () => { throw new Error("disabled"); } };
+  it("defaults safely and still changes the session theme when storage fails", () => {
+    const storage = {
+      getItem: () => { throw new Error("disabled"); },
+      setItem: () => { throw new Error("disabled"); },
+    };
+    expect(readColorTheme(storage)).toBe("system");
     expect(() => applyColorTheme("dark", document, storage)).not.toThrow();
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+    expect(() => applyColorTheme("light", document, storage)).not.toThrow();
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe("light");
   });
 });

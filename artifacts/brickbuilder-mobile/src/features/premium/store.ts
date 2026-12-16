@@ -14,6 +14,7 @@ let sdk: typeof import("@revenuecat/purchases-capacitor").Purchases;
 let configured = false;
 let listening = false;
 let refreshing: Promise<void> | undefined;
+let customerInfoRevision = 0;
 const android = () => import.meta.env.VITE_NATIVE_ANDROID === "true";
 
 export function premiumActive(): boolean { return android() && state.active; }
@@ -26,11 +27,14 @@ function update(patch: Partial<PremiumState>) {
   state = { ...state, ...patch };
   listeners.forEach(listener => listener());
 }
-function applyCustomerInfo(info: CustomerInfo) {
+function applyCustomerInfo(info: CustomerInfo, revision: number): boolean {
   // Only RevenueCat's verified, active entitlement grants access, never a local flag.
   const entitlement = info.entitlements.active[config.entitlement];
   const verification = info.entitlements.verification;
-  update({ active: Boolean(entitlement?.isActive) && verification !== "FAILED" });
+  const verified = verification !== "FAILED";
+  // An unverified response cannot change an entitlement previously confirmed by RevenueCat.
+  if (verified && revision === customerInfoRevision) update({ active: Boolean(entitlement?.isActive) });
+  return verified;
 }
 async function loadAppUserId() {
   try {
@@ -62,12 +66,17 @@ export async function initializePremium(): Promise<void> {
           configured = true;
         }
         if (!listening) {
-          await sdk.addCustomerInfoUpdateListener(applyCustomerInfo);
+          await sdk.addCustomerInfoUpdateListener(info => {
+            const revision = ++customerInfoRevision;
+            const verified = applyCustomerInfo(info, revision);
+            update({ status: verified ? "ready" : "error" });
+          });
           listening = true;
         }
-        applyCustomerInfo((await sdk.getCustomerInfo()).customerInfo);
+        const revision = ++customerInfoRevision;
+        const verified = applyCustomerInfo((await sdk.getCustomerInfo()).customerInfo, revision);
         await loadAppUserId();
-        update({ status: "ready" });
+        if (revision === customerInfoRevision) update({ status: verified ? "ready" : "error" });
         // Unavailable store products must not revoke an already owned entitlement.
         try { await loadOffering(); } catch { /* The purchase dialog provides a retry. */ }
         if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => {
@@ -87,10 +96,22 @@ export async function refreshPremium(): Promise<void> {
   await initializePremium();
   if (!refreshing) {
     refreshing = (async () => {
-      applyCustomerInfo((await sdk.getCustomerInfo()).customerInfo);
-      await loadAppUserId();
-      await loadOffering();
-      update({ status: "ready" });
+      const revision = ++customerInfoRevision;
+      update({ status: "loading" });
+      let verified: boolean;
+      try {
+        verified = applyCustomerInfo((await sdk.getCustomerInfo()).customerInfo, revision);
+        if (revision === customerInfoRevision) await loadAppUserId();
+      } catch (error) {
+        if (revision === customerInfoRevision) {
+          update({ status: "error" });
+          throw error;
+        }
+        return;
+      }
+      if (revision === customerInfoRevision) update({ status: verified ? "ready" : "error" });
+      // Product availability is separate from whether RevenueCat verified an entitlement.
+      try { await loadOffering(); } catch { /* The dialog reports unavailable purchase details. */ }
     })().finally(() => { refreshing = undefined; });
   }
   return refreshing;
@@ -104,7 +125,9 @@ export async function purchasePremium(): Promise<PurchaseOutcome> {
   if (!pkg) throw new Error("Premium product unavailable");
   try {
     const { customerInfo } = await sdk.purchasePackage({ aPackage: pkg });
-    applyCustomerInfo(customerInfo);
+    const revision = ++customerInfoRevision;
+    const verified = applyCustomerInfo(customerInfo, revision);
+    update({ status: verified ? "ready" : "error" });
     return premiumActive() ? "purchased" : "pending";
   } catch (error) {
     const failure = error as { userCancelled?: boolean; code?: string | number };
@@ -113,9 +136,19 @@ export async function purchasePremium(): Promise<PurchaseOutcome> {
     throw error;
   }
 }
-export async function restorePremium(): Promise<boolean> {
+export async function restorePremium(): Promise<boolean | null> {
   if (!android()) throw new Error("Google Play purchases require the Android app");
   await initializePremium();
-  applyCustomerInfo((await sdk.restorePurchases()).customerInfo);
-  return premiumActive();
+  const revision = ++customerInfoRevision;
+  try {
+    const verified = applyCustomerInfo((await sdk.restorePurchases()).customerInfo, revision);
+    if (revision !== customerInfoRevision) return premiumActive();
+    update({ status: verified ? "ready" : "error" });
+    if (!verified) return null;
+    return premiumActive();
+  } catch (error) {
+    if (revision !== customerInfoRevision) return premiumActive();
+    update({ status: "error" });
+    throw error;
+  }
 }

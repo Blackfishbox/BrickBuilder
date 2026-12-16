@@ -34,10 +34,18 @@ async function performExport(options: InstructionPdfFileOptions, lease?: symbol)
   signal.throwIfAborted();
   if (resumable && options.restart) await clearPdfResumeCache(document.id);
   const prepared = await withPdfBackgroundExport(locale, signal, onProgress, async (jobSignal, progress) => {
-    const resume = resumable ? await (await import("./pdf-render-resume")).createPdfRenderResume(
-      document, plan, { locale, highlight, fadePreviousParts, studio: !!studio, omitBranding, maxContentPages },
-      jobSignal, !!studio,
-    ) : undefined;
+    const resume = resumable ? await (async () => {
+      try {
+        return await (await import("./pdf-render-resume")).createPdfRenderResume(
+          document, plan, { locale, highlight, fadePreviousParts, studio: !!studio, omitBranding, maxContentPages },
+          jobSignal, !!studio,
+        );
+      } catch {
+        jobSignal.throwIfAborted();
+        // A failed cache read must not prevent a fresh, non-resumable PDF export.
+        return undefined;
+      }
+    })() : undefined;
     const exportPdf = studio
       ? (await import("../features/instructions/studio-pdf")).exportStudioLayoutPdfChunks
       : (await import("../features/instructions/pdf")).exportInstructionPdfChunks;
@@ -61,17 +69,17 @@ async function performExport(options: InstructionPdfFileOptions, lease?: symbol)
     }
     catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "PDF_WEBGL_CONTEXT_LOST") {
-        throw new Error(translate(locale, resumable ? "instruction.resume.contextLost" : "instruction.background.contextLost"));
+        throw new Error(translate(locale, resume ? "instruction.resume.contextLost" : "instruction.background.contextLost"));
       }
       throw error;
     }
     jobSignal.throwIfAborted();
     const title = isGeneratedProjectName(document.name) ? translate(locale, "project.new") : document.name;
     const name = title.replace(/[^a-zA-Z0-9_-]/g, "_") || translate(locale, "project.new");
-    const suffix = studio ? "Studio-Layout" : translate(locale, "instruction.pdf.filename");
+    const suffix = translate(locale, studio ? "instruction.pdf.studioFilename" : "instruction.pdf.filename");
     const file = await prepareExportFile(bytes, `${name}-${suffix}.pdf`, "application/pdf", jobSignal);
     let confirmedSaved = false;
-    const result: PreparedExport = resumable ? {
+    const result: PreparedExport = resume ? {
       share: () => withPdfResumeLease(document.id, async () => {
         if (!file.saveDocument) throw new Error(translate(locale, "instruction.resume.saveUnavailable"));
         if (!confirmedSaved) {

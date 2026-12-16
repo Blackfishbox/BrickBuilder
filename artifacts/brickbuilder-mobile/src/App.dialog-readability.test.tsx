@@ -12,11 +12,17 @@ import { GETTING_STARTED_STORAGE_KEY } from "@/features/engine/getting-started";
 import { connectionFixture, partLine } from "@/features/connections/fixtures";
 import { parseInventory } from "@/features/inventory/import";
 import { parseLDraw } from "@/features/formats/ldraw/parser";
+import { readStudioInstructions } from "@/features/instructions/studio";
+import { sourceInstructionPlan } from "@/features/instructions/model";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
 import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "@/platform/android-back";
 const premium = vi.hoisted(() => ({ active: false, status: "ready" }));
+const pdfExport = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock("@/features/premium/usePremium", () => ({ usePremium: () => premium }));
+vi.mock("@/platform/instruction-pdf-export", () => ({
+  exportInstructionPdfFile: (options: unknown) => pdfExport.run(options),
+}));
 vi.mock("@/features/premium/PremiumDialog", () => ({
   default: ({ onClose }: { onClose(): void }) => <div data-testid="mock-premium-dialog">
     <button type="button" data-testid="close-mock-premium-dialog" onClick={onClose}>Close Premium</button>
@@ -113,9 +119,13 @@ let host: HTMLDivElement | undefined;
 let textScaleStyle: HTMLStyleElement | undefined;
 let oldWidth: number;
 let oldHeight: number;
+const originalNavigatorLanguage = Object.getOwnPropertyDescriptor(navigator, "language");
+const originalNavigatorLanguages = Object.getOwnPropertyDescriptor(navigator, "languages");
 
 afterEach(() => {
+  vi.restoreAllMocks();
   premium.active = false; premium.status = "ready";
+  pdfExport.run.mockReset();
   soundPreference.enabled = true;
   soundPreference.changed.mockClear();
   if (root) act(() => root!.unmount());
@@ -129,6 +139,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+  if (originalNavigatorLanguage) Object.defineProperty(navigator, "language", originalNavigatorLanguage);
+  else Reflect.deleteProperty(navigator, "language");
+  if (originalNavigatorLanguages) Object.defineProperty(navigator, "languages", originalNavigatorLanguages);
+  else Reflect.deleteProperty(navigator, "languages");
   canvasProps.current = {};
   Object.defineProperty(window, "innerWidth", { configurable: true, value: oldWidth });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: oldHeight });
@@ -144,6 +158,9 @@ async function mount(
     firstVisit?: boolean;
     savedTourStep?: number | null;
     platform?: "android" | "pwa";
+    saveLanguage?: boolean;
+    browserLanguage?: string;
+    blockedPreferenceStorage?: boolean;
   } = {},
 ) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -152,12 +169,33 @@ async function mount(
   oldHeight = window.innerHeight;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: options.viewport?.width ?? 390 });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: options.viewport?.height ?? 844 });
+  if (options.browserLanguage) {
+    Object.defineProperty(navigator, "language", { configurable: true, value: options.browserLanguage });
+    Object.defineProperty(navigator, "languages", { configurable: true, value: [options.browserLanguage] });
+  }
   localStorage.setItem(COLOR_THEME_STORAGE_KEY, theme);
-  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  if (options.saveLanguage !== false) localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  else localStorage.removeItem(LANGUAGE_STORAGE_KEY);
   if (options.firstVisit) localStorage.removeItem(GETTING_STARTED_STORAGE_KEY);
   else localStorage.setItem(GETTING_STARTED_STORAGE_KEY, JSON.stringify({
-    seen: true, step: options.savedTourStep ?? null, version: 4,
+    seen: true, step: options.savedTourStep ?? null, version: 5,
   }));
+  if (options.blockedPreferenceStorage) {
+    const getItem = Storage.prototype.getItem;
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (key) {
+      if (key === COLOR_THEME_STORAGE_KEY || key === LANGUAGE_STORAGE_KEY) {
+        throw new Error("preference storage disabled");
+      }
+      return getItem.call(this, key);
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === COLOR_THEME_STORAGE_KEY || key === LANGUAGE_STORAGE_KEY) {
+        throw new Error("preference storage disabled");
+      }
+      return setItem.call(this, key, value);
+    });
+  }
 
   const document = createEmptyDocument("Mobile-Dialoge");
   if (withSelection) {
@@ -239,6 +277,27 @@ async function mount(
   expect(documentRef.documentElement.style.colorScheme).toBe(theme);
   return host;
 }
+
+it("renders and keeps language and theme controls usable when preference storage fails", async () => {
+  const container = await mount("light", false, "de", {
+    platform: "pwa",
+    browserLanguage: "en-US",
+    blockedPreferenceStorage: true,
+  });
+  expect(container.querySelector('[data-testid="button-toggle-theme"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="button-language-menu"]')?.getAttribute("aria-label")).toBe("Language");
+  expect(documentRef.documentElement.lang).toBe("en");
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="language-option-de"]')!.click());
+  expect(documentRef.documentElement.lang).toBe("de");
+  expect(container.querySelector('[data-testid="button-language-menu"]')?.getAttribute("aria-label")).toBe("Sprache");
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-toggle-theme"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-toggle-theme"]')!.click());
+  expect(documentRef.documentElement.classList.contains("dark")).toBe(true);
+  expect(documentRef.documentElement.style.colorScheme).toBe("dark");
+});
 
 it("does not prompt on PWA browser back, close, or reload", async () => {
   const confirm = vi.spyOn(window, "confirm");
@@ -890,22 +949,22 @@ it("guides first-time users through searching, connecting bricks, and creating i
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-select"]')!.click());
   expect(container.querySelector('[data-testid="mobile-button-select"]')?.getAttribute("data-tour-target")).toBeNull();
   expect(container.querySelector('.canvas-stage')?.getAttribute("data-tour-target")).toBe("true");
+  editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
   await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the selected brick");
   await act(async () => (canvasProps.current.onMove as (...args: any[]) => void)("part-1", { x: 1, y: 0, z: 0 }));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Select the other brick");
-  await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Select the other brick");
-  await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-2"));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).not.toContain("Select the other brick");
+  expect(editor.selectedId).toBe("part-1");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-colors"]')!.click());
   const colorDrawer = container.querySelector<HTMLElement>('[data-testid="drawer-colors"]')!;
-  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
+  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
   await act(async () => colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-current-color-option"]')!.click());
-  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the other brick's color");
+  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
   const colorChoice = colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-color-option"]')!;
   expect(colorChoice.getAttribute("data-tour-target")).toBe("true");
   await act(async () => colorChoice.click());
+  expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["part-1"]);
   expect(container.querySelector('[data-testid="drawer-colors"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Open the instructions");
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.classList.contains("is-main-menu-step")).toBe(true);
@@ -938,10 +997,162 @@ it("guides first-time users through searching, connecting bricks, and creating i
     expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the PDF export");
   });
   expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("data-tour-target")).toBe("true");
-  expect(container.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-finish"]')!.click());
+  await act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 5 });
+  expect(container.querySelector('[data-testid="status-instructions-export"]')).not.toBeNull();
+});
+
+it("lets users finish the final tour step without exporting the PDF", async () => {
+  const container = await mount("light", false, "en", { savedTourStep: 9 });
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent)
+    .toContain("Find the PDF export");
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="panel-instructions"]')).not.toBeNull());
+
+  const instructionTour = container.querySelector<HTMLElement>(
+    '[data-testid="panel-instructions"] [data-testid="getting-started-tour"]',
+  )!;
+  const finishButton = instructionTour.querySelector<HTMLButtonElement>('[data-testid="button-tour-finish"]');
+  expect(finishButton).not.toBeNull();
+  expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull();
+
+  await act(async () => finishButton!.click());
+
+  expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
+  expect(container.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}"))
+    .toEqual({ seen: true, step: null, version: 5 });
+});
+
+it("keeps the completed tour finished when a highlighted PDF export fails and retries", async () => {
+  pdfExport.run
+    .mockRejectedValueOnce(new Error("PDF generation failed"))
+    .mockResolvedValueOnce(undefined);
+  const container = await mount("light", true, "en", { savedTourStep: 9 });
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull());
+
+  const exportButton = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
+  expect(exportButton.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => exportButton.click());
+
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="status-instructions-export-error"]')?.textContent)
+    .toContain("PDF generation failed"));
+  expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}"))
+    .toEqual({ seen: true, step: null, version: 5 });
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-retry"]')!.click());
+  await vi.waitFor(() => expect(pdfExport.run).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull());
+
+  expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}"))
+    .toEqual({ seen: true, step: null, version: 5 });
+});
+
+it("passes the browser-detected locale to both instruction PDF export paths", async () => {
+  const container = await mount("light", false, "en", {
+    saveLanguage: false,
+    browserLanguage: "de-DE",
+  });
+  const sourceText = `${partLine("3003", 0, -24)}\n0 STEP\n${partLine("3004", 40, -24)}`;
+  const imported = {
+    version: 1 as const,
+    format: "io" as const,
+    sourceName: "locale-test.io",
+    sourceText,
+    ...parseLDraw(sourceText),
+    resources: {},
+    legalDocuments: [],
+  };
+  const sourcePlan = sourceInstructionPlan(imported);
+  const slots = sourcePlan.steps.map((_, index) =>
+    `<Slot Rect="0 ${index * 100} 200 100"><Step SerializedIndex="${index}"/></Slot>`,
+  ).join("");
+  const xml = `<Instruction><GlobalSetting>
+    <PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit><Margins>5 5 5 5</Margins></PageSetup>
+    <GlobalStyle><StepNumber IsVisible="False"/><PartsList IsVisible="False"/>
+    <SubModelPreview IsVisible="False"/></GlobalStyle></GlobalSetting>
+    <Pages><Page template="OneByTwo">${slots}</Page></Pages></Instruction>`;
+  editor.document.imported = imported;
+  editor.document.instructions = readStudioInstructions(xml, sourcePlan);
+  editor.imported = imported;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  await vi.waitFor(() => expect(
+    container.querySelector('[data-testid="button-instructions-export-studio-pdf"]'),
+  ).not.toBeNull());
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
+  await vi.waitFor(() => expect(pdfExport.run).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="status-instructions-export"]')).toBeNull());
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-studio-pdf"]')!.click());
+  await vi.waitFor(() => expect(pdfExport.run).toHaveBeenCalledTimes(2));
+  expect(pdfExport.run.mock.calls.map(([options]) => options)).toEqual([
+    expect.objectContaining({ locale: "de" }),
+    expect.objectContaining({ locale: "de", studio: true }),
+  ]);
+});
+
+it.each([
+  ["en", "Change the selected brick's color", "Step 7 of 10"],
+  ["de", "Farbe des ausgewählten Steins ändern", "Schritt 7 von 10"],
+] as const)("restores and resumes the revised color step in %s", async (language, title, progress) => {
+  const container = await mount("light", true, language, { savedTourStep: 6 });
+  const tour = container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]')!;
+  expect(tour.textContent).toContain(title);
+  expect(tour.textContent).toContain(progress);
+  expect(container.querySelector('[data-testid="mobile-button-colors"]')?.getAttribute("data-tour-target")).toBe("true");
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-pause"]')!.click());
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: 6, version: 5 });
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
+  const help = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  await act(async () => help.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
+
+  const resumedTour = container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]')!;
+  expect(resumedTour.textContent).toContain(title);
+  expect(resumedTour.textContent).toContain(progress);
+  expect(container.querySelector('[data-testid="mobile-button-colors"]')?.getAttribute("data-tour-target")).toBe("true");
+});
+
+it("restores and resumes the saved color step on desktop with its selected brick", async () => {
+  const container = await mount("light", true, "en", {
+    savedTourStep: 6,
+    viewport: { width: 1440, height: 960 },
+  });
+  const expectDesktopColorStep = () => {
+    const tour = container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]');
+    expect(tour?.textContent).toContain("Change the selected brick's color");
+    expect(tour?.textContent).toContain("Step 7 of 10");
+    expect(container.querySelector('[data-testid="mock-color-picker"]')?.getAttribute("data-tour-target")).toBe("true");
+    expect(container.querySelector('[data-testid="mobile-button-colors"]')?.getAttribute("data-tour-target")).toBeNull();
+    expect(container.querySelector('[data-testid="mobile-selected-part-color"]')?.getAttribute("data-tour-target")).toBeNull();
+    expect(editor.selectedId).toBe("selected-brick");
+  };
+  expectDesktopColorStep();
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-pause"]')!.click());
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}"))
+    .toEqual({ seen: true, step: 6, version: 5 });
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
+  const help = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  await act(async () => help.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
+  expectDesktopColorStep();
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mock-color-picker"]')!.click());
+  expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["selected-brick"]);
 });
 
 it("keeps first-run tour buttons visible after the blank build project autosaves", async () => {
@@ -1015,10 +1226,10 @@ it("lets a first-time user dismiss the welcome and skip a restarted tour", async
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find Brick 2 x 2");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-tour-skip"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 5 });
 });
 
-it("restores a saved tour step and points desktop users to desktop controls", async () => {
+it("guides desktop users through all revised tour highlights", async () => {
   const restored = await mount("light", false, "en", { savedTourStep: 2 });
   expect(restored.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second brick");
   act(() => root!.unmount());
@@ -1033,13 +1244,116 @@ it("restores a saved tour step and points desktop users to desktop controls", as
   const welcome = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   editor.toolMode = "build";
   await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
+  const expectTourStep = (current: number, title: string) => {
+    const tour = desktop.querySelector<HTMLElement>('[data-testid="getting-started-tour"]');
+    expect(tour?.textContent).toContain(`Step ${current} of 10`);
+    expect(tour?.textContent).toContain(title);
+  };
+  expectTourStep(1, "Find Brick 2 x 2");
   expect(desktop.querySelector('[data-testid="button-selected-piece"]')?.getAttribute("data-tour-target")).toBe("true");
   editor.selectLibraryPart = vi.fn().mockResolvedValue(true);
   await act(async () => desktop.querySelector<HTMLButtonElement>('[data-testid="button-selected-piece"]')!.click());
   await act(async () => desktop.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
-  expect(desktop.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first brick");
+  expectTourStep(2, "Place the first brick");
+  expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBe("true");
   expect(desktop.querySelector('[data-testid="button-tool-build"]')?.getAttribute("data-tour-target")).toBeNull();
   expect(desktop.querySelector('[data-testid="button-selected-piece"]')?.getAttribute("data-tour-target")).toBeNull();
+
+  editor.brickCount = 1;
+  const firstBrick = connectionFixture(partLine("3003", 0, -24));
+  editor.document.imported = firstBrick;
+  editor.imported = firstBrick;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  expectTourStep(3, "Connect the second brick");
+  expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBe("true");
+
+  const connectedPair = connectionFixture(`${partLine("3003", 0, -24)}\n${partLine("3003", 0, -48)}`);
+  editor.document.imported = connectedPair;
+  editor.imported = connectedPair;
+  editor.brickCount = 2;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  expectTourStep(4, "Switch to Select");
+  const selectTool = desktop.querySelector<HTMLButtonElement>('[data-testid="button-tool-select"]')!;
+  expect(selectTool.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => selectTool.click());
+  expectTourStep(5, "Select a brick");
+  expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBe("true");
+
+  editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
+  await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
+  expectTourStep(6, "Move the selected brick");
+  await act(async () => (canvasProps.current.onMove as (...args: any[]) => void)("part-1", { x: 1, y: 0, z: 0 }));
+  expectTourStep(7, "Change the selected brick's color");
+  expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBeNull();
+  const desktopColorChoice = desktop.querySelector<HTMLButtonElement>('[data-testid="mock-color-picker"]')!;
+  expect(desktopColorChoice.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => desktopColorChoice.click());
+  expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["part-1"]);
+  expectTourStep(8, "Open the instructions");
+
+  const projectMenu = desktop.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
+  expect(projectMenu.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => projectMenu.click());
+  const openInstructions = desktop.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!;
+  expect(openInstructions.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => openInstructions.click());
+  await vi.waitFor(() => expectTourStep(9, "Generate instruction steps"));
+  const autoGenerate = desktop.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!;
+  expect(autoGenerate.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => autoGenerate.click());
+  const autoConfirm = desktop.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]');
+  if (autoConfirm) {
+    expect(autoConfirm.getAttribute("data-tour-target")).toBe("true");
+    await act(async () => autoConfirm.click());
+  }
+  await vi.waitFor(() => expectTourStep(10, "Find the PDF export"));
+  const pdfExportButton = desktop.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
+  expect(pdfExportButton.getAttribute("data-tour-target")).toBe("true");
+  const studioPdfExportButton = desktop.querySelector('[data-testid="button-instructions-export-studio-pdf"]');
+  if (studioPdfExportButton) expect(studioPdfExportButton.getAttribute("data-tour-target")).toBeNull();
+  await act(async () => pdfExportButton.click());
+  expect(desktop.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}"))
+    .toEqual({ seen: true, step: null, version: 5 });
+});
+
+it("keeps the current tour highlight on the visible control after resizing", async () => {
+  const container = await mount("light", false, "en", {
+    firstVisit: true,
+    viewport: { width: 1440, height: 960 },
+  });
+  const welcome = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  await act(async () => welcome.querySelector<HTMLButtonElement>('[data-testid="button-tour-start"]')!.click());
+
+  const tour = () => container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]');
+  const highlightedTargets = () => [...container.querySelectorAll<HTMLElement>('[data-tour-target="true"]')];
+  const desktopPartButton = container.querySelector<HTMLElement>('[data-testid="button-selected-piece"]')!;
+  const mobilePartsButton = container.querySelector<HTMLElement>('[data-testid="mobile-button-parts"]')!;
+
+  expect(tour()?.textContent).toContain("Step 1 of 10");
+  expect(desktopPartButton.getAttribute("data-tour-target")).toBe("true");
+  expect(mobilePartsButton.getAttribute("data-tour-target")).toBeNull();
+  expect(highlightedTargets()).toEqual([desktopPartButton]);
+
+  await act(async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    window.dispatchEvent(new Event("resize"));
+  });
+
+  expect(tour()?.textContent).toContain("Step 1 of 10");
+  expect(desktopPartButton.getAttribute("data-tour-target")).toBeNull();
+  expect(mobilePartsButton.getAttribute("data-tour-target")).toBe("true");
+  expect(highlightedTargets()).toEqual([mobilePartsButton]);
+
+  await act(async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+    window.dispatchEvent(new Event("resize"));
+  });
+
+  expect(tour()?.textContent).toContain("Step 1 of 10");
+  expect(desktopPartButton.getAttribute("data-tour-target")).toBe("true");
+  expect(mobilePartsButton.getAttribute("data-tour-target")).toBeNull();
+  expect(highlightedTargets()).toEqual([desktopPartButton]);
 });
 
 it("does not show a first-run offer when saved projects already exist", async () => {
@@ -1049,7 +1363,7 @@ it("does not show a first-run offer when saved projects already exist", async ()
   });
   expect(documentRef.body.querySelector('[data-testid="dialog-gesture-help"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
-  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 4 });
+  expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 5 });
 });
 
 it.each([
@@ -2242,6 +2556,32 @@ it("keeps Premium directly below privacy and accessible after purchase on Androi
   vi.stubEnv("VITE_NATIVE_ANDROID", "false");
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
   expect(container.querySelector('[data-testid="button-open-premium"]')).toBeNull();
+});
+
+it("opens Premium from the geometry setting and returns without changing consent", async () => {
+  const container = await mount("light", false, "en");
+  openProjectMenu(container);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-privacy"]')!.click());
+  const privacy = documentRef.body.querySelector<HTMLElement>(".privacy-dialog")!;
+  const checkbox = privacy.querySelector<HTMLInputElement>(".privacy-geometry-consent input")!;
+  expect(checkbox.checked).toBe(false);
+
+  await act(async () => privacy.querySelector<HTMLButtonElement>('[data-testid="button-open-premium-from-privacy"]')!.click());
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();
+  expect(documentRef.body.querySelector(".privacy-dialog")).toBe(privacy);
+  expect(localStorage.getItem("brickbuilder.remote-geometry.v1")).toBeNull();
+
+  premium.active = true;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(privacy.querySelector<HTMLInputElement>(".privacy-geometry-consent input")?.checked).toBe(false);
+  expect(privacy.querySelector<HTMLInputElement>(".privacy-geometry-consent input")?.disabled).toBe(false);
+  expect(localStorage.getItem("brickbuilder.remote-geometry.v1")).toBeNull();
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).toBeNull();
+  expect(documentRef.body.querySelector(".privacy-dialog")).toBe(privacy);
+  expect(privacy.querySelector<HTMLInputElement>(".privacy-geometry-consent input")?.checked).toBe(false);
+  expect(localStorage.getItem("brickbuilder.remote-geometry.v1")).toBeNull();
 });
 
 it.each(["light", "dark"] as const)(

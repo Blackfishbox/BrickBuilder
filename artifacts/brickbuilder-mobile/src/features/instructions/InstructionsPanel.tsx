@@ -34,6 +34,7 @@ interface Props {
   onRetryExport?: () => Promise<boolean>;
   tourHighlight?: "autoGenerate" | "pdfExport";
   onTourAutoGenerateComplete?: () => void;
+  onTourPdfExport?: () => void;
   tourNode?: ReactNode;
 }
 
@@ -44,7 +45,7 @@ const noop = () => undefined;
 
 export default function InstructionsPanel({
   document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport,
-  tourHighlight, onTourAutoGenerateComplete, tourNode,
+  tourHighlight, onTourAutoGenerateComplete, onTourPdfExport, tourNode,
 }: Props) {
   const { t } = useI18n();
   const premium = usePremium();
@@ -344,7 +345,10 @@ export default function InstructionsPanel({
         <div className="ins-head-controls">
           <div className="ins-head-actions">
             <div className="ins-head-pdf-actions">
-              <button className="ins-primary" onClick={() => void exportPdf()} disabled={!!exporting || total === 0}
+              <button className="ins-primary" onClick={() => {
+                if (tourHighlight === "pdfExport") onTourPdfExport?.();
+                void exportPdf();
+              }} disabled={!!exporting || total === 0}
                 aria-label={t("instruction.exportPdf")} data-testid="button-instructions-export-pdf"
                 data-tour-target={tourHighlight === "pdfExport" ? "true" : undefined}>
                 <FileDown size={16} /> PDF

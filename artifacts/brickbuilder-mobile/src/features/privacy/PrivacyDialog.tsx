@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEffect, useRef, useState } from "react";
+import { Star } from "lucide-react";
 import { GEOMETRY_API, isAndroidBuild, remoteGeometryEnabled, setRemoteGeometryEnabled } from "./geometry-consent";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePremium } from "../premium/usePremium";
@@ -24,7 +25,7 @@ function syncPolicyTheme(frame: HTMLIFrameElement | null) {
   }
 }
 
-export default function PrivacyDialog({ onClose }: { onClose(): void }) {
+export default function PrivacyDialog({ onClose, onOpenPremium }: { onClose(): void; onOpenPremium(): void }) {
   const { t } = useI18n();
   const premium = usePremium();
   const [enabled, setEnabled] = useState(remoteGeometryEnabled);
@@ -55,7 +56,19 @@ export default function PrivacyDialog({ onClose }: { onClose(): void }) {
             }} />
           {t("privacy.loadGeometry")}
         </label>
-        {!premium.active && <p className="mb-2 font-medium">{t("premium.required")}</p>}
+        {!premium.active && <div className="privacy-premium-required" role="note"
+          data-testid={premium.status === "ready" ? "privacy-premium-required" : "privacy-premium-unverified"}>
+          <Star className="privacy-premium-required-star" size={17} aria-hidden="true" />
+          <span>{t(premium.status === "ready"
+            ? "privacy.geometryPremiumRequired"
+            : premium.status === "loading" || premium.status === "idle"
+              ? "privacy.geometryPremiumChecking"
+              : "privacy.geometryPremiumUnverified")}</span>
+          <button type="button" className="privacy-premium-action" data-testid="button-open-premium-from-privacy"
+            onClick={onOpenPremium}>
+            {t(premium.status === "ready" ? "privacy.openPremium" : "privacy.checkPremium")}
+          </button>
+        </div>}
         <p>{apiStart < 0 ? geometryInfo : <>
           {geometryInfo.slice(0, apiStart)}
           <strong>{GEOMETRY_API}</strong>

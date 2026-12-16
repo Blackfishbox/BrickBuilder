@@ -18,6 +18,15 @@ const info = (owned = false, verification = "VERIFIED") => ({
 const pkg = { packageType: "LIFETIME", product: {
   identifier: "brickbuilder_premium", productCategory: "NON_SUBSCRIPTION", priceString: "€4.99",
 } };
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
 beforeEach(() => {
   vi.resetModules(); vi.resetAllMocks(); localStorage.clear();
   vi.stubEnv("VITE_NATIVE_ANDROID", "true");
@@ -86,6 +95,102 @@ describe("Android lifetime Premium", () => {
     mocks.listen.mock.calls[0][0](info());
     expect(store.premiumActive()).toBe(false);
   });
+  it("returns an unverified result when a restored customer status cannot be verified", async () => {
+    mocks.restore.mockResolvedValueOnce({ customerInfo: info(false, "FAILED") });
+    const store = await import("./store");
+    await store.initializePremium();
+
+    expect(await store.restorePremium()).toBeNull();
+    expect(store.getPremiumState().status).toBe("error");
+    expect(store.premiumActive()).toBe(false);
+  });
+  it("keeps a newer refresh authoritative when an older restore finishes later", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    const olderRestore = deferred<{ customerInfo: ReturnType<typeof info> }>();
+    mocks.restore.mockReturnValueOnce(olderRestore.promise);
+    const restoreResult = store.restorePremium();
+    await vi.waitFor(() => expect(mocks.restore).toHaveBeenCalledOnce());
+
+    const newerRefresh = deferred<{ customerInfo: ReturnType<typeof info> }>();
+    mocks.info.mockReturnValueOnce(newerRefresh.promise);
+    const refreshResult = store.refreshPremium();
+    await vi.waitFor(() => expect(mocks.info).toHaveBeenCalledTimes(2));
+
+    newerRefresh.resolve({ customerInfo: info(true) });
+    await refreshResult;
+    olderRestore.resolve({ customerInfo: info(false) });
+
+    await expect(restoreResult).resolves.toBe(true);
+    expect(store.premiumActive()).toBe(true);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("keeps a newer restore authoritative when an older refresh finishes later", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    const olderRefresh = deferred<{ customerInfo: ReturnType<typeof info> }>();
+    mocks.info.mockReturnValueOnce(olderRefresh.promise);
+    const refreshResult = store.refreshPremium();
+    await vi.waitFor(() => expect(mocks.info).toHaveBeenCalledTimes(2));
+
+    const newerRestore = deferred<{ customerInfo: ReturnType<typeof info> }>();
+    mocks.restore.mockReturnValueOnce(newerRestore.promise);
+    const restoreResult = store.restorePremium();
+    await vi.waitFor(() => expect(mocks.restore).toHaveBeenCalledOnce());
+
+    newerRestore.resolve({ customerInfo: info(false) });
+    await expect(restoreResult).resolves.toBe(false);
+    olderRefresh.resolve({ customerInfo: info(true) });
+    await refreshResult;
+
+    expect(store.premiumActive()).toBe(false);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("does not let an older refresh override a newer RevenueCat customer update", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    const olderRefresh = deferred<{ customerInfo: ReturnType<typeof info> }>();
+    mocks.info.mockReturnValueOnce(olderRefresh.promise);
+    const refreshResult = store.refreshPremium();
+    await vi.waitFor(() => expect(mocks.info).toHaveBeenCalledTimes(2));
+
+    mocks.listen.mock.calls[0][0](info(false));
+    olderRefresh.resolve({ customerInfo: info(true) });
+    await refreshResult;
+
+    expect(store.premiumActive()).toBe(false);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("preserves confirmed access through a restore outage and applies the next verified result", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    expect(await store.restorePremium()).toBe(true);
+    expect(store.premiumActive()).toBe(true);
+
+    mocks.restore.mockRejectedValueOnce(new Error("offline"));
+    await expect(store.restorePremium()).rejects.toThrow("offline");
+    expect(store.premiumActive()).toBe(true);
+    expect(store.getPremiumState().status).toBe("error");
+
+    mocks.restore.mockResolvedValueOnce({ customerInfo: info() });
+    await expect(store.restorePremium()).resolves.toBe(false);
+    expect(store.premiumActive()).toBe(false);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("allows another restore after RevenueCat rejects the first attempt", async () => {
+    mocks.restore.mockRejectedValueOnce(new Error("offline"));
+    const store = await import("./store");
+    await store.initializePremium();
+
+    await expect(store.restorePremium()).rejects.toThrow("offline");
+    expect(store.getPremiumState().status).toBe("error");
+
+    mocks.restore.mockResolvedValueOnce({ customerInfo: info(true) });
+    await expect(store.restorePremium()).resolves.toBe(true);
+    expect(mocks.restore).toHaveBeenCalledTimes(2);
+    expect(store.premiumActive()).toBe(true);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
   it("keeps geometry permission separate when Premium is granted and revoked", async () => {
     setRemoteGeometryEnabled(true);
     const store = await import("./store");
@@ -110,6 +215,55 @@ describe("Android lifetime Premium", () => {
     const store = await import("./store");
     await store.initializePremium();
     expect(store.premiumActive()).toBe(false);
+    expect(store.getPremiumState().status).toBe("error");
+  });
+  it("marks a failed entitlement refresh as unverified and recovers after retry", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    mocks.info.mockRejectedValueOnce(new Error("offline"));
+    await expect(store.refreshPremium()).rejects.toThrow("offline");
+    expect(store.getPremiumState().status).toBe("error");
+    mocks.info.mockResolvedValueOnce({ customerInfo: info() });
+    await store.refreshPremium();
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("preserves confirmed access through an unverified refresh and applies the next verified result", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    expect(await store.restorePremium()).toBe(true);
+    expect(store.premiumActive()).toBe(true);
+
+    mocks.info.mockResolvedValueOnce({ customerInfo: info(false, "FAILED") });
+    await store.refreshPremium();
+    expect(store.premiumActive()).toBe(true);
+    expect(store.getPremiumState().status).toBe("error");
+
+    mocks.info.mockResolvedValueOnce({ customerInfo: info() });
+    await store.refreshPremium();
+    expect(store.premiumActive()).toBe(false);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("preserves confirmed access when customer-info refresh is unavailable", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    expect(await store.restorePremium()).toBe(true);
+
+    mocks.info.mockRejectedValueOnce(new Error("offline"));
+    await expect(store.refreshPremium()).rejects.toThrow("offline");
+    expect(store.premiumActive()).toBe(true);
+    expect(store.getPremiumState().status).toBe("error");
+
+    mocks.info.mockResolvedValueOnce({ customerInfo: info() });
+    await store.refreshPremium();
+    expect(store.premiumActive()).toBe(false);
+    expect(store.getPremiumState().status).toBe("ready");
+  });
+  it("keeps a verified entitlement status when only the product offering is unavailable", async () => {
+    const store = await import("./store");
+    await store.initializePremium();
+    mocks.offerings.mockRejectedValueOnce(new Error("store unavailable"));
+    await expect(store.refreshPremium()).resolves.toBeUndefined();
+    expect(store.getPremiumState().status).toBe("ready");
   });
   it("does not offer subscriptions or consumables as lifetime Premium", async () => {
     mocks.offerings.mockResolvedValue({ current: { availablePackages: [

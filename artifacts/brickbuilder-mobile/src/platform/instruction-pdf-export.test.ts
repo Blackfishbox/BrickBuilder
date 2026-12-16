@@ -89,6 +89,21 @@ it.each([false, true])("protects rendering and local saving before sharing for S
   expect(mocks.share).toHaveBeenCalledWith(saved);
 });
 
+it.each([
+  ["en", "Studio-Layout"],
+  ["de", "Studio-Seitenlayout"],
+] as const)("uses the %s locale in the Studio PDF filename", async (locale, suffix) => {
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  await exportInstructionPdfFile({
+    document: createEmptyDocument("Truck"), plan: { version: 1, steps: [] }, locale,
+    signal: new AbortController().signal, highlight: false, fadePreviousParts: false,
+    studio: true, onProgress: vi.fn(), onPrepared: vi.fn(),
+  });
+  expect(mocks.prepare).toHaveBeenCalledWith(
+    new Uint8Array([3, 4]), `Truck-${suffix}.pdf`, "application/pdf", expect.anything(),
+  );
+});
+
 it("does not save or share stale images after a lost graphics context", async () => {
   mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
   mocks.normal.mockRejectedValueOnce(Object.assign(new Error("PDF_WEBGL_CONTEXT_LOST"), { code: "PDF_WEBGL_CONTEXT_LOST" }));
@@ -172,6 +187,23 @@ it("only discards old progress before rendering when restart was explicitly chos
     signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared: vi.fn(),
   })).rejects.toThrow("interrupted");
   expect(mocks.clearCache).toHaveBeenCalledOnce();
+});
+
+it("creates a fresh PDF without resume caching when cache initialization fails", async () => {
+  resumePlatform.enabled = true;
+  mocks.resume.mockRejectedValueOnce(new Error("Permission denied"));
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+
+  await exportInstructionPdfFile({
+    document: createEmptyDocument("Fresh export"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false,
+    onPrepared: vi.fn(),
+  });
+
+  expect(mocks.normal).toHaveBeenCalledOnce();
+  expect(mocks.normal.mock.calls[0]![2]).not.toHaveProperty("onCheckpoint");
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+  expect(mocks.share).toHaveBeenCalledOnce();
 });
 
 it("retries cache cleanup without saving an already confirmed document twice", async () => {

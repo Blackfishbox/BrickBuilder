@@ -5,11 +5,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createEmptyDocument, type BuilderDocument } from "../editor/model";
 const premium = vi.hoisted(() => ({ active: false }));
-const resume = vi.hoisted(() => ({ native: false, ids: new Set<string>() }));
+const resume = vi.hoisted(() => ({
+  native: false,
+  ids: new Set<string>(),
+  checks: new Map<string, () => Promise<boolean>>(),
+}));
 vi.mock("../premium/usePremium", () => ({ usePremium: () => premium }));
 vi.mock("../../platform/pdf-resume-cache", () => ({
   supportsPdfResume: () => resume.native,
-  hasPdfResumeCache: async (id: string) => resume.ids.has(id),
+  hasPdfResumeCache: (id: string) => resume.checks.get(id)?.() ?? Promise.resolve(resume.ids.has(id)),
 }));
 import { LANGUAGE_STORAGE_KEY } from "../../i18n/I18nProvider";
 import InstructionsPanel from "./InstructionsPanel";
@@ -74,15 +78,16 @@ it("uses Android back to close instruction help before leaving the instruction v
   } finally { uninstall(); }
 });
 afterEach(() => {
-  resume.native = false; resume.ids.clear();
+  resume.native = false; resume.ids.clear(); resume.checks.clear();
   if (root) act(() => root!.unmount());
   host?.remove(); localStorage.removeItem(LANGUAGE_STORAGE_KEY); vi.unstubAllGlobals(); vi.clearAllMocks();
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
 });
 
-it("shows restart only for this Android model's existing cache and passes explicit consent", async () => {
+it("keeps restart consent specific to each cached Android project", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   resume.native = true;
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   const source = createEmptyDocument("Synthetic resume controls");
   source.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
   resume.ids.add(source.id);
@@ -92,6 +97,9 @@ it("shows restart only for this Android model's existing cache and passes explic
   const restart = host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
   expect(restart).not.toBeNull();
   expect(restart.checked).toBe(false);
+  expect(restart.parentElement?.textContent).toContain(
+    "Start this project's next PDF export from scratch and discard its saved rendering progress",
+  );
   act(() => restart.click());
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
@@ -100,8 +108,100 @@ it("shows restart only for this Android model's existing cache and passes explic
   expect(save).toHaveBeenCalledOnce();
   expect(save.mock.calls[0]![6]).toBe(true);
   const other = { ...source, id: "another-model" };
+  resume.ids.add(other.id);
   await act(async () => root!.render(<InstructionsPanel document={other} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  const otherRestart = host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
+  expect(otherRestart.checked).toBe(false);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+  await act(async () => root!.render(<InstructionsPanel document={other} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="checkbox-instructions-restart-export"]')?.parentElement?.textContent).toContain(
+    "Den nächsten PDF-Export dieses Projekts von vorne beginnen und den gespeicherten Renderfortschritt verwerfen",
+  );
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1]![6]).toBe(false);
+});
+
+it("waits for the selected project's PDF cache check before showing resume", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  resume.native = true;
+  const first = createEmptyDocument("First resume project");
+  first.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  const second = { ...first, id: "second-resume-project" };
+  let resolveSecond!: (available: boolean) => void;
+  resume.checks.set(first.id, async () => true);
+  resume.checks.set(second.id, () => new Promise(resolve => { resolveSecond = resolve; }));
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+
+  await act(async () => root!.render(<InstructionsPanel document={first} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+
+  act(() => root!.render(<InstructionsPanel document={second} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
   expect(host.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
+
+  await act(async () => { resolveSecond(true); });
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+});
+
+it("keeps fresh PDF export available when the selected Android cache cannot be read", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  resume.native = true;
+  const cached = createEmptyDocument("Cached resume project");
+  cached.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  resume.ids.add(cached.id);
+  const unreadable = { ...cached, id: "unreadable-resume-project" };
+  resume.checks.set(unreadable.id, () => Promise.reject(new Error("Permission denied")));
+  const save = vi.fn(async (..._args: unknown[]) => {});
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+
+  await act(async () => root!.render(<InstructionsPanel document={cached} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+
+  await act(async () => root!.render(<InstructionsPanel document={unreadable} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="status-instructions-export-error"]')?.textContent).toContain("could not be read");
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
+  expect(host.querySelector('[data-testid="checkbox-instructions-restart-export"]')).toBeNull();
+
+  const exportButton = host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
+  expect(exportButton.disabled).toBe(false);
+  await act(async () => {
+    exportButton.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0]![6]).toBe(false);
+});
+
+it("rediscovers a cached export after reopening instructions and resumes by default", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  resume.native = true;
+  const source = createEmptyDocument("Synthetic reopened export");
+  source.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  // This set represents the app-private cache, which survives closing the panel.
+  resume.ids.add(source.id);
+  const save = vi.fn(async (..._args: unknown[]) => {});
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+
+  act(() => root!.unmount());
+  root = createRoot(host);
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  expect(host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!.checked).toBe(false);
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0]![6]).toBe(false);
 });
 
 it("hides editable step names and keeps the singular instruction summary", () => {

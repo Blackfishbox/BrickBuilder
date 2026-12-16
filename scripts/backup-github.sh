@@ -147,7 +147,7 @@ if [[ -n "$REMOTE_COMMIT" ]]; then
   fi
   PARENT_ARGUMENTS=(-p "$REMOTE_COMMIT")
 fi
-COMMIT=$(printf '%s\n\n%s\n\nCode-only snapshot without private uploads or Replit checkpoint history.\n' "$COMMIT_SUBJECT" "$COMMIT_BODY" \
+COMMIT=$(printf '%s\n\n%s\n' "$COMMIT_SUBJECT" "$COMMIT_BODY" \
   | git commit-tree "$TREE" "${PARENT_ARGUMENTS[@]}")
 
 # A normal fast-forward push rejects concurrent remote changes.

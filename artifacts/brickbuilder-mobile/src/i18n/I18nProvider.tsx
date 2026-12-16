@@ -11,13 +11,24 @@ interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null);
 
-function storedLocale(): Locale {
+function preferredLocale(): Locale {
   try {
-    const value = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return supportedLocales.includes(value as Locale) ? value as Locale : "en";
+    const language = typeof navigator === "undefined"
+      ? ""
+      : navigator.language || navigator.languages?.[0] || "";
+    const languageCode = language.trim().replaceAll("_", "-").split("-", 1)[0].toLowerCase();
+    return languageCode === "de" ? "de" : "en";
   } catch {
     return "en";
   }
+}
+
+function storedLocale(): Locale {
+  try {
+    const value = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (supportedLocales.includes(value as Locale)) return value as Locale;
+  } catch { /* Use the browser language when storage is unavailable. */ }
+  return preferredLocale();
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {

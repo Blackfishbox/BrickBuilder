@@ -5,9 +5,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import PremiumDialog from "./PremiumDialog";
 
 const mocks = vi.hoisted(() => ({
-  refresh: vi.fn(async () => {}), buy: vi.fn(async () => "pending"), restore: vi.fn(async () => false),
+  refresh: vi.fn(async () => {}), buy: vi.fn(async () => "pending"),
+  restore: vi.fn(async (): Promise<boolean | null> => false),
   state: {
-    active: false, appUserId: "rc-user-123",
+    active: false, status: "ready" as "idle" | "loading" | "ready" | "error", appUserId: "rc-user-123",
     package: { product: { title: "BrickBuilder Premium (BrickBuilder)", priceString: "€6.49" } } as any,
   },
 }));
@@ -19,7 +20,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
   localStorage.clear();
-  mocks.state.active = false; mocks.state.appUserId = "rc-user-123";
+  mocks.state.active = false; mocks.state.status = "ready"; mocks.state.appUserId = "rc-user-123";
 });
 async function mount(locale: "en" | "de", onClose = vi.fn()) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -56,6 +57,43 @@ it.each(["en", "de"] as const)("shows the RevenueCat ID instead of purchase acti
     .toContain(locale === "de" ? "Nutzer-ID kopieren" : "Copy user ID");
   expect(dialog.querySelector("h2")?.textContent).toBe("BrickBuilder Premium");
   expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
+});
+
+it.each(["en", "de"] as const)("lets an existing Premium owner retry an unverified status check in %s", async locale => {
+  mocks.state.active = true;
+  mocks.refresh
+    .mockImplementationOnce(async () => {
+      mocks.state.status = "error";
+      throw new Error("offline");
+    })
+    .mockImplementationOnce(async () => {
+      mocks.state.status = "ready";
+    });
+  await mount(locale);
+
+  const dialog = document.querySelector('[data-testid="dialog-premium"]')!;
+  expect(dialog.querySelector('[data-testid="premium-status-unverified"]')?.textContent).toContain(locale === "de"
+    ? "Der Premium-Status konnte nicht geprüft werden"
+    : "Premium status could not be verified");
+  expect(dialog.querySelector('[data-testid="button-premium-retry"]')?.textContent).toContain(locale === "de"
+    ? "Kaufdetails neu laden"
+    : "Reload purchase details");
+  expect(dialog.querySelector('[role="status"]')?.textContent).toContain(locale === "de"
+    ? "Premium ist freigeschaltet"
+    : "Premium is unlocked");
+  expect(dialog.querySelector('[data-testid="text-premium-revenuecat-id"]')?.textContent).toContain("rc-user-123");
+  expect(dialog.querySelector('[data-testid="button-premium-purchase"]')).toBeNull();
+  expect(dialog.querySelector('[data-testid="button-premium-restore"]')).toBeNull();
+
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-retry"]')!.click());
+
+  expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  expect(dialog.querySelector('[data-testid="premium-status-unverified"]')).toBeNull();
+  expect(dialog.querySelector('[data-testid="button-premium-retry"]')).toBeNull();
+  expect(dialog.querySelector('[role="status"]')?.textContent).toContain(locale === "de"
+    ? "Premium ist freigeschaltet"
+    : "Premium is unlocked");
+  expect(dialog.querySelector('[data-testid="text-premium-revenuecat-id"]')?.textContent).toContain("rc-user-123");
 });
 
 it.each(["en", "de"] as const)("copies the RevenueCat user ID in %s", async locale => {
@@ -111,6 +149,80 @@ it("reports that an account has no purchase after restoration", async () => {
   await mount("en");
   await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')!.click());
   expect(document.querySelector('[role=status]')?.textContent).toContain("No Premium purchase");
+});
+it.each(["en", "de"] as const)("does not claim no purchase when restoration fails in %s", async locale => {
+  mocks.restore.mockRejectedValueOnce(new Error("offline"));
+  await mount(locale);
+
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')!.click());
+
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(locale === "de"
+    ? "Der Premium-Status konnte nicht geprüft werden"
+    : "Premium status could not be verified");
+  expect(document.querySelector('[role="alert"]')?.textContent).not.toContain(locale === "de"
+    ? "Kein Premium-Kauf"
+    : "No Premium purchase");
+  const retry = document.querySelector<HTMLButtonElement>('[data-testid="button-premium-retry"]')!;
+  expect(retry.textContent).toContain(locale === "de" ? "Kaufdetails neu laden" : "Reload purchase details");
+  await act(async () => retry.click());
+  expect(mocks.refresh).toHaveBeenCalledTimes(2);
+});
+it.each(["en", "de"] as const)("allows another restore after a failed attempt in %s", async locale => {
+  mocks.restore
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(true);
+  await mount(locale);
+
+  const restore = document.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')!;
+  await act(async () => restore.click());
+
+  expect(restore.disabled).toBe(false);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(locale === "de"
+    ? "Der Premium-Status konnte nicht geprüft werden"
+    : "Premium status could not be verified");
+
+  await act(async () => restore.click());
+
+  expect(mocks.restore).toHaveBeenCalledTimes(2);
+  expect(restore.disabled).toBe(false);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+it.each(["en", "de"] as const)("treats an unverified restoration result as unknown in %s", async locale => {
+  mocks.restore.mockResolvedValueOnce(null);
+  await mount(locale);
+
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')!.click());
+
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(locale === "de"
+    ? "Der Premium-Status konnte nicht geprüft werden"
+    : "Premium status could not be verified");
+  expect(document.body.textContent).not.toContain(locale === "de"
+    ? "Für dieses Google-Play-Konto wurde kein Premium-Kauf gefunden."
+    : "No Premium purchase was found for this Google Play account.");
+});
+it.each(["en", "de"] as const)("explains an unverified status and retains the retry action in %s", async locale => {
+  mocks.state.status = "error";
+  await mount(locale);
+  const dialog = document.querySelector('[data-testid="dialog-premium"]')!;
+  expect(dialog.querySelector('[data-testid="premium-status-unverified"]')?.textContent).toContain(locale === "de"
+    ? "Der Premium-Status konnte nicht geprüft werden"
+    : "Premium status could not be verified");
+  expect(dialog.querySelector('[data-testid="button-premium-retry"]')?.textContent).toContain(locale === "de"
+    ? "Kaufdetails neu laden"
+    : "Reload purchase details");
+});
+it.each(["en", "de"] as const)("shows an unverified message when refreshing purchase details fails in %s", async locale => {
+  mocks.refresh.mockImplementationOnce(async () => {
+    mocks.state.status = "error";
+    throw new Error("offline");
+  });
+  await mount(locale);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(locale === "de"
+    ? "Der Premium-Status konnte nicht geprüft werden"
+    : "Premium status could not be verified");
+  expect(document.querySelector('[data-testid="button-premium-retry"]')?.textContent).toContain(locale === "de"
+    ? "Kaufdetails neu laden"
+    : "Reload purchase details");
 });
 it("shows the Premium success message only once after purchase", async () => {
   await mount("en");

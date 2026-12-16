@@ -37,6 +37,8 @@ describe("getting-started tour state", () => {
       .toEqual({ seen: true, step: 0 });
     expect(readGettingStartedState(createStorage('{"seen":true,"step":8,"version":3}')))
       .toEqual({ seen: true, step: 0 });
+    expect(readGettingStartedState(createStorage('{"seen":true,"step":10,"version":4}')))
+      .toEqual({ seen: true, step: 0 });
     expect(readGettingStartedState(createStorage('{"seen":true,"step":null,"version":2}')))
       .toEqual({ seen: true, step: null });
   });

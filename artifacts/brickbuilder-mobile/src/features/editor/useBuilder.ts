@@ -28,9 +28,9 @@ import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
 import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, setSelectionTilt, tiltImported, type PreparedPart } from "./ldraw-editing";
-import { inheritStackingBounds, localPartBounds } from "../engine/stacking";
+import { inheritStackingBounds, localPartBounds, stackingBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
-import { constructionTransform } from "../connections/engine";
+import { activeConnections, constructionTransform } from "../connections/engine";
 import type { Affine, ImportedModel } from "../formats/types";
 import { groundedTransform, modelGround } from "./positioning";
 import type { Inventory, InventoryChoice } from "../inventory/types";
@@ -79,6 +79,12 @@ interface LastPlacedPart {
   color: string;
   colorCode?: string;
   projectId: string;
+}
+
+function shouldPlayPlacementSound(model: ImportedModel, id: string, ground: number): boolean {
+  if (activeConnections(model, id).length > 0) return true;
+  const bounds = stackingBounds(model).get(id);
+  return !!bounds && bounds.min.y <= ground + 0.01;
 }
 
 export function useBuilder() {
@@ -700,7 +706,7 @@ export function useBuilder() {
       const selection = placementRef.current;
       if (!selection) { setPartError(t("inventory.chooseFirst")); return; }
       try {
-        playSoundEffect("brickPlacement");
+        let playPlacementSound = false;
         let id: string | null = null;
         updateDocument(document => {
           let next = selection.inventory
@@ -711,9 +717,11 @@ export function useBuilder() {
           const instance = next.imported!.instances.at(-1)!;
           const origin = { x: position.x, y: -instance.matrix[7] / 20, z: position.z };
            const matrix = previewTransform ?? constructionTransform(next.imported!, id, origin, options?.floorSnap).matrix;
-           next = moveImported(next, id, { x: matrix[3] / 20, y: -matrix[7] / 20, z: matrix[11] / 20 }, false, matrix);
+          next = moveImported(next, id, { x: matrix[3] / 20, y: -matrix[7] / 20, z: matrix[11] / 20 }, false, matrix);
+          playPlacementSound = shouldPlayPlacementSound(next.imported!, id!, constructionGround(next.imported!));
           return next;
         });
+        if (playPlacementSound) playSoundEffect("brickPlacement");
         lastPlacedPartRef.current = {
           prepared: selection.prepared,
           inventory: selection.inventory ? { ...selection.inventory } : undefined,
@@ -730,7 +738,7 @@ export function useBuilder() {
         }
       } catch (error) { setPartError(error instanceof Error ? error.message : String(error)); }
     },
-    [selectedColor, selectedColorCode, partLoading, toolMode, updateDocument, setToolMode, t],
+    [selectedColor, selectedColorCode, partLoading, toolMode, updateDocument, setToolMode, constructionGround, t],
   );
 
   const move = useCallback(

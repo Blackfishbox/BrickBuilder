@@ -121,10 +121,16 @@ function readEdgesPreference(): EdgeMode {
   catch { return "off"; }
 }
 
+function readMobileTourLayout(): boolean {
+  return window.innerWidth <= 760 ||
+    (!isAndroidBuild() && window.innerWidth >= 761 && window.innerHeight > window.innerWidth);
+}
+
 function App() {
   const { locale, setLocale, t } = useI18n();
   const premium = usePremium();
   const submodelAccess = !isAndroidBuild() || premium.active;
+  const [mobileTourLayout, setMobileTourLayout] = useState(readMobileTourLayout);
   const [premiumOpen, setPremiumOpen] = useState(false);
   const [premiumReturnToExport, setPremiumReturnToExport] = useState(false);
   const [premiumReturnToSubmodels, setPremiumReturnToSubmodels] = useState(false);
@@ -213,7 +219,6 @@ function App() {
   const [tourStep, setTourStep] = useState<number | null>(gettingStartedInitialState.step);
   const [pausedTourStep, setPausedTourStep] = useState<number | null>(null);
   const [tourSelectionModeChosen, setTourSelectionModeChosen] = useState(false);
-  const tourMovedPartIdRef = useRef<string | null>(null);
   const tourBrickCountRef = useRef(editor.brickCount);
   const tourBrickCountInitializedRef = useRef(false);
   const [partsTab, setPartsTab] = useState<'ldraw' | 'inventory'>('ldraw');
@@ -227,6 +232,11 @@ function App() {
     () => installAndroidExitSave(() => editor.save(), editor.isReady),
     [editor.isReady, editor.save],
   );
+  useEffect(() => {
+    const updateTourLayout = () => setMobileTourLayout(readMobileTourLayout());
+    window.addEventListener("resize", updateTourLayout);
+    return () => window.removeEventListener("resize", updateTourLayout);
+  }, []);
   useAndroidBackLayer(projectNameEditing, () => { setProjectNameEditing(false); setProjectNameDraft(editor.projectName); });
   useAndroidBackLayer(projectMenu, () => { setProjectMenu(false); projectMenuOpenerRef.current?.focus(); });
   useAndroidBackLayer(languageMenuOpen, () => { setLanguageMenuOpen(false); languageMenuTriggerRef.current?.focus(); });
@@ -732,11 +742,12 @@ function App() {
     setColorsOpen(true);
   };
   const colorPicker = (mobile = false) => <EvidencedColorPicker palette={COLORS} current={currentColors}
-    references={colorReferences} locked={false} mobile={mobile} highlightFirstColor={tourStep === 7}
+    references={colorReferences} locked={false} mobile={mobile}
+    highlightFirstColor={tourStep === 6 && mobile === mobileTourLayout}
     onChange={color => {
-      if (tourStep === 7 && currentColors.every(current => current.ldrawCode === color.ldrawCode)) return;
+      if (tourStep === 6 && currentColors.every(current => current.ldrawCode === color.ldrawCode)) return;
       editor.setSelectedColor(color.value, color.ldrawCode, rotationTargetIds);
-      if (tourStep === 7) advanceTour();
+      if (tourStep === 6) advanceTour();
       if (mobile) closeColorDrawer();
     }} />;
   const activeInventoryRow = editor.selectedInventory && editor.document.inventory?.id === editor.selectedInventory.listId
@@ -991,7 +1002,7 @@ function App() {
             aria-expanded={projectMenu}
             aria-controls="project-menu"
             data-testid="button-project-menu"
-            data-tour-target={tourStep === 8 || (tourStep === 9 || tourStep === 10) && !instructionsOpen ? "true" : undefined}
+            data-tour-target={tourStep === 7 || (tourStep === 8 || tourStep === 9) && !instructionsOpen ? "true" : undefined}
           >
             <CONTROL_SYMBOLS.appLogo size={18} />
             <span className="project-title" data-testid="text-project-name">{displayedProjectName}</span>
@@ -1053,9 +1064,9 @@ function App() {
               <button type="button" className="popover-action" onClick={() => {
                 setInstructionsOpen(true);
                 setProjectMenu(false);
-                if (tourStep === 8) advanceTour();
+                if (tourStep === 7) advanceTour();
               }} data-testid="button-open-instructions"
-              data-tour-target={tourStep === 8 || (tourStep === 9 || tourStep === 10) && !instructionsOpen ? "true" : undefined}>
+              data-tour-target={tourStep === 7 || (tourStep === 8 || tourStep === 9) && !instructionsOpen ? "true" : undefined}>
                 <CONTROL_SYMBOLS.instructions size={20} aria-hidden="true" /> {t("project.instructions")}
               </button>
               <button type="button" className="popover-action" onClick={() => { setStorageOpen(true); setProjectMenu(false); }} data-testid="button-open-storage">
@@ -1203,7 +1214,7 @@ function App() {
         <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
           aria-label={t("canvas.workspace")} data-tour-target={
             tourStep === 1 || tourStep === 2 || tourStep === 4 && tourSelectionModeChosen ||
-              tourStep === 5 || tourStep === 6 ? "true" : undefined
+              tourStep === 5 ? "true" : undefined
           }>
           <div className="canvas-topline">
             <div className="canvas-context">
@@ -1283,9 +1294,6 @@ function App() {
                 onSelect={id => {
                   editor.select(id);
                   if (id && tourStep === 4 && tourSelectionModeChosen) {
-                    tourMovedPartIdRef.current = id;
-                    advanceTour();
-                  } else if (id && tourStep === 6 && id !== tourMovedPartIdRef.current) {
                     advanceTour();
                   }
                 }}
@@ -1293,9 +1301,6 @@ function App() {
                   setAdditionalSelectionIds([]);
                   editor.select(id, true);
                   if (tourStep === 4 && tourSelectionModeChosen) {
-                    tourMovedPartIdRef.current = id;
-                    advanceTour();
-                  } else if (tourStep === 6 && id !== tourMovedPartIdRef.current) {
                     advanceTour();
                   }
                 }}
@@ -1309,9 +1314,6 @@ function App() {
                   setAdditionalSelectionIds(rest);
                   editor.select(first, true);
                   if (tourStep === 4 && tourSelectionModeChosen) {
-                    tourMovedPartIdRef.current = first;
-                    advanceTour();
-                  } else if (tourStep === 6 && first !== tourMovedPartIdRef.current) {
                     advanceTour();
                   }
                 }}
@@ -1359,7 +1361,7 @@ function App() {
             <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
               <button type="button" className="mobile-selection-label" onClick={event => openColorDrawer(event.currentTarget)}
                 aria-label={t("editor.partColor")} data-testid="mobile-selected-part-color"
-                data-tour-target={tourStep === 7 ? "true" : undefined}>
+                data-tour-target={tourStep === 6 && mobileTourLayout ? "true" : undefined}>
                 {selectedPartPreviewModel && editor.selectedInstance
                   ? <span className="mobile-selection-thumbnail" data-testid="mobile-selected-part-preview">
                       <PreparedPartThumbnail
@@ -1419,7 +1421,7 @@ function App() {
                   aria-pressed={editor.toolMode === mode}
                   data-testid={`button-tool-${mode}`}
                   data-tour-target={
-                    tourStep === 3 && mode === "select" && !tourSelectionModeChosen
+                    tourStep === 3 && mode === "select" && !tourSelectionModeChosen && !mobileTourLayout
                       ? "true" : undefined
                   }
                 >
@@ -1432,7 +1434,8 @@ function App() {
           <div className="rail-section parts-section">
             <div className="section-heading"><span>02</span><h2>{t("editor.part")}</h2></div>
             <button type="button" className="active-piece" onClick={(event) => openPartsDrawer(event.currentTarget)}
-              data-testid="button-selected-piece" data-tour-target={tourStep === 0 && !partsOpen ? "true" : undefined}>
+              data-testid="button-selected-piece"
+              data-tour-target={tourStep === 0 && !partsOpen && !mobileTourLayout ? "true" : undefined}>
               {editor.selectedPart && editor.placementPreview?.model
                 ? <PreparedPartThumbnail model={editor.placementPreview.model} partId={editor.selectedPart.ldrawId}
                     color={editor.selectedColor} colorCode={editor.selectedColorCode} />
@@ -1535,19 +1538,19 @@ function App() {
         <button type="button" className="dock-history" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="mobile-button-undo"><CONTROL_SYMBOLS.undo size={19} /></button>
         <button type="button" className={`dock-tool ${editor.toolMode === 'view' ? 'active' : ''}`} onClick={() => setMode('view')} aria-pressed={editor.toolMode === 'view'} data-testid="mobile-button-view"><CONTROL_SYMBOLS.viewMode size={18} /><span>{t("editor.viewMode")}</span></button>
         <button type="button" className={`dock-tool ${editor.toolMode === 'build' ? 'active' : ''}`} onClick={() => setMode('build')} aria-pressed={editor.toolMode === 'build'} data-testid="mobile-button-build"><CONTROL_SYMBOLS.buildMode size={18} /><span>{t("editor.buildMode")}</span></button>
-        <button type="button" className={`dock-tool ${editor.toolMode === 'select' ? 'active' : ''}`} onClick={() => setMode('select')} aria-pressed={editor.toolMode === 'select'} data-testid="mobile-button-select" data-tour-target={tourStep === 3 && !tourSelectionModeChosen ? "true" : undefined}><CONTROL_SYMBOLS.selectMode size={18} /><span>{t("editor.selectMode")}</span></button>
+        <button type="button" className={`dock-tool ${editor.toolMode === 'select' ? 'active' : ''}`} onClick={() => setMode('select')} aria-pressed={editor.toolMode === 'select'} data-testid="mobile-button-select" data-tour-target={tourStep === 3 && !tourSelectionModeChosen && mobileTourLayout ? "true" : undefined}><CONTROL_SYMBOLS.selectMode size={18} /><span>{t("editor.selectMode")}</span></button>
         <button type="button" className={`dock-tool dock-delete ${editor.toolMode === 'delete' ? 'active' : ''}`} onClick={() => setMode('delete')} aria-pressed={editor.toolMode === 'delete'} data-testid="mobile-button-delete"><CONTROL_SYMBOLS.deleteMode size={17} /><span>{t("editor.deleteMode")}</span></button>
         <button
           type="button"
           className="dock-color"
           onClick={event => openColorDrawer(event.currentTarget)}
           aria-label={t("editor.partColor")}
-          data-testid="mobile-button-colors" data-tour-target={tourStep === 7 ? "true" : undefined}
+          data-testid="mobile-button-colors" data-tour-target={tourStep === 6 && mobileTourLayout ? "true" : undefined}
         >
           <span className="dock-color-dot" style={{ '--swatch-color': selectedColor.value } as CSSProperties}><CONTROL_SYMBOLS.colorMode size={13} /></span>
           <span>{t("editor.colorMode")}</span>
         </button>
-        <button type="button" className="dock-parts" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="mobile-button-parts" data-tour-target={tourStep === 0 && !partsOpen ? "true" : undefined}><CONTROL_SYMBOLS.partsTool size={19} /><span>{t("editor.partsTool")}</span></button>
+        <button type="button" className="dock-parts" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="mobile-button-parts" data-tour-target={tourStep === 0 && !partsOpen && mobileTourLayout ? "true" : undefined}><CONTROL_SYMBOLS.partsTool size={19} /><span>{t("editor.partsTool")}</span></button>
         <button type="button" className="dock-history" onClick={editor.redo} disabled={!editor.canRedo || editor.toolMode === 'view'} aria-label={t("history.redo")} data-testid="mobile-button-redo"><CONTROL_SYMBOLS.redo size={19} /></button>
       </nav>
 
@@ -1685,13 +1688,14 @@ function App() {
           tourNode={tourStep !== null
             ? <GettingStartedTour placement="inline" step={tourStep} onPause={pauseTour} onSkip={skipTour} onFinish={skipTour} />
             : undefined}
-          tourHighlight={tourStep === 9 ? "autoGenerate" : tourStep === 10 ? "pdfExport" : undefined}
-          onTourAutoGenerateComplete={() => { if (tourStep === 9) advanceTour(); }}
+          tourHighlight={tourStep === 8 ? "autoGenerate" : tourStep === 9 ? "pdfExport" : undefined}
+          onTourAutoGenerateComplete={() => { if (tourStep === 8) advanceTour(); }}
+          onTourPdfExport={() => { if (tourStep === 9) skipTour(); }}
           onClose={() => {
             setInstructionsOpen(false);
-            if (tourStep === 9 || tourStep === 10) {
-              setTourStep(8);
-              persistTour(8);
+            if (tourStep === 8 || tourStep === 9) {
+              setTourStep(7);
+              persistTour(7);
             }
           }}
           onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart) => {
@@ -1714,7 +1718,7 @@ function App() {
           }} />
       </Suspense>}
       {storageOpen && <StorageManager currentProjectId={editor.document.id} onClose={() => setStorageOpen(false)} onProjectsChanged={editor.refreshProjects} />}
-      {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} />}
+      {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} onOpenPremium={() => setPremiumOpen(true)} />}
       {premiumOpen && <PremiumDialog onClose={() => {
         setPremiumOpen(false);
         if (premiumReturnToSubmodels) {

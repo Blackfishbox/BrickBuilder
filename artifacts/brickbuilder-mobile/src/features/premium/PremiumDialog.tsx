@@ -38,7 +38,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
   const reload = async () => {
     setBusy(true); setMessage(""); setFailed(false);
     try { await refreshPremium(); }
-    catch { setFailed(true); setMessage(t("premium.unavailable")); }
+    catch { setFailed(true); }
     finally { setBusy(false); }
   };
   useEffect(() => { void reload(); }, []);
@@ -46,12 +46,20 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
     setBusy(true); setMessage(""); setFailed(false);
     try {
       if (restore) {
-        if (!await restorePremium()) setMessage(t("premium.notOwned"));
+        const restored = await restorePremium();
+        if (restored === null) {
+          setFailed(true); setMessage(t("premium.statusUnverified"));
+        } else if (!restored) {
+          setMessage(t("premium.notOwned"));
+        }
       } else {
         const result = await purchasePremium();
         if (result === "pending") setMessage(t("premium.pending"));
       }
-    } catch { setFailed(true); setMessage(t("premium.purchaseFailed")); }
+    } catch {
+      setFailed(true);
+      setMessage(t(restore ? "premium.statusUnverified" : "premium.purchaseFailed"));
+    }
     finally { setBusy(false); }
   };
   const copyUserId = async () => {
@@ -80,6 +88,13 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
           <li>{t("premium.photo")}</li>
           <li>{t("premium.submodels")}</li>
         </ul>
+        {(premium.status === "error" || (!premium.active && (premium.status === "loading" || premium.status === "idle"))) && <p
+          role={premium.status === "error" ? "alert" : "status"}
+          data-testid="premium-status-unverified">
+          {t(premium.status === "loading" || premium.status === "idle"
+            ? "premium.statusChecking"
+            : "premium.statusUnverified")}
+        </p>}
         <p className="text-sm">{t(premium.active ? "premium.dialogPdfLimitOwned" : "premium.dialogPdfLimit")}</p>
         <p className="text-sm">{t("premium.consent")}</p>
         {premium.active ? <>
@@ -90,6 +105,10 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
               onClick={() => void copyUserId()} data-testid="button-copy-premium-user-id">
               <Copy size={18} aria-hidden="true" />
               {t(copyingUserId ? "premium.working" : "premium.copyUserId")}
+            </button>}
+            {premium.status === "error" && <button type="button" className="popover-action" disabled={busy}
+              onClick={() => void reload()} data-testid="button-premium-retry">
+              {t(busy ? "premium.working" : "premium.retry")}
             </button>}
           </div>
         </> : <>
