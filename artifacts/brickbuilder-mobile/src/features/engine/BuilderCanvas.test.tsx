@@ -1669,8 +1669,8 @@ describe("frame-coalesced drag transactions", () => {
     expect(scene.instructionColors).toBeDefined();
     expect(model).toEqual(original);
   });
-  it("keeps floating diagnostics off by default and enables and clears them on demand", () => {
-    const props = { bricks: [{ id: "air", type: "brick-1x2" as const, color: "#fff", x: 0, y: 3, z: 0, rotation: 0 }],
+  it("keeps floating diagnostics enabled and recalculates them after switching projects", () => {
+    const props = { projectId: "floating-first", bricks: [{ id: "air", type: "brick-1x2" as const, color: "#fff", x: 0, y: 3, z: 0, rotation: 0 }],
       selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff", toolMode: "select" as const,
       onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
     act(() => root.render(<BuilderCanvas {...props} />));
@@ -1683,6 +1683,16 @@ describe("frame-coalesced drag transactions", () => {
     act(() => toggle.click());
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(element.querySelector("[data-testid='floating-warning']")).toBeNull();
+
+    act(() => toggle.click());
+    expect(element.querySelector("[data-testid='floating-warning']")?.textContent).toContain("1 Teil");
+    const grounded = [{ id: "grounded", type: "brick-1x2" as const, color: "#fff", x: 0, y: 0, z: 0, rotation: 0 }];
+    act(() => root.render(<BuilderCanvas {...props} projectId="floating-second" bricks={grounded} />));
+    expect(element.querySelector<HTMLButtonElement>("[aria-label='Schwebewarnung anzeigen']")?.getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector("[data-testid='floating-warning']")).toBeNull();
+    const hovering = [{ id: "air-again", type: "brick-1x2" as const, color: "#fff", x: 0, y: 4, z: 0, rotation: 0 }];
+    act(() => root.render(<BuilderCanvas {...props} projectId="floating-second" bricks={hovering} />));
+    expect(element.querySelector("[data-testid='floating-warning']")?.textContent).toContain("1 Teil");
   });
   it("replaces suggestions with icon toggles and announces their current state", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",

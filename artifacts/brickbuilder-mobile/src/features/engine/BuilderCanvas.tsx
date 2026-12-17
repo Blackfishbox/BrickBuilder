@@ -882,7 +882,9 @@ export function BuilderCanvas({
   const [showFloating, setShowFloating] = useState(false);
   const showFloatingRef = useRef(false);
   showFloatingRef.current = showFloating;
-  const floatingCacheRef = useRef<{ source: ImportedModel | Brick[]; floor: number; boxes: Map<string, Box3> } | null>(null);
+  const floatingCacheRef = useRef<{
+    projectId: string; source: ImportedModel | Brick[]; floor: number; boxes: Map<string, Box3>;
+  } | null>(null);
   const refreshFloating = () => {
     const overlay = overlayRef.current, model = propsRef.current.imported;
     if (!overlay) return;
@@ -894,14 +896,18 @@ export function BuilderCanvas({
     if (model && model !== sceneModelRef.current) {
       overlay.floating = new Map(); setFloatingCount(0); return;
     }
+    const projectId = propsRef.current.projectId ?? "";
     const source = model ?? propsRef.current.bricks, floor = model ? -importedOffsetRef.current : 0;
-    let cached = floatingCacheRef.current;
-    if (!cached || cached.source !== source || cached.floor !== floor) {
-      cached = { source, floor, boxes: floatingParts(model ? stackingBounds(model) : legacyBrickBounds(propsRef.current.bricks), floor) };
-      floatingCacheRef.current = cached;
-    }
-    overlay.floating = cached.boxes;
-    setFloatingCount(cached.boxes.size);
+    const cached = floatingCacheRef.current;
+    const next = !cached || cached.projectId !== projectId || cached.source !== source || cached.floor !== floor
+      ? {
+        projectId, source, floor,
+        boxes: floatingParts(model ? stackingBounds(model) : legacyBrickBounds(propsRef.current.bricks), floor),
+      }
+      : cached;
+    floatingCacheRef.current = next;
+    overlay.floating = next.boxes;
+    setFloatingCount(next.boxes.size);
     invalidatorRef.current?.();
   };
   const refreshConnections = () => {
@@ -2164,8 +2170,7 @@ export function BuilderCanvas({
   }, [showCollisions, bricks, imported, projectId, buildAttempt, collisionChecker]);
 
   useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds, showCollisions, activeCollisionPair]);
-  useEffect(() => { refreshFloating(); }, [bricks]);
-  useEffect(() => { refreshFloating(); }, [showFloating]);
+  useEffect(() => { refreshFloating(); }, [bricks, imported, projectId, showFloating]);
 
   useEffect(() => {
     const scene = sceneRef.current;
