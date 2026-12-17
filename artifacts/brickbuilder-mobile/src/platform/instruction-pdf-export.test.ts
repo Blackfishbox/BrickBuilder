@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "../features/editor/model";
 import type { PreparedExport } from "./export-file";
+import { PdfResumeCacheWriteError } from "./pdf-resume-cache";
 const mocks = vi.hoisted(() => ({
   normal: vi.fn(async () => new Uint8Array([1, 2])),
   studio: vi.fn(async () => new Uint8Array([3, 4])),
@@ -19,7 +20,11 @@ vi.mock("./pdf-resume-cache", async original => ({
 vi.mock("./pdf-render-resume", () => ({ createPdfRenderResume: mocks.resume }));
 vi.mock("../features/instructions/pdf", () => ({ exportInstructionPdfChunks: mocks.normal }));
 vi.mock("../features/instructions/studio-pdf", () => ({ exportStudioLayoutPdfChunks: mocks.studio }));
-vi.mock("./export-file", () => ({ prepareExportFile: mocks.prepare, sharePreparedExport: mocks.share }));
+vi.mock("./export-file", () => ({
+  MAX_NATIVE_FILENAME_LENGTH: 180,
+  prepareExportFile: mocks.prepare,
+  sharePreparedExport: mocks.share,
+}));
 vi.mock("./pdf-background", () => ({ withPdfBackgroundExport: mocks.protect }));
 import { exportInstructionPdfFile } from "./instruction-pdf-export";
 const premium = vi.hoisted(() => ({ active: false }));
@@ -102,6 +107,27 @@ it.each([
   expect(mocks.prepare).toHaveBeenCalledWith(
     new Uint8Array([3, 4]), `Truck-${suffix}.pdf`, "application/pdf", expect.anything(),
   );
+});
+
+it.each([
+  ["en", false, "Instructions"],
+  ["en", true, "Studio-Layout"],
+  ["de", true, "Studio-Seitenlayout"],
+] as const)("keeps the project prefix and localized suffix for long %s PDF names, Studio=%s", async (locale, studio, suffix) => {
+  const projectName = "ProjectName".repeat(30);
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  await exportInstructionPdfFile({
+    document: createEmptyDocument(projectName), plan: { version: 1, steps: [] }, locale,
+    signal: new AbortController().signal, highlight: false, fadePreviousParts: false,
+    studio, onProgress: vi.fn(), onPrepared: vi.fn(),
+  });
+
+  const filename = mocks.prepare.mock.calls[0]![1] as string;
+  const fixedPart = `-${suffix}.pdf`;
+  const expectedPrefix = projectName.slice(0, 180 - fixedPart.length);
+  expect(filename).toBe(`${expectedPrefix}${fixedPart}`);
+  expect(filename.length).toBe(180);
+  expect(filename.startsWith("ProjectName")).toBe(true);
 });
 
 it("does not save or share stale images after a lost graphics context", async () => {
@@ -189,6 +215,28 @@ it("only discards old progress before rendering when restart was explicitly chos
   expect(mocks.clearCache).toHaveBeenCalledOnce();
 });
 
+it("stops a restarted export with a recoverable error when old progress cannot be cleared", async () => {
+  resumePlatform.enabled = true;
+  const source = createEmptyDocument("Restarted model");
+  const onPrepared = vi.fn();
+  mocks.clearCache.mockRejectedValueOnce(Error("Storage permission denied"));
+
+  await expect(exportInstructionPdfFile({
+    document: source, plan: { version: 1, steps: [] }, locale: "en", restart: true,
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, onPrepared,
+  })).rejects.toThrow(
+    "The saved PDF render progress could not be cleared, so the restart did not begin. Retry the restart or turn it off to continue with saved progress.",
+  );
+
+  expect(mocks.clearCache).toHaveBeenCalledExactlyOnceWith(source.id);
+  expect(mocks.protect).not.toHaveBeenCalled();
+  expect(mocks.normal).not.toHaveBeenCalled();
+  expect(mocks.studio).not.toHaveBeenCalled();
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.share).not.toHaveBeenCalled();
+  expect(onPrepared).not.toHaveBeenCalled();
+});
+
 it("creates a fresh PDF without resume caching when cache initialization fails", async () => {
   resumePlatform.enabled = true;
   mocks.resume.mockRejectedValueOnce(new Error("Permission denied"));
@@ -204,6 +252,201 @@ it("creates a fresh PDF without resume caching when cache initialization fails",
   expect(mocks.normal.mock.calls[0]![2]).not.toHaveProperty("onCheckpoint");
   expect(mocks.prepare).toHaveBeenCalledOnce();
   expect(mocks.share).toHaveBeenCalledOnce();
+});
+
+it("finishes the PDF without resume caching after a page checkpoint write fails", async () => {
+  resumePlatform.enabled = true;
+  const warning = vi.fn(), save = vi.fn(async () => true);
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: save });
+  mocks.share.mockImplementationOnce(async prepared => prepared.share());
+  mocks.normal.mockImplementationOnce(async (_document, _plan, options) => {
+    await (options as { onCheckpoint?: (done: number, total: number) => Promise<void> }).onCheckpoint?.(1, 2);
+    return new Uint8Array([1, 2]);
+  });
+
+  mocks.resume.mockResolvedValueOnce({
+    cache: {
+      completed: 0,
+      checkpoint: vi.fn(async () => { throw new PdfResumeCacheWriteError(Error("Disk full")); }),
+    },
+    createRenderer: vi.fn(), normalPart: vi.fn(), studioPart: vi.fn(),
+  });
+
+  await exportInstructionPdfFile({
+    document: createEmptyDocument("Cache write failed"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false,
+    onResumeCacheWriteFailure: warning, onPrepared: vi.fn(),
+  });
+
+  expect(mocks.normal).toHaveBeenCalledTimes(2);
+  expect(mocks.normal.mock.calls[0]![2]).toHaveProperty("onCheckpoint");
+  expect(mocks.normal.mock.calls[1]![2]).not.toHaveProperty("onCheckpoint");
+  expect(warning).toHaveBeenCalledOnce();
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+  expect(mocks.share).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledOnce();
+  expect(mocks.clearCache).toHaveBeenCalledOnce();
+});
+
+it("finishes a Studio PDF without resume caching after a page checkpoint write fails", async () => {
+  resumePlatform.enabled = true;
+  const warning = vi.fn(), save = vi.fn(async () => true);
+  const checkpoint = vi.fn(async () => {
+    throw new PdfResumeCacheWriteError(Error("Disk full"));
+  });
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: save });
+  mocks.share.mockImplementationOnce(async prepared => prepared.share());
+  mocks.studio
+    .mockImplementationOnce(async (_document, _plan, options) => {
+      await (options as { onCheckpoint?: (done: number, total: number) => Promise<void> }).onCheckpoint?.(1, 2);
+      return new Uint8Array([9]);
+    })
+    .mockResolvedValueOnce(new Uint8Array([3, 4]));
+  mocks.resume.mockResolvedValueOnce({
+    cache: { completed: 0, checkpoint },
+    createRenderer: vi.fn(), normalPart: vi.fn(), studioPart: vi.fn(),
+  });
+
+  await exportInstructionPdfFile({
+    document: createEmptyDocument("Studio cache write failed"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false,
+    studio: true, onResumeCacheWriteFailure: warning, onPrepared: vi.fn(),
+  });
+
+  expect(mocks.normal).not.toHaveBeenCalled();
+  expect(mocks.studio).toHaveBeenCalledTimes(2);
+  expect(mocks.studio.mock.calls[0]![2]).toHaveProperty("onCheckpoint", checkpoint);
+  expect(mocks.studio.mock.calls[1]![2]).not.toHaveProperty("onCheckpoint");
+  expect(mocks.studio.mock.calls[1]).toHaveLength(3);
+  expect(warning).toHaveBeenCalledOnce();
+  expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith(
+    new Uint8Array([3, 4]), "Studio_cache_write_failed-Studio-Layout.pdf", "application/pdf", expect.anything(),
+  );
+  expect(mocks.share).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledOnce();
+  expect(mocks.clearCache).toHaveBeenCalledOnce();
+});
+
+it("does not prepare or share a partial Studio PDF when fallback rendering is cancelled", async () => {
+  resumePlatform.enabled = true;
+  const controller = new AbortController(), warning = vi.fn(), onPrepared = vi.fn();
+  const checkpoint = vi.fn(async () => {
+    throw new PdfResumeCacheWriteError(Error("Disk full"));
+  });
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  mocks.studio
+    .mockImplementationOnce(async (_document, _plan, options) => {
+      await (options as { onCheckpoint?: (done: number, total: number) => Promise<void> }).onCheckpoint?.(1, 2);
+      return new Uint8Array([9]);
+    })
+    .mockImplementationOnce(async (_document, _plan, options) => {
+      expect(options).not.toHaveProperty("onCheckpoint");
+      controller.abort();
+      return new Uint8Array([7]);
+    });
+  mocks.resume.mockResolvedValueOnce({
+    cache: { completed: 0, checkpoint },
+    createRenderer: vi.fn(), normalPart: vi.fn(), studioPart: vi.fn(),
+  });
+
+  await expect(exportInstructionPdfFile({
+    document: createEmptyDocument("Cancelled Studio export"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: controller.signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false, studio: true,
+    onResumeCacheWriteFailure: warning, onPrepared,
+  })).rejects.toThrow();
+
+  expect(mocks.studio).toHaveBeenCalledTimes(2);
+  expect(mocks.studio.mock.calls[0]![2]).toHaveProperty("onCheckpoint", checkpoint);
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.share).not.toHaveBeenCalled();
+  expect(onPrepared).not.toHaveBeenCalled();
+  expect(warning).toHaveBeenCalledOnce();
+});
+
+it("keeps the fallback PDF ready after save cancellation and clears cache only after retry succeeds", async () => {
+  resumePlatform.enabled = true;
+  const document = createEmptyDocument("Cache write failed");
+  const warning = vi.fn(), retained = vi.fn();
+  const save = vi.fn()
+    .mockImplementationOnce(async () => {
+      expect(mocks.clearCache).not.toHaveBeenCalled();
+      return false;
+    })
+    .mockImplementationOnce(async () => {
+      expect(mocks.clearCache).not.toHaveBeenCalled();
+      return true;
+    });
+  mocks.prepare.mockResolvedValueOnce({ share: vi.fn(), saveDocument: save });
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  mocks.share.mockImplementation(async prepared => prepared.share());
+  mocks.normal.mockImplementationOnce(async (_document, _plan, options) => {
+    await (options as { onCheckpoint?: (done: number, total: number) => Promise<void> }).onCheckpoint?.(1, 2);
+    return new Uint8Array([1, 2]);
+  });
+  mocks.resume.mockResolvedValueOnce({
+    cache: {
+      completed: 0,
+      checkpoint: vi.fn(async () => { throw new PdfResumeCacheWriteError(Error("Disk full")); }),
+    },
+    createRenderer: vi.fn(), normalPart: vi.fn(), studioPart: vi.fn(),
+  });
+
+  await expect(exportInstructionPdfFile({
+    document, plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false,
+    onResumeCacheWriteFailure: warning, onPrepared: retained,
+  })).rejects.toThrow("Saving was cancelled");
+
+  expect(warning).toHaveBeenCalledOnce();
+  expect(mocks.normal).toHaveBeenCalledTimes(2);
+  expect(mocks.normal.mock.calls[0]![2]).toHaveProperty("onCheckpoint");
+  expect(mocks.normal.mock.calls[1]![2]).not.toHaveProperty("onCheckpoint");
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledOnce();
+  expect(mocks.clearCache).not.toHaveBeenCalled();
+
+  const prepared = retained.mock.calls[0]![0];
+  await prepared.share();
+
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(mocks.normal).toHaveBeenCalledTimes(2);
+  expect(mocks.prepare).toHaveBeenCalledOnce();
+  expect(mocks.clearCache).toHaveBeenCalledExactlyOnceWith(document.id);
+});
+
+it("does not retry without a cache when the failed cache write was cancelled", async () => {
+  resumePlatform.enabled = true;
+  const controller = new AbortController(), warning = vi.fn();
+  mocks.protect.mockImplementationOnce(async (_locale, signal, progress, operation) => operation(signal, progress));
+  mocks.normal.mockImplementationOnce(async (_document, _plan, options) => {
+    try {
+      await (options as { onCheckpoint?: (done: number, total: number) => Promise<void> }).onCheckpoint?.(1, 2);
+    } catch (error) {
+      controller.abort();
+      throw error;
+    }
+    return new Uint8Array([1, 2]);
+  });
+  mocks.resume.mockResolvedValueOnce({
+    cache: {
+      completed: 0,
+      checkpoint: vi.fn(async () => { throw new PdfResumeCacheWriteError(Error("Disk full")); }),
+    },
+    createRenderer: vi.fn(), normalPart: vi.fn(), studioPart: vi.fn(),
+  });
+
+  await expect(exportInstructionPdfFile({
+    document: createEmptyDocument("Cancelled export"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: controller.signal, onProgress: vi.fn(), highlight: false, fadePreviousParts: false,
+    onResumeCacheWriteFailure: warning, onPrepared: vi.fn(),
+  })).rejects.toThrow();
+
+  expect(mocks.normal).toHaveBeenCalledOnce();
+  expect(warning).not.toHaveBeenCalled();
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.share).not.toHaveBeenCalled();
 });
 
 it("retries cache cleanup without saving an already confirmed document twice", async () => {

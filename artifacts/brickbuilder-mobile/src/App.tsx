@@ -149,6 +149,9 @@ function App() {
   const theme = themePreference === "system" ? systemTheme : themePreference;
   const [soundEnabled, setSoundEnabled] = useState(areSoundEffectsEnabled);
   const [edgeMode, setEdgeMode] = useState(readEdgesPreference);
+  const [showCollisionWarnings, setShowCollisionWarnings] = useState(false);
+  const [showFloatingWarnings, setShowFloatingWarnings] = useState(false);
+  const [warningRefreshRevision, setWarningRefreshRevision] = useState(0);
   const [partsOpen, setPartsOpen] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
   const [projectMenu, setProjectMenu] = useState(false);
@@ -744,9 +747,10 @@ function App() {
   const colorPicker = (mobile = false) => <EvidencedColorPicker palette={COLORS} current={currentColors}
     references={colorReferences} locked={false} mobile={mobile}
     highlightFirstColor={tourStep === 6 && mobile === mobileTourLayout}
-    onChange={color => {
+    onChange={(color, bypassEvidence) => {
       if (tourStep === 6 && currentColors.every(current => current.ldrawCode === color.ldrawCode)) return;
-      editor.setSelectedColor(color.value, color.ldrawCode, rotationTargetIds);
+      if (bypassEvidence) editor.setSelectedColor(color.value, color.ldrawCode, rotationTargetIds, true);
+      else editor.setSelectedColor(color.value, color.ldrawCode, rotationTargetIds);
       if (tourStep === 6) advanceTour();
       if (mobile) closeColorDrawer();
     }} />;
@@ -939,6 +943,7 @@ function App() {
   const openProject = async (id: string) => {
     try {
       const opened = await editor.openProject(id);
+      if (opened) setWarningRefreshRevision(revision => revision + 1);
       setProjectMenu(false);
       if (!opened) setRestoreMessage(t("project.notFound"));
     } catch {
@@ -1250,6 +1255,11 @@ function App() {
               {!instructionsOpen && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
                 showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen}
+                showCollisionWarnings={showCollisionWarnings}
+                onShowCollisionWarningsChange={setShowCollisionWarnings}
+                showFloatingWarnings={showFloatingWarnings}
+                onShowFloatingWarningsChange={setShowFloatingWarnings}
+                warningRefreshRevision={warningRefreshRevision}
                 submodelActions={submodelControls()}
                 cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
                 emptyDoubleTapZoomEnabled={!gestureHelpOpen && !projectMenu && !languageMenuOpen && !partsOpen && !colorsOpen &&
@@ -1698,17 +1708,17 @@ function App() {
               persistTour(7);
             }
           }}
-          onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart) => {
+          onExportPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart, onResumeCacheWriteFailure) => {
             const { exportInstructionPdfFile } = await import('@/platform/instruction-pdf-export');
             instructionExportRef.current = null;
             await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, omitBranding, restart,
-              onPrepared: file => { instructionExportRef.current = file; } });
+              onResumeCacheWriteFailure, onPrepared: file => { instructionExportRef.current = file; } });
           }}
-          onExportStudioPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart) => {
+          onExportStudioPDF={async (plan, onProgress, signal, highlight, fadePreviousParts, omitBranding, restart, onResumeCacheWriteFailure) => {
             const { exportInstructionPdfFile } = await import('@/platform/instruction-pdf-export');
             instructionExportRef.current = null;
             await exportInstructionPdfFile({ document: editor.document, plan, onProgress, signal, highlight, fadePreviousParts, locale, studio: true, omitBranding, restart,
-              onPrepared: file => { instructionExportRef.current = file; } });
+              onResumeCacheWriteFailure, onPrepared: file => { instructionExportRef.current = file; } });
           }}
           onRetryExport={async () => {
             const prepared = instructionExportRef.current;

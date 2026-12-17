@@ -108,6 +108,19 @@ it("prepares actual catalog geometry and commits catalog/inventory plates throug
   expect(editor.imported!.instances.map(instance => instance.colorCode)).toEqual(["4", "0", "0"]);
   expect(editor.imported!.instances[2].allocation).toEqual(allocated.allocation);
   expect(beforeMixed).toEqual(["4", "4", "4"]);
+  const selectedImported = editor.imported!.instances.find(instance => instance.id === placed.id)!;
+  updateColorEvidenceState({ status: "ready", index: indexColorEvidence({
+    schema: 1, version: "override-test", snapshotDate: "2026-11-16",
+    ldParts: [[selectedImported.part.ldrawId, "rb-selected"]],
+    ldColors: [["4", "100", "True", "True"], ["288", "101", "True", "True"]],
+    pairs: { "rb-selected": ["100"] },
+  }) });
+  await act(async () => editor.setSelectedColor("#00451A", "288", [placed.id]));
+  expect(editor.imported!.instances.find(instance => instance.id === placed.id)!.colorCode).toBe("0");
+  await act(async () => editor.setSelectedColor("#00451A", "288", [placed.id], true));
+  expect(editor.imported!.instances.find(instance => instance.id === placed.id)).toMatchObject({
+    colorCode: "288", color: { hex: "#00451A" },
+  });
   await act(async () => editor.select(null));
   await act(async () => editor.place({ x: 2, y: 0.6, z: -0.5 }));
   expect(editor.imported!.instances).toHaveLength(3);

@@ -1,6 +1,8 @@
 import { Capacitor } from "@capacitor/core";
 import { byteChunks, isByteArray, type ByteSource } from "../types/byte-source";
 
+export const MAX_NATIVE_FILENAME_LENGTH = 180;
+
 export interface PreparedExport {
   /** Re-open the share sheet for the already-written file or browser Blob. */
   share(): Promise<void>;
@@ -28,7 +30,10 @@ export async function prepareExportFile(bytes: ByteSource, filename: string, mim
   if (Capacitor.isNativePlatform()) {
     const { Filesystem, Directory } = await import("@capacitor/filesystem");
     const { Share } = await import("@capacitor/share");
-    const name = filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-180) || "project.json";
+    const sanitizedName = filename.normalize("NFC").replace(/[^\p{L}\p{N}._-]/gu, "_") || "project.json";
+    const extension = sanitizedName.match(/\.[^.]+$/)?.[0] ?? "";
+    const stem = extension ? sanitizedName.slice(0, -extension.length) : sanitizedName;
+    const name = `${stem.slice(0, Math.max(0, MAX_NATIVE_FILENAME_LENGTH - extension.length))}${extension}`;
     const path = `exports/${crypto.randomUUID()}/${name}`;
     const chunkSize = 192 * 1024; // multiple of 3: concatenate valid base64 chunks
     let pending = new Uint8Array(chunkSize), used = 0, created = false;

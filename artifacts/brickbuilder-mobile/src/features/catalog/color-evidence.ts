@@ -148,13 +148,15 @@ export function colorBelongsToFamily(color: EvidenceSwatch, family: Exclude<Colo
 }
 export function filterColorPalette<T extends EvidenceSwatch>(
   colors: readonly T[], query: string, family: ColorFamily, sort: ColorSort,
+  aliasesByCode: Readonly<Record<string, readonly string[]>> = {},
 ): T[] {
   const needle = displayColorName(query).trim().toLocaleLowerCase();
   const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   return colors.filter(color =>
     (family === "all" || colorBelongsToFamily(color, family)) &&
     (!needle || matchesCatalogColorSearchText(query, displayColorName(color.name)) ||
-      color.ldrawCode.toLocaleLowerCase().includes(needle)))
+      color.ldrawCode.toLocaleLowerCase().includes(needle) ||
+      aliasesByCode[color.ldrawCode]?.some(alias => matchesCatalogColorSearchText(query, alias))))
     .sort((a, b) => sort === "code-asc"
       ? Number(a.ldrawCode) - Number(b.ldrawCode) || collator.compare(displayColorName(a.name), displayColorName(b.name))
       : collator.compare(displayColorName(a.name), displayColorName(b.name)) * (sort === "name-desc" ? -1 : 1));

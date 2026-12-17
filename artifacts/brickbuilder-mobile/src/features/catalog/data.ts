@@ -8,7 +8,10 @@ export interface CatalogData {
   parts: string[][]; colors: string[][]; part_mappings: string[][]; color_mappings: string[][];
 }
 export interface PartRecord { rb: string; name: string; bl: string[] }
-export interface ColorRecord { rb: string; name: string; hex: string; transparent: boolean; ld: string[]; bl: { id: string; name: string }[] }
+export interface ColorRecord {
+  rb: string; name: string; hex: string; transparent: boolean; ld: string[];
+  bl: { id: string; name: string; aliases?: string[] }[];
+}
 export interface CatalogIndex {
   parts: Record<string, PartRecord[]>; colors: Record<string, ColorRecord[]>; allColors: ColorRecord[];
   coverage: { parts: number; colors: number; partRows: number; colorRows: number;
@@ -45,7 +48,10 @@ export function indexCatalog(data: CatalogData): CatalogIndex {
     const rows = cRows.get(rb) ?? [];
     const bl = rows.filter(r => r[1] === "BL" && r[4] === "True").map(r => {
       const names: unknown = JSON.parse(r[3]);
-      return { id: r[2], name: Array.isArray(names) ? names.join(" / ") : String(names) };
+      const aliases = Array.isArray(names)
+        ? names.filter((name): name is string => typeof name === "string" && name.length > 0)
+        : [String(names)].filter(name => name.length > 0);
+      return { id: r[2], name: aliases.join(" / "), aliases };
     });
     const color: ColorRecord = { rb, name: row[1], hex: `#${row[2]}`, transparent: row[3] === "True",
       ld: [...new Set(rows.filter(r => r[1] === "LD" && r[5] === "True").map(r => r[2]))], bl };
@@ -62,6 +68,11 @@ export function indexCatalog(data: CatalogData): CatalogIndex {
     ldrawParts: Object.keys(parts).length, confirmedParts: p[0], ambiguousParts: p[1], unknownParts: p[2],
     ldrawColors: Object.keys(colors).length, confirmedColors: c[0], ambiguousColors: c[1], unknownColors: c[2],
   } };
+}
+/** Confirmed BrickLink alternate names associated with one LDraw color in this snapshot. */
+export function confirmedBrickLinkColorNames(index: CatalogIndex | undefined, ldrawCode: string): string[] {
+  return [...new Set((index?.colors[ldrawCode] ?? []).flatMap(color =>
+    color.bl.flatMap(mapping => mapping.aliases ?? (mapping.name ? [mapping.name] : []))))];
 }
 export function decodeCatalog(bytes: Uint8Array): CatalogData {
   // Bound decompression before JSON parsing; browser worker owns these allocations.

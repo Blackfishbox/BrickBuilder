@@ -4,24 +4,48 @@ import { createExportInstructionRenderer } from "../features/instructions/export
 import { renderInstructionImage, type InstructionImageRenderer } from "../features/instructions/render";
 import { instructionPartImage } from "../features/instructions/part-images";
 import { studioPartImage } from "../features/instructions/studio-parts-image";
-import { openPdfResumeCache, pdfSourceBytesKey } from "./pdf-resume-cache";
+import { openPdfResumeCache, pdfCacheKey, pdfSourceBytesKey } from "./pdf-resume-cache";
 import { pdfResumeVersion } from "./pdf-background";
+
+function rasterSettings(settings: unknown) {
+  if (!settings || typeof settings !== "object") return {};
+  const options = settings as Record<string, unknown>;
+  return {
+    highlight: options.highlight,
+    fadePreviousParts: options.fadePreviousParts,
+  };
+}
 
 /** Preserve exact rendered pixels; vector text and page layout are rebuilt without rasterizing the PDF. */
 export async function createPdfRenderResume(
   document: BuilderDocument, plan: InstructionPlan, settings: unknown, signal: AbortSignal, studio: boolean,
+  lease?: symbol,
 ) {
   const { builderDatabase } = await import("../storage/database");
   const build = await pdfResumeVersion();
   const packages = await builderDatabase.partPackages.toArray();
   const { createdAt: _created, updatedAt: _updated, instructions: _instructions, imported, ...model } = document;
-  // The original ZIP supplies Studio images, so its content belongs in the key,
-  // but serializing its numeric byte array would use far more memory.
-  const source = imported ? {
-    ...imported, originalBytes: await pdfSourceBytesKey(imported.originalBytes),
-  } : undefined;
-  const cache = await openPdfResumeCache(document.id, { model, imported: source, plan, settings,
-    studio, build: [build.version, build.build], packages }, signal);
+  // The original ZIP supplies Studio images, while imported resources supply
+  // the rendered part geometry. Hash those inputs explicitly without retaining
+  // another serialized copy of their potentially large content.
+  let source: Record<string, unknown> | undefined;
+  if (imported) {
+    const { originalBytes, resources, geometryFallbacks, ...model } = imported;
+    const [archive, geometry] = await Promise.all([
+      studio ? pdfSourceBytesKey(originalBytes) : Promise.resolve(undefined),
+      pdfCacheKey({ resources, geometryFallbacks }),
+    ]);
+    source = { ...model, ...(studio ? { archive } : {}), geometry };
+  }
+  const commonFingerprint = { model, imported: source, plan,
+    studioLayout: studio ? document.instructions?.studioLayout : undefined,
+    studio, build: [build.version, build.build], packages };
+  const cache = await openPdfResumeCache(document.id, { ...commonFingerprint, settings }, signal, lease, {
+    ...commonFingerprint,
+    // These options change model pixels. Locale, branding, and page limits only
+    // affect final PDF composition and must not invalidate rasterized pages.
+    settings: rasterSettings(settings),
+  });
   const createRenderer = async (doc: BuilderDocument, renderSignal?: AbortSignal): Promise<InstructionImageRenderer> => {
     let current: InstructionImageRenderer | undefined;
     return {

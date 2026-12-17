@@ -86,6 +86,19 @@ export async function clearPdfResumeCache(id: string): Promise<void> {
   catch (error) { if (!missing(error)) throw error; }
 }
 
+/**
+ * Old fingerprints cannot resume the current export. Prune them only while
+ * the caller holds this project's export lease, retaining both the current
+ * export progress and its raster assets without touching other projects.
+ */
+async function removeOutdatedVariants(root: string, retainedVariants: ReadonlySet<string>): Promise<void> {
+  for (const variant of await entries(root)) {
+    if (!/^[a-f0-9]{64}$/.test(variant) || retainedVariants.has(variant)) continue;
+    try { await Filesystem.rmdir({ path: `${root}/${variant}`, directory: Directory.Data, recursive: true }); }
+    catch (error) { if (!missing(error)) throw error; }
+  }
+}
+
 /** A record becomes reusable only after its complete temporary file was renamed. */
 async function atomicWrite(path: string, text: string): Promise<void> {
   const temporary = `${path}.${crypto.randomUUID()}.tmp`;
@@ -112,10 +125,44 @@ export interface PdfResumeCache {
   checkpoint(done: number, total: number): Promise<void>;
 }
 
-export async function openPdfResumeCache(id: string, fingerprint: unknown, signal: AbortSignal): Promise<PdfResumeCache> {
-  const path = `${await modelPath(id)}/${await pdfCacheKey({ format: 1, fingerprint })}`;
+export class PdfResumeCacheWriteError extends Error {
+  constructor(cause: unknown) {
+    super("PDF render progress could not be saved", { cause });
+    this.name = "PdfResumeCacheWriteError";
+  }
+}
+
+async function writeCacheRecord(path: string, text: string): Promise<void> {
+  try { await atomicWrite(path, text); }
+  catch (error) { throw new PdfResumeCacheWriteError(error); }
+}
+
+export async function openPdfResumeCache(
+  id: string, fingerprint: unknown, signal: AbortSignal, lease?: symbol, imageFingerprint: unknown = fingerprint,
+): Promise<PdfResumeCache> {
+  const root = await modelPath(id);
+  const variant = await pdfCacheKey({ format: 1, fingerprint });
+  const imageVariant = await pdfCacheKey({ format: 1, fingerprint: imageFingerprint });
+  const path = `${root}/${variant}`;
+  const imagePath = `${root}/${imageVariant}`;
   signal.throwIfAborted();
+  // Without the lease, another export could still be writing an older
+  // fingerprint. Test and maintenance callers that omit it do not prune.
+  if (lease !== undefined) {
+    if (leases.get(id) !== lease) throw new Error("PDF resume cache cleanup requires the project export lease");
+    // Retention cleanup must not disable resumability for the selected export.
+    try { await removeOutdatedVariants(root, new Set([variant, imageVariant])); }
+    catch { /* Keep using the current fingerprints. */ }
+    signal.throwIfAborted();
+  }
   const records = await entries(path);
+  if (imagePath !== path) {
+    for (const record of await entries(imagePath)) {
+      if (record.endsWith(".tmp")) {
+        await Filesystem.deleteFile({ path: `${imagePath}/${record}`, directory: Directory.Data });
+      }
+    }
+  }
   let completed = 0;
   for (const record of records) {
     if (record.endsWith(".tmp")) {
@@ -130,7 +177,7 @@ export async function openPdfResumeCache(id: string, fingerprint: unknown, signa
     get completed() { return completed; },
     async image(key, render) {
       signal.throwIfAborted();
-      const file = `${path}/image-${await pdfCacheKey(key)}.json`;
+      const file = `${imagePath}/image-${await pdfCacheKey(key)}.json`;
       const pending = inFlight.get(file);
       if (pending) return pending;
       const work = (async () => {
@@ -142,10 +189,16 @@ export async function openPdfResumeCache(id: string, fingerprint: unknown, signa
       } catch (error) { if (!missing(error)) throw error; }
       if (text !== undefined) {
         try {
-          const record = JSON.parse(text) as { version?: number; image?: unknown };
-          if (record.version === 1 && typeof record.image === "string" && /^data:image\//.test(record.image)) {
-            signal.throwIfAborted();
-            return record.image;
+          const record = JSON.parse(text) as { version?: number; image?: unknown; imageHash?: unknown };
+          if (typeof record.image === "string" && /^data:image\//.test(record.image)) {
+            if (record.version === 1) {
+              signal.throwIfAborted();
+              return record.image;
+            }
+            if (record.version === 2 && record.imageHash === await pdfCacheHash(record.image)) {
+              signal.throwIfAborted();
+              return record.image;
+            }
           }
         } catch (error) { signal.throwIfAborted(); }
         // An invalid record is not a completed page asset.
@@ -154,7 +207,7 @@ export async function openPdfResumeCache(id: string, fingerprint: unknown, signa
       const image = await render();
       signal.throwIfAborted();
       if (!/^data:image\//.test(image)) throw new Error("Invalid PDF render cache image");
-      await atomicWrite(file, JSON.stringify({ version: 1, image }));
+      await writeCacheRecord(file, JSON.stringify({ version: 2, image, imageHash: await pdfCacheHash(image) }));
       signal.throwIfAborted();
       return image;
       })();
@@ -165,7 +218,7 @@ export async function openPdfResumeCache(id: string, fingerprint: unknown, signa
     async checkpoint(done, total) {
       signal.throwIfAborted();
       if (done <= completed) return;
-      await atomicWrite(`${path}/page-${done}-${total}.json`, JSON.stringify({ done, total }));
+      await writeCacheRecord(`${path}/page-${done}-${total}.json`, JSON.stringify({ done, total }));
       completed = done;
     },
   };

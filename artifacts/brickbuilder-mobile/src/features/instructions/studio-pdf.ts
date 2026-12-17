@@ -83,6 +83,16 @@ const text = (value: unknown): string => typeof value === "string" || typeof val
 const attribute = (node: XmlRecord, name: string): string => text(node[`@_${name}`]);
 const child = (node: XmlRecord | undefined, name: string): XmlRecord | undefined => asRecord(node?.[name]);
 
+function decodeStudioText(value: string): string {
+  return value.replace(/(?:%[0-9a-f]{2})+/gi, encoded => {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      return encoded;
+    }
+  });
+}
+
 function parsedColor(value: unknown): StudioColor | undefined {
   const channels = text(value).trim().split(":").map(Number);
   if (channels.length !== 4 || !channels.every(channel => Number.isFinite(channel) && channel >= 0 && channel <= 1)) return undefined;
@@ -892,8 +902,7 @@ export async function exportStudioLayoutPdfChunks(
     if (node.attributes.IsVisible?.toLowerCase() === "false") return;
     const rect = studioVector(node.attributes.Rect, 4);
     if (!rect || rect[2] <= 0 || rect[3] <= 0 || !node.attributes.TextValue) return;
-    let value = node.attributes.TextValue;
-    try { value = decodeURIComponent(value); } catch { /* Studio can also store literal percent signs. */ }
+    const value = decodeStudioText(node.attributes.TextValue);
     const [x, y, width, height] = studioTextRect(rect, slot);
     const font = studioFont(nodeRecord(node), 14, { rgb: [0, 0, 0], alpha: 1 });
     applyFont(pdf, font, scale, 4, 96);

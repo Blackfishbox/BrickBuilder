@@ -87,12 +87,17 @@ vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
     current?: { ldrawCode: string }[];
     mobile?: boolean;
     highlightFirstColor?: boolean;
-    onChange?: (color: { value: string; ldrawCode: string }) => void;
+    onChange?: (color: { value: string; ldrawCode: string }, bypassEvidence?: boolean) => void;
   }) => <>
     {props.mobile && <input type="search" data-testid="color-search" aria-label="Search colors" />}
     {props.mobile && <button type="button" data-testid="mobile-current-color-option"
       onClick={() => props.onChange?.({ value: "#d75b3f", ldrawCode: props.current?.[0]?.ldrawCode ?? "4" })}>
       Current color
+    </button>}
+    {props.mobile && <button type="button" data-testid="mobile-unverified-color-option"
+      data-tour-target={props.highlightFirstColor ? "true" : undefined}
+      onClick={() => props.onChange?.({ value: "#00451A", ldrawCode: "288" }, true)}>
+      Unverified Dark Green
     </button>}
     <button type="button" data-testid={props.mobile ? "mobile-color-option" : "mock-color-picker"}
       data-tour-target={props.highlightFirstColor ? "true" : undefined}
@@ -961,10 +966,10 @@ it("guides first-time users through searching, connecting bricks, and creating i
   expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
   await act(async () => colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-current-color-option"]')!.click());
   expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
-  const colorChoice = colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-color-option"]')!;
+  const colorChoice = colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-unverified-color-option"]')!;
   expect(colorChoice.getAttribute("data-tour-target")).toBe("true");
   await act(async () => colorChoice.click());
-  expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["part-1"]);
+  expect(editor.setSelectedColor).toHaveBeenCalledWith("#00451A", "288", ["part-1"], true);
   expect(container.querySelector('[data-testid="drawer-colors"]')).toBeNull();
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Open the instructions");
   expect(container.querySelector('[data-testid="getting-started-tour"]')?.classList.contains("is-main-menu-step")).toBe(true);

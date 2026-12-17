@@ -317,7 +317,7 @@ export function useBuilder() {
   }, [updateDocument]);
 
   const setSelectedColor = useCallback(
-    (color: string, code?: string, selectedIds?: string[]) => {
+    (color: string, code?: string, selectedIds?: string[], bypassEvidence = false) => {
       const document = historyRef.current.document;
       const ids = new Set(selectedIds?.length ? selectedIds : selectedId ? [selectedId] : []);
       const instances = document.imported?.instances.filter(instance => ids.has(instance.id)) ?? [];
@@ -328,7 +328,7 @@ export function useBuilder() {
       ];
       if (!references.length && placementRef.current) references.push(placementRef.current.prepared.part.ldrawId);
       const constraint = selectionColorEvidence(references, getColorEvidenceState().index);
-      if (constraint.codes && (!code || !constraint.codes.includes(code))) return;
+      if (!bypassEvidence && constraint.codes && (!code || !constraint.codes.includes(code))) return;
       setSelectedColorValue(color);
       setSelectedColorCode(code);
       if (!ids.size) return;

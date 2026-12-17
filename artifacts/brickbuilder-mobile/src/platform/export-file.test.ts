@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Capacitor } from "@capacitor/core";
 import { Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
+import { savePdfDocument } from "./pdf-background";
 import { exportFile, isShareCancelled, prepareExportFile, sharePreparedExport } from "./export-file";
 import { renderSvgView } from "../features/engine/svg-view-export";
 import { SVG_LIMITS } from "../features/engine/svg-export-buffer";
@@ -15,6 +16,7 @@ vi.mock("@capacitor/filesystem", () => ({
   Filesystem: { writeFile: vi.fn(), appendFile: vi.fn(), deleteFile: vi.fn(), getUri: vi.fn().mockResolvedValue({ uri: "file:///cache/project.json" }) },
 }));
 vi.mock("@capacitor/share", () => ({ Share: { share: vi.fn().mockResolvedValue({}) } }));
+vi.mock("./pdf-background", () => ({ savePdfDocument: vi.fn().mockResolvedValue(true) }));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -186,6 +188,34 @@ describe("local Android exports", () => {
     expect(calls.every(c => c.directory === "CACHE" && c.path.endsWith("/model.io"))).toBe(true);
     expect(Share.share).toHaveBeenCalledWith(expect.objectContaining({ files: ["file:///cache/project.json"] }));
   });
+
+  it("keeps German letters and sanitizes unsafe Android PDF filename characters", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android");
+    const prepared = await prepareExportFile(
+      new Uint8Array([1, 2, 3]),
+      "U\u0308berblick/Plan\\v1?.pdf",
+      "application/pdf",
+    );
+    await prepared.share();
+    await expect(prepared.saveDocument?.()).resolves.toBe(true);
+    expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({
+      path: expect.stringMatching(/\/Überblick_Plan_v1_\.pdf$/),
+    }));
+    expect(Share.share).toHaveBeenCalledWith(expect.objectContaining({ title: "Überblick_Plan_v1_.pdf" }));
+    expect(savePdfDocument).toHaveBeenCalledWith(expect.objectContaining({ filename: "Überblick_Plan_v1_.pdf" }));
+  });
+
+  it.each([
+    ["A".repeat(176) + ".pdf", "A".repeat(176) + ".pdf"],
+    ["A".repeat(177) + ".pdf", "A".repeat(176) + ".pdf"],
+  ])("keeps the leading filename and extension at the native length boundary", async (filename, expected) => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    const prepared = await prepareExportFile(new Uint8Array([1]), filename, "application/pdf");
+    await prepared.share();
+    expect(Share.share).toHaveBeenCalledWith(expect.objectContaining({ title: expected }));
+  });
+
   it("does not report success or share an incomplete file if writing fails", async () => {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
     vi.mocked(Filesystem.writeFile).mockRejectedValueOnce(new Error("Storage full"));
@@ -206,6 +236,17 @@ describe("local Android exports", () => {
     const blob = createObjectURL.mock.calls[0][0] as Blob;
     expect(await blob.text()).toBe('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 0L0 1Z"/></svg>');
     expect(click).toHaveBeenCalledOnce();
+  });
+
+  it("preserves the supplied Unicode filename for browser downloads", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
+    vi.stubGlobal("URL", { createObjectURL: vi.fn().mockReturnValue("blob:unicode-name"), revokeObjectURL: vi.fn() });
+    let downloadedFilename = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      downloadedFilename = this.download;
+    });
+    await exportFile(new Uint8Array([1]), "Überblick – Plan.pdf", "application/pdf");
+    expect(downloadedFilename).toBe("Überblick – Plan.pdf");
   });
 
   it("downloads the renderer's segmented SVG as one parseable browser file", async () => {

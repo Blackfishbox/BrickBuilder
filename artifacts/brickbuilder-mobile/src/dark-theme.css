@@ -28,11 +28,17 @@
 }
 .dark .color-picker-search,
 .dark .color-picker-sort select,
-.dark .color-family-filters button {
+.dark .color-family-filters button,
+.dark .color-availability-override button {
   background-color: hsl(var(--input));
   border-color: hsl(var(--border));
   color: hsl(var(--foreground));
 }
+.dark .color-availability-override button[aria-pressed="true"] {
+  background-color: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+}
+.dark .color-availability-override span { color: hsl(var(--muted-foreground)); }
 .dark .color-family-filters button.active {
   background-color: hsl(var(--accent));
   color: hsl(var(--accent-foreground));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Copy } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -31,19 +31,29 @@ async function copyTextToClipboard(value: string) {
 export default function PremiumDialog({ onClose }: { onClose(): void }) {
   const { t } = useI18n();
   const premium = usePremium();
+  const premiumActiveRef = useRef(premium.active);
+  premiumActiveRef.current = premium.active;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [pendingMessage, setPendingMessage] = useState(false);
   const [failed, setFailed] = useState(false);
   const [copyingUserId, setCopyingUserId] = useState(false);
   const reload = async () => {
-    setBusy(true); setMessage(""); setFailed(false);
+    setBusy(true); setMessage(""); setPendingMessage(false); setFailed(false);
     try { await refreshPremium(); }
     catch { setFailed(true); }
     finally { setBusy(false); }
   };
   useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    if (premium.active && pendingMessage) {
+      setMessage("");
+      setPendingMessage(false);
+      setFailed(false);
+    }
+  }, [premium.active, pendingMessage]);
   const run = async (restore: boolean) => {
-    setBusy(true); setMessage(""); setFailed(false);
+    setBusy(true); setMessage(""); setPendingMessage(false); setFailed(false);
     try {
       if (restore) {
         const restored = await restorePremium();
@@ -54,7 +64,10 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
         }
       } else {
         const result = await purchasePremium();
-        if (result === "pending") setMessage(t("premium.pending"));
+        if (result === "pending" && !premiumActiveRef.current) {
+          setMessage(t("premium.pending"));
+          setPendingMessage(true);
+        }
       }
     } catch {
       setFailed(true);
@@ -64,7 +77,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
   };
   const copyUserId = async () => {
     if (!premium.appUserId) return;
-    setCopyingUserId(true); setMessage(""); setFailed(false);
+    setCopyingUserId(true); setMessage(""); setPendingMessage(false); setFailed(false);
     try {
       await copyTextToClipboard(premium.appUserId);
       setMessage(t("premium.userIdCopied"));
@@ -93,7 +106,9 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
           data-testid="premium-status-unverified">
           {t(premium.status === "loading" || premium.status === "idle"
             ? "premium.statusChecking"
-            : "premium.statusUnverified")}
+            : premium.active
+              ? "premium.statusUnverifiedOwned"
+              : "premium.statusUnverified")}
         </p>}
         <p className="text-sm">{t(premium.active ? "premium.dialogPdfLimitOwned" : "premium.dialogPdfLimit")}</p>
         <p className="text-sm">{t("premium.consent")}</p>
@@ -112,7 +127,9 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
             </button>}
           </div>
         </> : <>
-          <p>{premium.package ? t("premium.oneTime", { price: premium.package.product.priceString }) : t("premium.unavailable")}</p>
+          <p data-testid={premium.package ? undefined : "text-premium-unavailable"}>
+            {premium.package ? t("premium.oneTime", { price: premium.package.product.priceString }) : t("premium.unavailable")}
+          </p>
           <button type="button" className="popover-action" disabled={busy || !premium.package}
             onClick={() => void run(false)} data-testid="button-premium-purchase">
             {t(busy ? "premium.working" : "premium.buy")}

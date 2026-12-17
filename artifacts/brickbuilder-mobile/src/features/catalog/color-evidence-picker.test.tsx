@@ -6,18 +6,35 @@ import EvidencedColorPicker from "./EvidencedColorPicker";
 import { indexColorEvidence } from "./color-evidence";
 import { colorBelongsToFamily, filterColorPalette } from "./color-evidence";
 import { updateColorEvidenceState } from "./color-evidence-state";
+import { installCatalogIndex } from "./state";
 
 vi.mock("./client", async () => {
   const { useSyncExternalStore } = await import("react");
   const state = await import("./color-evidence-state");
-  return { ensureColorEvidence: async () => {},
-    useColorEvidence: () => useSyncExternalStore(state.subscribeColorEvidence, state.getColorEvidenceState, state.getColorEvidenceState) };
+  const catalog = await import("./state");
+  return {
+    ensureColorEvidence: async () => {},
+    ensureCatalog: async () => {},
+    useColorEvidence: () => useSyncExternalStore(state.subscribeColorEvidence, state.getColorEvidenceState, state.getColorEvidenceState),
+    useCatalog: () => useSyncExternalStore(catalog.subscribeCatalog, catalog.getCatalogState, catalog.getCatalogState),
+  };
 });
 let root: Root;
 let container: HTMLDivElement;
 const palette = [{ name: "Red", value: "#ff0000", ldrawCode: "4" }, { name: "Blue", value: "#0000ff", ldrawCode: "1" }];
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  installCatalogIndex({
+    parts: {}, allColors: [],
+    colors: {
+      "4": [{ rb: "red", name: "Bright Red", hex: "#ff0000", transparent: false, ld: ["4"],
+        bl: [{ id: "5", name: "Catalog Crimson", aliases: ["Catalog Crimson"] }] }],
+      "1": [{ rb: "blue", name: "Dark Blue", hex: "#0000ff", transparent: false, ld: ["1"],
+        bl: [{ id: "7", name: "Catalog Azure", aliases: ["Catalog Azure"] }] }],
+    },
+    coverage: { parts: 0, colors: 0, partRows: 0, colorRows: 0, ldrawParts: 0, confirmedParts: 0,
+      ambiguousParts: 0, unknownParts: 0, ldrawColors: 0, confirmedColors: 0, ambiguousColors: 0, unknownColors: 0 },
+  });
   updateColorEvidenceState({ status: "ready", index: indexColorEvidence({
     schema: 1, version: "test", snapshotDate: "2026-11-16",
     ldParts: [["base", "rb-base"], ["basep01", "rb-print"], ["second", "rb-second"],
@@ -31,6 +48,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   updateColorEvidenceState({ status: "idle" });
+  installCatalogIndex();
   vi.unstubAllGlobals();
 });
 it("defaults to proven colors and shows a retained out-of-snapshot direct color without recoloring", async () => {
@@ -44,6 +62,35 @@ it("defaults to proven colors and shows a retained out-of-snapshot direct color 
   expect(container.textContent).toContain("0x2ABCDEF");
   expect(container.querySelector('[data-testid="preserved-colors"]')?.textContent).toContain("nicht gemeinsam nachgewiesen");
   expect(onChange).not.toHaveBeenCalled();
+});
+it("lets part 4162 deliberately select an unproven Dark Green color", async () => {
+  updateColorEvidenceState({ status: "ready", index: indexColorEvidence({
+    schema: 1, version: "test", snapshotDate: "2026-11-16",
+    ldParts: [["4162", "rb-4162"]],
+    ldColors: [["4", "100", "True", "True"], ["288", "101", "True", "True"]],
+    pairs: { "rb-4162": ["100"] },
+  }) });
+  const colors = [
+    { name: "Red", value: "#ff0000", ldrawCode: "4" },
+    { name: "Dark_Green", value: "#00451a", ldrawCode: "288" },
+  ];
+  const onChange = vi.fn();
+  await act(async () => root.render(<EvidencedColorPicker palette={colors} references={["4162"]}
+    locked={false} current={[]} mobile onChange={onChange} />));
+  const search = container.querySelector<HTMLInputElement>('[data-testid="color-search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "dark green");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.querySelector('[aria-label="Dark Green auswählen"]')).toBeNull();
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="color-show-all-toggle"]')!.click());
+  expect(container.querySelector('[data-testid="color-show-all-toggle"]')?.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector('[aria-label="Dark Green auswählen"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="color-override-notice"]')?.textContent)
+    .toContain("Das bestätigt keine BrickLink-Zuordnung");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Dark Green auswählen"]')!.click());
+  expect(onChange).toHaveBeenCalledWith(colors[1], true);
 });
 it("leaves unknown and ambiguous selections unrestricted with an explicit explanation", async () => {
   await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["unknown", "ambiguous"]}
@@ -112,6 +159,38 @@ it("filters color families and sorts by name or numeric LDraw code", () => {
   expect(filterColorPalette(palette, "", "all", "code-asc").map(color => color.ldrawCode))
     .toEqual(["1", "41", "73", "80", "114", "118", "288"]);
   expect(colorBelongsToFamily(palette[6], "other")).toBe(true);
+});
+
+it("searches confirmed BrickLink names without changing labels or bypassing evidence", () => {
+  const aliases = {
+    "4": ["Catalog Crimson"], "1": ["Catalog Azure"],
+  };
+  expect(filterColorPalette(palette, "catalog crimson", "all", "name-asc", aliases).map(color => color.name))
+    .toEqual(["Red"]);
+  expect(filterColorPalette(palette, "catalog azure", "all", "name-asc", aliases).map(color => color.name))
+    .toEqual(["Blue"]);
+  expect(filterColorPalette(palette, "catalog", "all", "name-asc", aliases).map(color => color.name))
+    .toEqual(["Blue", "Red"]);
+  expect(filterColorPalette(palette, "unverified scarlet", "all", "name-asc", {
+    ...aliases,
+  })).toEqual([]);
+});
+
+it("uses catalog aliases in the picker only among evidence-approved colors", async () => {
+  await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["basep01"]}
+    locked={false} current={[]} onChange={() => {}} />));
+  const search = container.querySelector<HTMLInputElement>('[data-testid="color-search"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "catalog crimson");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.querySelector(".swatch")).toBeNull();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "catalog azure");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.querySelector('[aria-label="Blue auswählen"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Dark Blue auswählen"]')).toBeNull();
 });
 
 it("searches, filters, and sorts the currently evidence-approved palette", async () => {

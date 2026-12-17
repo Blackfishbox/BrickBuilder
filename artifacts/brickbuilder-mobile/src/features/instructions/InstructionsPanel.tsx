@@ -29,8 +29,8 @@ interface Props {
   darkMode?: boolean;
   onChange: (plan: InstructionPlan) => void;
   onClose: () => void;
-  onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean) => Promise<void>;
-  onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean) => Promise<void>;
+  onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean, onResumeCacheWriteFailure?: () => void) => Promise<void>;
+  onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean, onResumeCacheWriteFailure?: () => void) => Promise<void>;
   onRetryExport?: () => Promise<boolean>;
   tourHighlight?: "autoGenerate" | "pdfExport";
   onTourAutoGenerateComplete?: () => void;
@@ -86,24 +86,25 @@ export default function InstructionsPanel({
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [resumeWarning, setResumeWarning] = useState<string | null>(null);
   const [retryStudioExport, setRetryStudioExport] = useState(false);
   const [retryingShare, setRetryingShare] = useState(false);
-  const [resumeStatus, setResumeStatus] = useState<{ id: string; available: boolean } | null>(null);
+  const [resumeStatus, setResumeStatus] = useState<{ id: string; available: boolean; unreadable?: boolean } | null>(null);
   const resumeCache = resumeStatus?.id === document.id && resumeStatus.available;
   const [restartExport, setRestartExport] = useState(false);
   useEffect(() => { setRestartExport(false); }, [document.id]);
   useEffect(() => {
     let disposed = false;
     setResumeStatus(null);
-    if (supportsPdfResume() && !exporting && !retryingShare) {
+    if (supportsPdfResume()) {
       void hasPdfResumeCache(document.id).then(value => {
         if (!disposed) setResumeStatus({ id: document.id, available: value });
       }).catch(() => {
-        if (!disposed) setExportError(t("instruction.resume.unavailable"));
+        if (!disposed) setResumeStatus({ id: document.id, available: false, unreadable: true });
       });
     }
     return () => { disposed = true; };
-  }, [document.id, exporting, retryingShare, t]);
+  }, [document.id]);
   const abortRef = useRef<AbortController | null>(null);
   const autoAbortRef = useRef<AbortController | null>(null);
   useAndroidBackLayer(true, () => {
@@ -295,6 +296,7 @@ export default function InstructionsPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     setExportError(null);
+    setResumeWarning(null);
     setExporting({ done: 0, total: exportPlan.steps.length });
     try {
       // Release the interactive preview before allocating the PDF renderer.
@@ -303,7 +305,8 @@ export default function InstructionsPanel({
       const exportHandler = studioLayout ? onExportStudioPDF : onExportPDF;
       if (!exportHandler) throw new Error(t("instruction.studioPdfUnavailable"));
       await exportHandler(exportPlan, (done, total) => setExporting({ done, total }), controller.signal,
-        highlight, fadePreviousParts, !showBranding && canCustomizeBranding, resumeCache && restartExport);
+        highlight, fadePreviousParts, !showBranding && canCustomizeBranding, resumeCache && restartExport,
+        () => setResumeWarning(t("instruction.resume.writeFailed")));
     } catch (error) {
       if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : t("format.exportError"));
     } finally {
@@ -377,6 +380,11 @@ export default function InstructionsPanel({
               </label>
             </div>
           )}
+          {resumeStatus?.id === document.id && resumeStatus.unreadable && (
+            <div className="ins-resume-cache" role="status" data-testid="status-instructions-resume-unavailable">
+              {t(exporting ? "instruction.resume.unreadableExport" : "instruction.resume.unavailable")}
+            </div>
+          )}
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
             title={t("instruction.highlightLabel")}
@@ -417,6 +425,13 @@ export default function InstructionsPanel({
               data-testid="button-instructions-battery-settings">{t("instruction.background.batterySettings")}</button>
           )}
           {!retryingShare && <button className="ins-ghost" onClick={() => abortRef.current?.abort()} data-testid="button-instructions-export-cancel">{t("inventory.cancel")}</button>}
+        </div>
+      )}
+      {resumeWarning && (
+        <div className="ins-banner" role="status" data-testid="status-instructions-resume-warning">
+          <span>{resumeWarning}</span>
+          <button className="ins-ghost" onClick={() => setResumeWarning(null)} aria-label={t("common.close")}
+            data-testid="button-instructions-resume-warning-dismiss"><X size={14} /></button>
         </div>
       )}
       {exportError && (

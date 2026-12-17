@@ -110,6 +110,11 @@ import {
 interface BuilderCanvasProps {
   viewExporterRef?: MutableRefObject<ViewExporter | null>;
   showConstructionControls?: boolean;
+  showCollisionWarnings?: boolean;
+  onShowCollisionWarningsChange?: (visible: boolean) => void;
+  showFloatingWarnings?: boolean;
+  onShowFloatingWarningsChange?: (visible: boolean) => void;
+  warningRefreshRevision?: number;
   /** App-owned submodel menu, placed alongside the construction warnings. */
   submodelActions?: ReactNode;
   cameraControlsOffset?: number;
@@ -646,6 +651,11 @@ function softwareWarning(scene: SoftwareScene, locale: "en" | "de", t: ReturnTyp
 export function BuilderCanvas({
   viewExporterRef,
   showConstructionControls = true,
+  showCollisionWarnings,
+  onShowCollisionWarningsChange,
+  showFloatingWarnings,
+  onShowFloatingWarningsChange,
+  warningRefreshRevision = 0,
   submodelActions,
   cameraControlsOffset,
   emptyDoubleTapZoomEnabled = true,
@@ -829,7 +839,12 @@ export function BuilderCanvas({
   const attemptRef = useRef(-1);
   const overlayRef = useRef<ConnectionOverlay | null>(null);
   const [showConnections, setShowConnections] = useState(true);
-  const [showCollisions, setShowCollisions] = useState(false);
+  const [localShowCollisions, setLocalShowCollisions] = useState(false);
+  const showCollisions = showCollisionWarnings ?? localShowCollisions;
+  const setShowCollisions = (visible: boolean) => {
+    if (showCollisionWarnings === undefined) setLocalShowCollisions(visible);
+    onShowCollisionWarningsChange?.(visible);
+  };
   const showCollisionsRef = useRef(showCollisions);
   showCollisionsRef.current = showCollisions;
   const [collisionNoticeDismissed, setCollisionNoticeDismissed] = useState(false);
@@ -845,7 +860,10 @@ export function BuilderCanvas({
     window.addEventListener("pointerdown", outside, true);
     return () => window.removeEventListener("pointerdown", outside, true);
   }, [showCollisions]);
-  const collisionChecker = useMemo(() => createCollisionChecker(), [projectId]);
+  const collisionChecker = useMemo(
+    () => createCollisionChecker(),
+    [projectId, warningRefreshRevision],
+  );
   useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
   const [collisionState, setCollisionState] = useState<{
     count: number; pairs: CollisionPair[]; uncertain: boolean; uncertainIds: string[]; pending: boolean; failed: boolean; progress: CollisionProgress | null;
@@ -879,11 +897,16 @@ export function BuilderCanvas({
   }, [toggleToast]);
   const [connectionStatus, setConnectionStatus] = useState<LocalizedConnectionStatus | null>(null);
   const [floatingCount, setFloatingCount] = useState(0);
-  const [showFloating, setShowFloating] = useState(false);
+  const [localShowFloating, setLocalShowFloating] = useState(false);
+  const showFloating = showFloatingWarnings ?? localShowFloating;
+  const setShowFloating = (visible: boolean) => {
+    if (showFloatingWarnings === undefined) setLocalShowFloating(visible);
+    onShowFloatingWarningsChange?.(visible);
+  };
   const showFloatingRef = useRef(false);
   showFloatingRef.current = showFloating;
   const floatingCacheRef = useRef<{
-    projectId: string; source: ImportedModel | Brick[]; floor: number; boxes: Map<string, Box3>;
+    projectId: string; revision: number; source: ImportedModel | Brick[]; floor: number; boxes: Map<string, Box3>;
   } | null>(null);
   const refreshFloating = () => {
     const overlay = overlayRef.current, model = propsRef.current.imported;
@@ -897,11 +920,13 @@ export function BuilderCanvas({
       overlay.floating = new Map(); setFloatingCount(0); return;
     }
     const projectId = propsRef.current.projectId ?? "";
+    const revision = propsRef.current.warningRefreshRevision ?? 0;
     const source = model ?? propsRef.current.bricks, floor = model ? -importedOffsetRef.current : 0;
     const cached = floatingCacheRef.current;
-    const next = !cached || cached.projectId !== projectId || cached.source !== source || cached.floor !== floor
+    const next = !cached || cached.projectId !== projectId || cached.revision !== revision ||
+      cached.source !== source || cached.floor !== floor
       ? {
-        projectId, source, floor,
+        projectId, revision, source, floor,
         boxes: floatingParts(model ? stackingBounds(model) : legacyBrickBounds(propsRef.current.bricks), floor),
       }
       : cached;
@@ -956,6 +981,7 @@ export function BuilderCanvas({
     instructionFadePreviousParts,
     hiddenIds,
     projectId,
+    warningRefreshRevision,
     bricks,
     imported,
     selectedId,
@@ -1125,6 +1151,7 @@ export function BuilderCanvas({
     instructionFadePreviousParts,
     hiddenIds,
     projectId,
+    warningRefreshRevision,
     bricks,
     imported,
     selectedId,
@@ -2167,10 +2194,10 @@ export function BuilderCanvas({
       });
     }
     return () => controller.abort();
-  }, [showCollisions, bricks, imported, projectId, buildAttempt, collisionChecker]);
+  }, [showCollisions, bricks, imported, projectId, warningRefreshRevision, buildAttempt, collisionChecker]);
 
   useEffect(() => { updateImportedSelection(); }, [selectedId, selectedIds, showCollisions, activeCollisionPair]);
-  useEffect(() => { refreshFloating(); }, [bricks, imported, projectId, showFloating]);
+  useEffect(() => { refreshFloating(); }, [bricks, imported, projectId, showFloating, warningRefreshRevision]);
 
   useEffect(() => {
     const scene = sceneRef.current;

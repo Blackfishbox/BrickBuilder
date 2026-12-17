@@ -22,7 +22,7 @@ const sourceText = [
 ].join("\n");
 const image = `data:image/png;base64,${readFileSync("public/icons/brickbuilder-512.png").toString("base64")}`;
 
-function createStudioDocument() {
+function createStudioDocument(studioTextValue = "Studio text — do not translate", pageNotes?: string[]) {
   const imported = {
     version: 1 as const,
     format: "io" as const,
@@ -35,31 +35,36 @@ function createStudioDocument() {
   const document = createEmptyDocument("Language test");
   document.imported = imported;
   const sourcePlan = sourceInstructionPlan(imported);
-  const slots = sourcePlan.steps.map((_, index) =>
-    `<Slot Rect="0 ${index * 100} 200 100"><Step SerializedIndex="${index}"/></Slot>`,
-  ).join("");
+  const notesByPage = pageNotes ?? sourcePlan.steps.map(() => "Imported Studio note — keep this wording.");
+  const pages = sourcePlan.steps.map((_, index) => `<Page template="OneByTwo">
+    <BrickBuilderTitle>Imported Studio title — unchanged</BrickBuilderTitle>
+    <BrickBuilderNotes>${notesByPage[index]}</BrickBuilderNotes>
+    <Slot Rect="0 0 200 100"><Step SerializedIndex="${index}"/></Slot>
+    ${index === 0 ? `<Text Rect="0 0 80 10" TextValue="${studioTextValue}"/>` : ""}
+  </Page>`).join("");
   const xml = `<Instruction><GlobalSetting>
     <PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit><Margins>5 5 5 5</Margins></PageSetup>
     <GlobalStyle><StepNumber IsVisible="False"/><PartsList IsVisible="False"/>
     <SubModelPreview IsVisible="False"/></GlobalStyle></GlobalSetting>
-    <Pages><Page template="OneByTwo"><BrickBuilderTitle>Imported Studio title — unchanged</BrickBuilderTitle>
-    <BrickBuilderNotes>Imported Studio note — keep this wording.</BrickBuilderNotes>${slots}
-    <Text Rect="0 0 80 10" TextValue="Studio text — do not translate"/></Page></Pages></Instruction>`;
+    <Pages>${pages}</Pages></Instruction>`;
   document.instructions = readStudioInstructions(xml, sourcePlan);
   return document;
 }
 
 async function readPdfText(bytes: Uint8Array): Promise<string> {
+  return (await readPdfPages(bytes)).join(" ");
+}
+
+async function readPdfPages(bytes: Uint8Array): Promise<string[]> {
   const loadingTask = getDocument({ data: Uint8Array.from(bytes) });
   try {
     const pdf = await loadingTask.promise;
-    const pages = await Promise.all(Array.from({ length: pdf.numPages }, async (_, index) => {
+    return await Promise.all(Array.from({ length: pdf.numPages }, async (_, index) => {
       const page = await pdf.getPage(index + 1);
       const content = await page.getTextContent();
       return content.items.filter((item): item is typeof item & { str: string } => "str" in item)
         .map(item => item.str).join(" ");
     }));
-    return pages.join(" ");
   } finally {
     await loadingTask.destroy();
   }
@@ -131,4 +136,32 @@ it.each([
   expect(normalText).toContain("Imported Studio note — keep this wording.");
   expect(studioText).toContain("Imported Studio title — unchanged");
   expect(studioText).toContain("Studio text — do not translate");
+});
+
+it.each(["en", "de"] as const)("keeps imported Studio page notes on their source steps in %s PDFs", async locale => {
+  const notes = ["Page one: place the base.", "Page two: add the top brick."];
+  const modelDocument = createStudioDocument(undefined, notes);
+  const steps = modelDocument.instructions!.steps;
+  expect(steps.map(step => step.notes)).toEqual(notes);
+
+  const renderer: InstructionImageRenderer = { image: () => image, dispose: () => {} };
+  const pdf = await exportInstructionPDF(
+    modelDocument, modelDocument.instructions!, { locale }, async () => renderer, async () => image,
+  );
+  const pages = await readPdfPages(pdf);
+
+  expect(pages[0]).toContain(notes[0]);
+  expect(pages[0]).not.toContain(notes[1]);
+  expect(pages[1]).toContain(notes[1]);
+  expect(pages[1]).not.toContain(notes[0]);
+});
+
+it("decodes valid Studio text escapes while preserving literal and malformed percent sequences", async () => {
+  const modelDocument = createStudioDocument("Gr%C3%BC%C3%9Fe%20-%20100%25%20-%20bad%2G%");
+  const renderer: InstructionImageRenderer = { image: () => image, dispose: () => {} };
+  const studioPdf = await exportStudioLayoutPDF(
+    modelDocument, modelDocument.instructions!, {}, async () => renderer, async () => image,
+  );
+
+  expect(await readPdfText(studioPdf)).toContain("Grüße - 100% - bad%2G%");
 });

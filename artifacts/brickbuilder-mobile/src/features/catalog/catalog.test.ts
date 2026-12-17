@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it, afterEach } from "vitest";
-import { decodeCatalog, indexCatalog, searchCatalog, type CatalogData } from "./data";
+import { confirmedBrickLinkColorNames, decodeCatalog, indexCatalog, searchCatalog, type CatalogData } from "./data";
 import { installCatalogIndex, catalogManifest } from "./client";
 import { resolvePartMapping, BRICKLINK_EVIDENCE } from "../parts/bricklink-evidence";
 import { catalogPalette, resolveColor } from "../formats/colors";
@@ -56,6 +56,15 @@ describe("complete catalog semantics", () => {
     expect(resolveColor("123456")).toMatchObject({ hex: "#00ff00", alpha: 128, brickLinkId: 99 });
     expect(resolveColor("rbColor")).toBeUndefined();
     expect(catalogPalette().some(color => color.ldrawCode === "123456")).toBe(true);
+  });
+  it("exposes only confirmed BrickLink color names for picker search", () => {
+    const data = fixture();
+    data.color_mappings.push(["rbColor", "BL", "6", '["Unverified Scarlet"]', "False", "True"]);
+    data.sources.color_mappings.rows++;
+    const index = indexCatalog(data);
+    expect(confirmedBrickLinkColorNames(index, "4").sort()).toEqual(["Other", "Red"]);
+    expect(confirmedBrickLinkColorNames(index, "4")).not.toContain("Unverified Scarlet");
+    expect(confirmedBrickLinkColorNames(index, "missing")).toEqual([]);
   });
   it("rejects truncation, dangling foreign keys and bad direction flags", () => {
     const data = fixture(); data.sources.parts.rows++;

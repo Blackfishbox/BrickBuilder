@@ -748,7 +748,7 @@ describe("temporary rotation anchor marker", () => {
 
 describe("selection rotation gizmo", () => {
   for (const webgl of [true, false]) {
-    it(`shows six draggable axis handles only in Select mode with a callback in ${webgl ? "WebGL" : "compatibility"} mode`, async () => {
+    it(`shows one draggable handle per axis only in Select mode with a callback in ${webgl ? "WebGL" : "compatibility"} mode`, async () => {
       observed.webglEnabled = webgl;
       const model = engineFixture(1, 3);
       const onChangeSelectionRotation = vi.fn();
@@ -766,9 +766,9 @@ describe("selection rotation gizmo", () => {
       flushFrame();
 
       const handles = [...element.querySelectorAll<HTMLButtonElement>('[data-testid^="rotation-handle-"]')];
-      expect(handles).toHaveLength(6);
+      expect(handles).toHaveLength(3);
       expect(handles.every(handle => handle.style.display === "grid")).toBe(true);
-      expect(handles.map(handle => handle.dataset.axis)).toEqual(["x", "x", "y", "y", "z", "z"]);
+      expect(handles.map(handle => handle.dataset.axis)).toEqual(["x", "y", "z"]);
 
       act(() => root.render(<BuilderCanvas {...props} toolMode="build" />));
       flushFrame();
@@ -2063,6 +2063,65 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
     sendProgress(workers[1], 25);
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("25 %");
+  });
+  it("restarts enabled collision and floating warnings when a project canvas is recreated", async () => {
+    const workers: {
+      onmessage: ((event: MessageEvent) => void) | null;
+      terminated: boolean;
+    }[] = [];
+    class WorkerStub {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      terminated = false;
+      constructor() { workers.push(this); }
+      postMessage() {}
+      terminate() { this.terminated = true; }
+    }
+    vi.stubGlobal("Worker", WorkerStub);
+    const shared = {
+      bricks: [] as Brick[],
+      selectedId: null,
+      selectedType: "brick-1x2" as const,
+      selectedColor: "#fff",
+      toolMode: "select" as const,
+      showCollisionWarnings: true,
+      showFloatingWarnings: true,
+      warningRefreshRevision: 0,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onPlace: vi.fn(),
+    };
+    const first = [{ id: "first-air", type: "brick-1x2" as const, color: "#fff", x: 0, y: 3, z: 0, rotation: 0 }];
+    await act(async () => root.render(<BuilderCanvas key="first" {...shared} projectId="first-project" bricks={first} />));
+    expect(workers).toHaveLength(1);
+    expect(element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")?.getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector<HTMLButtonElement>("[aria-label='Schwebewarnung anzeigen']")?.getAttribute("aria-pressed")).toBe("true");
+
+    const second: Brick[] = [
+      { id: "collision-a", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "collision-b", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "second-air", type: "brick-1x2", color: "#fff", x: 4, y: 3, z: 0, rotation: 0 },
+    ];
+    await act(async () => root.render(<BuilderCanvas key="second" {...shared} warningRefreshRevision={1}
+      projectId="second-project" bricks={second} />));
+    expect(workers).toHaveLength(2);
+    expect(workers[0].terminated).toBe(true);
+    expect(element.querySelector("[data-testid='floating-warning']")?.textContent).toContain("1 Teil");
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
+
+    await act(async () => workers[1].onmessage?.({ data: {
+      requestId: 1,
+      boxes: [
+        ["collision-a", [-0.5, 0, -1], [0.5, 1.2, 1]],
+        ["collision-b", [-0.5, 0, -1], [0.5, 1.2, 1]],
+      ],
+      pairs: [["collision-a", "collision-b"]],
+      uncertain: false,
+      uncertainIds: [],
+    } } as MessageEvent));
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
+    expect(element.querySelector("[data-testid='collision-pair']")).not.toBeNull();
   });
   it("lists and navigates confirmed collision pairs, focuses exact occurrences, and syncs across edits, undo/redo and project switches", async () => {
     const first: Brick = { id: "b1", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };

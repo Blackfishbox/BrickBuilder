@@ -1,10 +1,11 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Check, Search } from "lucide-react";
-import { ensureColorEvidence, useColorEvidence } from "./client";
+import { ensureCatalog, ensureColorEvidence, useCatalog, useColorEvidence } from "./client";
 import {
   COLOR_FAMILIES, displayColorName, evidencePalette, filterColorPalette,
   selectionColorEvidence, type ColorFamily, type ColorSort, type EvidenceSwatch,
 } from "./color-evidence";
+import { confirmedBrickLinkColorNames } from "./data";
 import manifest from "./color-evidence-manifest.json";
 import { useI18n } from "@/i18n/I18nProvider";
 
@@ -15,18 +16,27 @@ interface Props {
   locked: boolean;
   mobile?: boolean;
   highlightFirstColor?: boolean;
-  onChange(color: EvidenceSwatch): void;
+  onChange(color: EvidenceSwatch, bypassEvidence: boolean): void;
 }
 export default function EvidencedColorPicker({ palette, current, references, locked, mobile, highlightFirstColor = false, onChange }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ColorFamily>("all");
   const [sort, setSort] = useState<ColorSort>("name-asc");
+  const [showAllColors, setShowAllColors] = useState(false);
   const evidence = useColorEvidence();
+  const catalog = useCatalog();
   useEffect(() => { void ensureColorEvidence().catch(() => undefined); }, []);
+  useEffect(() => { void ensureCatalog().catch(() => undefined); }, []);
+  const referenceScope = JSON.stringify([...new Set(references)].sort());
+  useEffect(() => { setShowAllColors(false); }, [referenceScope]);
   const result = selectionColorEvidence(references, evidence.index);
-  const { visible, preserved } = evidencePalette(palette, result.codes, current);
-  const filteredVisible = filterColorPalette(visible, query, family, sort);
+  const { visible, preserved } = evidencePalette(palette, showAllColors ? undefined : result.codes, current);
+  const aliasesByCode = useMemo(() => Object.fromEntries(
+    Object.keys(catalog.index?.colors ?? {}).map(code =>
+      [code, confirmedBrickLinkColorNames(catalog.index, code)]),
+  ), [catalog.index]);
+  const filteredVisible = filterColorPalette(visible, query, family, sort, aliasesByCode);
   const selected = (code: string) => current.some(c => c.ldrawCode === code);
   const firstAlternativeCode = filteredVisible.find(color => !selected(color.ldrawCode))?.ldrawCode;
   const familyLabel = (value: ColorFamily) => t(`color.family.${value}`);
@@ -42,6 +52,13 @@ export default function EvidencedColorPicker({ palette, current, references, loc
       {evidence.status === "loading" && t("color.loadingEvidence")}
       {evidence.status === "error" && <> {evidence.error} <button type="button" onClick={() => void ensureColorEvidence().catch(() => undefined)}>{t("color.retryEvidence")}</button></>}
     </p>
+    {!locked && result.known > 0 && <div className="color-availability-override">
+      <button type="button" aria-label={t("color.overrideLabel")} aria-pressed={showAllColors}
+        data-testid="color-show-all-toggle" onClick={() => setShowAllColors(value => !value)}>
+        {t(showAllColors ? "color.showProvenOnly" : "color.showAll")}
+      </button>
+      {showAllColors && <span role="status" data-testid="color-override-notice">{t("color.overrideNotice")}</span>}
+    </div>}
     <div className={`color-picker-controls ${mobile ? "mobile" : ""}`}>
       <label className="color-picker-search">
         <Search size={16} aria-hidden="true" />
@@ -70,7 +87,7 @@ export default function EvidencedColorPicker({ palette, current, references, loc
         className={`${mobile ? "mobile-color-option" : "swatch"} ${selected(color.ldrawCode) ? "selected" : ""}`}
         style={mobile ? undefined : { "--swatch-color": color.value } as CSSProperties}
         aria-label={t("color.selectName", { name: displayColorName(color.name) })} aria-pressed={selected(color.ldrawCode)}
-        disabled={locked} onClick={() => onChange(color)}
+        disabled={locked} onClick={() => onChange(color, showAllColors)}
         data-tour-target={highlightFirstColor && color.ldrawCode === firstAlternativeCode ? "true" : undefined}
         data-testid={`${mobile ? "mobile" : "button"}-color-${color.name.toLowerCase()}`}>
         {mobile

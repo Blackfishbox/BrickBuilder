@@ -147,23 +147,26 @@ it("waits for the selected project's PDF cache check before showing resume", asy
   expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
 });
 
-it("keeps fresh PDF export available when the selected Android cache cannot be read", async () => {
+it.each(["en", "de"] as const)("explains that a fresh PDF export cannot resume after an unreadable cache (%s)", async locale => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, locale);
   resume.native = true;
   const cached = createEmptyDocument("Cached resume project");
   cached.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
   resume.ids.add(cached.id);
   const unreadable = { ...cached, id: "unreadable-resume-project" };
   resume.checks.set(unreadable.id, () => Promise.reject(new Error("Permission denied")));
-  const save = vi.fn(async (..._args: unknown[]) => {});
+  let finishExport!: () => void;
+  const save = vi.fn(async (..._args: unknown[]) => await new Promise<void>(resolve => { finishExport = resolve; }));
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 
   await act(async () => root!.render(<InstructionsPanel document={cached} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
   expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
 
   await act(async () => root!.render(<InstructionsPanel document={unreadable} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  expect(host.querySelector('[data-testid="status-instructions-export-error"]')?.textContent).toContain("could not be read");
+  const unavailable = host.querySelector('[data-testid="status-instructions-resume-unavailable"]');
+  expect(unavailable?.textContent).toContain(locale === "en" ? "could not be read" : "konnte nicht gelesen werden");
+  expect(host.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull();
   expect(host.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
   expect(host.querySelector('[data-testid="checkbox-instructions-restart-export"]')).toBeNull();
 
@@ -175,6 +178,39 @@ it("keeps fresh PDF export available when the selected Android cache cannot be r
   });
   expect(save).toHaveBeenCalledOnce();
   expect(save.mock.calls[0]![6]).toBe(false);
+  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain(
+    locale === "en" ? "no resumable progress" : "kein fortsetzbarer Renderfortschritt verfügbar",
+  );
+  expect(host.querySelector('[data-testid="status-instructions-export"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.closest('[data-testid="status-instructions-export"]')).toBeNull();
+  expect(host.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull();
+
+  await act(async () => finishExport());
+  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain(
+    locale === "en" ? "could not be read" : "konnte nicht gelesen werden",
+  );
+});
+
+it("keeps the unreadable-cache notice separate when PDF rendering also fails", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  resume.native = true;
+  const source = createEmptyDocument("Unreadable resume cache and export error");
+  source.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  resume.checks.set(source.id, () => Promise.reject(new Error("Permission denied")));
+  const save = vi.fn(async () => { throw new Error("PDF rendering failed"); });
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain("could not be read");
+  expect(host.querySelector('[data-testid="status-instructions-export-error"]')?.textContent).toContain("PDF rendering failed");
+  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.closest('[data-testid="status-instructions-export-error"]')).toBeNull();
+  expect(host.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
 });
 
 it("rediscovers a cached export after reopening instructions and resumes by default", async () => {

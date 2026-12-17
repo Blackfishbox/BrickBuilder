@@ -16,7 +16,7 @@ vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Encoding:
 vi.mock("../storage/database", () => ({ builderDatabase: { partPackages: { toArray: async () => [] } } }));
 vi.mock("../features/instructions/export-renderer", () => ({ createExportInstructionRenderer: renderer.create }));
 vi.mock("../features/instructions/part-images", () => ({ instructionPartImage: renderer.part }));
-import { clearPdfResumeCache, hasPdfResumeCache, openPdfResumeCache, pdfCacheHash, pdfCacheKey, withPdfResumeLease } from "./pdf-resume-cache";
+import { clearPdfResumeCache, hasPdfResumeCache, openPdfResumeCache, pdfCacheHash, pdfCacheKey, PdfResumeCacheWriteError, withPdfResumeLease } from "./pdf-resume-cache";
 import { createPdfRenderResume } from "./pdf-render-resume";
 import { createEmptyDocument } from "../features/editor/model";
 import { exportInstructionPdfChunks } from "../features/instructions/pdf";
@@ -63,6 +63,8 @@ beforeEach(() => {
 it("reuses committed images after a fresh cache instance and continues missing work", async () => {
   const first = await openPdfResumeCache("a", { plan: 1 }, signal());
   await first.image(["model", 1], async () => image("one"));
+  const imagePath = [...memory.keys()].find(key => /\/image-[a-f0-9]{64}\.json$/.test(key))!;
+  memory.set(imagePath, JSON.stringify({ version: 1, image: image("one") }));
   await first.checkpoint(1, 3);
   const next = await openPdfResumeCache("a", { plan: 1 }, signal());
   expect(next.completed).toBe(1);
@@ -72,6 +74,67 @@ it("reuses committed images after a fresh cache instance and continues missing w
   expect(await next.image(["model", 2], async () => image("two"))).toBe(image("two"));
   expect(await hasPdfResumeCache("a")).toBe(true);
   for (const call of fs.writeFile.mock.calls) expect(call[0].directory).toBe("DATA");
+});
+
+it("reuses raster pages across PDF-only settings but resets page progress", async () => {
+  const document = createEmptyDocument("PDF composition settings");
+  const plan = { version: 1 as const, steps: [] };
+  await withPdfResumeLease(document.id, async lease => {
+    const first = await createPdfRenderResume(document, plan, {
+      locale: "en", highlight: false, fadePreviousParts: false, omitBranding: false, maxContentPages: 5,
+    }, signal(), true, lease);
+    const firstRender = vi.fn(async () => image("pixels"));
+    await first.cache.image(["model", "page"], firstRender);
+    await first.cache.checkpoint(1, 2);
+
+    const compositionChange = await createPdfRenderResume(document, plan, {
+      locale: "de", highlight: false, fadePreviousParts: false, omitBranding: true, maxContentPages: 10,
+    }, signal(), true, lease);
+    expect(compositionChange.cache.completed).toBe(0);
+    const shouldNotRender = vi.fn(async () => image("unexpected"));
+    expect(await compositionChange.cache.image(["model", "page"], shouldNotRender)).toBe(image("pixels"));
+    expect(shouldNotRender).not.toHaveBeenCalled();
+
+    for (const changedRasterSetting of [
+      { highlight: true, fadePreviousParts: false },
+      { highlight: false, fadePreviousParts: true },
+    ]) {
+      const changedPixels = await createPdfRenderResume(document, plan, {
+        locale: "de", ...changedRasterSetting, omitBranding: true, maxContentPages: 10,
+      }, signal(), true, lease);
+      const rerender = vi.fn(async () => image("fresh pixels"));
+      expect(await changedPixels.cache.image(["model", "page"], rerender)).toBe(image("fresh pixels"));
+      expect(rerender).toHaveBeenCalledOnce();
+    }
+  }, "busy");
+});
+
+it("ignores archive-only edits for standard PDFs but invalidates Studio PDFs", async () => {
+  const sourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat";
+  const document = createEmptyDocument("Archive-only PDF change");
+  document.imported = {
+    version: 1, format: "io", sourceName: "resume.io", sourceText,
+    ...parseLDraw(sourceText), originalBytes: [1, 2, 3], resources: {}, legalDocuments: [],
+  };
+  const plan = { version: 1 as const, steps: [] };
+  const editedDocument = {
+    ...document,
+    imported: { ...document.imported, originalBytes: [1, 2, 4] },
+  };
+
+  const standard = await createPdfRenderResume(document, plan, {}, signal(), false);
+  await standard.cache.image(["model", "page"], async () => image("standard"));
+  await standard.cache.checkpoint(1, 2);
+  const resumedStandard = await createPdfRenderResume(editedDocument, plan, {}, signal(), false);
+  expect(resumedStandard.cache.completed).toBe(1);
+  expect(await resumedStandard.cache.image(["model", "page"], async () => image("unexpected"))).toBe(image("standard"));
+
+  const studio = await createPdfRenderResume(document, plan, {}, signal(), true);
+  await studio.cache.image(["model", "page"], async () => image("studio"));
+  await studio.cache.checkpoint(1, 2);
+  expect(studio.cache.completed).toBe(1);
+  const changedStudio = await createPdfRenderResume(editedDocument, plan, {}, signal(), true);
+  expect(changedStudio.cache.completed).toBe(0);
 });
 
 it("restarting one project preserves another project's resumable PDF cache", async () => {
@@ -104,6 +167,39 @@ it("restarting one project preserves another project's resumable PDF cache", asy
   expect(await remaining.image("page", async () => { throw Error("must not render"); })).toBe(image("B"));
 });
 
+it("removes stale fingerprints under the project lease and keeps the current and other projects", async () => {
+  const oldGeometry = await openPdfResumeCache("a", { geometry: "old" }, signal());
+  await oldGeometry.image("thumbnail", async () => image("old geometry"));
+  await oldGeometry.checkpoint(1, 3);
+  const oldSettings = await openPdfResumeCache("a", { settings: "old" }, signal());
+  await oldSettings.image("thumbnail", async () => image("old settings"));
+
+  const otherProject = await openPdfResumeCache("b", { geometry: "other" }, signal());
+  await otherProject.image("thumbnail", async () => image("other project"));
+  await otherProject.checkpoint(2, 4);
+
+  const currentFingerprint = { geometry: "current" };
+  await withPdfResumeLease("a", async token => {
+    const current = await openPdfResumeCache("a", currentFingerprint, signal(), token);
+    await current.image("thumbnail", async () => image("current geometry"));
+    await current.checkpoint(1, 2);
+  }, "busy");
+
+  const rootA = `instruction-pdf-resume/${await pdfCacheHash("a")}`;
+  const rootB = `instruction-pdf-resume/${await pdfCacheHash("b")}`;
+  const currentPath = `${rootA}/${await pdfCacheKey({ format: 1, fingerprint: currentFingerprint })}`;
+  const otherPath = `${rootB}/${await pdfCacheKey({ format: 1, fingerprint: { geometry: "other" } })}`;
+  expect([...memory.keys()].some(path => path.startsWith(`${currentPath}/image-`))).toBe(true);
+  expect([...memory.keys()].some(path => path.startsWith(`${currentPath}/page-1-2.json`))).toBe(true);
+  expect([...memory.keys()].some(path => path.startsWith(`${otherPath}/image-`))).toBe(true);
+  expect([...memory.keys()].some(path => path.startsWith(`${rootA}/`) && !path.startsWith(`${currentPath}/`))).toBe(false);
+  expect(await hasPdfResumeCache("b")).toBe(true);
+  const resumedCurrent = await openPdfResumeCache("a", currentFingerprint, signal());
+  expect(resumedCurrent.completed).toBe(1);
+  expect(await resumedCurrent.image("thumbnail", async () => { throw Error("must not render"); }))
+    .toBe(image("current geometry"));
+});
+
 it("keeps asynchronous cache checks scoped to their own model IDs", async () => {
   const cache = await openPdfResumeCache("a", "normal", signal());
   await cache.image("page", async () => image("cached"));
@@ -127,7 +223,7 @@ it("preserves earlier records when a new atomic write fails", async () => {
   const cache = await openPdfResumeCache("a", 1, signal());
   await cache.image(1, async () => image("old"));
   fs.rename.mockRejectedValueOnce(new Error("Disk full"));
-  await expect(cache.image(2, async () => image("new"))).rejects.toThrow("Disk full");
+  await expect(cache.image(2, async () => image("new"))).rejects.toBeInstanceOf(PdfResumeCacheWriteError);
   const recovered = await openPdfResumeCache("a", 1, signal());
   expect(await recovered.image(1, async () => { throw Error("must not render"); })).toBe(image("old"));
   expect([...memory.keys()].some(key => key.endsWith(".tmp"))).toBe(false);
@@ -227,7 +323,58 @@ it("reassembles a real PDF after interruption without rendering the completed pa
   expect(renderer.part).toHaveBeenCalledTimes(2);
 });
 
-it("reassembles a Studio-layout PDF after reopening without rerendering completed page assets", async () => {
+it("regenerates a damaged regular instruction thumbnail before completing a resumed PDF", async () => {
+  const document = createEmptyDocument("Damaged instruction thumbnail");
+  document.bricks = [
+    { id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "two", type: "brick-1x2", color: "#ff0000", x: 0, y: 1.2, z: 0, rotation: 0 },
+  ];
+  const plan = { version: 1 as const, steps: [
+    { id: "first", title: "", notes: "", partIds: ["one"] },
+    { id: "second", title: "", notes: "", partIds: ["two"] },
+  ] };
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en" }, signal(), false);
+  await expect(exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated instruction export interruption");
+    },
+  }, first.createRenderer, first.normalPart))
+    .rejects.toThrow("simulated instruction export interruption");
+  expect(renderer.part).toHaveBeenCalledOnce();
+  expect(first.cache.completed).toBe(1);
+
+  const partCall = renderer.part.mock.calls[0]!;
+  const thumbnailKey = await pdfCacheKey(["part", partCall[1].key, partCall[3], partCall[4]]);
+  const thumbnailPath = [...memory.keys()].find(key => key.endsWith(`/image-${thumbnailKey}.json`));
+  expect(thumbnailPath).toBeDefined();
+  const savedRecord = JSON.parse(memory.get(thumbnailPath!)!) as { image: string; imageHash: string };
+  const originalHash = savedRecord.imageHash;
+  savedRecord.image = "data:image/png;base64,AAAA";
+  memory.set(thumbnailPath!, JSON.stringify(savedRecord));
+  expect(originalHash).not.toBe(await pdfCacheHash(savedRecord.image));
+
+  const resumed = await createPdfRenderResume(
+    { ...document, updatedAt: "later" }, plan, { locale: "en" }, signal(), false,
+  );
+  expect(resumed.cache.completed).toBe(1);
+  const bytes = await collectByteSource(await exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.normalPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  const renderedThumbnailKeys = await Promise.all(renderer.part.mock.calls.map(args =>
+    pdfCacheKey(["part", args[1].key, args[3], args[4]])));
+  expect(renderedThumbnailKeys.filter(key => key === thumbnailKey)).toHaveLength(2);
+  const repairedRecord = JSON.parse(memory.get(thumbnailPath!)!) as { image: string; imageHash: string };
+  expect(repairedRecord.image).toBe(png);
+  expect(repairedRecord.imageHash).toBe(originalHash);
+  expect(repairedRecord.imageHash).toBe(await pdfCacheHash(repairedRecord.image));
+  expect(resumed.cache.completed).toBeGreaterThan(1);
+});
+
+it("invalidates completed Studio page assets when the saved layout changes after interruption", async () => {
   const sourceText = [
     "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat",
     "0 STEP",
@@ -241,7 +388,7 @@ it("reassembles a Studio-layout PDF after reopening without rerendering complete
   };
   const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
     <Margins>5 5 5 5</Margins></PageSetup><GlobalStyle>
-    <StepNumber IsVisible="False"/><PartsList IsVisible="False"/><SubModelPreview IsVisible="False"/>
+    <StepNumber IsVisible="False"/><PartsList IsVisible="True"/><SubModelPreview IsVisible="False"/>
     </GlobalStyle></GlobalSetting><Pages>
     <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="0"/></Slot></Page>
     <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="1"/></Slot></Page>
@@ -260,13 +407,31 @@ it("reassembles a Studio-layout PDF after reopening without rerendering complete
   }, first.createRenderer, first.studioPart)).rejects.toThrow("simulated Studio export interruption");
   expect(first.cache.completed).toBe(1);
   expect(renderer.image).toHaveBeenCalledTimes(1);
+  expect(renderer.part).toHaveBeenCalledTimes(1);
   const completedAssetKey = await pdfCacheKey(renderer.image.mock.calls[0]);
+  const completedThumbnailKey = await pdfCacheKey([
+    "studio-part",
+    renderer.part.mock.calls[0]![1].key,
+    renderer.part.mock.calls[0]![4],
+  ]);
 
-  const reopenedDocument = { ...document, updatedAt: "later" };
+  const reopenedDocument = {
+    ...document,
+    updatedAt: "later",
+    instructions: {
+      ...document.instructions!,
+      studioLayout: {
+        ...document.instructions!.studioLayout!,
+        sourceXml: document.instructions!.studioLayout!.sourceXml.replace(
+          'template="OneByOne"', 'template="TwoByTwo"',
+        ),
+      },
+    },
+  };
   const resumed = await createPdfRenderResume(
     reopenedDocument, plan, { locale: "en", studio: true }, signal(), true,
   );
-  expect(resumed.cache.completed).toBe(1);
+  expect(resumed.cache.completed).toBe(0);
   const bytes = await collectByteSource(await exportStudioLayoutPdfChunks(reopenedDocument, plan, {
     onCheckpoint: resumed.cache.checkpoint,
   }, resumed.createRenderer, resumed.studioPart));
@@ -274,6 +439,298 @@ it("reassembles a Studio-layout PDF after reopening without rerendering complete
   expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
   expect(totalPages).toBeGreaterThan(1);
   const renderedAssetKeys = await Promise.all(renderer.image.mock.calls.map(args => pdfCacheKey(args)));
-  expect(renderedAssetKeys.filter(key => key === completedAssetKey)).toHaveLength(1);
+  expect(renderedAssetKeys.filter(key => key === completedAssetKey)).toHaveLength(2);
+  const renderedThumbnailKeys = await Promise.all(renderer.part.mock.calls.map(args => pdfCacheKey([
+    "studio-part", args[1].key, args[4],
+  ])));
+  expect(renderedThumbnailKeys.filter(key => key === completedThumbnailKey)).toHaveLength(2);
   expect(resumed.cache.completed).toBe(totalPages);
+});
+
+it("rerenders completed Studio pages when imported archive bytes change after interruption", async () => {
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat",
+    "0 STEP",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3003.dat",
+    "0 STEP",
+  ].join("\n");
+  const document = createEmptyDocument("Changed Studio archive");
+  document.imported = {
+    version: 1, format: "io", sourceName: "resume.io", sourceText,
+    ...parseLDraw(sourceText), originalBytes: [1, 2, 3], resources: {}, legalDocuments: [],
+  };
+  const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
+    <Margins>5 5 5 5</Margins></PageSetup><GlobalStyle>
+    <StepNumber IsVisible="False"/><PartsList IsVisible="True"/><SubModelPreview IsVisible="False"/>
+    </GlobalStyle></GlobalSetting><Pages>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="0"/></Slot></Page>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="1"/></Slot></Page>
+    </Pages></Instruction>`;
+  const plan = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
+  document.instructions = plan;
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en", studio: true }, signal(), true);
+  await expect(exportStudioLayoutPdfChunks(document, plan, {
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated Studio archive interruption");
+    },
+  }, first.createRenderer, first.studioPart)).rejects.toThrow("simulated Studio archive interruption");
+  expect(first.cache.completed).toBe(1);
+  const firstPageCall = renderer.image.mock.calls[0]!;
+
+  const changedDocument = {
+    ...document,
+    imported: { ...document.imported, originalBytes: [1, 2, 4] },
+  };
+  const resumed = await createPdfRenderResume(
+    changedDocument, plan, { locale: "en", studio: true }, signal(), true,
+  );
+  expect(changedDocument.id).toBe(document.id);
+  expect(resumed.cache.completed).toBe(0);
+
+  const bytes = await collectByteSource(await exportStudioLayoutPdfChunks(changedDocument, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.studioPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  const firstPageKey = await pdfCacheKey(["model", firstPageCall]);
+  const renderedPageKeys = await Promise.all(renderer.image.mock.calls.map(args => pdfCacheKey(["model", args])));
+  expect(renderedPageKeys.filter(key => key === firstPageKey)).toHaveLength(2);
+  const firstPageRecords = [...memory.entries()]
+    .filter(([path]) => path.endsWith(`/image-${firstPageKey}.json`))
+    .map(([, record]) => JSON.parse(record).image);
+  expect(firstPageRecords).toHaveLength(2);
+  expect(firstPageRecords).toEqual([png, png]);
+});
+
+it("rerenders cached Studio pages when print settings change after interruption", async () => {
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat",
+    "0 STEP",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3003.dat",
+    "0 STEP",
+  ].join("\n");
+  const document = createEmptyDocument("Resumable Studio PDF settings");
+  document.imported = {
+    version: 1, format: "io", sourceName: "settings.io", sourceText,
+    ...parseLDraw(sourceText), originalBytes: new Uint8Array([1, 2, 3]), resources: {}, legalDocuments: [],
+  };
+  const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
+    <Margins>5 5 5 5</Margins></PageSetup><GlobalStyle>
+    <StepNumber IsVisible="False"/><PartsList IsVisible="True"/><SubModelPreview IsVisible="False"/>
+    </GlobalStyle></GlobalSetting><Pages>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="0"/></Slot></Page>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="1"/></Slot></Page>
+    </Pages></Instruction>`;
+  const plan = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
+  document.instructions = plan;
+  const settings = { locale: "en", highlight: false, fadePreviousParts: false, studio: true };
+  const first = await createPdfRenderResume(document, plan, settings, signal(), true);
+
+  await expect(exportStudioLayoutPdfChunks(document, plan, {
+    highlight: false, fadePreviousParts: false, locale: "en",
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated Studio settings interruption");
+    },
+  }, first.createRenderer, first.studioPart)).rejects.toThrow("simulated Studio settings interruption");
+  expect(first.cache.completed).toBe(1);
+  expect(renderer.image).toHaveBeenCalledTimes(1);
+
+  const changedSettings = { ...settings, highlight: true };
+  const resumed = await createPdfRenderResume(document, plan, changedSettings, signal(), true);
+  expect(resumed.cache.completed).toBe(0);
+  const rendersBeforeResume = renderer.image.mock.calls.length;
+  const bytes = await collectByteSource(await exportStudioLayoutPdfChunks(document, plan, {
+    highlight: true, fadePreviousParts: false, locale: "en",
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.studioPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  expect(renderer.image.mock.calls.length).toBeGreaterThan(rendersBeforeResume);
+  expect(resumed.cache.completed).toBeGreaterThan(1);
+});
+
+it("refreshes Studio thumbnails when imported geometry changes without changing the project ID", async () => {
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat",
+    "0 STEP",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3003.dat",
+    "0 STEP",
+  ].join("\n");
+  const document = createEmptyDocument("Changed Studio geometry");
+  document.imported = {
+    version: 1, format: "io", sourceName: "resume.io", sourceText,
+    ...parseLDraw(sourceText), originalBytes: new Uint8Array([1, 2, 3]), resources: {
+      "parts/3004.dat": {
+        path: "parts/3004.dat", sourceUrl: "project://3004.dat", author: "Project",
+        license: "CC0-1.0", content: "3 16 -20 0 -20 20 0 -20 0 20 0",
+      },
+    }, legalDocuments: [],
+  };
+  const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
+    <Margins>5 5 5 5</Margins></PageSetup><GlobalStyle>
+    <StepNumber IsVisible="False"/><PartsList IsVisible="True"/><SubModelPreview IsVisible="False"/>
+    </GlobalStyle></GlobalSetting><Pages>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="0"/></Slot></Page>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="1"/></Slot></Page>
+    </Pages></Instruction>`;
+  const plan = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
+  document.instructions = plan;
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en", studio: true }, signal(), true);
+  await expect(exportStudioLayoutPdfChunks(document, plan, {
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated geometry export interruption");
+    },
+  }, first.createRenderer, first.studioPart)).rejects.toThrow("simulated geometry export interruption");
+  expect(renderer.part).toHaveBeenCalledOnce();
+  expect(first.cache.completed).toBe(1);
+
+  const changedDocument = {
+    ...document,
+    updatedAt: "later",
+    imported: {
+      ...document.imported,
+      resources: {
+        ...document.imported.resources,
+        "parts/3004.dat": {
+          ...document.imported.resources["parts/3004.dat"]!,
+          content: "3 16 -40 0 -20 40 0 -20 0 40 0",
+        },
+      },
+    },
+  };
+  const resumed = await createPdfRenderResume(
+    changedDocument, plan, { locale: "en", studio: true }, signal(), true,
+  );
+  expect(changedDocument.id).toBe(document.id);
+  expect(resumed.cache.completed).toBe(0);
+  renderer.part.mockClear();
+  const bytes = await collectByteSource(await exportStudioLayoutPdfChunks(changedDocument, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.studioPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  expect(renderer.part).toHaveBeenCalled();
+  expect(resumed.cache.completed).toBeGreaterThan(1);
+});
+
+it("regenerates a damaged Studio model-page image before completing a resumed PDF", async () => {
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat",
+    "0 STEP",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3003.dat",
+    "0 STEP",
+  ].join("\n");
+  const document = createEmptyDocument("Damaged Studio model page");
+  document.imported = {
+    version: 1, format: "io", sourceName: "resume.io", sourceText,
+    ...parseLDraw(sourceText), originalBytes: new Uint8Array([1, 2, 3]), resources: {}, legalDocuments: [],
+  };
+  const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
+    <Margins>5 5 5 5</Margins></PageSetup><GlobalStyle>
+    <StepNumber IsVisible="False"/><PartsList IsVisible="True"/><SubModelPreview IsVisible="False"/>
+    </GlobalStyle></GlobalSetting><Pages>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="0"/></Slot></Page>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="1"/></Slot></Page>
+    </Pages></Instruction>`;
+  const plan = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
+  document.instructions = plan;
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en", studio: true }, signal(), true);
+  await expect(exportStudioLayoutPdfChunks(document, plan, {
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated Studio model-page interruption");
+    },
+  }, first.createRenderer, first.studioPart)).rejects.toThrow("simulated Studio model-page interruption");
+  expect(first.cache.completed).toBe(1);
+  expect(renderer.image).toHaveBeenCalledOnce();
+
+  const modelPageKey = await pdfCacheKey(["model", renderer.image.mock.calls[0]]);
+  const modelPagePath = [...memory.keys()].find(key => key.endsWith(`/image-${modelPageKey}.json`));
+  expect(modelPagePath).toBeDefined();
+  const savedRecord = JSON.parse(memory.get(modelPagePath!)!) as { image: string; imageHash: string };
+  const originalHash = savedRecord.imageHash;
+  savedRecord.image = "data:image/png;base64,AAAA";
+  memory.set(modelPagePath!, JSON.stringify(savedRecord));
+  expect(savedRecord.imageHash).toBe(originalHash);
+  expect(savedRecord.imageHash).not.toBe(await pdfCacheHash(savedRecord.image));
+
+  const resumed = await createPdfRenderResume(
+    { ...document, updatedAt: "later" }, plan, { locale: "en", studio: true }, signal(), true,
+  );
+  expect(resumed.cache.completed).toBe(1);
+  const bytes = await collectByteSource(await exportStudioLayoutPdfChunks(document, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.studioPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  const renderedModelPageKeys = await Promise.all(renderer.image.mock.calls.map(args =>
+    pdfCacheKey(["model", args])));
+  expect(renderedModelPageKeys.filter(key => key === modelPageKey)).toHaveLength(2);
+  const repairedRecord = JSON.parse(memory.get(modelPagePath!)!) as { image: string; imageHash: string };
+  expect(repairedRecord.image).toBe(png);
+  expect(repairedRecord.imageHash).toBe(originalHash);
+  expect(repairedRecord.imageHash).toBe(await pdfCacheHash(repairedRecord.image));
+  expect(resumed.cache.completed).toBeGreaterThan(1);
+});
+
+it("regenerates a damaged Studio thumbnail before completing a resumed PDF", async () => {
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat",
+    "0 STEP",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3003.dat",
+    "0 STEP",
+  ].join("\n");
+  const document = createEmptyDocument("Damaged Studio thumbnail");
+  document.imported = {
+    version: 1, format: "io", sourceName: "resume.io", sourceText,
+    ...parseLDraw(sourceText), originalBytes: new Uint8Array([1, 2, 3]), resources: {}, legalDocuments: [],
+  };
+  const xml = `<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType><LengthUnit>Millimeters</LengthUnit>
+    <Margins>5 5 5 5</Margins></PageSetup><GlobalStyle>
+    <StepNumber IsVisible="False"/><PartsList IsVisible="True"/><SubModelPreview IsVisible="False"/>
+    </GlobalStyle></GlobalSetting><Pages>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="0"/></Slot></Page>
+    <Page template="OneByOne"><Slot Rect="0 0 200 200"><Step SerializedIndex="1"/></Slot></Page>
+    </Pages></Instruction>`;
+  const plan = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
+  document.instructions = plan;
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en", studio: true }, signal(), true);
+  await expect(exportStudioLayoutPdfChunks(document, plan, {
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated Studio export interruption");
+    },
+  }, first.createRenderer, first.studioPart)).rejects.toThrow("simulated Studio export interruption");
+  expect(renderer.part.mock.calls).toHaveLength(1);
+
+  const thumbnailKey = await pdfCacheKey([
+    "studio-part", renderer.part.mock.calls[0]![1].key, renderer.part.mock.calls[0]![4],
+  ]);
+  const thumbnailPath = [...memory.keys()].find(key => key.endsWith(`/image-${thumbnailKey}.json`));
+  expect(thumbnailPath).toBeDefined();
+  const savedRecord = JSON.parse(memory.get(thumbnailPath!)!) as { image: string; imageHash: string };
+  savedRecord.image = "data:image/png;base64,AAAA";
+  memory.set(thumbnailPath!, JSON.stringify(savedRecord));
+
+  const resumed = await createPdfRenderResume(
+    { ...document, updatedAt: "later" }, plan, { locale: "en", studio: true }, signal(), true,
+  );
+  expect(resumed.cache.completed).toBe(1);
+  const bytes = await collectByteSource(await exportStudioLayoutPdfChunks(document, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.studioPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  const renderedThumbnailKeys = await Promise.all(renderer.part.mock.calls.map(args => pdfCacheKey([
+    "studio-part", args[1].key, args[4],
+  ])));
+  expect(renderedThumbnailKeys.filter(key => key === thumbnailKey)).toHaveLength(2);
+  expect(resumed.cache.completed).toBeGreaterThan(1);
 });
