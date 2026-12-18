@@ -12,15 +12,14 @@
 }
 
 /* Use the fine-position colors for every related trigger and panel state. */
-:is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle) {
+:is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle) {
   border-color: var(--floating-toggle-border) !important;
   background: var(--floating-toggle-bg) !important;
   color: var(--floating-toggle-color) !important;
   box-shadow: none;
 }
 
-:is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open,
-:is(.multi-select-toggle)[aria-pressed="true"] {
+:is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open {
   border: 2px solid var(--floating-open-border) !important;
   background: var(--floating-toggle-bg) !important;
   color: var(--floating-open-color) !important;
@@ -41,8 +40,18 @@
   color: var(--floating-panel-color) !important;
 }
 
+:is(.rotation-selection-quick-actions button) {
+  border-color: var(--floating-panel-border);
+  background: var(--floating-action-bg);
+  color: var(--floating-panel-color);
+}
+
 :is(.fine-position-grid button, .camera-view-button, .tilt-rotation-detents button):hover {
   background: var(--floating-action-hover) !important;
+}
+
+.rotation-selection-quick-actions button:hover:not(:disabled) {
+  background: var(--floating-action-hover);
 }
 
 .rotation-selection-search input,
@@ -58,18 +67,18 @@
   color: var(--floating-panel-color) !important;
 }
 
-:is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
+:is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
   outline: 2px solid #214a42 !important;
   outline-offset: 2px;
 }
 
-.mobile-selection-actions :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle) {
+.mobile-selection-actions :is(.fine-position-toggle, .tilt-controls-toggle) {
   border-color: var(--floating-toggle-border) !important;
   background: var(--floating-toggle-bg) !important;
   color: var(--floating-toggle-color) !important;
 }
 
-.mobile-selection-actions :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle).is-open {
+.mobile-selection-actions :is(.fine-position-toggle, .tilt-controls-toggle).is-open {
   border: 2px solid var(--floating-open-border) !important;
   background: var(--floating-toggle-bg) !important;
   color: var(--floating-open-color) !important;
@@ -133,12 +142,11 @@
   --floating-action-hover: hsl(var(--accent));
 }
 
-.dark :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle) {
+.dark :is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle) {
   box-shadow: none;
 }
 
-.dark :is(.fine-position-toggle, .rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open,
-.dark :is(.multi-select-toggle)[aria-pressed="true"] {
+.dark :is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open {
   border: 2px solid #f08a70 !important;
   background: var(--floating-toggle-bg) !important;
   color: #ffab94 !important;
@@ -226,17 +234,17 @@
   color: hsl(var(--muted-foreground));
 }
 
-.dark :is(.rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
+.dark :is(.tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
   outline-color: #a8d8b2;
 }
 
-.dark .mobile-selection-actions :is(.rotation-selection-toggle, .tilt-controls-toggle) {
+.dark .mobile-selection-actions .tilt-controls-toggle {
   border-color: var(--floating-toggle-border);
   background: var(--floating-toggle-bg);
   color: var(--floating-toggle-color);
 }
 
-.dark .mobile-selection-actions :is(.rotation-selection-toggle, .tilt-controls-toggle).is-open {
+.dark .mobile-selection-actions .tilt-controls-toggle.is-open {
   border-color: #f08a70;
   color: #ffab94;
 }
@@ -251,15 +259,4 @@
 .dark .rotation-selection-copy small,
 .dark .tilt-panel small {
   color: hsl(var(--muted-foreground));
-}
-
-.dark .builder-canvas .absolute.bottom-2 .multi-select-toggle {
-  border-color: var(--floating-toggle-border) !important;
-  background: var(--floating-toggle-bg) !important;
-  color: var(--floating-toggle-color) !important;
-}
-
-.dark .builder-canvas .absolute.bottom-2 .multi-select-toggle[aria-pressed="true"] {
-  border-color: #f08a70 !important;
-  color: #ffab94 !important;
 }

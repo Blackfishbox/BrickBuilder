@@ -253,6 +253,12 @@
 .selection-rotation-degree { flex: 0 0 10px; text-align: center; }
 .selection-rotation-angle-input:focus-visible { border-color: #74d9ed; box-shadow: 0 0 0 2px #49dbe966; }
 .selection-rotation-handle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.selection-marquee { position: absolute; inset: 0; z-index: 7; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.selection-marquee path {
+  fill: rgba(0,184,217,.16); stroke: #008da6; stroke-width: 2; stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke; stroke-linejoin: round;
+}
+.selection-marquee.is-dark path { fill: rgba(54,211,235,.16); stroke: #49dbe9; }
 .popover-eyebrow { margin: 0 0 8px; font: 500 9px var(--app-font-mono); letter-spacing: .15em; color: #a75842; }
 .rename-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; color: #56635c; }
 .project-name-input { box-sizing: border-box; width: 100%; height: 38px; padding: 0 10px; color: #263e37; background: #f3f0e6; border: 1px solid #ddd8ca; border-radius: 8px; outline: 0; font-size: 13px; }
@@ -265,7 +271,7 @@
 .project-popover :is(.popover-action, .saved-project):focus-visible { background: hsl(var(--accent)); }
 
 .work-area { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 292px; }
-.canvas-stage { display: grid; min-width: 0; min-height: 0; grid-template-rows: 44px minmax(0,1fr); padding: 0 20px; }
+.canvas-stage { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-rows: 44px minmax(0,1fr); padding: 0 20px; }
 .canvas-topline { display: flex; align-items: center; justify-content: space-between; }
 .canvas-context { display: flex; align-items: center; gap: 11px; }
 .thick-edges-toggle {
@@ -525,13 +531,10 @@
 .selection-action.danger-action { color: #a84f3a; }
 .selection-action.danger-action:hover { background: #f3e7df; }
 .rotation-selection { position: relative; color: #536c5f; font-size: 10px; }
-.rotation-selection-toggle {
-  display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0; border: 1px solid #dcded3;
-  border-radius: 9px; background: #f8f7ef; color: #536c5f; cursor: pointer;
-}
-.rotation-selection-toggle:focus-visible { outline: 2px solid #214a42; outline-offset: 2px; }
-.rotation-selection-toggle.is-open {
-  border-color: #d75b3f; box-shadow: inset 0 0 0 1px #d75b3f, 0 0 0 2px rgba(215,91,63,.16);
+.selection-panel-host { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
+.selection-panel-host .rotation-selection-panel:not([hidden]):not(.is-positioned) {
+  position: absolute; left: 12px; bottom: 64px; width: min(300px, calc(100vw - 24px));
+  max-height: calc(100% - 24px); margin: 0; overflow: auto; pointer-events: auto;
 }
 .rotation-selection-panel {
   display: flex; flex-direction: column; gap: 8px; margin-top: 7px; padding: 10px;
@@ -544,6 +547,14 @@
   width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); min-height: 0; overflow: hidden;
 }
 .rotation-selection-panel p { margin: 0; color: #748078; font-size: 9px; line-height: 1.5; }
+.rotation-selection-quick-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.rotation-selection-quick-actions button {
+  min-width: 0; min-height: 30px; padding: 5px 6px; border: 1px solid #dcded3; border-radius: 7px;
+  background: #f0eee4; color: #365346; cursor: pointer; font-size: 9px; font-weight: 650; line-height: 1.25;
+}
+.rotation-selection-quick-actions button:hover:not(:disabled) { background: #e3e8dc; }
+.rotation-selection-quick-actions button:disabled { cursor: not-allowed; opacity: .45; }
+.rotation-selection-quick-actions button:focus-visible { outline: 2px solid #214a42; outline-offset: 2px; }
 .rotation-selection-search input {
   box-sizing: border-box; width: 100%; min-height: 34px; padding: 6px 9px;
   border: 1px solid #dcded3; border-radius: 7px; background: #fffef9; color: #30463d; font-size: 11px;
@@ -704,7 +715,7 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .canvas-stage { height: 100%; padding: 0 10px; grid-template-rows: 38px minmax(0,1fr); }
   .canvas-host { border-radius: 14px; }
   .mobile-selection-actions {
-    position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    position: relative; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 4px;
     width: 100%; max-width: none; box-sizing: border-box; overflow: visible; flex-wrap: nowrap; padding: 4px;
     border: 1px solid #e1ddd0; border-radius: 11px; background: rgba(250,248,240,.97);
     box-shadow: 0 4px 14px rgba(39,57,48,.12); backdrop-filter: blur(10px);
@@ -714,13 +725,17 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
     color: #64766a; font-size: 9px; font-weight: 700; white-space: nowrap;
   }
   .mobile-selection-actions .mobile-selection-label {
-    display: flex; flex-flow: row nowrap; justify-content: flex-start; width: auto; height: 32px; min-height: 32px; padding: 0 2px;
+    display: flex; flex: 1 1 auto; flex-flow: row nowrap; justify-content: flex-start; width: auto; max-width: none;
+    height: 32px; min-height: 32px; min-width: 0; padding: 0 2px;
     border: 0; border-radius: 7px; background: transparent; text-align: left;
   }
   .mobile-selection-actions .mobile-selection-label:hover { background: rgba(110,130,112,.1); }
   .mobile-selection-thumbnail { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; overflow: hidden; }
   .mobile-selection-thumbnail .prepared-part-thumbnail { width: 100%; height: 100%; border-radius: 5px; }
-  .mobile-selection-number { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .mobile-selection-number {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 11px; font-weight: 700;
+    text-overflow: ellipsis;
+  }
   .mobile-selected-brick-preview {
     --brick-color: #d75b3f;
     display: grid; grid-template-columns: repeat(4, 4px); grid-auto-rows: 4px; place-content: center; gap: 2px;
@@ -741,10 +756,6 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .mobile-selection-actions > button:last-child { color: #ad513c; }
   .mobile-selection-actions > button { flex-shrink: 0; }
   .rotation-selection-mobile { flex: 0 0 auto; }
-  .rotation-selection-mobile > .rotation-selection-toggle {
-    width: 40px; min-width: 40px; min-height: 40px; padding: 0;
-    border: 0; background: #f0eee4; font-size: 9px;
-  }
   .rotation-selection-mobile .rotation-selection-panel {
     position: fixed; z-index: 100; left: 50%; right: auto; bottom: calc(125px + env(safe-area-inset-bottom));
     transform: translateX(-50%); box-sizing: border-box; width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 150px);
@@ -787,17 +798,13 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
 }
 
 .dark .rotation-selection, .dark .rotation-selection-item { color: #d5e4da; }
-.dark .rotation-selection-toggle, .dark .rotation-selection-panel {
+.dark .rotation-selection-panel {
   border-color: #46564b; background: #26362e; color: #d5e4da;
 }
 .dark .rotation-selection-panel p { color: #aab8ae; }
 .dark .rotation-selection-search input { border-color: #46564b; background: #1f2b24; color: #e3ece5; }
 .dark .rotation-selection-preview { border-color: #46564b; background: #1f2b24; color: #aab8ae; }
 .dark .rotation-selection-copy small { color: #aab8ae; }
-.dark .mobile-selection-actions .rotation-selection-mobile > .rotation-selection-toggle { background: #26362e; color: #d5e4da; }
-.dark .rotation-selection-toggle.is-open {
-  border-color: #f08a70; color: #ffab94; box-shadow: inset 0 0 0 1px #f08a70, 0 0 0 2px rgba(240,138,112,.2);
-}
 
 .gesture-help-toggle:focus-visible {
   outline: 3px solid hsl(var(--ring));
@@ -1130,7 +1137,6 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
     white-space: nowrap;
     font-size: 9px;
   }
-  .selection-control-row .rotation-selection-toggle,
   .selection-control-row .fine-position-toggle,
   .selection-control-row .tilt-controls-toggle {
     width: 40px;
@@ -1275,7 +1281,6 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   .editor-shell.pwa-editor .selection-control-row .selection-action {
     min-width: 0; padding: 0 3px; gap: 4px; white-space: nowrap; font-size: 9px;
   }
-  .editor-shell.pwa-editor .selection-control-row .rotation-selection-toggle,
   .editor-shell.pwa-editor .selection-control-row .fine-position-toggle,
   .editor-shell.pwa-editor .selection-control-row .tilt-controls-toggle {
     width: 40px; min-width: 40px; min-height: 36px;
@@ -1398,9 +1403,6 @@ button:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2
   }
   .editor-shell.pwa-editor .mobile-selection-actions > button:last-child { color: var(--floating-open-color); }
   .editor-shell.pwa-editor .rotation-selection-mobile { flex: 0 0 auto; }
-  .editor-shell.pwa-editor .rotation-selection-mobile > .rotation-selection-toggle {
-    width: 40px; min-width: 40px; min-height: 40px; padding: 0; font-size: 9px;
-  }
   .editor-shell.pwa-editor .mobile-selection-actions .tilt-controls { position: relative; flex: 0 0 auto; }
   .editor-shell.pwa-editor .mobile-selection-actions .tilt-controls-toggle {
     width: 40px; min-width: 40px; min-height: 40px; padding: 0; font-size: 9px;

@@ -48,11 +48,12 @@ import { InstanceIndex, instanceIndex } from "./instance-index";
 import {
   activeConnections, magneticConstructionTransform, hasUsableConnections, settledDragPosition,
 } from "../connections/engine";
-import { connectedPartsAbove } from "../connections/connected-move";
 import type { MagneticLatch } from "../connections/engine";
 import { placementSnapModel, PLACEMENT_SNAP_ID } from "./placement-snapping";
 import { ConnectionOverlay } from "../connections/overlay";
 import { partOutlineGeometry } from "./part-outline-geometry";
+import { createSelectionRegionTester, type SelectionPoint } from "./selection-region";
+import type { SelectionOperation } from "./selection-state";
 import type { InstructionCamera } from "../instructions/types";
 import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlightOccurrences, instructionGroupBounds } from "../instructions/outlines";
 import { floatingParts, legacyBrickBounds } from "./floating";
@@ -92,7 +93,7 @@ import {
   EMPTY_DOUBLE_TAP_ZOOM_MODES,
   SELECT_LONG_PRESS_DELAY_MS,
 } from "./gesture-guide";
-import { CONTROL_SYMBOLS } from "./control-symbols";
+import { CONTROL_SYMBOLS, SelectionOperationIcon, SelectionRegionIcon } from "./control-symbols";
 import {
   standardCameraAngles,
   updateCameraAxisIndicator,
@@ -154,6 +155,8 @@ interface BuilderCanvasProps {
   imported?: ImportedModel;
   selectedId: string | null;
   selectedIds?: readonly string[];
+  groupSelectionOpen?: boolean;
+  onToggleGroupSelection?: () => void;
   /** Temporary display-only local LDU position for the selected imported part. */
   selectedRotationAnchor?: [number, number, number] | null;
   selectedType: BrickType;
@@ -167,6 +170,7 @@ interface BuilderCanvasProps {
   onInspectParts?: (ids: readonly string[]) => void;
   /** When enabled, stationary select-mode taps toggle parts in a multi-selection. */
   onToggleSelection?: (id: string | null) => void;
+  onSelectParts?: (ids: readonly string[], operation: SelectionOperation) => void;
   /** Opens the selected-parts action menu after a stationary long press. */
   onLongPressSelected?: (ids: readonly string[], point: PointerPoint) => void;
   onStartSelectionRotation?: () => void;
@@ -178,6 +182,16 @@ interface BuilderCanvasProps {
   onOpenRotationControls?: (id: string) => void;
   onMove: (id: string, position: Position3, transform?: Affine) => void;
   onMoveGroup?: (ids: readonly string[], delta: Position3) => void;
+}
+
+type SelectionGestureMode = "off" | "rectangle" | "lasso";
+
+interface ActiveSelectionGesture {
+  pointerId: number;
+  mode: Exclude<SelectionGestureMode, "off">;
+  operation: SelectionOperation;
+  start: SelectionPoint;
+  points: SelectionPoint[];
 }
 
 export type RotationPreviewController = {
@@ -576,6 +590,7 @@ export class FallbackRenderer {
 
 const geometryCache = new Map<BrickType, BufferGeometry>();
 const EMPTY_HIDDEN: ReadonlySet<string> = new Set();
+const MAX_LASSO_POINTS = 256;
 const VIEW_TAP_MAX_DURATION_MS = 400;
 const PART_TAP_ACTION_DELAY_MS = 520;
 
@@ -682,6 +697,8 @@ export function BuilderCanvas({
   imported,
   selectedId,
   selectedIds,
+  groupSelectionOpen = false,
+  onToggleGroupSelection,
   selectedRotationAnchor = null,
   selectedType,
   selectedColor,
@@ -694,6 +711,7 @@ export function BuilderCanvas({
   onInspectPart,
   onInspectParts,
   onToggleSelection,
+  onSelectParts,
   onLongPressSelected,
   onStartSelectionRotation,
   onChangeSelectionRotation,
@@ -735,6 +753,9 @@ export function BuilderCanvas({
   const hostRef = useRef<HTMLDivElement>(null);
   const cameraAxisIndicatorRef = useRef<SVGSVGElement>(null);
   const rotationAnchorMarkerRef = useRef<HTMLDivElement>(null);
+  const selectionMarqueeSvgRef = useRef<SVGSVGElement>(null);
+  const selectionMarqueePathRef = useRef<SVGPathElement>(null);
+  const selectionGestureRef = useRef<ActiveSelectionGesture | null>(null);
   const rotationGizmoRef = useRef<SelectionRotationGizmo | null>(null);
   const rotationPreviewRef = useRef<SelectionRotationPreview | null>(null);
   const sceneRef = useRef<Scene | null>(null);
@@ -892,8 +913,11 @@ export function BuilderCanvas({
   const [autoSelectAfterPlacement, setAutoSelectAfterPlacement] = useState(false);
   const autoSelectAfterPlacementRef = useRef(false);
   autoSelectAfterPlacementRef.current = autoSelectAfterPlacement;
-  const [moveConnectedAbove, setMoveConnectedAbove] = useState(false);
   const [multiSelectOnTap, setMultiSelectOnTap] = useState(false);
+  const [selectionGestureMode, setSelectionGestureMode] = useState<SelectionGestureMode>("off");
+  const selectionGestureModeRef = useRef<SelectionGestureMode>("off");
+  const [selectionOperation, setSelectionOperation] = useState<SelectionOperation>("replace");
+  const selectionOperationRef = useRef<SelectionOperation>("replace");
   useEffect(() => {
     if (!toggleToast) return;
     const timer = setTimeout(() => setToggleToast(""), 2200);
@@ -1000,11 +1024,11 @@ export function BuilderCanvas({
     onPlace,
     onSelect,
     onLongPressSelected,
+    onSelectParts,
     onViewPartTap,
     onOpenRotationControls,
     onMove,
     onMoveGroup,
-    moveConnectedAbove,
     multiSelectOnTap,
     onToggleSelection,
     onStartSelectionRotation,
@@ -1171,11 +1195,11 @@ export function BuilderCanvas({
     onPlace,
     onSelect,
     onLongPressSelected,
+    onSelectParts,
     onViewPartTap,
     onOpenRotationControls,
     onMove,
     onMoveGroup,
-    moveConnectedAbove,
     multiSelectOnTap,
     onToggleSelection,
     onStartSelectionRotation,
@@ -2374,6 +2398,94 @@ export function BuilderCanvas({
       return id ? { id, point: hit.point.clone() } : null;
     };
 
+    const boundsForSelectionId = (
+      current: typeof propsRef.current,
+      id: string,
+      bricksById: ReadonlyMap<string, Brick>,
+      importedById: ReadonlyMap<string, NonNullable<typeof current.imported>["instances"][number]>,
+      modelBounds: ReadonlyMap<string, Box3> | undefined,
+    ): Box3 | null => {
+      if (current.hiddenIds?.has(id)) return null;
+      const brick = bricksById.get(id);
+      if (brick) return brickConstructionBounds(brick);
+      const instance = importedById.get(id);
+      if (!instance || !current.imported) return null;
+      const sceneMatches = sceneModelRef.current === current.imported && sceneProjectRef.current === current.projectId;
+      if (sceneMatches && importedRootRef.current) {
+        const record = instanceIndex(importedRootRef.current)?.records.get(id);
+        if (record && !record.bounds.isEmpty()) {
+          return record.bounds.clone().applyMatrix4(importedRootRef.current.matrixWorld);
+        }
+      }
+      if (sceneMatches) {
+        const bounds = softwareSceneRef.current?.instanceBounds.get(id)?.clone();
+        if (bounds) return bounds.translate(new Vector3(0, importedOffsetRef.current, 0));
+      }
+      const sourceBounds = modelBounds?.get(id)?.clone();
+      return sourceBounds?.translate(new Vector3(0, importedOffsetRef.current, 0)) ?? null;
+    };
+
+    const selectionIdsInRegion = (gesture: ActiveSelectionGesture): string[] => {
+      const camera = cameraRef.current;
+      const rectangle = host.getBoundingClientRect();
+      if (!camera || rectangle.width <= 0 || rectangle.height <= 0) return [];
+      importedRootRef.current?.updateMatrixWorld(true);
+      const current = propsRef.current;
+      const bricksById = new Map(current.bricks.map(part => [part.id, part]));
+      const importedById = new Map((current.imported?.instances ?? []).map(part => [part.id, part]));
+      const modelBounds = current.imported ? stackingBounds(current.imported) : undefined;
+      let polygon: SelectionPoint[];
+      if (gesture.mode === "rectangle") {
+        const end = gesture.points.at(-1) ?? gesture.start;
+        polygon = [
+          gesture.start,
+          { x: end.x, y: gesture.start.y },
+          end,
+          { x: gesture.start.x, y: end.y },
+        ];
+      } else {
+        polygon = gesture.points;
+      }
+      const intersectsRegion = createSelectionRegionTester(
+        camera, rectangle.width, rectangle.height, polygon,
+      );
+      const ids = new Set<string>();
+      for (const part of current.bricks) {
+        const bounds = boundsForSelectionId(current, part.id, bricksById, importedById, modelBounds);
+        if (bounds && intersectsRegion(bounds)) ids.add(part.id);
+      }
+      for (const instance of current.imported?.instances ?? []) {
+        const bounds = boundsForSelectionId(current, instance.id, bricksById, importedById, modelBounds);
+        if (bounds && intersectsRegion(bounds)) ids.add(instance.id);
+      }
+      return [...ids];
+    };
+
+    const hideSelectionMarquee = () => {
+      if (selectionMarqueePathRef.current) selectionMarqueePathRef.current.style.display = "none";
+    };
+
+    const drawSelectionMarquee = (gesture: ActiveSelectionGesture, point: SelectionPoint) => {
+      const path = selectionMarqueePathRef.current;
+      if (!path) return;
+      const rectangle = host.getBoundingClientRect();
+      selectionMarqueeSvgRef.current?.setAttribute("viewBox", `0 0 ${rectangle.width} ${rectangle.height}`);
+      let points: SelectionPoint[];
+      if (gesture.mode === "rectangle") {
+        points = [
+          gesture.start,
+          { x: point.x, y: gesture.start.y },
+          point,
+          { x: gesture.start.x, y: point.y },
+        ];
+      } else {
+        points = gesture.points;
+      }
+      const [first, ...rest] = points;
+      path.setAttribute("d", `M ${first.x} ${first.y} ${rest.map(item => `L ${item.x} ${item.y}`).join(" ")} Z`);
+      path.style.display = "block";
+    };
+
     const projectToPlane = (point: PointerPoint, y: number): Position3 | null => {
       const raycaster = makeRay(point);
       if (!raycaster) return null;
@@ -2720,6 +2832,8 @@ export function BuilderCanvas({
     const startGesture = () => {
       clearLongPressTimer();
       longPressPointerRef.current = null;
+      selectionGestureRef.current = null;
+      hideSelectionMarquee();
       const ids = [...pointersRef.current.keys()];
       if (ids.length < 2) {
         gestureStartRef.current = null;
@@ -2767,6 +2881,32 @@ export function BuilderCanvas({
         placementLatch = undefined;
         updatePlacementPreview(placementTarget(point));
       }
+      if (current.toolMode === "select" && selectionGestureModeRef.current !== "off" && !hit) {
+        const rectangle = host.getBoundingClientRect();
+        const start = { x: point.x - rectangle.left, y: point.y - rectangle.top };
+        const operation = event.altKey ? "subtract"
+          : event.shiftKey || event.ctrlKey || event.metaKey ? "add"
+            : selectionOperationRef.current;
+        const gesture: ActiveSelectionGesture = {
+          pointerId: event.pointerId,
+          mode: selectionGestureModeRef.current,
+          operation,
+          start,
+          points: [start],
+        };
+        selectionGestureRef.current = gesture;
+        clickRef.current.moved = true;
+        cameraInteractionStartRef.current = null;
+        clearLongPressTimer();
+        previousPartTapRef.current = null;
+        previousEmptyTapRef.current = null;
+        if (pendingTapActionRef.current) {
+          window.clearTimeout(pendingTapActionRef.current.timer);
+          pendingTapActionRef.current = null;
+        }
+        drawSelectionMarquee(gesture, start);
+        return;
+      }
       if (current.toolMode === "select") {
         if (hit) {
           const alreadySelected = current.selectedIds?.includes(hit.id) ?? false;
@@ -2778,9 +2918,7 @@ export function BuilderCanvas({
             instance ? { x: instance.matrix[3] / 20, y: -instance.matrix[7] / 20 + importedOffsetRef.current, z: instance.matrix[11] / 20 } : null;
           if (origin) {
             const requestedIds = current.selectedIds?.includes(hit.id) ? current.selectedIds : [hit.id];
-            const moveIds = current.moveConnectedAbove
-              ? connectedPartsAbove(current.imported, current.bricks, requestedIds)
-              : new Set(requestedIds);
+            const moveIds = new Set(requestedIds);
             const members: DragMember[] = [
               ...current.bricks.filter(item => moveIds.has(item.id)).map(item => ({ id: item.id, brick: item })),
               ...(current.imported?.instances ?? []).filter(item => moveIds.has(item.id))
@@ -2864,6 +3002,28 @@ export function BuilderCanvas({
         updateCamera(next.theta, next.phi, next.distance, next.target);
         return;
       }
+      const selectionGesture = selectionGestureRef.current;
+      if (selectionGesture?.pointerId === event.pointerId) {
+        const rectangle = host.getBoundingClientRect();
+        const point = { x: currentPoint.x - rectangle.left, y: currentPoint.y - rectangle.top };
+        const click = clickRef.current;
+        if (click && Math.hypot(event.clientX - click.start.x, event.clientY - click.start.y) > 5) click.moved = true;
+        if (selectionGesture.mode === "rectangle") {
+          selectionGesture.points = [selectionGesture.start, point];
+        } else {
+          const previous = selectionGesture.points.at(-1) ?? selectionGesture.start;
+          if (Math.hypot(point.x - previous.x, point.y - previous.y) >= 3) {
+            if (selectionGesture.points.length >= MAX_LASSO_POINTS) {
+              const points = selectionGesture.points;
+              selectionGesture.points = points.filter((_, index) =>
+                index === 0 || index % 2 === 0 || index === points.length - 1);
+            }
+            selectionGesture.points.push(point);
+          }
+        }
+        drawSelectionMarquee(selectionGesture, point);
+        return;
+      }
       if (longPressPointerRef.current === event.pointerId) return;
       // A remaining finger must not resume the part action or orbit after takeover.
       if (cameraOnlyRef.current) return;
@@ -2942,14 +3102,38 @@ export function BuilderCanvas({
       const current = propsRef.current;
       const click = clickRef.current;
       const longPressHandled = longPressPointerRef.current === event.pointerId;
+      const activeSelectionGesture = selectionGestureRef.current;
+      const isSelectionGesture = activeSelectionGesture?.pointerId === event.pointerId;
       clearLongPressTimer();
-      const stationaryTap = pointersRef.current.size === 1 && !cameraOnlyRef.current &&
+      if (isSelectionGesture && activeSelectionGesture) {
+        const rectangle = host.getBoundingClientRect();
+        const end = { x: point.x - rectangle.left, y: point.y - rectangle.top };
+        if (activeSelectionGesture.mode === "lasso") {
+          const previous = activeSelectionGesture.points.at(-1) ?? activeSelectionGesture.start;
+          if (Math.hypot(end.x - previous.x, end.y - previous.y) > 1) {
+            if (activeSelectionGesture.points.length >= MAX_LASSO_POINTS) {
+              const points = activeSelectionGesture.points;
+              activeSelectionGesture.points = points.filter((_, index) =>
+                index === 0 || index % 2 === 0 || index === points.length - 1);
+            }
+            activeSelectionGesture.points.push(end);
+          }
+        } else {
+          activeSelectionGesture.points = [activeSelectionGesture.start, end];
+        }
+        const moved = Math.hypot(end.x - activeSelectionGesture.start.x, end.y - activeSelectionGesture.start.y) > 5;
+        if (moved) current.onSelectParts?.(selectionIdsInRegion(activeSelectionGesture), activeSelectionGesture.operation);
+        else current.onSelect(null);
+        selectionGestureRef.current = null;
+        hideSelectionMarquee();
+      }
+      const stationaryTap = !isSelectionGesture && pointersRef.current.size === 1 && !cameraOnlyRef.current &&
         !longPressHandled && !!click && !click.moved &&
         performance.now() - click.startedAt < VIEW_TAP_MAX_DURATION_MS;
       const physicalTapHit = stationaryTap ? findBrick(point) : null;
       const tapHit = stationaryTap && (current.toolMode !== "view" || autoSelectOnTapRef.current)
         ? physicalTapHit : null;
-      let suppressTapAction = longPressHandled;
+      let suppressTapAction = longPressHandled || Boolean(isSelectionGesture);
       const emptyTapActionsEnabled = current.emptyDoubleTapZoomEnabled !== false;
       const emptyZoomMode = EMPTY_DOUBLE_TAP_ZOOM_MODES.has(current.toolMode);
       const buildEmptyTap = current.toolMode === "build" && emptyTapActionsEnabled;
@@ -3151,6 +3335,10 @@ export function BuilderCanvas({
       // Releasing capture after a completed pointerup emits this too. That is
       // not a cancellation and must not clear newly verified committed ports.
       if (!pointersRef.current.has(event.pointerId) && dragRef.current?.pointerId !== event.pointerId) return;
+      if (selectionGestureRef.current?.pointerId === event.pointerId) {
+        selectionGestureRef.current = null;
+        hideSelectionMarquee();
+      }
       clearLongPressTimer();
       if (longPressPointerRef.current === event.pointerId) longPressPointerRef.current = null;
       pointersRef.current.delete(event.pointerId);
@@ -3177,6 +3365,8 @@ export function BuilderCanvas({
     const onBlur = () => {
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
+      selectionGestureRef.current = null;
+      hideSelectionMarquee();
       rollback(); pointersRef.current.clear(); pointerLastRef.current.clear();
       gestureStartRef.current = null; gesturePairRef.current = null; cameraOnlyRef.current = false;
       cameraInteractionStartRef.current = null;
@@ -3201,10 +3391,36 @@ export function BuilderCanvas({
       clearLongPressTimer();
       longPressPointerRef.current = null;
       previousPartTapRef.current = null;
+      selectionGestureRef.current = null;
+      hideSelectionMarquee();
       rollback(); rollbackRef.current = null;
     };
   }, []);
 
+  const cycleSelectionGestureMode = () => {
+    const next: SelectionGestureMode = selectionGestureMode === "off"
+      ? "rectangle" : selectionGestureMode === "rectangle" ? "lasso" : "off";
+    selectionGestureModeRef.current = next;
+    setSelectionGestureMode(next);
+    if (next === "off") {
+      selectionGestureRef.current = null;
+      if (selectionMarqueePathRef.current) selectionMarqueePathRef.current.style.display = "none";
+    }
+    setToggleToast(t(next === "off" ? "selection.region.off"
+      : next === "rectangle" ? "selection.region.rectangle" : "selection.region.lasso"));
+  };
+  const cycleSelectionOperation = () => {
+    const next: SelectionOperation = selectionOperation === "replace"
+      ? "add" : selectionOperation === "add" ? "subtract" : "replace";
+    selectionOperationRef.current = next;
+    setSelectionOperation(next);
+    setToggleToast(t(next === "replace" ? "selection.operation.replace"
+      : next === "add" ? "selection.operation.add" : "selection.operation.subtract"));
+  };
+  const selectionRegionLabel = t(selectionGestureMode === "off" ? "selection.region.modeOff"
+    : selectionGestureMode === "rectangle" ? "selection.region.modeRectangle" : "selection.region.modeLasso");
+  const selectionOperationLabel = t(selectionOperation === "replace" ? "selection.operation.replace"
+    : selectionOperation === "add" ? "selection.operation.add" : "selection.operation.subtract");
   const compatibilityHint = rendererRef.current instanceof FallbackRenderer && bricks.length > 1200
     ? t("canvas.compatibilityLarge")
     : null;
@@ -3294,6 +3510,10 @@ export function BuilderCanvas({
     });
   }, [bricksById, instancesById, collisionState.uncertainIds]);
   return <div ref={hostRef} className="builder-canvas" data-testid="canvas-3d" style={{ position: "relative" }}>
+    <svg ref={selectionMarqueeSvgRef} className={`selection-marquee${darkMode ? " is-dark" : ""}`}
+      aria-hidden="true" data-testid="selection-marquee">
+      <path ref={selectionMarqueePathRef} style={{ display: "none" }} />
+    </svg>
     {showConstructionControls && toolMode === "view" && <div className={`camera-view-controls${darkMode ? " is-dark" : ""}`}
       style={{ top: cameraControlsOffset ?? (sceneStatus || renderWarning || compatibilityHint || edgeDetailHint || showStartupSoundPrompt ? 72 : undefined) }}
       data-testid="camera-view-controls">
@@ -3446,7 +3666,7 @@ export function BuilderCanvas({
       <strong>{t(floatingCount === 1 ? "canvas.floatingOne" : "canvas.floatingMany", { count: floatingCount })}</strong>
       <p>{t("canvas.floatingInfo")}</p>
     </div>}
-    {(showConstructionControls || submodelActions) && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+    {(showConstructionControls || submodelActions || toolMode === "select") && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
       {showConstructionControls && <>
       {toolMode !== "delete" && <><button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
         aria-pressed={showConnections} aria-label={t("canvas.showConnections")}
@@ -3483,20 +3703,51 @@ export function BuilderCanvas({
         }}>
         <CONTROL_SYMBOLS.buildSwitch size={20} aria-hidden="true" />
       </button>}
-      {toolMode === "select" && <button type="button" data-testid="button-move-connected-above"
-        className="canvas-control-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm"
-        aria-label={t("canvas.moveConnectedAbove")}
-        aria-pressed={moveConnectedAbove}
-        title={t(moveConnectedAbove ? "canvas.moveConnectedAboveOn" : "canvas.moveConnectedAboveOff")}
+      {toolMode === "select" && <>
+        <button type="button" data-testid="button-selection-region-mode"
+          className={`canvas-control-toggle selection-region-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+            selectionGestureMode !== "off"
+              ? darkMode ? "border-cyan-400 bg-stone-800 text-cyan-200" : "border-cyan-600 bg-white/95 text-cyan-800"
+              : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+          }`}
+          aria-label={t("selection.region.toggle", { mode: selectionRegionLabel })}
+          aria-pressed={selectionGestureMode !== "off"}
+          title={t("selection.region.toggle", { mode: selectionRegionLabel })}
+          onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+          onClick={cycleSelectionGestureMode}>
+          <SelectionRegionIcon mode={selectionGestureMode} />
+        </button>
+        {selectionGestureMode !== "off" && <button type="button" data-testid="button-selection-operation"
+          className={`canvas-control-toggle selection-operation-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+            darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+          }`}
+          aria-label={t("selection.operation.current", { mode: selectionOperationLabel })}
+          title={t("selection.operation.current", { mode: selectionOperationLabel })}
+          onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+          onClick={cycleSelectionOperation}>
+          <SelectionOperationIcon operation={selectionOperation} />
+        </button>}
+      </>}
+      </>}
+      {toolMode === "select" && <button type="button" data-testid="button-group-selection"
+        className={`canvas-control-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+          groupSelectionOpen
+            ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"
+            : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+        }`}
+        aria-label={t("group.open")} aria-expanded={groupSelectionOpen}
+        aria-controls="rotation-selection-panel-mobile"
+        title={t("group.title")}
         onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-        onClick={() => {
-          setMoveConnectedAbove(!moveConnectedAbove);
-          setToggleToast(t(moveConnectedAbove ? "canvas.moveConnectedAboveOff" : "canvas.moveConnectedAboveOn"));
-        }}>
-        <CONTROL_SYMBOLS.connectedParts size={20} aria-hidden="true" />
+        onClick={() => onToggleGroupSelection?.()}>
+        <CONTROL_SYMBOLS.group size={20} aria-hidden="true" />
       </button>}
-      {toolMode === "select" && <button type="button" data-testid="button-multiselect-on-tap"
-        className="canvas-control-toggle multi-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
+      {showConstructionControls && toolMode === "select" && <button type="button" data-testid="button-multiselect-on-tap"
+        className={`canvas-control-toggle multi-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+          multiSelectOnTap
+            ? darkMode ? "border-cyan-400 bg-stone-800 text-cyan-200" : "border-cyan-600 bg-white/95 text-cyan-800"
+            : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+        }`}
         aria-label={t(multiSelectOnTap ? "canvas.multiSelectOnTapOn" : "canvas.multiSelectOnTapOff")}
         aria-pressed={multiSelectOnTap}
         title={t(multiSelectOnTap ? "canvas.multiSelectOnTapOn" : "canvas.multiSelectOnTapOff")}
@@ -3507,8 +3758,7 @@ export function BuilderCanvas({
         }}>
         <CONTROL_SYMBOLS.directMultiSelect size={20} aria-hidden="true" />
       </button>}
-      {showConnections && connectionStatus && <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">{t(connectionStatus.id, connectionStatus.values)}</span>}
-      </>}
+      {showConstructionControls && showConnections && connectionStatus && <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">{t(connectionStatus.id, connectionStatus.values)}</span>}
       {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}
     {toolMode === "view" && <div className="absolute bottom-2 left-2 z-10 flex items-center gap-2">

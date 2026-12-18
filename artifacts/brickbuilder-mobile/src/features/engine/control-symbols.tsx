@@ -12,7 +12,6 @@ import {
   HardDrive,
   Hammer,
   Languages,
-  Layers,
   Boxes,
   Link2,
   LocateFixed,
@@ -67,6 +66,31 @@ export function HeightArrowDown() {
   return <span aria-hidden="true">↓</span>;
 }
 
+export type SelectionRegionMode = "off" | "rectangle" | "lasso";
+export type SelectionOperationMode = "replace" | "add" | "subtract";
+
+/** Shared by the spatial-selection control and its help entry. */
+export function SelectionRegionIcon({ mode = "off", size = 20 }: {
+  mode?: SelectionRegionMode;
+  size?: number;
+}) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" aria-hidden="true">
+    {mode === "lasso"
+      ? <path d="M7 5c-2 2-4 5-3 8s4 5 7 4 8-5 10-9-1-5-4-4-7 5-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      : <rect x="4" y="5" width="16" height="14" rx="1.5" stroke="currentColor" strokeWidth="1.8" strokeDasharray={mode === "off" ? "0" : "3 2"} />}
+    {mode === "off" && <path d="m5 4 14 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
+  </svg>;
+}
+
+/** Shared text glyphs for the selection-operation button and its help entry. */
+export function SelectionOperationIcon({ operation = "replace", size = 16 }: {
+  operation?: SelectionOperationMode;
+  size?: number;
+}) {
+  const symbol = operation === "replace" ? "=" : operation === "add" ? "+" : "−";
+  return <span aria-hidden="true" style={{ fontSize: size, lineHeight: 1 }}>{symbol}</span>;
+}
+
 /** Single source of truth for symbols shown by controls and described in help. */
 export const CONTROL_SYMBOLS = {
   viewMode: Eye,
@@ -98,9 +122,10 @@ export const CONTROL_SYMBOLS = {
   tilt: Rotate3d,
   removePart: Trash2,
   buildSwitch: MousePointer2,
-  connectedParts: Layers,
   directMultiSelect: MousePointerClick,
   tapSelect: MousePointer2,
+  selectionRegion: SelectionRegionIcon,
+  selectionOperation: SelectionOperationIcon,
   newProject: FilePlus2,
   importProject: FileUp,
   exportProject: FileDown,

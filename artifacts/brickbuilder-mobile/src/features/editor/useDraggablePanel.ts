@@ -41,7 +41,7 @@ export function useDraggablePanel<T extends HTMLElement>() {
     const toggleSelector = panel.classList.contains("tilt-panel") ? ".tilt-controls-toggle"
       : panel.classList.contains("submodel-panel") ? ".submodel-toggle"
         : panel.classList.contains("fine-position-panel") ? ".fine-position-toggle"
-          : panel.classList.contains("rotation-selection-panel") ? ".rotation-selection-toggle"
+          : panel.classList.contains("rotation-selection-panel") ? '[data-testid="button-group-selection"]'
             : panel.classList.contains("camera-view-panel") ? ".camera-view-toggle" : null;
     event.preventDefault();
     event.stopPropagation();

@@ -1766,30 +1766,27 @@ describe("frame-coalesced drag transactions", () => {
       expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent).toBe(`${name} ${initial ? "aktiv" : "inaktiv"}`);
     }
   });
-  it("defaults connected upper-part movement off and shows its state when toggled", () => {
+  it("keeps the multi-selection control in the canvas row for every selection-mode state", () => {
+    const onToggleGroupSelection = vi.fn();
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
-      toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+      toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(), onToggleGroupSelection };
     act(() => root.render(<BuilderCanvas {...props} />));
 
-    const toggle = element.querySelector<HTMLButtonElement>("[data-testid='button-move-connected-above']")!;
+    const toggle = element.querySelector<HTMLButtonElement>("[data-testid='button-group-selection']")!;
     expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute("aria-label")).toBe("Verbundene obere Teile mitbewegen");
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe("Mehrfachauswahl öffnen");
+    expect(toggle.parentElement?.getAttribute("data-testid")).toBe("construction-controls");
+    expect(element.querySelector("[data-testid='button-move-connected-above']")).toBeNull();
     expect(toggle.querySelector("svg")).not.toBeNull();
-    expect(toggle.title).toBe("Verbundene obere Teile bleiben stehen");
-
     act(() => toggle.click());
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent)
-      .toBe("Verbundene obere Teile bewegen sich mit");
-
-    act(() => toggle.click());
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(onToggleGroupSelection).toHaveBeenCalledOnce();
+    act(() => root.render(<BuilderCanvas {...props} showConstructionControls={false} />));
+    expect(element.querySelector("[data-testid='button-group-selection']")).not.toBeNull();
 
     act(() => root.render(<BuilderCanvas {...props} toolMode="build" />));
-    expect(element.querySelector("[data-testid='button-move-connected-above']")).toBeNull();
+    expect(element.querySelector("[data-testid='button-group-selection']")).toBeNull();
     act(() => root.render(<BuilderCanvas {...props} toolMode="view" />));
-    expect(element.querySelector("[data-testid='button-move-connected-above']")).toBeNull();
+    expect(element.querySelector("[data-testid='button-group-selection']")).toBeNull();
   });
   it("defaults direct multi-selection off and toggles selected parts from canvas taps when enabled", async () => {
     const { props, point, model } = await mount("select");
@@ -1797,9 +1794,12 @@ describe("frame-coalesced drag transactions", () => {
     expect(toggle).not.toBeNull();
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(toggle.querySelector("svg")).not.toBeNull();
+    expect(toggle.classList.contains("border-stone-200")).toBe(true);
+    expect(toggle.classList.contains("bg-white/95")).toBe(true);
 
     act(() => toggle.click());
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.classList.contains("border-cyan-600")).toBe(true);
     expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent)
       .toBe("Direkte Mehrfachauswahl aktiv: Teile antippen zum Hinzufügen oder Entfernen");
 
@@ -1820,10 +1820,10 @@ describe("frame-coalesced drag transactions", () => {
 
     expect(capturePointer).not.toHaveBeenCalled();
 
-    const connectedToggle = element.querySelector<HTMLButtonElement>("[data-testid='button-move-connected-above']")!;
-    pointerOn(connectedToggle, "pointerdown", 120, 150);
-    pointerOn(connectedToggle, "pointermove", 180, 150);
-    pointerOn(connectedToggle, "pointerup", 180, 150);
+    const multiSelectionToggle = element.querySelector<HTMLButtonElement>("[data-testid='button-group-selection']")!;
+    pointerOn(multiSelectionToggle, "pointerdown", 120, 150);
+    pointerOn(multiSelectionToggle, "pointermove", 180, 150);
+    pointerOn(multiSelectionToggle, "pointerup", 180, 150);
     expect(capturePointer).not.toHaveBeenCalled();
   });
   it("shows collisions on demand and recalculates after moving and deleting parts", async () => {
@@ -2339,11 +2339,13 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent).toBe("Kollisionsprüfung nicht abgeschlossen");
     expect(element.querySelector("progress[aria-label='Fortschritt der Kollisionsprüfung']")).toBeNull();
   });
-  it("can hide the construction status controls while another overlay is open", () => {
+  it("keeps the multi-selection trigger visible while hiding other construction controls", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
       toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(), showConstructionControls: false };
     act(() => root.render(<BuilderCanvas {...props} />));
-    expect(element.querySelector("[data-testid='construction-controls']")).toBeNull();
+    expect(element.querySelector("[data-testid='construction-controls']")).not.toBeNull();
+    expect(element.querySelector("[data-testid='button-group-selection']")).not.toBeNull();
+    expect(element.querySelector("[data-testid='button-multiselect-on-tap']")).toBeNull();
     expect(element.querySelector("[aria-label='Verbindungen anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Verbindungsvorschau anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Kollisionswarnung anzeigen']")).toBeNull();
@@ -3187,10 +3189,10 @@ describe("frame-coalesced drag transactions", () => {
   });
   async function mount(toolMode: ToolMode = "select") {
     const model = engineFixture(1, 2), onMove = vi.fn(), onSelect = vi.fn(), onToggleSelection = vi.fn(), onViewPartTap = vi.fn();
-     const onOpenRotationControls = vi.fn(), onLongPressSelected = vi.fn(), onPlace = vi.fn();
+     const onOpenRotationControls = vi.fn(), onLongPressSelected = vi.fn(), onPlace = vi.fn(), onSelectParts = vi.fn();
     const props = { projectId: "one", bricks: [], imported: model, selectedId: model.instances[0].id,
       selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode, onMove, onSelect,
-       onViewPartTap, onOpenRotationControls, onLongPressSelected, onToggleSelection, onPlace };
+        onViewPartTap, onOpenRotationControls, onLongPressSelected, onToggleSelection, onSelectParts, onPlace };
     act(() => { root.render(<BuilderCanvas {...props} />); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     host = element.querySelector("[data-testid='canvas-3d']")!;
@@ -3198,6 +3200,86 @@ describe("frame-coalesced drag transactions", () => {
     expect(observed.scene).toBeDefined();
     return { model, onMove, props, point: pickPoint() };
   }
+  it("selects projected parts with rectangular and lasso gestures", async () => {
+    const { model, props, point } = await mount("select");
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    expect(regionMode.getAttribute("aria-pressed")).toBe("true");
+    expect(element.querySelector("[data-testid='button-selection-operation']")).not.toBeNull();
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!.click());
+
+    pointer("pointerdown", 5, 5);
+    pointer("pointermove", 595, 595);
+    expect(element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")?.style.display).toBe("block");
+    pointer("pointerup", 595, 595);
+    expect(props.onSelectParts).toHaveBeenLastCalledWith(
+      expect.arrayContaining([model.instances[0].id]), "add",
+    );
+    expect(element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")?.style.display).toBe("none");
+
+    act(() => regionMode.click());
+    expect(regionMode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+    const first = { x: point.x - 60, y: point.y - 60 };
+    pointer("pointerdown", first.x, first.y);
+    pointer("pointermove", point.x + 60, point.y - 60);
+    pointer("pointermove", point.x + 60, point.y + 60);
+    pointer("pointermove", point.x - 60, point.y + 60);
+    pointer("pointerup", first.x, first.y);
+    expect(props.onSelectParts).toHaveBeenLastCalledWith(
+      expect.arrayContaining([model.instances[0].id]), "add",
+    );
+  });
+  it("transforms each large-model part bound once into camera space", async () => {
+    const model = engineFixture(1_200, 1), onSelectParts = vi.fn();
+    const props = {
+      projectId: "large-spatial-selection", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const applyMatrix4 = vi.spyOn(Vector3.prototype, "applyMatrix4");
+    const updateWorldMatrix = vi.spyOn(observed.camera!, "updateWorldMatrix");
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+    pointer("pointerdown", 0, 0);
+    pointer("pointermove", 600, 600);
+    pointer("pointerup", 600, 600);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts.mock.calls[0][0]).toContain(model.instances[0].id);
+    expect(applyMatrix4.mock.calls.filter(([matrix]) => matrix === observed.camera!.matrixWorldInverse))
+      .toHaveLength(model.instances.length * 8);
+    expect(updateWorldMatrix).toHaveBeenCalledOnce();
+  });
+  it("keeps a long lasso gesture bounded", async () => {
+    const { props } = await mount("select");
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    act(() => mode.click());
+    pointer("pointerdown", 20, 20);
+    act(() => {
+      for (let index = 0; index < 6_000; index++) {
+        const x = 20 + (index % 100) * 5;
+        const y = 20 + (Math.floor(index / 100) % 2) * 5;
+        const event = new MouseEvent("pointermove", {
+          clientX: x, clientY: y, bubbles: true, cancelable: true,
+        });
+        Object.defineProperty(event, "pointerId", { value: 1 });
+        host.dispatchEvent(event);
+      }
+    });
+    const path = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    const segmentCount = (path.getAttribute("d")!.match(/L /g) ?? []).length;
+    expect(segmentCount).toBeLessThanOrEqual(255);
+
+    pointer("pointerup", 30, 30);
+    expect(props.onSelectParts).toHaveBeenCalledOnce();
+  });
   function expectGestureGuideLine(title: string): void {
     expect(GESTURE_GUIDE_SECTIONS.flatMap(section => section.gestures).some(line => line.title === title)).toBe(true);
   }

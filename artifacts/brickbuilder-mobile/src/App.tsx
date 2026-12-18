@@ -62,9 +62,11 @@ import { useI18n } from '@/i18n/I18nProvider';
 import { isAndroidBuild } from '@/features/privacy/geometry-consent';
 import { isGeneratedProjectName } from '@/i18n/project-name';
 import { rotationAnchors } from '@/features/connections/rotation-anchors';
+import { connectedPartComponent } from '@/features/connections/connected-move';
 import { importedControlAngles, importedRotationOffset, importedTiltOffset } from '@/features/editor/imported-control-angles';
 import { rotateSelection, setSelectionTilt } from '@/features/editor/ldraw-editing';
 import type { RotationPreviewController } from '@/features/engine/BuilderCanvas';
+import { applySelectionOperation, invertedSelectionIds, matchingPartIds, type SelectionOperation } from '@/features/engine/selection-state';
 import { displayColorName } from '@/features/catalog/color-evidence';
 import type { InstructionPart } from '@/features/instructions/parts';
 import type { PreparedExport } from '@/platform/export-file';
@@ -384,7 +386,7 @@ function App() {
         setFinePositionOpen(false);
         dismissedMenu = true;
       }
-      if (groupSelectionOpen && !target.closest(".rotation-selection-toggle, .rotation-selection-panel")) {
+      if (groupSelectionOpen && !target.closest('[data-testid="button-group-selection"], .rotation-selection-panel')) {
         setGroupSelectionOpen(false);
         dismissedMenu = true;
       }
@@ -445,6 +447,38 @@ function App() {
       id !== editor.selectedId && availableRotationTargets.some(target => target.id === id))]
     : [], [editor.selectedId, additionalSelectionIds, availableRotationTargets]);
   const selectionIdSet = useMemo(() => new Set(rotationTargetIds), [rotationTargetIds]);
+  const applySelectionIds = (requestedIds: readonly string[], operation: SelectionOperation = "replace") => {
+    const visibleIds = new Set(availableRotationTargets
+      .filter(target => !hiddenPartIds.has(target.id))
+      .map(target => target.id));
+    const current = rotationTargetIds.filter(id => visibleIds.has(id));
+    const requested = requestedIds.filter(id => visibleIds.has(id));
+    const nextIds = applySelectionOperation(current, requested, operation);
+    const anchor = nextIds[0] ?? null;
+    setAdditionalSelectionIds(nextIds.slice(1));
+    if (anchor !== editor.selectedId) {
+      selectionMenuAnchorUpdateRef.current = true;
+      editor.select(anchor, Boolean(anchor));
+    } else if (!anchor && editor.selectedId) {
+      editor.select(null);
+    }
+  };
+  const invertSelection = () => {
+    const unselected = invertedSelectionIds(availableRotationTargets
+      .filter(target => !hiddenPartIds.has(target.id))
+      .map(target => target.id), selectionIdSet);
+    applySelectionIds(unselected);
+  };
+  const selectConnectedAssembly = () => {
+    applySelectionIds([...connectedPartComponent(editor.imported, editor.document.bricks, rotationTargetIds)]);
+  };
+  const selectMatchingParts = (includeColor: boolean) => {
+    const selected = availableRotationTargets.find(target => target.id === editor.selectedId);
+    const matches = matchingPartIds(availableRotationTargets, selected, includeColor)
+      .filter(id => !hiddenPartIds.has(id));
+    applySelectionIds(matches);
+  };
+  const clearSelection = () => applySelectionIds([]);
   const selectSubmodelParts = (partIds: readonly string[], selected: boolean) => {
     if (!submodelAccess) return;
     const requested = new Set(partIds);
@@ -489,6 +523,10 @@ function App() {
     const nextIds = checked
       ? [...new Set([...rotationTargetIds, id])]
       : rotationTargetIds.filter(selectedId => selectedId !== id);
+    if (checked && !editor.selectedId) {
+      applySelectionIds(nextIds);
+      return;
+    }
     if (id === editor.selectedId && !checked) {
       if (!nextIds.length) return;
       selectionMenuAnchorUpdateRef.current = true;
@@ -528,14 +566,8 @@ function App() {
   };
   const rotationSelection = (mobile = false) => (
     <div key={`rotation-selection-${editor.selectedId ?? "none"}-${editor.toolMode}`}
-      className={`rotation-selection${mobile ? " rotation-selection-mobile" : ""}`}
+      className={`rotation-selection selection-panel-host${mobile ? " rotation-selection-mobile" : ""}`}
       data-open={groupSelectionOpen} data-testid={mobile ? "group-selection-menu" : undefined}>
-      <button type="button" className={`rotation-selection-toggle${groupSelectionOpen ? " is-open" : ""}`} aria-expanded={groupSelectionOpen}
-        aria-controls={`rotation-selection-panel-${mobile ? "mobile" : "desktop"}`}
-        aria-label={t("group.open")} title={t("group.title")} data-testid="button-group-selection"
-        onClick={() => setGroupSelectionOpen(value => !value)}>
-        <CONTROL_SYMBOLS.group size={17} aria-hidden="true" />
-      </button>
       <DraggablePanel className="rotation-selection-panel"
         panelId={`rotation-selection-panel-${mobile ? "mobile" : "desktop"}`}
         title={t("group.title")} headingClassName="rotation-selection-heading"
@@ -548,6 +580,19 @@ function App() {
             onChange={event => setRotationTargetQuery(event.target.value)} placeholder={t("editor.idOrName")} />
         </label>
         <p>{t("group.selectedSummary", { count: rotationTargetIds.length })}</p>
+        <div className="rotation-selection-quick-actions" role="group" aria-label={t("selection.actions")}
+          data-testid="selection-quick-actions">
+          <button type="button" onClick={invertSelection} disabled={!availableRotationTargets.some(target => !hiddenPartIds.has(target.id))}
+            data-testid="button-selection-invert">{t("selection.invert")}</button>
+          <button type="button" onClick={selectConnectedAssembly} disabled={!rotationTargetIds.length}
+            data-testid="button-selection-connected">{t("selection.connected")}</button>
+          <button type="button" onClick={() => selectMatchingParts(false)} disabled={!editor.selectedId}
+            data-testid="button-selection-same-part">{t("selection.samePart")}</button>
+          <button type="button" onClick={() => selectMatchingParts(true)} disabled={!editor.selectedId}
+            data-testid="button-selection-same-part-color">{t("selection.samePartColor")}</button>
+          <button type="button" onClick={clearSelection} disabled={!rotationTargetIds.length}
+            data-testid="button-selection-clear">{t("selection.clear")}</button>
+        </div>
         <div className="rotation-selection-list">
           {availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
             matchesPartSearchText(rotationTargetQuery, target.searchText)).map(target => (
@@ -963,6 +1008,11 @@ function App() {
   const selectedBrick = BRICKS.find((brick) => brick.type === editor.selectedType) ?? BRICKS[0];
   const selectedColor = COLORS.find(color => color.ldrawCode === editor.selectedColorCode) ??
     COLORS.find((color) => color.value.toLowerCase() === editor.selectedColor.toLowerCase()) ?? { name: t("color.custom"), value: editor.selectedColor, ldrawCode: "" };
+  const selectedDisplayColorName = displayColorName(editor.selectedInstance
+    ? editor.selectedInstance.color?.name ?? resolveColor(editor.selectedInstance.colorCode)?.name ?? `LDraw ${editor.selectedInstance.colorCode}`
+    : selectedLegacy
+      ? COLORS.find(color => color.value.toLowerCase() === selectedLegacy.color.toLowerCase())?.name ?? selectedColor.name
+      : selectedColor.name);
 
   if (!editor.isReady) {
     return (
@@ -1275,6 +1325,8 @@ function App() {
                 imported={editor.imported}
                 selectedId={editor.selectedId}
                 selectedIds={rotationTargetIds}
+                groupSelectionOpen={groupSelectionOpen}
+                onToggleGroupSelection={() => setGroupSelectionOpen(value => !value)}
                 selectedRotationAnchor={rotationPivot}
                 rotationPreviewControllerRef={rotationPreviewControllerRef}
                 onStartSelectionRotation={() => {
@@ -1347,6 +1399,7 @@ function App() {
                   }
                 }}
                 onToggleSelection={toggleCanvasSelection}
+                onSelectParts={applySelectionIds}
                 onLongPressSelected={(ids, point) => setSelectionContextMenu({
                   ids: [...ids], x: point.x, y: point.y,
                 })}
@@ -1389,7 +1442,8 @@ function App() {
           {editor.selectedId && editor.toolMode !== 'view' && (
             <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
               <button type="button" className="mobile-selection-label" onClick={event => openColorDrawer(event.currentTarget)}
-                aria-label={t("editor.partColor")} data-testid="mobile-selected-part-color"
+                aria-label={`${t("editor.partColor")}: ${selectedPartNumber ?? t("editor.stone")} · ${selectedDisplayColorName}`}
+                data-testid="mobile-selected-part-color"
                 data-tour-target={tourStep === 6 && mobileTourLayout ? "true" : undefined}>
                 {selectedPartPreviewModel && editor.selectedInstance
                   ? <span className="mobile-selection-thumbnail" data-testid="mobile-selected-part-preview">
@@ -1408,13 +1462,14 @@ function App() {
                           (_, index) => <i key={index} />)}
                       </span>
                     : <Box size={14} aria-hidden="true" />}
-                <span className="mobile-selection-number">{selectedPartNumber ?? t("editor.stone")}</span>
+                <span className="mobile-selection-number" data-testid="mobile-selection-number">
+                  {selectedPartNumber ?? t("editor.stone")} · {selectedDisplayColorName}
+                </span>
               </button>
               <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /></button>
               <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
               <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
                 onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile />
-              {rotationSelection(true)}
               <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
                 tiltZ={tiltZControlValue}
                 rotationY={rotationControlValue}
@@ -1427,6 +1482,7 @@ function App() {
               <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
             </div>
           )}
+          {!instructionsOpen && rotationSelection(true)}
         </div>
 
         <aside className="tool-rail" aria-label={t("editor.workspace")}>
@@ -1507,7 +1563,8 @@ function App() {
                     : <span className="selection-mark selection-part-placeholder" aria-hidden="true">
                         <i /><i /><i /><i />
                       </span>}
-                  <span><strong>{editor.selectedInstance ? editor.selectedInstance.part.ldrawId : `${selectedBrick.dimensions} ${t("editor.stone")}`}</strong><small>{t("editor.editable")}</small></span>
+                  <span><strong>{editor.selectedInstance ? editor.selectedInstance.part.ldrawId : `${selectedBrick.dimensions} ${t("editor.stone")}`}</strong>
+                    <small>{selectedDisplayColorName}</small></span>
                 </div>
                 <div className="selection-control-row">
                   <div className="selection-actions">
@@ -1517,7 +1574,6 @@ function App() {
                       <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
                     </button>
                   </div>
-                  {rotationSelection()}
                   <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
                     tiltZ={tiltZControlValue}
                     rotationY={rotationControlValue}

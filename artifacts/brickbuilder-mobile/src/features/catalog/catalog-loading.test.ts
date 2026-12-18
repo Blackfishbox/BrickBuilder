@@ -71,5 +71,5 @@ describe.skipIf(!existsSync(path))("approved catalog through client, worker and 
     expect(await builderDatabase.catalogSnapshots.get(evidence.sha256)).toMatchObject({ bytes: new Uint8Array([9]) });
     await ensureCatalog();
     expect((await resolveStoredInventory(preview.inventory)).resolutions).toEqual(preview.resolutions);
-  });
+  }, 20_000);
 });

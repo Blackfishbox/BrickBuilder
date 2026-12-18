@@ -14,7 +14,8 @@ export interface RotationAnchor {
 /**
  * Shadow Library connector frames describe explicit connection locations,
  * not a universal pivot. Expose only distinct positions backed by that source,
- * in the same geometry-local frame used by snapping and occurrence rotation.
+ * even when render geometry is unavailable, in the same geometry-local frame
+ * used by snapping and occurrence rotation.
  */
 export function rotationAnchors(reference: string, model?: ImportedModel): RotationAnchor[] {
   const shadow = shadowRecords();

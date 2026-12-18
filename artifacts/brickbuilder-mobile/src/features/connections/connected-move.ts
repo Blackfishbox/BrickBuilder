@@ -1,9 +1,8 @@
 import { Vector3 } from "three";
 import type { Brick } from "../editor/model";
 import { brickConstructionBounds } from "../engine/construction-floor";
-import { stackingBounds } from "../engine/stacking";
 import type { ImportedModel } from "../formats/types";
-import { activeConnections } from "./engine";
+import { activeConnections, activeNativeBrickConnections } from "./engine";
 
 const CONTACT_EPSILON = 0.025;
 const NATIVE_CELL_SIZE = 1;
@@ -61,51 +60,60 @@ function nativePartsAbove(
   });
 }
 
-/**
- * Returns the roots plus every physically connected part above them.
- * Imported models use verified connector contacts; the simple built-in brick
- * types use touching, overlapping top/bottom surfaces.
- */
-export function connectedPartsAbove(
+/** Returns the full connected assembly, regardless of which part is selected. */
+export function connectedPartComponent(
   imported: ImportedModel | undefined,
   bricks: readonly Brick[],
   roots: Iterable<string>,
 ): Set<string> {
-  const result = new Set(roots);
-  const queue = [...result];
-  const importedInstances = new Map((imported?.instances ?? []).map(instance => [instance.id, instance]));
-  const importedBounds = imported ? stackingBounds(imported) : new Map();
-  const bricksById = new Map(bricks.map(brick => [brick.id, brick]));
-  const nativeIndex = new Map<string, Set<string>>();
-  for (const brick of bricks) addNativePartToIndex(nativeIndex, brick);
+  const brickIds = new Set(bricks.map(brick => brick.id));
+  const instanceIds = new Set((imported?.instances ?? []).map(instance => instance.id));
+  const validIds = new Set([...brickIds, ...instanceIds]);
+  const result = new Set([...roots].filter(id => validIds.has(id)));
+  if (!result.size) return result;
 
-  for (let cursor = 0; cursor < queue.length; cursor++) {
-    const id = queue[cursor];
-    const sourceBounds = importedBounds.get(id);
-    if (sourceBounds && imported) {
-      const sourceCenterY = sourceBounds.getCenter(new Vector3()).y / 20;
-      for (const contact of activeConnections(imported, id)) {
-        const targetBounds = importedBounds.get(contact.targetId);
-        if (!targetBounds || targetBounds.getCenter(new Vector3()).y <= sourceBounds.getCenter(new Vector3()).y + CONTACT_EPSILON) continue;
-        // Contact positions use UI units (studs, positive upward). A contact
-        // above the source center identifies an upward attachment rather than
-        // the lower support that should remain in place.
-        if (contact.position[1] <= sourceCenterY + CONTACT_EPSILON) continue;
-        if (!result.has(contact.targetId)) {
-          result.add(contact.targetId);
-          queue.push(contact.targetId);
-        }
+  const nativeIndex = new Map<string, Set<string>>();
+  const bricksById = new Map(bricks.map(brick => [brick.id, brick]));
+  for (const brick of bricks) addNativePartToIndex(nativeIndex, brick);
+  const nativeNeighbors = new Map<string, Set<string>>();
+  for (const brick of bricks) {
+    for (const aboveId of nativePartsAbove(brick, bricksById, nativeIndex)) {
+      const from = nativeNeighbors.get(brick.id) ?? new Set<string>();
+      from.add(aboveId);
+      nativeNeighbors.set(brick.id, from);
+      const to = nativeNeighbors.get(aboveId) ?? new Set<string>();
+      to.add(brick.id);
+      nativeNeighbors.set(aboveId, to);
+    }
+  }
+  const crossNeighbors = new Map<string, Set<string>>();
+  if (imported) {
+    for (const instance of imported.instances) {
+      for (const brickId of activeNativeBrickConnections(imported, instance.id, bricks)) {
+        const from = crossNeighbors.get(instance.id) ?? new Set<string>();
+        from.add(brickId);
+        crossNeighbors.set(instance.id, from);
+        const to = crossNeighbors.get(brickId) ?? new Set<string>();
+        to.add(instance.id);
+        crossNeighbors.set(brickId, to);
       }
     }
+  }
 
-    const brick = bricksById.get(id);
-    if (brick) {
-      for (const aboveId of nativePartsAbove(brick, bricksById, nativeIndex)) {
-        if (!result.has(aboveId)) {
-          result.add(aboveId);
-          queue.push(aboveId);
-        }
-      }
+  const queue = [...result];
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const id = queue[cursor];
+    const neighbors = new Set([
+      ...(nativeNeighbors.get(id) ?? []),
+      ...(crossNeighbors.get(id) ?? []),
+    ]);
+    if (imported && instanceIds.has(id)) {
+      for (const contact of activeConnections(imported, id)) neighbors.add(contact.targetId);
+    }
+    for (const neighbor of neighbors) {
+      if (!validIds.has(neighbor) || result.has(neighbor)) continue;
+      result.add(neighbor);
+      queue.push(neighbor);
     }
   }
   return result;

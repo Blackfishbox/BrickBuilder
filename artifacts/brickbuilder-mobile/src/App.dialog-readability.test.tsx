@@ -66,11 +66,24 @@ vi.mock("@/features/catalog/client", () => ({
   previewInventory: vi.fn(),
 }));
 vi.mock("@/features/engine/BuilderCanvas", () => ({
-  default: (props: { showConstructionControls?: boolean; [key: string]: any }) => {
+  default: (props: {
+    showConstructionControls?: boolean;
+    groupSelectionOpen?: boolean;
+    onToggleGroupSelection?: () => void;
+    [key: string]: any;
+  }) => {
     canvasProps.current = props;
     return <div data-testid="mock-canvas" data-construction-controls={String(props.showConstructionControls)}
       onPointerDown={() => props.onSelect?.(null)}>
-      <div data-testid="construction-controls">{props.submodelActions}</div>
+      <div data-testid="construction-controls">
+        {props.toolMode === "select" && <button type="button"
+          data-testid="button-group-selection" className={props.groupSelectionOpen ? "is-open" : ""}
+          aria-label="Open multi-selection" title="Multi-selection" aria-expanded={Boolean(props.groupSelectionOpen)}
+          onClick={props.onToggleGroupSelection}>
+          <CONTROL_SYMBOLS.group size={20} aria-hidden="true" />
+        </button>}
+        {props.submodelActions}
+      </div>
     </div>;
   },
 }));
@@ -363,7 +376,7 @@ it("shares the fine-adjustment palette across floating menus", () => {
   expect(floatingMenuCss).toMatch(/--floating-panel-bg:\s*#faf8f0/);
   expect(floatingMenuCss).toMatch(/--floating-action-bg:\s*#e8ecdf/);
   expect(floatingMenuCss).toContain(
-    ":is(.rotation-selection-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle)",
+    ":is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle)",
   );
   expect(floatingMenuCss).toContain(
     ":is(.fine-position-panel, .rotation-selection-panel, .tilt-panel, .camera-view-panel)",
@@ -837,6 +850,31 @@ it("switches to selection mode and selects a tapped part from the view canvas", 
   expect(editor.select).toHaveBeenCalledWith("imported-part-17");
 });
 
+it("exposes localized quick selection actions and applies marquee operations", async () => {
+  const container = await mount("dark", true, "en");
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  const panel = documentRef.body.querySelector<HTMLElement>(".rotation-selection-panel")!;
+  expect(panel.querySelector('[data-testid="button-selection-invert"]')?.textContent).toBe("Invert");
+  expect(panel.querySelector('[data-testid="button-selection-connected"]')?.textContent).toBe("Connected");
+  expect(panel.querySelector('[data-testid="button-selection-same-part-color"]')?.textContent).toBe("Same part + color");
+
+  await act(async () => panel.querySelector<HTMLButtonElement>('[data-testid="button-selection-invert"]')!.click());
+  expect(editor.select).toHaveBeenCalledWith("second-brick", true);
+
+  await act(async () => {
+    (canvasProps.current.onSelectParts as (ids: readonly string[], operation: "replace" | "add" | "subtract") => void)(
+      ["second-brick"], "add",
+    );
+  });
+  expect(panel.textContent).toContain("2 parts selected");
+  await act(async () => {
+    (canvasProps.current.onSelectParts as (ids: readonly string[], operation: "replace" | "add" | "subtract") => void)(
+      ["second-brick"], "subtract",
+    );
+  });
+  expect(panel.textContent).toContain("1 parts selected");
+});
+
 it("opens the English gesture guide from the header after theme and language", async () => {
   const container = await mount("light", false, "en");
   const headerControls = [...container.querySelector<HTMLElement>(".topbar-end")!.children];
@@ -859,7 +897,7 @@ it("opens the English gesture guide from the header after theme and language", a
   expect(dialog.textContent).toContain("Duplicate to copy all selected parts");
   expect(dialog.textContent).toContain("Double-tap empty space");
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
-  expect(dialog.textContent).toContain("Move connected upper parts");
+  expect(dialog.textContent).not.toContain("Move connected upper parts");
   expect(dialog.textContent).toContain("Import file");
   expect(dialog.textContent).toContain("Android: the export can continue in the background or with the screen off for up to two hours.");
   expect(dialog.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThan(20);
@@ -1561,7 +1599,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   expect(headerSection.buttons.map(item => item.title)).toContain("help.button.sound");
   expect(projectSection.buttons.map(item => item.title)).not.toContain("language");
   const readHelpEntry = (title: string) => {
-    const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li, .gesture-guide-modes article")];
+    const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-sections li, .gesture-guide-modes article")];
     const entry = entries.find(candidate => candidate.querySelector("strong")?.textContent?.trim() === title);
     expect(entry, `Expected a help entry named "${title}"`).toBeDefined();
     return entry!;
@@ -1635,7 +1673,6 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
 
   const selectedControls = [
     ["fine.title", "button-fine-adjustment", "title", language === "en" ? "Open fine positioning" : "Öffnet die Feinjustierung"],
-    ["group.title", "button-group-selection", "title", language === "en" ? "Open multi-selection" : "Öffnet die Mehrfachauswahl"],
     ["tilt.title", "button-tilt-controls", "title", language === "en" ? "Open rotation and tilt controls" : "Öffnet die Dreh- und Neigungssteuerung"],
     ["editor.remove", "button-delete-selected", "text", language === "en" ? "Delete the selected part or parts" : "Löscht das ausgewählte Teil"],
   ] as const;
@@ -1645,6 +1682,44 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     const entry = readButtonHelpEntry(titleKey);
     expect(entry.querySelector("strong")?.textContent?.trim()).toBe(label);
     expect(entry.querySelector("p")?.textContent?.toLocaleLowerCase()).toContain(actionPhrase.toLocaleLowerCase());
+  }
+
+  const spatialSelectionHelp = readHelpEntry(language === "en" ? "Drag empty space" : "Freie Fläche ziehen");
+  const spatialSelectionDescription = spatialSelectionHelp.querySelector("p")?.textContent?.toLocaleLowerCase() ?? "";
+  for (const phrase of language === "en"
+    ? ["rectangle", "lasso", "replace", "add", "remove"]
+    : ["rechteck", "lasso", "ersetzen", "hinzufügen", "entfernen"]) {
+    expect(spatialSelectionDescription).toContain(phrase);
+  }
+  const helpItems = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly);
+  const groupSelectionIndex = helpItems.findIndex(item => item.description === "help.button.group.description");
+  expect(groupSelectionIndex).toBeGreaterThanOrEqual(0);
+  const groupSelectionHelp = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")][groupSelectionIndex];
+  const groupSelectionDescription = groupSelectionHelp.querySelector("p")?.textContent?.toLocaleLowerCase() ?? "";
+  for (const phrase of language === "en"
+    ? ["invert", "connected assembly", "part number and color"]
+    : ["kehren die auswahl um", "verbundenen bauabschnitt", "teilenummern samt farbe"]) {
+    expect(groupSelectionDescription).toContain(phrase);
+  }
+  const selectionSection = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.selectedPart")!;
+  const selectionHelp = [
+    "help.selection.region",
+    "help.selection.operation",
+  ];
+  for (const [index, titleKey] of selectionHelp.entries()) {
+    const item = selectionSection.buttons.find(button => button.title === titleKey);
+    expect(item?.icon).toBe(index === 0 ? CONTROL_SYMBOLS.selectionRegion : CONTROL_SYMBOLS.selectionOperation);
+    const entry = readButtonHelpEntry(titleKey);
+    expect(entry.querySelector(".gesture-guide-button-visual")?.children).toHaveLength(1);
+    expect(entry.querySelector("p")?.textContent?.trim()).not.toBe("");
+  }
+  const regionGestureHelp = readHelpEntry(language === "en" ? "Drag empty space" : "Freie Fläche ziehen")
+    .querySelector("p")?.textContent ?? "";
+  if (language === "de") {
+    expect(regionGestureHelp).toContain("Strg");
+    expect(regionGestureHelp).not.toContain("Ctrl");
+  } else {
+    expect(regionGestureHelp).toContain("Ctrl");
   }
 
   const heightButtons = [...container.querySelectorAll<HTMLButtonElement>(
@@ -1738,7 +1813,7 @@ it("shows every mode's gesture help in German", async () => {
   expect(dialog.textContent).toContain("Löschmodus");
   expect(dialog.textContent).toContain("Doppeltipp auf freie Fläche");
   expect(dialog.textContent).toContain("Doppeltipp auf einen Dreh- oder Neigungsregler");
-  expect(dialog.textContent).toContain("Verbundene obere Teile mitbewegen");
+  expect(dialog.textContent).not.toContain("Verbundene obere Teile mitbewegen");
   expect(dialog.textContent).toContain("Datei importieren");
   expect(dialog.textContent).toContain("Android: Der Export kann bis zu zwei Stunden im Hintergrund oder bei ausgeschaltetem Bildschirm weiterlaufen.");
   expect(dialog.querySelectorAll(".gesture-guide-button-visual").length).toBeGreaterThan(20);
@@ -1820,6 +1895,9 @@ it("uses the landscape workspace on wide PWA screens without changing Android la
   expect(workspace.classList.contains("pwa-editor")).toBe(true);
   expect(workspace.classList.contains("pwa-mobile-layout")).toBe(false);
   expect(documentRef.documentElement.classList.contains("dark")).toBe(true);
+  const selectedPartDetail = pwa.querySelector<HTMLElement>('[data-testid="status-selected-brick"]');
+  expect(selectedPartDetail?.querySelector("small")?.textContent).toBeTruthy();
+  expect(selectedPartDetail?.querySelector("small")?.textContent).not.toBe("Kann bearbeitet werden");
   const landscape = editorCss.slice(editorCss.indexOf("@media (orientation: landscape) and (min-width: 761px)"));
   expect(landscape).toContain(".editor-shell.pwa-editor .selection-control-row");
   expect(landscape).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
@@ -1831,7 +1909,9 @@ it("uses the landscape workspace on wide PWA screens without changing Android la
   expect(brandCss).toContain(".dark .topbar, .dark .mobile-dock, .dark .tool-rail { background: hsl(var(--card) / .94); }");
   const selectionRow = pwa.querySelector<HTMLElement>(".selection-control-row");
   expect(selectionRow).not.toBeNull();
-  for (const testId of ["button-group-selection", "button-fine-adjustment", "button-tilt-controls"]) {
+  expect(selectionRow?.querySelector('[data-testid="button-group-selection"]')).toBeNull();
+  expect(pwa.querySelector('[data-testid="construction-controls"] [data-testid="button-group-selection"]')).not.toBeNull();
+  for (const testId of ["button-fine-adjustment", "button-tilt-controls"]) {
     expect(selectionRow?.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
   }
   await act(async () => pwa.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
@@ -1876,7 +1956,9 @@ it("uses the phone portrait workspace on wide PWA screens without changing Andro
   expect(portrait).not.toMatch(/background:\s*#|background:\s*rgba\(/);
   const selectionActions = pwa.querySelector<HTMLElement>(".mobile-selection-actions");
   expect(selectionActions).not.toBeNull();
-  for (const testId of ["button-group-selection", "button-fine-adjustment", "button-tilt-controls"]) {
+  expect(selectionActions?.querySelector('[data-testid="button-group-selection"]')).toBeNull();
+  expect(pwa.querySelector('[data-testid="construction-controls"] [data-testid="button-group-selection"]')).not.toBeNull();
+  for (const testId of ["button-fine-adjustment", "button-tilt-controls"]) {
     expect(selectionActions?.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
   }
   expect(pwa.querySelector('[data-testid="mobile-button-colors"]')).not.toBeNull();
@@ -2274,9 +2356,9 @@ it("hides the canvas status controls for every open mobile selection menu", asyn
     '.mobile-selection-actions [data-testid="tilt-controls-menu"]',
   ]) {
     const menu = container.querySelector<HTMLElement>(selector)!;
-    const toggle = menu.querySelector<HTMLElement>(
-      ".rotation-selection-toggle, .fine-position-toggle, .tilt-controls-toggle",
-    )!;
+    const toggle = selector === '[data-testid="group-selection-menu"]'
+      ? container.querySelector<HTMLElement>('[data-testid="button-group-selection"]')!
+      : menu.querySelector<HTMLElement>(".fine-position-toggle, .tilt-controls-toggle")!;
     await act(async () => toggle!.click());
     expect(menu.dataset.open).toBe("true");
     expect(canvas.dataset.constructionControls).toBe("false");
@@ -2329,7 +2411,9 @@ it("marks open mobile control menus and closes each one on an outside tap", asyn
 
   for (const item of menus) {
     const menu = container.querySelector<HTMLElement>(item.selector)!;
-    const toggle = menu.querySelector<HTMLButtonElement>(`[data-testid="${item.toggle}"]`)!;
+    const toggle = item.toggle === "button-group-selection"
+      ? container.querySelector<HTMLButtonElement>(`[data-testid="${item.toggle}"]`)!
+      : menu.querySelector<HTMLButtonElement>(`[data-testid="${item.toggle}"]`)!;
     await act(async () => toggle.click());
     expect(menu.dataset.open).toBe("true");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -2345,18 +2429,18 @@ it("marks open mobile control menus and closes each one on an outside tap", asyn
 it("keeps multi-selection checkboxes in sync with viewport selection and applies color to all checked parts", async () => {
   const container = await mount("light", true);
   const menu = container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')!;
-  await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
 
-  const primary = container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!;
-  const secondary = container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-second-brick"] input')!;
+  const primary = documentRef.body.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!;
+  const secondary = documentRef.body.querySelector<HTMLInputElement>('[data-testid="group-selection-item-second-brick"] input')!;
   expect(primary.checked).toBe(true);
   expect(secondary.checked).toBe(false);
-  expect(container.textContent).toContain("Mehrfachauswahl");
+  expect(documentRef.body.textContent).toContain("Mehrfachauswahl");
 
   await act(async () => secondary.click());
   expect(secondary.checked).toBe(true);
   expect(canvasProps.current.selectedIds).toEqual(["selected-brick", "second-brick"]);
-  expect(container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!.checked).toBe(true);
+  expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!.checked).toBe(true);
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-colors"]')!.click());
   const colorButton = documentRef.body.querySelector<HTMLButtonElement>('[data-testid="drawer-colors"] [data-testid="mobile-color-option"]')!;
@@ -2381,14 +2465,14 @@ it("finds multi-selection targets when dimension spacing is omitted", async () =
   editor.imported = imported;
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
-  const search = container.querySelector<HTMLInputElement>(".rotation-selection-search input")!;
+  const search = documentRef.body.querySelector<HTMLInputElement>(".rotation-selection-search input")!;
   const importedItem = `[data-testid="group-selection-item-${imported.instances[0].id}"]`;
   for (const query of ["2x2", "2 x 2"]) {
     await act(async () => {
       search.value = query;
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(container.querySelector(importedItem)).not.toBeNull();
+    expect(documentRef.body.querySelector(importedItem)).not.toBeNull();
   }
 });
 
@@ -2400,9 +2484,38 @@ it("syncs direct viewport multi-selection into the opened multi-selection menu",
   expect(canvasProps.current.selectedIds).toEqual(["selected-brick", "second-brick"]);
 
   const menu = container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')!;
-  await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
-  expect(container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!.checked).toBe(true);
-  expect(container.querySelector<HTMLInputElement>('[data-testid="group-selection-item-second-brick"] input')!.checked).toBe(true);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!.checked).toBe(true);
+  expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="group-selection-item-second-brick"] input')!.checked).toBe(true);
+});
+
+it("lets users start multi-selection from the menu before selecting a part", async () => {
+  const container = await mount("light", true);
+  editor.selectedId = null;
+  editor.toolMode = "select";
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!;
+  expect(toggle).not.toBeNull();
+  expect(editor.selectedId).toBeNull();
+  await act(async () => toggle.click());
+  const checkbox = documentRef.body.querySelector<HTMLInputElement>('[data-testid="group-selection-item-selected-brick"] input')!;
+  expect(checkbox).not.toBeNull();
+  expect(checkbox.checked).toBe(false);
+
+  editor.select.mockClear();
+  await act(async () => checkbox.click());
+  expect(editor.select).toHaveBeenCalledWith("selected-brick", true);
+});
+
+it("shows the selected part number and its color in the mobile action row", async () => {
+  const container = await mount("light", true);
+  const label = container.querySelector<HTMLElement>('[data-testid="mobile-selection-number"]');
+  const selectionButton = container.querySelector<HTMLButtonElement>('[data-testid="mobile-selected-part-color"]')!;
+
+  expect(label?.textContent).toContain("3003");
+  expect(label?.textContent).toMatch(/·\s*\S+/);
+  expect(selectionButton.getAttribute("aria-label")).toContain(label?.textContent ?? "");
 });
 
 it("passes the direct multi-selection to delete, height and rotation controls", async () => {
@@ -2427,7 +2540,7 @@ it("passes the direct multi-selection to delete, height and rotation controls", 
 it("preserves part selection on the tap that closes a menu and allows selection on the next tap", async () => {
   const container = await mount("light", true);
   const menu = container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')!;
-  const toggle = menu.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!;
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!;
   const canvas = container.querySelector<HTMLElement>('[data-testid="mock-canvas"]')!;
   await act(async () => toggle.click());
   editor.select.mockClear();
@@ -2451,7 +2564,9 @@ it("keeps all three mobile panels open on a grip tap and moves them only after d
   ];
   for (const item of menus) {
     const menu = container.querySelector<HTMLElement>(item.selector)!;
-    const toggle = menu.querySelector<HTMLButtonElement>(`[data-testid="${item.toggle}"]`)!;
+    const toggle = item.toggle === "button-group-selection"
+      ? container.querySelector<HTMLButtonElement>(`[data-testid="${item.toggle}"]`)!
+      : menu.querySelector<HTMLButtonElement>(`[data-testid="${item.toggle}"]`)!;
     await act(async () => toggle.click());
     const panel = documentRef.body.querySelector<HTMLElement>(`${item.panel}.draggable-panel-portal`)!;
     const grip = panel.querySelector<HTMLElement>(`[data-testid="${item.grip}"]`)!;
@@ -2483,7 +2598,7 @@ it("keeps all three mobile panels open on a grip tap and moves them only after d
 it("keeps the multi-selection list scrollable and selectable after dragging its mobile panel", async () => {
   const container = await mount("light", true);
   const menu = container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')!;
-  await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
   const panel = documentRef.body.querySelector<HTMLElement>(".rotation-selection-panel.draggable-panel-portal")!;
   const grip = panel.querySelector<HTMLElement>('[data-testid="button-move-group-panel-mobile"]')!;
   const list = panel.querySelector<HTMLElement>(".rotation-selection-list")!;

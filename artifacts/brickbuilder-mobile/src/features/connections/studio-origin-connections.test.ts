@@ -70,6 +70,9 @@ describe("selectable rotation pivots in the rendered local frame", () => {
         const { model, connector, matrix } = fixture(source, yaw, tilt);
         const original = structuredClone(model);
         const description = structuredClone(describeConnections("70681.dat", model));
+        if (source === "missing") {
+          expect(() => compilePart(model, "70681.dat", "16")).toThrow();
+        }
         const anchors = rotationAnchors("70681.dat", model);
         const expected: [number, number, number] = [0, -4, source === "converted" ? -20 : -40];
         expect(anchors).toHaveLength(1);

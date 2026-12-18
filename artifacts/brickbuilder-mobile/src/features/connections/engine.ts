@@ -1,10 +1,11 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from "three";
 import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
-import type { Position3 } from "../editor/model";
+import { BRICK_DEFINITIONS, type Brick, type Position3 } from "../editor/model";
+import { brickLDrawMatrix } from "../editor/brick-transform";
 import { stackingBounds, localPartBounds, stackedPosition } from "../engine/stacking";
 import { importedCollisionQuery, importedDragCollisionQuery } from "../engine/imported-collision";
 import { worldMatrix } from "../engine/ldraw-geometry";
-import { affine, matrix4, transformConnector } from "./description";
+import { affine, describeConnections, matrix4, transformConnector } from "./description";
 import { localConnections } from "./local-connections";
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import type { Connector, Contact, ConnectionTransform } from "./types";
@@ -22,6 +23,7 @@ interface Entry { id: string; instance: ImportedInstance; connectors: Connector[
 interface Index { entries: Map<string, Entry>; cells: Map<string, Set<Entry>>; wide: Entry[] }
 const indexes = new WeakMap<ImportedModel, Index>();
 const selectedCache = new WeakMap<ImportedModel, Map<string, Contact[]>>();
+const nativeConnectionCaches = new WeakMap<ImportedModel, WeakMap<readonly Brick[], Map<string, Set<string>>>>();
 const lduPoint = (p: Vector3): [number, number, number] => [p.x / 20, -p.y / 20, p.z / 20];
 // Studio stores transforms as rounded decimal floats. A few thousandths of an
 // LDU are serialization noise, not a physically meaningful connector gap.
@@ -336,6 +338,65 @@ export function activeConnections(model: ImportedModel, id: string): Contact[] {
   if (instance && result.length && stackingBounds(model).has(id) &&
     obstructed(model, id, instance.matrix, result, entry.connectors, near)) result.length = 0;
   cache.set(id, result); return result;
+}
+
+/** Return native brick IDs connected to an imported instance by verified
+ * source-backed connector pairs. Bounding-box overlap is never connection
+ * evidence. */
+export function activeNativeBrickConnections(
+  model: ImportedModel,
+  id: string,
+  bricks: readonly Brick[],
+): string[] {
+  const imported = indexFor(model).entries.get(id);
+  if (!imported?.connectors.length) return [];
+
+  const cached = nativeConnectionCaches.get(model)?.get(bricks);
+  if (cached) return [...(cached.get(id) ?? [])];
+
+  const index = indexFor(model);
+  const connectorsByBrick = new Map<string, Connector[]>();
+  for (const brick of bricks) {
+    const reference = `${BRICK_DEFINITIONS[brick.type].ldrawId}.dat`;
+    const matrix = brickLDrawMatrix(brick);
+    connectorsByBrick.set(brick.id, describeConnections(reference, model).connectors
+      .map(connector => transformConnector(connector, matrix))
+      .filter((connector): connector is Connector => !!connector));
+  }
+
+  // Native connectors have exclusive ownership. Resolve imported occurrences
+  // in model order so the first verified connection keeps its target while
+  // later occurrences can still use other free connectors on that brick.
+  const claimedNativeConnectors = new Set<string>();
+  const connectionsByInstance = new Map<string, Set<string>>();
+  for (const instance of model.instances) {
+    const entry = index.entries.get(instance.id);
+    if (!entry) continue;
+    const used = new Set(activeConnections(model, instance.id).map(c => c.movingConnectorId));
+    const connected = new Set<string>();
+    for (const brick of bricks) {
+      const targets = connectorsByBrick.get(brick.id) ?? [];
+      for (const source of entry.connectors) {
+        if (used.has(source.id)) continue;
+        for (const target of targets) {
+          const key = `${brick.id}|${target.id}`;
+          if (claimedNativeConnectors.has(key) ||
+            !contact(source, target, instance.id, brick.id, "verified") ||
+            occupied(index, source, instance.id, brick.id, target)) continue;
+          claimedNativeConnectors.add(key);
+          used.add(source.id);
+          connected.add(brick.id);
+          break;
+        }
+      }
+    }
+    connectionsByInstance.set(instance.id, connected);
+  }
+
+  let byBricks = nativeConnectionCaches.get(model);
+  if (!byBricks) { byBricks = new WeakMap(); nativeConnectionCaches.set(model, byBricks); }
+  byBricks.set(bricks, connectionsByInstance);
+  return [...(connectionsByInstance.get(id) ?? [])];
 }
 
 /** Only declared, actually engaged connector volumes may excuse penetration.
