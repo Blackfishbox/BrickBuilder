@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import "./tilt-controls.css";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { RotationAnchor } from "@/features/connections/rotation-anchors";
@@ -10,10 +10,15 @@ const ROTATION_DETENTS = [90, 180, 270] as const;
 const TILT_DETENTS = [-135, -90, -45, 0, 45, 90, 135] as const;
 const ROTATION_DETENT_CAPTURE_DEGREES = 3;
 
+function normalizeRotationY(angle: number): number {
+  const clamped = Math.max(0, Math.min(360, Math.round(angle)));
+  return clamped % 360;
+}
+
 export function snapRotationDetent(angle: number): number {
   const rounded = Math.round(angle);
-  return ROTATION_DETENTS.find(detent => Math.abs(rounded - detent) <= ROTATION_DETENT_CAPTURE_DEGREES)
-    ?? rounded;
+  return normalizeRotationY(ROTATION_DETENTS.find(detent =>
+    Math.abs(rounded - detent) <= ROTATION_DETENT_CAPTURE_DEGREES) ?? rounded);
 }
 
 type TouchGesture = {
@@ -66,14 +71,19 @@ export default function TiltControls({
   const [draftAngle, setDraftAngle] = useState<{ axis: SliderAxis; value: number } | null>(null);
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = open ?? internalOpen;
-  const shownRotationY = draftAngle?.axis === "y" ? draftAngle.value : rotationY;
+  const currentRotationY = normalizeRotationY(rotationY);
+  const shownRotationY = draftAngle?.axis === "y" ? normalizeRotationY(draftAngle.value) : currentRotationY;
   const shownTiltX = draftAngle?.axis === "x" ? draftAngle.value : tiltX;
   const shownTiltZ = draftAngle?.axis === "z" ? draftAngle.value : tiltZ;
+
+  useEffect(() => {
+    if (!activeEditAxis.current) setDraftAngle(null);
+  }, [rotationY, tiltX, tiltZ]);
 
   const beginEdit = (axis: SliderAxis) => {
     if (activeEditAxis.current) return;
     activeEditAxis.current = axis;
-    const value = axis === "y" ? rotationY : axis === "x" ? tiltX : tiltZ;
+    const value = axis === "y" ? currentRotationY : axis === "x" ? tiltX : tiltZ;
     setDraftAngle({ axis, value });
     onRotateStart?.(axis);
   };
@@ -142,7 +152,7 @@ export default function TiltControls({
   const adjustRotation = (raw: string) => {
     const angle = Number(raw);
     if (Number.isFinite(angle)) {
-      const next = Math.max(0, Math.min(360, snapRotationDetent(angle)));
+      const next = snapRotationDetent(angle);
       if (activeEditAxis.current === "y") setDraftAngle({ axis: "y", value: next });
       onRotate?.(next);
     }

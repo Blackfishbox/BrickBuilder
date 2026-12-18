@@ -563,7 +563,8 @@ function App() {
   const colorBricks = editor.document.bricks.filter(brick => selectionIdSet.has(brick.id));
   const selectedLegacy = editor.document.bricks.find(brick => brick.id === editor.selectedId);
   const importedAngles = editor.selectedInstance ? importedControlAngles(editor.selectedInstance) : null;
-  const rotationControlValue = importedAngles?.rotationY ?? selectedLegacy?.rotation ?? 0;
+  const rawRotationControlValue = importedAngles?.rotationY ?? selectedLegacy?.rotation ?? 0;
+  const rotationControlValue = ((Math.round(rawRotationControlValue) % 360) + 360) % 360;
   const tiltXControlValue = importedAngles?.tiltX ?? selectedLegacy?.tiltX ?? 0;
   const tiltZControlValue = importedAngles?.tiltZ ?? selectedLegacy?.tiltZ ?? 0;
   const previewRotationMenuGesture = () => {

@@ -68,6 +68,20 @@ it("shows only three whole-degree sliders for rotation and tilt", () => {
   expect(host.querySelector('[aria-label="Drehung und Neigung einstellen"]')?.textContent?.trim()).toBe("");
 });
 
+it("shows the current Y rotation and displays a full turn as zero", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls open rotationY={360} tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  const slider = host.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')!;
+  expect(slider.value).toBe("0");
+  expect(host.querySelector('[data-testid="value-rotation-y"]')?.textContent).toBe("0°");
+
+  act(() => root!.render(<TiltControls open rotationY={90} tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+  expect(slider.value).toBe("90");
+  expect(host.querySelector('[data-testid="value-rotation-y"]')?.textContent).toBe("90°");
+});
+
 it("uses only supplied anchors and reports an explicit origin fallback", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const anchor: RotationAnchor = {
@@ -437,6 +451,8 @@ it("snaps the rotation slider to the 90 and 180 degree detents", () => {
   expect(snapRotationDetent(183)).toBe(180);
   expect(snapRotationDetent(86)).toBe(86);
   expect(snapRotationDetent(184)).toBe(184);
+  expect(snapRotationDetent(360)).toBe(0);
+  expect(snapRotationDetent(359.8)).toBe(0);
 
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const onRotate = vi.fn();
@@ -448,6 +464,16 @@ it("snaps the rotation slider to the 90 and 180 degree detents", () => {
     host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-270"]')!.click();
   });
   expect(onRotate.mock.calls).toEqual([[90], [180], [270]]);
+});
+
+it("wraps a full-turn slider value to zero", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const onRotate = vi.fn();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls onRotate={onRotate} tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  act(() => setInputValue(host!.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')!, "360"));
+  expect(onRotate).toHaveBeenLastCalledWith(0);
 });
 
 it("offers accessible preset buttons for every common X and Z tilt angle", () => {
