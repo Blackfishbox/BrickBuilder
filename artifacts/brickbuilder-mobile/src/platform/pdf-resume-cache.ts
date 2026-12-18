@@ -87,6 +87,42 @@ export async function clearPdfResumeCache(id: string): Promise<void> {
 }
 
 /**
+ * Returns null when this platform does not keep PDF resume data. File sizes
+ * come from native filesystem metadata; callers can report unavailable metadata
+ * without failing the rest of the storage overview.
+ */
+export async function estimatePdfResumeCacheBytes(): Promise<number | null> {
+  if (!supportsPdfResume()) return null;
+  try {
+    return await directoryBytes(ROOT);
+  } catch (error) {
+    if (missing(error)) return 0;
+    throw error;
+  }
+}
+
+async function directoryBytes(path: string): Promise<number> {
+  let files;
+  try {
+    files = (await Filesystem.readdir({ path, directory: Directory.Data })).files;
+  } catch (error) {
+    if (missing(error)) return 0;
+    throw error;
+  }
+  let total = 0;
+  for (const file of files) {
+    if (file.type === "directory") {
+      total += await directoryBytes(`${path}/${file.name}`);
+    } else if (file.type === "file" && Number.isFinite(file.size) && file.size >= 0) {
+      total += file.size;
+    } else {
+      throw new Error("PDF resume-cache file size metadata is unavailable");
+    }
+  }
+  return total;
+}
+
+/**
  * Old fingerprints cannot resume the current export. Prune them only while
  * the caller holds this project's export lease, retaining both the current
  * export progress and its raster assets without touching other projects.

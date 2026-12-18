@@ -5,10 +5,13 @@ import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lo
 import { DialogCloseButton } from '@/components/ui/dialog';
 import {
   getStorageOverview,
+  clearProjectPdfResumeData,
   clearRemovableStorage,
+  ProjectDeletedCacheCleanupError,
   removeGeometrySnapshot,
   removeInstalledPackage,
   removeStoredProject,
+  retryProjectPdfCacheCleanup,
   type StorageEntry,
   type StorageOverview,
 } from '@/storage/management';
@@ -26,7 +29,7 @@ interface Props {
   onProjectsChanged: () => Promise<unknown>;
 }
 
-type Pending = { kind: 'project' | 'package'; entry: StorageEntry } | { kind: 'all' } | null;
+type Pending = { kind: 'project' | 'package' | 'pdf-progress'; entry: StorageEntry } | { kind: 'all' } | null;
 
 export function formatBytes(bytes: number, locale: Locale = 'en'): string {
   if (!Number.isFinite(bytes) || bytes < 0) return translate(locale, 'storage.unknown');
@@ -116,6 +119,20 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
       setNotice(typeof done === 'function' ? done(result) : done);
       await refresh();
     } catch (error) {
+      if (error instanceof ProjectDeletedCacheCleanupError) {
+        if (alive.current) {
+          const projectName = pending?.kind === 'project' && pending.entry.id === error.projectId
+            ? displayEntryName(pending.entry.name) : t('project.new');
+          setPending(null);
+          setActionError('');
+          setNotice(t('storage.projectDeletedCacheCleanupFailed', { name: projectName }));
+          await Promise.all([
+            onProjectsChanged().catch(() => undefined),
+            refresh(),
+          ]);
+        }
+        return;
+      }
       const text = message(error, t('storage.actionError'));
       if (alive.current) { if (inDialog) setConfirmError(text); else setActionError(text); }
     } finally {
@@ -143,6 +160,9 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
         await removeStoredProject(entry.id, currentProjectId);
         await onProjectsChanged().catch(() => undefined);
       }, t('storage.projectDeleted', { name: displayEntryName(entry.name) }), true);
+    } else if (kind === 'pdf-progress') {
+      void run(entry.id, () => clearProjectPdfResumeData(entry.id, locale),
+        t('storage.pdfProgressCleared', { name: displayEntryName(entry.name) }), true);
     } else {
       void run(entry.id, () => removeInstalledPackage(entry.id), t('storage.packageRemoved', { name: entry.name }), true);
     }
@@ -150,6 +170,28 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
 
   const removeSnapshot = (entry: StorageEntry) =>
     void run(entry.id, () => removeGeometrySnapshot(entry.id), t('storage.snapshotRemoved', { name: entry.name }), false);
+
+  const retryPdfCleanup = async (cleanupRetry: { projectId: string; projectName: string }) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusyId(cleanupRetry.projectId);
+    setActionError('');
+    setNotice('');
+    try {
+      await retryProjectPdfCacheCleanup(cleanupRetry.projectId);
+      if (alive.current) {
+        setNotice(t('storage.pdfProgressCleanupRetried', { name: cleanupRetry.projectName }));
+        await refresh();
+      }
+    } catch {
+      if (alive.current) {
+        setNotice(t('storage.pdfProgressCleanupRetryFailed', { name: cleanupRetry.projectName }));
+      }
+    } finally {
+      lock.current = false;
+      if (alive.current) setBusyId(null);
+    }
+  };
 
   const busy = busyId !== null || exportingId !== null;
   const browser = overview?.browser;
@@ -210,8 +252,23 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
           </div>
         )}
 
-        {notice && <div className="sm-notice" role="status" data-testid="status-storage-notice">{notice}</div>}
+        {notice && <div className="sm-notice" role="status" data-testid="status-storage-notice">
+          {notice}
+        </div>}
         {actionError && <div className="fmt-error sm-error" role="alert" data-testid="status-storage-error">{actionError}</div>}
+        {overview?.pendingPdfCacheCleanups.map((cleanup) => {
+          const name = displayEntryName(cleanup.projectName) || t('project.new');
+          return (
+            <div className="sm-notice sm-cleanup-retry" role="alert" key={cleanup.projectId}>
+              <span>{t('storage.projectDeletedCacheCleanupFailed', { name })}</span>
+              <button type="button" className="sm-btn sm-ghost" onClick={() => void retryPdfCleanup(cleanup)}
+                disabled={busy} data-testid="button-retry-pdf-cleanup">
+                {busyId === cleanup.projectId ? <LoaderCircle className="spin" size={14} /> : null}
+                {t('storage.retry')}
+              </button>
+            </div>
+          );
+        })}
 
         {loadError && !loading ? (
           <div className="sm-state" role="alert" data-testid="status-storage-load-error">
@@ -240,6 +297,15 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
                         <Trash2 size={14} /> {t('storage.delete')}
                       </button>
                     )}
+                    {overview.projects.find(project => project.id === entry.id)?.pdfResumeCache !== false && (
+                      <button type="button" className="sm-btn sm-ghost" onClick={() => {
+                        setConfirmError('');
+                        setPending({ kind: 'pdf-progress', entry });
+                      }} disabled={busy} data-testid={`button-clear-pdf-progress-${entry.id}`}>
+                        {busyId === entry.id ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />}
+                        {t('storage.clearPdfProgressAction')}
+                      </button>
+                    )}
                   </>
                 );
               }}
@@ -261,6 +327,19 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             <Group index="04" icon={<Archive size={15} />} title={t('storage.catalogSnapshots')} entries={overview.catalogSnapshots} empty={t('storage.noCatalogSnapshots')} note={t('storage.catalogCacheInfo')} locale={locale}>
               {() => <span className="sm-cached-note">{t('storage.clearAllOnly')}</span>}
             </Group>
+            <section className="sm-group" aria-labelledby="sm-group-05" data-testid="status-pdf-resume-storage">
+              <h3 id="sm-group-05">
+                <span>05</span><Database size={15} />{t('storage.pdfResumeDataTitle')}
+                <em data-testid="text-pdf-resume-storage-total">
+                  {overview.pdfResumeData.bytes !== undefined
+                    ? t('storage.approx', { size: formatBytes(overview.pdfResumeData.bytes, locale) })
+                    : t('storage.unavailable')}
+                </em>
+              </h3>
+              <p className="sm-note">
+                {overview.pdfResumeData.error ?? t('storage.pdfResumeDataInfo')}
+              </p>
+            </section>
           </>
         )}
         </div>
@@ -275,7 +354,8 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             <AlertDialog.Title asChild>
               <h2>
                 {pending?.kind === 'all' ? t('storage.clearAllConfirmTitle')
-                  : pending?.kind === 'project' ? t('storage.deleteProjectTitle') : t('storage.removePackageTitle')}
+                  : pending?.kind === 'project' ? t('storage.deleteProjectTitle')
+                    : pending?.kind === 'pdf-progress' ? t('storage.clearPdfProgressTitle') : t('storage.removePackageTitle')}
               </h2>
             </AlertDialog.Title>
             <AlertDialog.Description asChild>
@@ -297,6 +377,10 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
                   <p>{t('storage.deleteProjectWarning', { name: displayEntryName(pending.entry.name), size: formatBytes(pending.entry.bytes, locale) })}</p>
                   <p>{t('storage.backupFirst')}</p>
                 </div>
+              ) : pending?.kind === 'pdf-progress' ? (
+                <div className="sm-confirm-copy">
+                  <p>{t('storage.clearPdfProgressWarning', { name: displayEntryName(pending.entry.name) })}</p>
+                </div>
               ) : (
                 <div className="sm-confirm-copy">
                   <p>{t('storage.packageWarning', { name: pending?.entry.name ?? '' })}</p>
@@ -315,7 +399,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
                 <button type="button" className="cancel-button" disabled={busy} data-testid="button-cancel-storage-action">{t('storage.cancel')}</button>
               </AlertDialog.Cancel>
               <button type="button" className="confirm-button sm-confirm-go" onClick={confirmPending} disabled={busy} data-testid="button-confirm-storage-action">
-                {busy ? <><LoaderCircle className="spin" size={14} /> {t('storage.running')}</> : pending?.kind === 'all' ? t('storage.clearAll') : pending?.kind === 'project' ? t('storage.deleteForever') : t('storage.remove')}
+                {busy ? <><LoaderCircle className="spin" size={14} /> {t('storage.running')}</> : pending?.kind === 'all' ? t('storage.clearAll') : pending?.kind === 'project' ? t('storage.deleteForever') : pending?.kind === 'pdf-progress' ? t('storage.clearPdfProgressAction') : t('storage.remove')}
               </button>
             </div>
           </AlertDialog.Content>

@@ -42,6 +42,10 @@ Do not translate application resources merely to remove German source strings.
 
 - Always push completed code changes and merged task results, without asking again, to
   `https://github.com/Blackfishbox/BrickBuilder` on `main`.
+- After a task post-merge, check whether accepted or active tasks remain. Pending,
+  in-progress and assigned tasks block the consolidated push; proposed suggestions
+  do not. Once no active tasks remain and no main-chat messages are waiting to be
+  processed, push the accumulated changes to `main` with appropriate release notes.
 - Run `DANGEROUSLY_ALLOW_GIT=1 bash scripts/backup-github.sh "Describe the actual changes in English"`;
   an optional second argument supplies detailed English change notes.
 - Both subject and body must be specific English descriptions of actual changes,

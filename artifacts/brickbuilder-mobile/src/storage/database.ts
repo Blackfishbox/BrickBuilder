@@ -10,6 +10,32 @@ interface AppMetadata {
   value: string;
 }
 
+export const PDF_CACHE_CLEANUP_RETRY_PREFIX = "pdf-cache-cleanup-retry:";
+
+export interface PendingPdfCacheCleanup {
+  projectId: string;
+  projectName: string;
+}
+
+export function pdfCacheCleanupRetryMetadata(projectId: string, projectName: string): AppMetadata {
+  return { key: `${PDF_CACHE_CLEANUP_RETRY_PREFIX}${projectId}`, value: projectName };
+}
+
+export async function listPendingPdfCacheCleanups(): Promise<PendingPdfCacheCleanup[]> {
+  const records = await builderDatabase.metadata
+    .where("key")
+    .startsWith(PDF_CACHE_CLEANUP_RETRY_PREFIX)
+    .toArray();
+  return records.map(({ key, value }) => ({
+    projectId: key.slice(PDF_CACHE_CLEANUP_RETRY_PREFIX.length),
+    projectName: value,
+  })).filter(({ projectId }) => projectId.length > 0);
+}
+
+export async function clearPendingPdfCacheCleanup(projectId: string): Promise<void> {
+  await builderDatabase.metadata.delete(`${PDF_CACHE_CLEANUP_RETRY_PREFIX}${projectId}`);
+}
+
 export interface ProjectSummary {
   id: string;
   name: string;

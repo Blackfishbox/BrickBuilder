@@ -254,6 +254,119 @@ it("creates a fresh PDF without resume caching when cache initialization fails",
   expect(mocks.share).toHaveBeenCalledOnce();
 });
 
+it("does not count a resumed step while its damaged image is regenerating", async () => {
+  resumePlatform.enabled = true;
+  let finishRegeneration!: () => void;
+  let regenerationStarted!: () => void;
+  const regeneration = new Promise<void>(resolve => { finishRegeneration = resolve; });
+  const started = new Promise<void>(resolve => { regenerationStarted = resolve; });
+  const progress = vi.fn();
+  const normalPart = vi.fn(async () => {
+    regenerationStarted();
+    await regeneration;
+    return "data:image/png;base64,cmVuZGVyZWQ=";
+  });
+  mocks.resume.mockResolvedValueOnce({
+    cache: { completed: 1, checkpoint: vi.fn(async () => {}) },
+    createRenderer: vi.fn(), normalPart, studioPart: vi.fn(),
+  });
+  mocks.normal.mockImplementationOnce(async (_document, _plan, options) => {
+    const report = (options as { onProgress: (done: number, total: number) => void }).onProgress;
+    report(0, 2);
+    await normalPart();
+    report(1, 2);
+    return new Uint8Array([1, 2]);
+  });
+  mocks.protect.mockImplementationOnce(async (_locale, signal, onProgress, operation) =>
+    operation(signal, onProgress));
+
+  const exporting = exportInstructionPdfFile({
+    document: createEmptyDocument("Damaged cached image"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: progress, highlight: false, fadePreviousParts: false,
+    onPrepared: vi.fn(),
+  });
+
+  await started;
+  expect(progress).toHaveBeenCalledWith(0, 2);
+  expect(progress).not.toHaveBeenCalledWith(1, 2);
+
+  finishRegeneration();
+  await exporting;
+  expect(progress).toHaveBeenCalledWith(1, 2);
+});
+
+it("does not advance resumed progress when damaged-image regeneration fails", async () => {
+  resumePlatform.enabled = true;
+  const progress = vi.fn();
+  const renderError = new Error("Renderer failed");
+  const normalPart = vi.fn()
+    .mockRejectedValueOnce(renderError)
+    .mockResolvedValueOnce("data:image/png;base64,cmVuZGVyZWQ=");
+  const checkpoint = vi.fn(async () => {});
+  mocks.resume.mockResolvedValue({
+    cache: { completed: 1, checkpoint },
+    createRenderer: vi.fn(), normalPart, studioPart: vi.fn(),
+  });
+  mocks.normal.mockImplementation(async (_document, _plan, options) => {
+    const pdfOptions = options as {
+      onProgress: (done: number, total: number) => void;
+      onCheckpoint?: (done: number, total: number) => Promise<void>;
+    };
+    const report = pdfOptions.onProgress;
+    report(0, 2);
+    await normalPart();
+    await pdfOptions.onCheckpoint?.(1, 2);
+    report(1, 2);
+    return new Uint8Array([1, 2]);
+  });
+  mocks.protect.mockImplementation(async (_locale, signal, onProgress, operation) =>
+    operation(signal, onProgress));
+
+  const options = {
+    document: createEmptyDocument("Failed damaged image repair"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: progress, highlight: false, fadePreviousParts: false,
+    onPrepared: vi.fn(),
+  };
+  await expect(exportInstructionPdfFile(options)).rejects.toBe(renderError);
+
+  expect(progress).toHaveBeenLastCalledWith(0, 2);
+  expect(progress).not.toHaveBeenCalledWith(1, 2);
+  expect(checkpoint).not.toHaveBeenCalled();
+
+  await exportInstructionPdfFile(options);
+  expect(progress).toHaveBeenLastCalledWith(1, 2);
+  expect(checkpoint).toHaveBeenCalledOnce();
+});
+
+it("keeps resumed progress moving normally when the cached image is valid", async () => {
+  resumePlatform.enabled = true;
+  const progress = vi.fn();
+  const normalPart = vi.fn(async () => "data:image/png;base64,Y2FjaGVk");
+  mocks.resume.mockResolvedValueOnce({
+    cache: { completed: 1, checkpoint: vi.fn(async () => {}) },
+    createRenderer: vi.fn(), normalPart, studioPart: vi.fn(),
+  });
+  mocks.normal.mockImplementationOnce(async (_document, _plan, options) => {
+    const report = (options as { onProgress: (done: number, total: number) => void }).onProgress;
+    report(0, 2);
+    await normalPart();
+    report(1, 2);
+    return new Uint8Array([1, 2]);
+  });
+  mocks.protect.mockImplementationOnce(async (_locale, signal, onProgress, operation) =>
+    operation(signal, onProgress));
+
+  await exportInstructionPdfFile({
+    document: createEmptyDocument("Valid cached image"), plan: { version: 1, steps: [] }, locale: "en",
+    signal: new AbortController().signal, onProgress: progress, highlight: false, fadePreviousParts: false,
+    onPrepared: vi.fn(),
+  });
+
+  expect(normalPart).toHaveBeenCalledOnce();
+  expect(progress).toHaveBeenNthCalledWith(1, 0, 2);
+  expect(progress).toHaveBeenLastCalledWith(1, 2);
+});
+
 it("finishes the PDF without resume caching after a page checkpoint write fails", async () => {
   resumePlatform.enabled = true;
   const warning = vi.fn(), save = vi.fn(async () => true);

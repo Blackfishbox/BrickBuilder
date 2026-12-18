@@ -265,6 +265,8 @@ async function mount(
   });
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
+    pendingPdfCacheCleanups: [],
+    pdfResumeData: { bytes: 256 },
     projects: [
       { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
       { id: "older-project", name: "Früheres Modell", bytes: 2048, detail: "2 Steine" },
@@ -1440,6 +1442,8 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   const longProjectName = "VeryLongProjectName".repeat(10);
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
+    pendingPdfCacheCleanups: [],
+    pdfResumeData: { bytes: 256 },
     projects: [
       { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
       { id: "older-project", name: longProjectName, bytes: 2048, detail: "2 Steine" },

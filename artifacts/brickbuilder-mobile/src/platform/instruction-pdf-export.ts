@@ -61,9 +61,7 @@ async function performExport(options: InstructionPdfFileOptions, lease?: symbol)
       const render = async (cache = resume): Promise<ByteSource> => {
         const pdfOptions = {
           signal: jobSignal,
-          onProgress: cache
-            ? (done: number, total: number) => progress(Math.min(total, Math.max(done, cache.cache.completed)), total)
-            : progress,
+          onProgress: progress,
           ...(cache ? { onCheckpoint: cache.cache.checkpoint } : {}),
           highlight, fadePreviousParts, locale, omitBranding, maxContentPages,
         };

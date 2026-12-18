@@ -8,9 +8,19 @@ import type { RetrievalSnapshot } from "@/features/formats/types";
 import type { LibraryFile } from "@/features/parts/types";
 import { builderDatabase, loadCurrentProject, loadProject, saveProject } from "./database";
 import {
-  clearRemovableStorage, estimateRecordBytes, getStorageOverview, removeGeometrySnapshot,
-  removeInstalledPackage, removeStoredProject,
+  clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache,
+} from "../platform/pdf-resume-cache";
+import {
+  clearProjectPdfResumeData, clearRemovableStorage, estimateRecordBytes, getStorageOverview,
+  removeGeometrySnapshot, removeInstalledPackage, removeStoredProject, retryProjectPdfCacheCleanup,
 } from "./management";
+
+vi.mock("../platform/pdf-resume-cache", () => ({
+  clearPdfResumeCache: vi.fn(async () => undefined),
+  estimatePdfResumeCacheBytes: vi.fn(async () => null),
+  hasPdfResumeCache: vi.fn(async () => false),
+  withPdfResumeLease: vi.fn(async (_id: string, operation: () => Promise<unknown>) => operation()),
+}));
 
 const file: LibraryFile = {
   path: "parts/storage-test.dat", author: "Fixture author", license: "CC-BY-4.0",
@@ -54,7 +64,11 @@ async function seed() {
   return (await loadProject(project.id))!;
 }
 
-beforeEach(async () => { await builderDatabase.open(); });
+beforeEach(async () => {
+  vi.mocked(estimatePdfResumeCacheBytes).mockReset().mockResolvedValue(null);
+  vi.mocked(hasPdfResumeCache).mockReset().mockResolvedValue(false);
+  await builderDatabase.open();
+});
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -64,9 +78,11 @@ afterEach(async () => {
 describe("user-controlled offline storage", () => {
   it("separates logical payload estimates from whole-origin browser usage", async () => {
     const project = await seed();
+    vi.mocked(estimatePdfResumeCacheBytes).mockResolvedValue(2048);
     vi.stubGlobal("navigator", { storage: { estimate: vi.fn().mockResolvedValue({ usage: 50000, quota: 100000 }) } });
     const overview = await getStorageOverview();
     expect(overview.browser).toEqual({ usage: 50000, quota: 100000 });
+    expect(overview.pdfResumeData).toEqual({ bytes: 2048 });
     expect(overview.projects[0].bytes).toBe(estimateRecordBytes(project));
     expect(overview.snapshots[0].bytes).toBe(estimateRecordBytes(snapshot));
     expect(overview.packages[0].bytes).toBeGreaterThan(1); // Not compressed download size.
@@ -75,6 +91,11 @@ describe("user-controlled offline storage", () => {
 
   it("still lists records when browser storage estimates are unsupported or rejected", async () => {
     await seed();
+    expect((await getStorageOverview()).pdfResumeData.error).toContain("Android");
+    vi.mocked(estimatePdfResumeCacheBytes).mockRejectedValueOnce(new Error("metadata missing"));
+    const unavailablePdfEstimate = await getStorageOverview();
+    expect(unavailablePdfEstimate.pdfResumeData).toEqual({ error: expect.stringContaining("filesystem metadata") });
+    expect(unavailablePdfEstimate.projects).toHaveLength(1);
     vi.stubGlobal("navigator", {});
     expect((await getStorageOverview()).browser).toEqual({ error: expect.any(String) });
     vi.stubGlobal("navigator", { storage: { estimate: vi.fn().mockRejectedValue(new Error("denied")) } });
@@ -84,6 +105,19 @@ describe("user-controlled offline storage", () => {
     expect(overview.projects).toHaveLength(1);
     vi.stubGlobal("navigator", { storage: { estimate: vi.fn().mockResolvedValue({ quota: NaN }) } });
     expect((await getStorageOverview()).browser.error).toBeTruthy();
+  });
+
+  it("clears only the selected project's PDF progress and retains every saved project", async () => {
+    const selected = await seed();
+    const other = createEmptyDocument("Other saved project");
+    await builderDatabase.projects.add(other);
+    vi.mocked(hasPdfResumeCache).mockImplementation(async id => id === selected.id);
+
+    await clearProjectPdfResumeData(selected.id);
+
+    expect(clearPdfResumeCache).toHaveBeenCalledExactlyOnceWith(selected.id);
+    expect(await loadProject(selected.id)).toEqual(selected);
+    expect(await loadProject(other.id)).toEqual(other);
   });
 
   it("removes only the selected reusable snapshot and keeps project uploads, credits and legal bytes unchanged", async () => {
@@ -132,35 +166,76 @@ describe("user-controlled offline storage", () => {
   });
 
   it("protects both mounted and persisted active projects, deletes only the selected inactive project", async () => {
+    vi.mocked(clearPdfResumeCache).mockClear();
     const retained = await seed();
     const active = createEmptyDocument("Active");
     await saveProject(active);
     await expect(removeStoredProject(retained.id, retained.id)).rejects.toThrow("geöffnet");
     await expect(removeStoredProject(active.id, retained.id)).rejects.toThrow("geöffnet");
     await removeStoredProject(retained.id, active.id);
+    expect(clearPdfResumeCache).toHaveBeenCalledExactlyOnceWith(retained.id);
     expect(await loadProject(retained.id)).toBeNull();
     expect((await loadCurrentProject())!.id).toBe(active.id);
     expect(await builderDatabase.geometrySnapshots.count()).toBe(1);
     expect(await builderDatabase.partPackages.count()).toBe(1);
   });
 
+  it("keeps project deletion committed and allows retry when PDF cache cleanup fails", async () => {
+    const project = createEmptyDocument("Inactive project");
+    await builderDatabase.projects.add(project);
+    vi.mocked(clearPdfResumeCache).mockRejectedValueOnce(new Error("filesystem unavailable"));
+
+    await expect(removeStoredProject(project.id, "another-project"))
+      .rejects.toMatchObject({ name: "ProjectDeletedCacheCleanupError", projectId: project.id });
+
+    expect(await loadProject(project.id)).toBeNull();
+    expect(await getStorageOverview()).toMatchObject({
+      pendingPdfCacheCleanups: [{ projectId: project.id, projectName: "Inactive project" }],
+    });
+    builderDatabase.close();
+    await builderDatabase.open();
+    expect((await getStorageOverview()).pendingPdfCacheCleanups)
+      .toEqual([{ projectId: project.id, projectName: "Inactive project" }]);
+
+    vi.mocked(clearPdfResumeCache).mockRejectedValueOnce(new Error("filesystem still unavailable"));
+    await expect(retryProjectPdfCacheCleanup(project.id)).rejects.toThrow("filesystem still unavailable");
+    expect((await getStorageOverview()).pendingPdfCacheCleanups)
+      .toEqual([{ projectId: project.id, projectName: "Inactive project" }]);
+
+    await expect(retryProjectPdfCacheCleanup(project.id)).resolves.toBeUndefined();
+    expect(clearPdfResumeCache).toHaveBeenCalledTimes(3);
+    expect(clearPdfResumeCache).toHaveBeenLastCalledWith(project.id);
+    expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual([]);
+  });
+
   it("clears all removable records in one operation but protects open projects and their embedded resources", async () => {
+    vi.mocked(clearPdfResumeCache).mockClear();
     const current = await seed();
     const persistedActive = createEmptyDocument("Active in another tab");
     const oldProject = createEmptyDocument("Old project");
+    const secondOldProject = createEmptyDocument("Another old project");
     await builderDatabase.projects.add(persistedActive);
     await builderDatabase.projects.add(oldProject);
+    await builderDatabase.projects.add(secondOldProject);
     await builderDatabase.metadata.put({ key: "activeProjectId", value: persistedActive.id });
     await builderDatabase.metadata.put({ key: `project-summary:${oldProject.id}`, value: "stale summary" });
+    await builderDatabase.metadata.put({ key: `project-summary:${secondOldProject.id}`, value: "stale summary" });
     await builderDatabase.catalogSnapshots.add({ id: "cached-catalog", bytes: new Uint8Array([1, 2, 3]) });
 
     const removed = await clearRemovableStorage(current.id);
 
-    expect(removed).toEqual({ projects: 1, packages: 1, snapshots: 1, catalogSnapshots: 1 });
+    expect(removed).toEqual({ projects: 2, packages: 1, snapshots: 1, catalogSnapshots: 1 });
+    expect(clearPdfResumeCache).toHaveBeenCalledTimes(2);
+    expect(clearPdfResumeCache).toHaveBeenCalledWith(oldProject.id);
+    expect(clearPdfResumeCache).toHaveBeenCalledWith(secondOldProject.id);
+    expect(clearPdfResumeCache).not.toHaveBeenCalledWith(current.id);
+    expect(clearPdfResumeCache).not.toHaveBeenCalledWith(persistedActive.id);
     expect(await loadProject(current.id)).toEqual(current);
     expect(await loadProject(persistedActive.id)).toEqual(persistedActive);
     expect(await loadProject(oldProject.id)).toBeNull();
+    expect(await loadProject(secondOldProject.id)).toBeNull();
     expect(await builderDatabase.metadata.get(`project-summary:${oldProject.id}`)).toBeUndefined();
+    expect(await builderDatabase.metadata.get(`project-summary:${secondOldProject.id}`)).toBeUndefined();
     expect((await builderDatabase.metadata.get("activeProjectId"))?.value).toBe(persistedActive.id);
     expect(await builderDatabase.partPackages.count()).toBe(0);
     expect(await builderDatabase.libraryParts.count()).toBe(0);
@@ -168,5 +243,27 @@ describe("user-controlled offline storage", () => {
     expect(await builderDatabase.geometrySnapshots.count()).toBe(0);
     expect(await builderDatabase.catalogSnapshots.count()).toBe(0);
     expect(current.imported?.resources[file.path]).toEqual(file);
+  });
+
+  it("keeps only failed bulk PDF cleanups retryable", async () => {
+    const first = createEmptyDocument("First inactive project");
+    const second = createEmptyDocument("Second inactive project");
+    await builderDatabase.projects.bulkAdd([first, second]);
+    let failedFirstAttempt = false;
+    vi.mocked(clearPdfResumeCache).mockImplementation(async (id) => {
+      if (id === first.id && !failedFirstAttempt) {
+        failedFirstAttempt = true;
+        throw new Error("filesystem unavailable");
+      }
+    });
+
+    const removed = await clearRemovableStorage("current-project");
+
+    expect(removed).toEqual({ projects: 2, packages: 0, snapshots: 0, catalogSnapshots: 0 });
+    expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual([
+      { projectId: first.id, projectName: first.name },
+    ]);
+    await expect(retryProjectPdfCacheCleanup(first.id)).resolves.toBeUndefined();
+    expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual([]);
   });
 });

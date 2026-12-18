@@ -1,5 +1,14 @@
-import { builderDatabase } from "./database";
+import {
+  builderDatabase,
+  clearPendingPdfCacheCleanup,
+  listPendingPdfCacheCleanups,
+  pdfCacheCleanupRetryMetadata,
+  type PendingPdfCacheCleanup,
+} from "./database";
 import { translate, translatePlural, type Locale } from "../i18n/messages";
+import {
+  clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache, withPdfResumeLease,
+} from "../platform/pdf-resume-cache";
 
 export interface StorageEntry {
   id: string;
@@ -8,12 +17,26 @@ export interface StorageEntry {
   detail: string;
 }
 
+export interface ProjectStorageEntry extends StorageEntry {
+  /** null means the cache could not be checked; allow the user to try clearing it. */
+  pdfResumeCache: boolean | null;
+}
+
 export interface StorageOverview {
-  projects: StorageEntry[];
+  projects: ProjectStorageEntry[];
   packages: StorageEntry[];
   snapshots: StorageEntry[];
   catalogSnapshots: StorageEntry[];
+  pdfResumeData: { bytes?: number; error?: string };
+  pendingPdfCacheCleanups: PendingPdfCacheCleanup[];
   browser: { usage?: number; quota?: number; error?: string };
+}
+
+export class ProjectDeletedCacheCleanupError extends Error {
+  constructor(readonly projectId: string, readonly cleanupError: unknown) {
+    super("The project was deleted, but its PDF progress could not be cleared.");
+    this.name = "ProjectDeletedCacheCleanupError";
+  }
 }
 
 /** Logical UTF-8 payload size, not the browser's IndexedDB allocation size. */
@@ -41,16 +64,31 @@ async function browserEstimate(locale: Locale): Promise<StorageOverview["browser
   }
 }
 
+async function pdfResumeDataEstimate(locale: Locale): Promise<StorageOverview["pdfResumeData"]> {
+  try {
+    const bytes = await estimatePdfResumeCacheBytes();
+    return bytes === null
+      ? { error: translate(locale, "storage.pdfResumeUnsupported") }
+      : { bytes };
+  } catch {
+    return { error: translate(locale, "storage.pdfResumeSizeUnavailable") };
+  }
+}
+
 export async function getStorageOverview(locale: Locale = "en"): Promise<StorageOverview> {
-  const browser = await browserEstimate(locale);
+  const [browser, pdfResumeData] = await Promise.all([
+    browserEstimate(locale), pdfResumeDataEstimate(locale),
+  ]);
   return builderDatabase.transaction("r", [
     builderDatabase.projects, builderDatabase.partPackages, builderDatabase.libraryParts,
     builderDatabase.libraryFiles, builderDatabase.geometrySnapshots, builderDatabase.catalogSnapshots,
+    builderDatabase.metadata,
   ], async () => {
     const projects = await builderDatabase.projects.orderBy("updatedAt").reverse().toArray();
     const packages = await builderDatabase.partPackages.toArray();
     const snapshots = await builderDatabase.geometrySnapshots.orderBy("createdAt").reverse().toArray();
     const catalogSnapshots = await builderDatabase.catalogSnapshots.toArray();
+    const pendingPdfCacheCleanups = await listPendingPdfCacheCleanups();
     const packageEntries = await Promise.all(packages.map(async pkg => {
       const parts = await builderDatabase.libraryParts.where("packageId").equals(pkg.id).toArray();
       const files = await builderDatabase.libraryFiles.where("packageId").equals(pkg.id).toArray();
@@ -65,12 +103,20 @@ export async function getStorageOverview(locale: Locale = "en"): Promise<Storage
     }));
     return {
       browser,
-      projects: projects.map(project => ({
-        id: project.id, name: project.name || translate(locale, "project.new"),
-        bytes: estimateRecordBytes(project),
-        detail: `${translatePlural(locale, "storage.detail.parts",
-          project.bricks.length + (project.imported?.instances.length ?? 0))}` +
-          (project.imported ? translate(locale, "storage.detail.projectImported") : ""),
+      pdfResumeData,
+      pendingPdfCacheCleanups,
+      projects: await Promise.all(projects.map(async project => {
+        let pdfResumeCache: boolean | null;
+        try { pdfResumeCache = await hasPdfResumeCache(project.id); }
+        catch { pdfResumeCache = null; }
+        return {
+          id: project.id, name: project.name || translate(locale, "project.new"),
+          bytes: estimateRecordBytes(project),
+          detail: `${translatePlural(locale, "storage.detail.parts",
+            project.bricks.length + (project.imported?.instances.length ?? 0))}` +
+            (project.imported ? translate(locale, "storage.detail.projectImported") : ""),
+          pdfResumeCache,
+        };
       })),
       packages: packageEntries,
       snapshots: snapshots.map(snapshot => ({
@@ -112,9 +158,31 @@ export async function removeStoredProject(id: string, currentProjectId: string):
     if (id === currentProjectId || id === active?.value) {
       throw new Error("Dieses Projekt ist geöffnet. Öffne zuerst ein anderes Projekt, bevor du es löschst.");
     }
+    const project = await builderDatabase.projects.get(id);
+    await builderDatabase.metadata.put(pdfCacheCleanupRetryMetadata(id, project?.name ?? ""));
     await builderDatabase.projects.delete(id);
     await builderDatabase.metadata.delete("project-summary:" + id);
   });
+  try {
+    await retryProjectPdfCacheCleanup(id);
+  } catch (error) {
+    throw new ProjectDeletedCacheCleanupError(id, error);
+  }
+}
+
+/** Retry cleanup after the project record has already been deleted. */
+export async function retryProjectPdfCacheCleanup(id: string): Promise<void> {
+  await clearPdfResumeCache(id);
+  await clearPendingPdfCacheCleanup(id);
+}
+
+/** Clear only this project's resumable PDF files, without deleting project data. */
+export async function clearProjectPdfResumeData(id: string, locale: Locale = "en"): Promise<void> {
+  await withPdfResumeLease(
+    id,
+    () => clearPdfResumeCache(id),
+    translate(locale, "storage.pdfProgressBusy"),
+  );
 }
 
 /**
@@ -127,7 +195,7 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
   snapshots: number;
   catalogSnapshots: number;
 }> {
-  return builderDatabase.transaction("rw", [
+  const result = await builderDatabase.transaction("rw", [
     builderDatabase.projects, builderDatabase.metadata, builderDatabase.partPackages,
     builderDatabase.libraryParts, builderDatabase.libraryFiles, builderDatabase.geometrySnapshots,
     builderDatabase.catalogSnapshots,
@@ -136,6 +204,9 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     const protectedIds = new Set([currentProjectId, active?.value].filter((id): id is string => Boolean(id)));
     const projectIds = (await builderDatabase.projects.toCollection().primaryKeys())
       .filter(id => !protectedIds.has(id));
+    const removedProjects = await builderDatabase.projects.bulkGet(projectIds);
+    const cleanupRecords = projectIds.map((id, index) =>
+      pdfCacheCleanupRetryMetadata(id, removedProjects[index]?.name ?? ""));
     const packageIds = await builderDatabase.partPackages.toCollection().primaryKeys();
     const snapshotCount = await builderDatabase.geometrySnapshots.count();
     const catalogSnapshotCount = await builderDatabase.catalogSnapshots.count();
@@ -143,6 +214,7 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
 
     await builderDatabase.projects.bulkDelete(projectIds);
     await builderDatabase.metadata.bulkDelete(projectSummaryIds);
+    if (cleanupRecords.length > 0) await builderDatabase.metadata.bulkPut(cleanupRecords);
     await builderDatabase.libraryParts.clear();
     await builderDatabase.libraryFiles.clear();
     await builderDatabase.partPackages.clear();
@@ -150,10 +222,17 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     await builderDatabase.catalogSnapshots.clear();
 
     return {
-      projects: projectIds.length,
-      packages: packageIds.length,
-      snapshots: snapshotCount,
-      catalogSnapshots: catalogSnapshotCount,
+      removedProjectIds: projectIds,
+      counts: {
+        projects: projectIds.length,
+        packages: packageIds.length,
+        snapshots: snapshotCount,
+        catalogSnapshots: catalogSnapshotCount,
+      },
     };
   });
+  await Promise.allSettled(
+    result.removedProjectIds.map(id => retryProjectPdfCacheCleanup(id)),
+  );
+  return result.counts;
 }

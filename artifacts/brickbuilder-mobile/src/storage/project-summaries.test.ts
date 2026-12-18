@@ -3,6 +3,10 @@ import { createEmptyDocument } from "@/features/editor/model";
 import { builderDatabase, listProjectSummaries, loadProject, saveProject } from "./database";
 import { removeStoredProject } from "./management";
 
+vi.mock("../platform/pdf-resume-cache", () => ({
+  clearPdfResumeCache: vi.fn(async () => undefined),
+}));
+
 afterEach(async () => { vi.restoreAllMocks(); await builderDatabase.delete(); });
 describe("lightweight project lists", () => {
   it("reads cached summaries without cloning full project archives again", async () => {

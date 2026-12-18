@@ -1,22 +1,44 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Capacitor } from "@capacitor/core";
 
 const memory = vi.hoisted(() => new Map<string, string>());
+const storage = vi.hoisted(() => ({
+  projectDelete: vi.fn(),
+  projectGet: vi.fn(),
+  metadataGet: vi.fn(),
+  metadataPut: vi.fn(),
+  metadataDelete: vi.fn(),
+  transaction: vi.fn(),
+}));
 const fs = vi.hoisted(() => ({
   readFile: vi.fn(), writeFile: vi.fn(), appendFile: vi.fn(),
   rename: vi.fn(), readdir: vi.fn(), rmdir: vi.fn(), deleteFile: vi.fn(),
 }));
 const renderer = vi.hoisted(() => ({ create: vi.fn(), image: vi.fn(), dispose: vi.fn(), part: vi.fn() }));
 vi.mock("@capacitor/core", () => ({
-  Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" },
+  Capacitor: { isNativePlatform: vi.fn(() => true), getPlatform: vi.fn(() => "android") },
   registerPlugin: () => ({ resumeVersion: async () => ({ version: "1", build: "1" }) }),
 }));
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Encoding: { UTF8: "utf8" }, Filesystem: fs }));
-vi.mock("../storage/database", () => ({ builderDatabase: { partPackages: { toArray: async () => [] } } }));
+vi.mock("../storage/database", () => ({
+  clearPendingPdfCacheCleanup: vi.fn(async () => undefined),
+  listPendingPdfCacheCleanups: vi.fn(async () => []),
+  pdfCacheCleanupRetryMetadata: (projectId: string, projectName: string) => ({
+    key: `pdf-cache-cleanup-retry:${projectId}`,
+    value: projectName,
+  }),
+  builderDatabase: {
+    partPackages: { toArray: async () => [] },
+    projects: { delete: storage.projectDelete, get: storage.projectGet },
+    metadata: { get: storage.metadataGet, put: storage.metadataPut, delete: storage.metadataDelete },
+    transaction: storage.transaction,
+  },
+}));
 vi.mock("../features/instructions/export-renderer", () => ({ createExportInstructionRenderer: renderer.create }));
 vi.mock("../features/instructions/part-images", () => ({ instructionPartImage: renderer.part }));
-import { clearPdfResumeCache, hasPdfResumeCache, openPdfResumeCache, pdfCacheHash, pdfCacheKey, PdfResumeCacheWriteError, withPdfResumeLease } from "./pdf-resume-cache";
+import { clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache, openPdfResumeCache, pdfCacheHash, pdfCacheKey, PdfResumeCacheWriteError, withPdfResumeLease } from "./pdf-resume-cache";
 import { createPdfRenderResume } from "./pdf-render-resume";
 import { createEmptyDocument } from "../features/editor/model";
 import { exportInstructionPdfChunks } from "../features/instructions/pdf";
@@ -26,6 +48,7 @@ import { instructionPartGroups } from "../features/instructions/parts";
 import { parseLDraw } from "../features/formats/ldraw/parser";
 import { readStudioInstructions } from "../features/instructions/studio";
 import { sourceInstructionPlan } from "../features/instructions/model";
+import { removeStoredProject } from "../storage/management";
 
 const absent = () => new Error("File does not exist");
 const signal = () => new AbortController().signal;
@@ -35,6 +58,14 @@ const png = `data:image/png;base64,${readFileSync(new URL("../../public/icons/br
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   memory.clear(); vi.resetAllMocks();
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+  vi.mocked(Capacitor.getPlatform).mockReturnValue("android");
+  storage.projectDelete.mockResolvedValue(undefined);
+  storage.projectGet.mockResolvedValue(undefined);
+  storage.metadataGet.mockResolvedValue(undefined);
+  storage.metadataPut.mockResolvedValue(undefined);
+  storage.metadataDelete.mockResolvedValue(undefined);
+  storage.transaction.mockImplementation(async (...args) => args.at(-1)!());
   renderer.create.mockResolvedValue({ image: renderer.image, dispose: renderer.dispose });
   renderer.image.mockReturnValue(png);
   renderer.part.mockResolvedValue(png);
@@ -58,6 +89,37 @@ beforeEach(() => {
   fs.rmdir.mockImplementation(async ({ path }) => {
     for (const key of memory.keys()) if (key.startsWith(`${path}/`)) memory.delete(key);
   });
+});
+
+it("estimates app-private PDF resume data from nested filesystem sizes", async () => {
+  const projectDir = `instruction-pdf-resume/${await pdfCacheHash("project")}`;
+  const variantDir = `${projectDir}/fingerprint`;
+  fs.readdir.mockImplementation(async ({ path }) => {
+    const contents = path === "instruction-pdf-resume"
+      ? [{ name: await pdfCacheHash("project"), type: "directory", size: 0 }]
+      : path === projectDir
+        ? [{ name: "fingerprint", type: "directory", size: 0 }]
+        : [
+          { name: "page-1-3.json", type: "file", size: 123 },
+          { name: "image-pixels.json", type: "file", size: 456 },
+        ];
+    return { files: contents } as Awaited<ReturnType<typeof fs.readdir>>;
+  });
+
+  await expect(estimatePdfResumeCacheBytes()).resolves.toBe(579);
+  expect(fs.readdir).toHaveBeenCalledWith({ path: variantDir, directory: "DATA" });
+});
+
+it("explains unsupported PDF resume storage and unavailable size metadata", async () => {
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(false);
+  await expect(estimatePdfResumeCacheBytes()).resolves.toBeNull();
+  expect(fs.readdir).not.toHaveBeenCalled();
+
+  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
+  fs.readdir.mockResolvedValueOnce({
+    files: [{ name: "resume.json", type: "file", size: undefined }],
+  } as never);
+  await expect(estimatePdfResumeCacheBytes()).rejects.toThrow("size metadata is unavailable");
 });
 
 it("reuses committed images after a fresh cache instance and continues missing work", async () => {
@@ -165,6 +227,24 @@ it("restarting one project preserves another project's resumable PDF cache", asy
   const remaining = await openPdfResumeCache("b", "normal", signal());
   expect(remaining.completed).toBe(2);
   expect(await remaining.image("page", async () => { throw Error("must not render"); })).toBe(image("B"));
+});
+
+it("deleting one project clears its PDF cache and preserves another project's resumable work", async () => {
+  const deleted = await openPdfResumeCache("deleted-project", "normal", signal());
+  await deleted.image("page", async () => image("deleted"));
+  await deleted.checkpoint(1, 3);
+
+  const retained = await openPdfResumeCache("retained-project", "normal", signal());
+  await retained.image("page", async () => image("retained"));
+  await retained.checkpoint(2, 4);
+
+  await removeStoredProject("deleted-project", "currently-open-project");
+
+  expect(await hasPdfResumeCache("deleted-project")).toBe(false);
+  expect(await hasPdfResumeCache("retained-project")).toBe(true);
+  const resumed = await openPdfResumeCache("retained-project", "normal", signal());
+  expect(resumed.completed).toBe(2);
+  expect(await resumed.image("page", async () => { throw Error("must not render"); })).toBe(image("retained"));
 });
 
 it("removes stale fingerprints under the project lease and keeps the current and other projects", async () => {
@@ -359,15 +439,149 @@ it("regenerates a damaged regular instruction thumbnail before completing a resu
     { ...document, updatedAt: "later" }, plan, { locale: "en" }, signal(), false,
   );
   expect(resumed.cache.completed).toBe(1);
+  let finishRegeneration!: () => void;
+  let regenerationStarted!: () => void;
+  const regeneration = new Promise<void>(resolve => { finishRegeneration = resolve; });
+  const started = new Promise<void>(resolve => { regenerationStarted = resolve; });
+  renderer.part.mockImplementationOnce(async () => {
+    regenerationStarted();
+    await regeneration;
+    return png;
+  });
+  const progress: Array<[number, number]> = [];
+  const resumedExport = exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+    onProgress: (done, total) => progress.push([done, total]),
+  }, resumed.createRenderer, resumed.normalPart);
+
+  await started;
+  expect(resumed.cache.completed).toBe(1);
+  expect(progress.at(-1)).toEqual([0, 2]);
+
+  finishRegeneration();
+  const bytes = await collectByteSource(await resumedExport);
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  expect(progress).toContainEqual([1, 2]);
+  const renderedThumbnailKeys = await Promise.all(renderer.part.mock.calls.map(args =>
+    pdfCacheKey(["part", args[1].key, args[3], args[4]])));
+  expect(renderedThumbnailKeys.filter(key => key === thumbnailKey)).toHaveLength(2);
+  const repairedRecord = JSON.parse(memory.get(thumbnailPath!)!) as { image: string; imageHash: string };
+  expect(repairedRecord.image).toBe(png);
+  expect(repairedRecord.imageHash).toBe(originalHash);
+  expect(repairedRecord.imageHash).toBe(await pdfCacheHash(repairedRecord.image));
+  expect(resumed.cache.completed).toBeGreaterThan(1);
+});
+
+it("keeps the saved checkpoint when damaged page-image regeneration fails and can be retried", async () => {
+  const document = createEmptyDocument("Failed damaged instruction page");
+  document.bricks = [
+    { id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "two", type: "brick-1x2", color: "#ff0000", x: 0, y: 1.2, z: 0, rotation: 0 },
+  ];
+  const plan = { version: 1 as const, steps: [
+    { id: "first", title: "", notes: "", partIds: ["one"] },
+    { id: "second", title: "", notes: "", partIds: ["two"] },
+  ] };
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en" }, signal(), false);
+  await collectByteSource(await exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: first.cache.checkpoint,
+  }, first.createRenderer, first.normalPart));
+  expect(first.cache.completed).toBe(2);
+
+  const secondPageCall = renderer.image.mock.calls.find(args => args[1].id === "second");
+  expect(secondPageCall).toBeDefined();
+  const modelPageKey = await pdfCacheKey(["model", secondPageCall]);
+  const modelPagePath = [...memory.keys()].find(key => key.endsWith(`/image-${modelPageKey}.json`));
+  expect(modelPagePath).toBeDefined();
+  const damagedRecord = JSON.parse(memory.get(modelPagePath!)!) as { image: string; imageHash: string };
+  damagedRecord.image = "data:image/png;base64,AAAA";
+  expect(damagedRecord.imageHash).not.toBe(await pdfCacheHash(damagedRecord.image));
+  memory.set(modelPagePath!, JSON.stringify(damagedRecord));
+  const laterCheckpoint = [...memory.keys()].find(key => key.endsWith("/page-2-2.json"));
+  expect(laterCheckpoint).toBeDefined();
+  memory.delete(laterCheckpoint!);
+
+  const resumed = await createPdfRenderResume(
+    { ...document, updatedAt: "later" }, plan, { locale: "en" }, signal(), false,
+  );
+  expect(resumed.cache.completed).toBe(1);
+  const renderError = new Error("Model-page renderer failed");
+  renderer.image.mockImplementationOnce(() => { throw renderError; });
+  const progress: Array<[number, number]> = [];
+  const renderCallsBeforeResume = renderer.image.mock.calls.length;
+
+  await expect((async () => collectByteSource(await exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: resumed.cache.checkpoint,
+    onProgress: (done, total) => progress.push([done, total]),
+  }, resumed.createRenderer, resumed.normalPart)))()).rejects.toBe(renderError);
+
+  expect(progress.at(-1)).toEqual([1, 2]);
+  expect(progress).not.toContainEqual([2, 2]);
+  expect(renderer.image).toHaveBeenCalledTimes(renderCallsBeforeResume + 1);
+  expect(resumed.cache.completed).toBe(1);
+  expect(await hasPdfResumeCache(document.id)).toBe(true);
+  const afterFailure = await createPdfRenderResume(
+    { ...document, updatedAt: "retry" }, plan, { locale: "en" }, signal(), false,
+  );
+  expect(afterFailure.cache.completed).toBe(1);
+
+  const bytes = await collectByteSource(await exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: afterFailure.cache.checkpoint,
+    onProgress: (done, total) => progress.push([done, total]),
+  }, afterFailure.createRenderer, afterFailure.normalPart));
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  expect(afterFailure.cache.completed).toBeGreaterThan(1);
+  expect(progress.at(-1)).toEqual([2, 2]);
+  expect(await hasPdfResumeCache(document.id)).toBe(true);
+});
+
+it("regenerates a damaged regular model-page image before completing a resumed PDF", async () => {
+  const document = createEmptyDocument("Damaged instruction page");
+  document.bricks = [
+    { id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "two", type: "brick-1x2", color: "#ff0000", x: 0, y: 1.2, z: 0, rotation: 0 },
+  ];
+  const plan = { version: 1 as const, steps: [
+    { id: "first", title: "", notes: "", partIds: ["one"] },
+    { id: "second", title: "", notes: "", partIds: ["two"] },
+  ] };
+
+  const first = await createPdfRenderResume(document, plan, { locale: "en" }, signal(), false);
+  await expect(exportInstructionPdfChunks(document, plan, {
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 1) throw Error("simulated regular page-image interruption");
+    },
+  }, first.createRenderer, first.normalPart))
+    .rejects.toThrow("simulated regular page-image interruption");
+  expect(first.cache.completed).toBe(1);
+  expect(renderer.image).toHaveBeenCalledOnce();
+
+  const modelPageKey = await pdfCacheKey(["model", renderer.image.mock.calls[0]]);
+  const modelPagePath = [...memory.keys()].find(key => key.endsWith(`/image-${modelPageKey}.json`));
+  expect(modelPagePath).toBeDefined();
+  const savedRecord = JSON.parse(memory.get(modelPagePath!)!) as { image: string; imageHash: string };
+  const originalHash = savedRecord.imageHash;
+  savedRecord.image = "data:image/png;base64,AAAA";
+  memory.set(modelPagePath!, JSON.stringify(savedRecord));
+  expect(savedRecord.imageHash).toBe(originalHash);
+  expect(savedRecord.imageHash).not.toBe(await pdfCacheHash(savedRecord.image));
+
+  const resumed = await createPdfRenderResume(
+    { ...document, updatedAt: "later" }, plan, { locale: "en" }, signal(), false,
+  );
+  expect(resumed.cache.completed).toBe(1);
   const bytes = await collectByteSource(await exportInstructionPdfChunks(document, plan, {
     onCheckpoint: resumed.cache.checkpoint,
   }, resumed.createRenderer, resumed.normalPart));
 
   expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
-  const renderedThumbnailKeys = await Promise.all(renderer.part.mock.calls.map(args =>
-    pdfCacheKey(["part", args[1].key, args[3], args[4]])));
-  expect(renderedThumbnailKeys.filter(key => key === thumbnailKey)).toHaveLength(2);
-  const repairedRecord = JSON.parse(memory.get(thumbnailPath!)!) as { image: string; imageHash: string };
+  const renderedModelPageKeys = await Promise.all(renderer.image.mock.calls.map(args =>
+    pdfCacheKey(["model", args])));
+  expect(renderedModelPageKeys.filter(key => key === modelPageKey)).toHaveLength(2);
+  const repairedRecord = JSON.parse(memory.get(modelPagePath!)!) as { image: string; imageHash: string };
   expect(repairedRecord.image).toBe(png);
   expect(repairedRecord.imageHash).toBe(originalHash);
   expect(repairedRecord.imageHash).toBe(await pdfCacheHash(repairedRecord.image));
