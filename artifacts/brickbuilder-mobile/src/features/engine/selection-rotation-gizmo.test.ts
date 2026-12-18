@@ -195,3 +195,75 @@ it("starts from the selected part's saved Euler angle", () => {
   button.dispatchEvent(down);
   expect(gizmo.angleInput.value).toBe("42");
 });
+
+it("sets one chosen axis to zero instead of applying an Euler-coupled delta", () => {
+  const { host, camera, bounds } = setup();
+  const onChange = vi.fn();
+  const onSetAngle = vi.fn();
+  const gizmo = new SelectionRotationGizmo(host, {
+    onStart: vi.fn(), onChange, onEnd: vi.fn(), onSetAngle,
+  });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels, null, "saved-project:brick-2", {
+    x: 35, y: 80, z: -20,
+  });
+
+  const button = gizmo.root.querySelector<HTMLButtonElement>('[data-axis="x"][data-sign="1"]')!;
+  const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+  Object.defineProperties(down, {
+    pointerId: { value: 62 }, clientX: { value: 100 }, clientY: { value: 100 },
+  });
+  button.dispatchEvent(down);
+  gizmo.angleInput.value = "0";
+  gizmo.angleInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+  expect(onSetAngle).toHaveBeenCalledOnce();
+  expect(onSetAngle.mock.calls[0][0]).toBe("x");
+  expect(onSetAngle.mock.calls[0][1]).toBe(0);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("keeps a zero-degree Y input as zero instead of displaying a full turn", () => {
+  const { host, camera, bounds } = setup();
+  const onSetAngle = vi.fn();
+  const gizmo = new SelectionRotationGizmo(host, {
+    onStart: vi.fn(), onChange: vi.fn(), onEnd: vi.fn(), onSetAngle,
+  });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels, null, "saved-project:brick-3", {
+    x: 35, y: 90, z: -20,
+  });
+
+  const button = gizmo.root.querySelector<HTMLButtonElement>('[data-axis="y"][data-sign="1"]')!;
+  const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+  Object.defineProperties(down, {
+    pointerId: { value: 63 }, clientX: { value: 100 }, clientY: { value: 100 },
+  });
+  button.dispatchEvent(down);
+  gizmo.angleInput.value = "0";
+  gizmo.angleInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+  expect(onSetAngle).toHaveBeenCalledOnce();
+  expect(onSetAngle.mock.calls[0][0]).toBe("y");
+  expect(onSetAngle.mock.calls[0][1]).toBe(0);
+  expect(gizmo.angleInput.value).toBe("0");
+});
+
+it("normalizes a saved 360-degree Y orientation to zero", () => {
+  const { host, camera, bounds } = setup();
+  const gizmo = new SelectionRotationGizmo(host, {
+    onStart: vi.fn(), onChange: vi.fn(), onEnd: vi.fn(),
+  });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels, null, "saved-project:brick-4", {
+    x: 0, y: 360, z: 0,
+  });
+
+  const button = gizmo.root.querySelector<HTMLButtonElement>('[data-axis="y"][data-sign="1"]')!;
+  const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+  Object.defineProperties(down, {
+    pointerId: { value: 64 }, clientX: { value: 100 }, clientY: { value: 100 },
+  });
+  button.dispatchEvent(down);
+  expect(gizmo.angleInput.value).toBe("0");
+});

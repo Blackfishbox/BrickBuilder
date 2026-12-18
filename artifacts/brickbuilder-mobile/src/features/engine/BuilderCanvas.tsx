@@ -172,6 +172,7 @@ interface BuilderCanvasProps {
   onStartSelectionRotation?: () => void;
   onChangeSelectionRotation?: (axis: RotationAxis, deltaDegrees: number, pivot: [number, number, number], importedOffset: number) => void;
   onEndSelectionRotation?: () => void;
+  onSetSelectionRotation?: (axis: RotationAxis, degrees: number, pivot: [number, number, number]) => void;
   rotationPreviewControllerRef?: MutableRefObject<RotationPreviewController | null>;
   onViewPartTap?: (id: string) => void;
   onOpenRotationControls?: (id: string) => void;
@@ -697,6 +698,7 @@ export function BuilderCanvas({
   onStartSelectionRotation,
   onChangeSelectionRotation,
   onEndSelectionRotation,
+  onSetSelectionRotation,
   rotationPreviewControllerRef,
   onViewPartTap,
   onOpenRotationControls,
@@ -1008,6 +1010,7 @@ export function BuilderCanvas({
     onStartSelectionRotation,
     onChangeSelectionRotation,
     onEndSelectionRotation,
+    onSetSelectionRotation,
   });
   const displayedProjectRef = useRef(projectId);
   useLayoutEffect(() => {
@@ -1178,6 +1181,7 @@ export function BuilderCanvas({
     onStartSelectionRotation,
     onChangeSelectionRotation,
     onEndSelectionRotation,
+    onSetSelectionRotation,
   };
   const beginSelectionRotationPreview = (idsOverride?: readonly string[]) => {
     const current = propsRef.current;
@@ -1412,6 +1416,9 @@ export function BuilderCanvas({
       onEnd: () => {
         propsRef.current.onEndSelectionRotation?.();
         endSelectionRotationPreview();
+      },
+      onSetAngle: (axis, degrees, pivot) => {
+        propsRef.current.onSetSelectionRotation?.(axis, degrees, pivot);
       },
     });
     rotationGizmoRef.current = rotationGizmo;

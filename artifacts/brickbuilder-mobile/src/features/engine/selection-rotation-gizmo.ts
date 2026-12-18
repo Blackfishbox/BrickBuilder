@@ -54,6 +54,11 @@ const HANDLES: readonly { axis: RotationAxis; sign: 1 | -1 }[] = [
   { axis: "z", sign: 1 },
 ];
 
+function normalizedInitialAngle(axis: RotationAxis, degrees: number): number {
+  const rounded = Math.round(degrees);
+  return axis === "y" ? ((rounded % 360) + 360) % 360 : rounded;
+}
+
 export class SelectionRotationGizmo {
   readonly root = document.createElement("div");
   readonly readout = document.createElement("div");
@@ -92,6 +97,7 @@ export class SelectionRotationGizmo {
       onStart(): void;
       onChange(axis: RotationAxis, deltaDegrees: number, pivot: [number, number, number]): void;
       onEnd(): void;
+      onSetAngle?(axis: RotationAxis, degrees: number, pivot: [number, number, number]): void;
     },
   ) {
     this.root.className = "selection-rotation-gizmo";
@@ -165,7 +171,7 @@ export class SelectionRotationGizmo {
         const angle = initialAngles[axis];
         if (angle === undefined || !Number.isFinite(angle)) continue;
         if (!selectionChanged && this.readoutState?.axis === axis) continue;
-        this.accumulatedAngles.set(`${selectionKey}:${axis}`, Math.round(angle));
+        this.accumulatedAngles.set(`${selectionKey}:${axis}`, normalizedInitialAngle(axis, angle));
       }
     }
     this.root.setAttribute("aria-label", labels.group);
@@ -352,9 +358,13 @@ export class SelectionRotationGizmo {
     const degrees = Math.round(parsed);
     const delta = degrees - state.degrees;
     if (delta) {
-      this.callbacks.onStart();
-      this.callbacks.onChange(state.axis, delta, state.pivot);
-      this.callbacks.onEnd();
+      if (this.callbacks.onSetAngle) {
+        this.callbacks.onSetAngle(state.axis, degrees, state.pivot);
+      } else {
+        this.callbacks.onStart();
+        this.callbacks.onChange(state.axis, delta, state.pivot);
+        this.callbacks.onEnd();
+      }
     }
     state.degrees = degrees;
     this.accumulatedAngles.set(`${state.selectionKey}:${state.axis}`, degrees);

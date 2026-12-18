@@ -1295,6 +1295,24 @@ function App() {
                   }
                   editor.endSelectedRotationEdit();
                 }}
+                onSetSelectionRotation={(axis, degrees) => {
+                  editor.beginSelectedRotationEdit();
+                  if (axis === "y") {
+                    editor.setSelectedRotation(
+                      importedAngles ? importedRotationOffset(degrees, importedAngles.baseRotationY) : degrees,
+                      rotationTargetIds,
+                      rotationPivot,
+                    );
+                  } else {
+                    const baseline = axis === "x" ? importedAngles?.baseTiltX : importedAngles?.baseTiltZ;
+                    editor.setSelectedTilt(
+                      axis,
+                      baseline === undefined ? degrees : importedTiltOffset(degrees, baseline),
+                      rotationTargetIds,
+                    );
+                  }
+                  editor.endSelectedRotationEdit();
+                }}
                 selectedType={editor.selectedType}
                 selectedColor={editor.selectedColor}
                  selectedColorCode={editor.selectedColorCode}
