@@ -713,6 +713,7 @@ export function BuilderCanvas({
       "z:1": t("canvas.rotateAxis", { axis: "Z" }),
       "z:-1": t("canvas.rotateAxis", { axis: "Z" }),
     },
+    angleInput: t("canvas.rotationAngleInput"),
     formatDegrees: degrees => Math.round(degrees).toLocaleString(locale),
     angleLabel: (axis, degrees) => t("canvas.rotationAngle", {
       axis: axis.toUpperCase(),
@@ -1718,6 +1719,7 @@ export function BuilderCanvas({
             !!current.onChangeSelectionRotation,
           rotationHandleLabelsRef.current,
           rotationGizmoPivot,
+          [...selectionIds].sort().join("\u001f"),
         );
         const focus = propsRef.current.instructionFocusIds;
         if (focus?.size && propsRef.current.instructionHighlightEnabled) {

@@ -259,14 +259,16 @@ it("reruns, removes, and clears saved searches from the parts library", async ()
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "");
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
-      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
-      expect(readRecentSearches()).toEqual(["3001"]);
-    }, { timeout: 5_000 });
+    for (const prefix of ["b", "ba", "bas", "base", "basep", "basepl", "basepla", "baseplat", "baseplate"]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, prefix);
+        searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+    expect(readRecentSearches()).toEqual([]);
+    await act(async () => { searchInput.focus(); searchInput.blur(); });
+    expect(readRecentSearches()).toEqual(["baseplate"]);
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -294,10 +296,10 @@ it("stores the selected category with a recent search and restores it when repea
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
-      expect(readRecentSearchEntries()).toEqual([{ query: "3001", category: "Fliesen" }]);
-    }, { timeout: 5_000 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+    expect(readRecentSearchEntries()).toEqual([]);
+    await act(async () => { searchInput.focus(); searchInput.blur(); });
+    expect(readRecentSearchEntries()).toEqual([{ query: "3001", category: "Fliesen" }]);
 
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-category-Tiere"]')!.click());
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-repeat-search"]')!.click());
@@ -336,10 +338,10 @@ it("pins recurring searches through new history, and lets users unpin or remove 
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchInput, "3001");
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await vi.waitFor(async () => {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
-      expect(readRecentSearches()).toEqual(["3001"]);
-    }, { timeout: 5_000 });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); });
+    expect(readRecentSearches()).toEqual([]);
+    await act(async () => { searchInput.focus(); searchInput.blur(); });
+    expect(readRecentSearches()).toEqual(["3001"]);
     expect(host.querySelector('[aria-label="Unpin search Brick 2 x 4"]')).not.toBeNull();
 
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Unpin search Brick 2 x 4"]')!.click());

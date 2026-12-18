@@ -107,6 +107,14 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
     if (result !== false) remember(part);
     return result;
   } : undefined;
+  const commitSearch = (searchQuery = query, searchCategory = category) => {
+    if (!searchQuery.trim()) return;
+    rememberRecentSearch(searchQuery, searchCategory);
+    if (mountedRef.current) {
+      setRecentSearches(readRecentSearchEntries());
+      setPinnedSearches(readPinnedSearchEntries());
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -155,18 +163,6 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
     }, 160);
     return () => { active = false; window.clearTimeout(timer); };
   }, [query, category, searchNonce, installed, locale, t, catalog.status]);
-
-  useEffect(() => {
-    if (!query.trim()) return;
-    const timer = window.setTimeout(() => {
-      rememberRecentSearch(query, category);
-      if (mountedRef.current) {
-        setRecentSearches(readRecentSearchEntries());
-        setPinnedSearches(readPinnedSearchEntries());
-      }
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [query, category]);
 
   const rerunSearch = (savedSearch: { query: string; category: string }) => {
     setCategory(savedSearch.category);
@@ -351,6 +347,18 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
             placeholder={t('parts.searchPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onBlur={event => {
+              const next = event.relatedTarget;
+              if (next instanceof Node && event.currentTarget.parentElement?.contains(next)) return;
+              commitSearch();
+            }}
+            onKeyDown={event => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitSearch();
+                event.currentTarget.blur();
+              }
+            }}
             aria-label={t('parts.searchLabel')}
             data-testid="input-search-library"
             data-tour-target={highlightSearch ? "true" : undefined}

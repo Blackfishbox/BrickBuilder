@@ -6,6 +6,7 @@ import type { LibraryPart } from "./types";
 import PartPlacementControl from "./PartPlacementControl";
 import FavoritePartButton from "./FavoritePartButton";
 import { incomingLDrawIds } from "../catalog/ldraw-identity";
+import { normalizePartSearchText } from "./search-normalize";
 import { useI18n } from "@/i18n/I18nProvider";
 export { incomingLDrawIds } from "../catalog/ldraw-identity";
 
@@ -53,6 +54,12 @@ export default function CatalogPartSearch({ query, category, installedIds, color
   }, [key, term, category, page]);
   if (term.length < 2) return <p className="plib-catalog-note">{t("catalog.searchMinChars")}</p>;
   const current = state?.key === key ? state : undefined;
+  const orderedRows = current?.rows ? [...current.rows].sort((a, b) => {
+    const exact = (row: CatalogSearchResult) =>
+      normalizePartSearchText(row.name.trim()) === normalizePartSearchText(term) ||
+      normalizePartSearchText(row.id.trim()) === normalizePartSearchText(term);
+    return Number(exact(b)) - Number(exact(a));
+  }) : undefined;
   return <section className="plib-catalog-search" aria-label={t("catalog.results")} aria-busy={!current}>
     <h4><Search size={16} /> {t("catalog.matches", { count: current?.total ?? 0 })}</h4>
     <p className="plib-catalog-note">{t("catalog.searchHint")}</p>
@@ -62,7 +69,7 @@ export default function CatalogPartSearch({ query, category, installedIds, color
     </div> : <>
       {!current.rows?.length && <p>{t("catalog.noMoreResults")}</p>}
       <ul className="plib-catalog-rows">
-        {current.rows?.filter(row => incomingLDrawIds(row).length > 0).map(row => {
+        {orderedRows?.filter(row => incomingLDrawIds(row).length > 0).map(row => {
           const ids = incomingLDrawIds(row);
           const chosen = ids.length === 1 ? ids[0] : ids.includes(choices[row.id]) ? choices[row.id] : "";
           const brickLinkIds = [...new Set(row.mappings.filter(mapping => mapping[1] === "BL" && mapping[3] === "True").map(mapping => mapping[2]))];

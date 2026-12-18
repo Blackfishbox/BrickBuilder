@@ -21,6 +21,18 @@ it("pages all metadata matches beyond the legacy sixty-result limit", () => {
   expect(searchCatalog(data, "cone", "parts")).toHaveLength(60);
 });
 
+it("puts an exact-name catalog hit on the first page ahead of contains matches", () => {
+  const withExactHit: CatalogData = {
+    ...data,
+    parts: [...data.parts, ["exact-cone", "Cone", "20", "Plastic"]],
+    part_mappings: [...data.part_mappings, ["exact-cone", "LD", "exact-cone-id", "True", "True"]],
+  };
+
+  const firstPage = searchCatalogPage(withExactHit, "cone", "parts", 0, 40);
+  expect(firstPage.total).toBe(87);
+  expect(firstPage.results[0]).toMatchObject({ id: "exact-cone", name: "Cone" });
+});
+
 it("matches BrickLink and LDraw identifiers and retains missing or directional mappings", () => {
   expect(searchCatalogPage(data, "bl84", "parts").results[0]).toMatchObject({ id: "rb84", mappings: [
     ["rb84", "BL", "bl84", "True", "True"], ["rb84", "LD", "ld84", "True", "True"],

@@ -5,6 +5,7 @@ export type RotationHandleKey = `${RotationAxis}:${1 | -1}`;
 export type RotationHandleLabels = {
   group: string;
   handles: Record<RotationHandleKey, string>;
+  angleInput: string;
   formatDegrees?: (degrees: number) => string;
   angleLabel?: (axis: RotationAxis, degrees: number) => string;
 };
@@ -22,12 +23,16 @@ type ActiveDrag = HandleLayout & {
   pointerId: number;
   startX: number;
   startY: number;
+  startDegrees: number;
+  selectionKey: string;
 };
 
 type PendingChange = {
   axis: RotationAxis;
   deltaDegrees: number;
+  displayDegrees: number;
   pivot: [number, number, number];
+  selectionKey: string;
 };
 
 const AXES: Record<RotationAxis, Vector3> = {
@@ -50,15 +55,34 @@ const HANDLES: readonly { axis: RotationAxis; sign: 1 | -1 }[] = [
 
 export class SelectionRotationGizmo {
   readonly root = document.createElement("div");
-  readonly readout = document.createElement("output");
+  readonly readout = document.createElement("div");
+  readonly angleInput = document.createElement("input");
+  private readonly readoutAxis = document.createElement("span");
   private readonly buttons = new Map<RotationHandleKey, HTMLButtonElement>();
   private readonly layouts = new Map<RotationHandleKey, HandleLayout>();
   private activeDrag: ActiveDrag | null = null;
   private labels?: RotationHandleLabels;
   private readoutAnchor = { x: 0, y: 0 };
+  private readoutState: {
+    axis: RotationAxis;
+    pivot: [number, number, number];
+    degrees: number;
+    selectionKey: string;
+  } | null = null;
+  private readonly accumulatedAngles = new Map<string, number>();
+  private selectionKey = "";
   private pendingChange: PendingChange | null = null;
   private pendingFrame: number | null = null;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly outsidePointerDown = (event: PointerEvent) => {
+    const target = event.target;
+    if (document.activeElement === this.angleInput && target !== this.angleInput) {
+      this.commitReadoutAngle();
+    }
+    if (!(target instanceof Node) || this.readout.contains(target) ||
+      (target instanceof Element && target.closest(".selection-rotation-handle"))) return;
+    this.hideReadout();
+  };
 
   constructor(
     host: HTMLElement,
@@ -75,7 +99,17 @@ export class SelectionRotationGizmo {
     this.readout.className = "selection-rotation-readout";
     this.readout.dataset.testid = "selection-rotation-readout";
     this.readout.style.display = "none";
+    this.readout.setAttribute("role", "group");
+    this.readoutAxis.className = "selection-rotation-readout-axis";
+    this.angleInput.className = "selection-rotation-angle-input";
+    this.angleInput.type = "number";
+    this.angleInput.step = "1";
+    this.angleInput.inputMode = "numeric";
+    this.angleInput.dataset.testid = "selection-rotation-angle-input";
+    this.angleInput.addEventListener("change", () => this.commitReadoutAngle());
+    this.readout.append(this.readoutAxis, this.angleInput, document.createTextNode("°"));
     this.root.appendChild(this.readout);
+    document.addEventListener("pointerdown", this.outsidePointerDown, true);
     for (const { axis, sign } of HANDLES) {
       const key: RotationHandleKey = `${axis}:${sign}`;
       const button = document.createElement("button");
@@ -114,14 +148,18 @@ export class SelectionRotationGizmo {
     enabled: boolean,
     labels: RotationHandleLabels,
     pivotOverride: Vector3 | null = null,
+    selectionKey = "",
   ): void {
     this.labels = labels;
+    if (this.selectionKey && selectionKey !== this.selectionKey) this.hideReadout();
+    this.selectionKey = selectionKey;
     this.root.setAttribute("aria-label", labels.group);
     const host = this.root.parentElement;
     const rectangle = host?.getBoundingClientRect();
     if (!enabled || bounds.isEmpty() || !rectangle?.width || !rectangle.height) {
       this.root.style.display = "none";
       for (const button of this.buttons.values()) button.style.display = "none";
+      this.hideReadout();
       if (!this.activeDrag) this.layouts.clear();
       return;
     }
@@ -186,6 +224,7 @@ export class SelectionRotationGizmo {
 
   dispose(): void {
     if (this.activeDrag) this.finishDrag(this.activeDrag.pointerId);
+    document.removeEventListener("pointerdown", this.outsidePointerDown, true);
     this.root.remove();
     this.buttons.clear();
     this.layouts.clear();
@@ -201,8 +240,16 @@ export class SelectionRotationGizmo {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
+      startDegrees: this.accumulatedAngles.get(`${this.selectionKey}:${layout.axis}`) ?? 0,
+      selectionKey: this.selectionKey,
     };
-    this.showAngle(layout.axis, 0);
+    this.readoutState = {
+      axis: layout.axis,
+      pivot: [layout.center.x, layout.center.y, layout.center.z],
+      degrees: this.activeDrag.startDegrees,
+      selectionKey: this.selectionKey,
+    };
+    this.showAngle(layout.axis, this.activeDrag.startDegrees);
     try { (event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId); } catch { /* Pointer capture is not available in every test browser. */ }
     this.callbacks.onStart();
   }
@@ -218,7 +265,9 @@ export class SelectionRotationGizmo {
     this.pendingChange = {
       axis: drag.axis,
       deltaDegrees,
+      displayDegrees: drag.startDegrees + deltaDegrees,
       pivot: [drag.center.x, drag.center.y, drag.center.z],
+      selectionKey: drag.selectionKey,
     };
     if (this.pendingFrame === null && this.pendingTimer === null) {
       if (typeof window.requestAnimationFrame === "function") {
@@ -239,7 +288,6 @@ export class SelectionRotationGizmo {
     if (this.activeDrag?.pointerId !== pointerId) return;
     this.flushPendingChange();
     this.activeDrag = null;
-    this.readout.style.display = "none";
     this.callbacks.onEnd();
   }
 
@@ -255,7 +303,14 @@ export class SelectionRotationGizmo {
     const pending = this.pendingChange;
     this.pendingChange = null;
     if (pending) {
-      this.showAngle(pending.axis, pending.deltaDegrees);
+      this.readoutState = {
+        axis: pending.axis,
+        pivot: pending.pivot,
+        degrees: pending.displayDegrees,
+        selectionKey: pending.selectionKey,
+      };
+      this.accumulatedAngles.set(`${pending.selectionKey}:${pending.axis}`, pending.displayDegrees);
+      this.showAngle(pending.axis, pending.displayDegrees);
       this.callbacks.onChange(pending.axis, pending.deltaDegrees, pending.pivot);
     }
   }
@@ -263,10 +318,37 @@ export class SelectionRotationGizmo {
   private showAngle(axis: RotationAxis, degrees: number): void {
     const amount = this.labels?.formatDegrees?.(Math.abs(degrees)) ?? String(Math.round(Math.abs(degrees)));
     const direction = degrees < 0 ? "−" : "+";
-    this.readout.textContent = `${axis.toUpperCase()} ${direction}${amount}°`;
+    this.readoutAxis.textContent = axis.toUpperCase();
+    this.angleInput.value = `${degrees < 0 ? "-" : ""}${amount}`;
+    this.angleInput.setAttribute("aria-label", this.labels?.angleInput ?? "Rotation angle in degrees");
     this.readout.setAttribute("aria-label", this.labels?.angleLabel?.(axis, degrees) ?? this.readout.textContent);
     this.positionReadout();
     this.readout.style.display = "block";
+  }
+
+  private commitReadoutAngle(): void {
+    const state = this.readoutState;
+    if (!state) return;
+    const parsed = Number(this.angleInput.value);
+    if (!Number.isFinite(parsed)) {
+      this.showAngle(state.axis, state.degrees);
+      return;
+    }
+    const degrees = Math.round(parsed);
+    const delta = degrees - state.degrees;
+    if (delta) {
+      this.callbacks.onStart();
+      this.callbacks.onChange(state.axis, delta, state.pivot);
+      this.callbacks.onEnd();
+    }
+    state.degrees = degrees;
+    this.accumulatedAngles.set(`${state.selectionKey}:${state.axis}`, degrees);
+    this.showAngle(state.axis, degrees);
+  }
+
+  private hideReadout(): void {
+    this.readout.style.display = "none";
+    this.readoutState = null;
   }
 
   private positionReadout(): void {

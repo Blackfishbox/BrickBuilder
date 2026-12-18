@@ -117,6 +117,30 @@ export function searchCatalogPage(data: CatalogData, query: string, kind: "parts
   const found = rows.filter(row => (!usable || usable.has(row[0])) &&
     (!category || buildingPrefixes[category]?.includes(row[1].split(/\s+/)[0])) &&
     (matches.has(row[0]) || matchesText(`${row[0]} ${row[1]}`)));
+  const exactMatches = new Set<string>();
+  if (normalizedQuery) {
+    for (const row of rows) {
+      if ([row[0], row[1]].some(value => normalizePartSearchText(value.trim()) === normalizedQuery)) {
+        exactMatches.add(row[0]);
+      }
+    }
+    for (const mapping of external) {
+      const hasExactIdentifier = normalizePartSearchText(mapping[2].trim()) === normalizedQuery;
+      let hasExactMappedName = typeof mapping[3] === "string" &&
+        normalizePartSearchText(mapping[3].trim()) === normalizedQuery;
+      if (kind === "colors" && typeof mapping[3] === "string") {
+        try {
+          const names: unknown = JSON.parse(mapping[3]);
+          hasExactMappedName = Array.isArray(names) && names.some(name =>
+            typeof name === "string" && normalizePartSearchText(name.trim()) === normalizedQuery);
+        } catch {
+          // Invalid optional mapping names cannot define an exact match.
+        }
+      }
+      if (hasExactIdentifier || hasExactMappedName) exactMatches.add(mapping[0]);
+    }
+  }
+  found.sort((a, b) => Number(exactMatches.has(b[0])) - Number(exactMatches.has(a[0])));
   const start = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
   const size = Number.isFinite(limit) ? Math.min(60, Math.max(1, Math.floor(limit))) : 40;
   const results = found.slice(start, start + size).map(row => ({ id: row[0], name: row[1], mappings: [] as string[][] }));

@@ -52,6 +52,19 @@ it("finds nonbundled parts and hands their exact LDraw identity to the existing 
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("shows an exact full-catalog name match before contains matches", async () => {
+  const exact: CatalogSearchResult = {
+    id: "rb-exact", name: "cone",
+    mappings: [["rb-exact", "LD", "3001", "True", "True"]],
+  };
+  search.mockResolvedValue({ results: [mapped, exact], total: 2 });
+  await render("cone");
+  await settle(() => expect(host.querySelectorAll(".plib-catalog-row")).toHaveLength(2));
+
+  expect([...host.querySelectorAll(".plib-catalog-row strong")].map(row => row.textContent))
+    .toEqual(["cone", mapped.name]);
+});
+
 it("offers a quantity placement control for searchable catalog parts", async () => {
   const place = vi.fn().mockResolvedValue(true);
   search.mockResolvedValue({ results: [mapped], total: 1 });

@@ -75,6 +75,20 @@ describe("offline LDraw packages", () => {
     expect(await searchLocalParts("Local pin fixture")).toEqual([parts[3]]);
   });
 
+  it("orders exact part-name matches before broader contains matches", async () => {
+    const exact = {
+      id: "test:exact-baseplate", packageId: "test", ldrawId: "exact",
+      name: "Baseplate", category: "Platten", keywords: [], file: "parts/exact.dat",
+    };
+    const contains = {
+      id: "test:contains-baseplate", packageId: "test", ldrawId: "contains",
+      name: "Baseplate with Clips", category: "Platten", keywords: [], file: "parts/contains.dat",
+    };
+    await builderDatabase.libraryParts.bulkPut([contains, exact]);
+
+    expect(await searchLocalParts("baseplate")).toEqual([exact, contains]);
+  });
+
   it("ships complete packages with verified hashes, attribution, and original license headers", async () => {
     for (let index = 0; index < PART_PACKAGES.length; index++) {
       const manifest = PART_PACKAGES[index];

@@ -4,7 +4,7 @@ import { builderDatabase } from "@/storage/database";
 import catalog from "./catalog.json";
 import type { PackageManifest, PackagePayload, LibraryPart } from "./types";
 import { mappingEvidenceSchema } from "./mapping-schema";
-import { matchesPartSearchText } from "./search-normalize";
+import { matchesPartSearchText, normalizePartSearchText } from "./search-normalize";
 import { resolvePartMapping } from "./bricklink-evidence";
 import packageFallbacks from "virtual:brickbuilder/package-fallbacks";
 
@@ -235,17 +235,29 @@ export async function listInstalledPackages() {
 export async function searchLocalParts(query = "", category = ""): Promise<LibraryPart[]> {
   // No network path here: installed catalogue remains available offline.
   const parts = await builderDatabase.libraryParts.toArray();
-  return parts.filter(part => {
+  const normalizedQuery = normalizePartSearchText(query.trim());
+  const matching = parts.flatMap(part => {
     let confirmedNames = "";
+    let confirmedExactNames: string[] = [];
     if (query.trim()) {
       const mapping = resolvePartMapping(part.ldrawId, [part]);
       if (mapping.status === "confirmed") {
-        confirmedNames = mapping.candidates.map(candidate => candidate.name).join(" ");
+        confirmedExactNames = mapping.candidates.map(candidate => candidate.name);
+        confirmedNames = confirmedExactNames.join(" ");
       }
     }
     const text = `${part.name} ${part.ldrawId} ${part.category} ${part.keywords.join(" ")} ${confirmedNames}`;
-    return (!category || part.category === category) && matchesPartSearchText(query, text);
-  }).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+    if ((category && part.category !== category) || !matchesPartSearchText(query, text)) return [];
+    const filename = part.file.split(/[\\/]/).at(-1)?.replace(/\.dat$/i, "") ?? "";
+    const exactFields = [part.name, part.ldrawId, filename, ...part.keywords, ...confirmedExactNames];
+    const exact = normalizedQuery && exactFields.some(value =>
+      normalizePartSearchText(value.trim()) === normalizedQuery);
+    return [{ part, exact: Boolean(exact) }];
+  });
+  return matching
+    .sort((a, b) => Number(b.exact) - Number(a.exact) ||
+      a.part.name.localeCompare(b.part.name, "de", { numeric: true }))
+    .map(({ part }) => part);
 }
 
 export async function getLocalPartFiles(packageId: string) {
