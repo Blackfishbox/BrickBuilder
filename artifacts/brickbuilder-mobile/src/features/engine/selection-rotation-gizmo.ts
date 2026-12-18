@@ -347,7 +347,7 @@ export class SelectionRotationGizmo {
     this.angleInput.setAttribute("aria-label", this.labels?.angleInput ?? "Rotation angle in degrees");
     this.readout.setAttribute("aria-label", this.labels?.angleLabel?.(axis, degrees) ?? this.readout.textContent);
     this.positionReadout();
-    this.readout.style.display = "block";
+    this.readout.style.display = "flex";
   }
 
   private commitReadoutAngle(): void {

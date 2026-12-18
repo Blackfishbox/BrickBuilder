@@ -2115,7 +2115,7 @@ it("uses dark surfaces for part search results and loading placeholders", () => 
 
 it("keeps the axis label in its own horizontal field beside the angle input", () => {
   expect(editorCss).toMatch(/\.selection-rotation-readout\s*\{[^}]*display:\s*flex[^}]*flex-flow:\s*row nowrap[^}]*gap:\s*10px/s);
-  expect(editorCss).toMatch(/\.selection-rotation-readout-axis\s*\{[^}]*flex:\s*0 0 28px[^}]*height:\s*34px[^}]*border:\s*1px solid/s);
+  expect(editorCss).toMatch(/\.selection-rotation-readout-axis\s*\{[^}]*flex:\s*0 0 auto[^}]*border:\s*0[^}]*background:\s*transparent/s);
   expect(editorCss).toMatch(/\.selection-rotation-angle-input\s*\{[^}]*flex:\s*0 0 100px[^}]*width:\s*100px/s);
   expect(editorCss).toMatch(/\.selection-rotation-degree\s*\{[^}]*flex:\s*0 0 14px/s);
 });

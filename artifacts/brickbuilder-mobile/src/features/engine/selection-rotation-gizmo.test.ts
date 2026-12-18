@@ -146,7 +146,7 @@ it("coalesces frequent pointer moves to one preview update per animation frame",
   expect(Number(gizmo.angleInput.value)).toBeGreaterThan(0);
   expect(Number.isInteger(onChange.mock.calls[0][1])).toBe(true);
   button.dispatchEvent(pointer("pointerup", 12, 20, 20));
-  expect(gizmo.readout.style.display).toBe("block");
+  expect(gizmo.readout.style.display).toBe("flex");
 });
 
 it("keeps the angle editor open after rotation and applies an edited whole-degree value", () => {
@@ -166,14 +166,14 @@ it("keeps the angle editor open after rotation and applies an edited whole-degre
   };
   button.dispatchEvent(pointer("pointerdown", 51, 100, 100));
   button.dispatchEvent(pointer("pointerup", 51, 100, 100));
-  expect(gizmo.readout.style.display).toBe("block");
+  expect(gizmo.readout.style.display).toBe("flex");
 
   gizmo.angleInput.value = "37";
   gizmo.angleInput.dispatchEvent(new Event("change", { bubbles: true }));
   expect(onChange).toHaveBeenCalledOnce();
   expect(onChange.mock.calls[0]).toEqual(["x", 37, expect.any(Array)]);
   expect(gizmo.angleInput.value).toBe("37");
-  expect(gizmo.readout.style.display).toBe("block");
+  expect(gizmo.readout.style.display).toBe("flex");
 
   document.body.dispatchEvent(pointer("pointerdown", 52, 200, 100));
   expect(gizmo.readout.style.display).toBe("none");
