@@ -31,7 +31,7 @@ import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, 
 import { inheritStackingBounds, localPartBounds, stackingBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections, constructionTransform } from "../connections/engine";
-import type { Affine, ImportedModel } from "../formats/types";
+import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import { groundedTransform, modelGround } from "./positioning";
 import type { Inventory, InventoryChoice } from "../inventory/types";
 import {
@@ -152,7 +152,7 @@ export function useBuilder() {
   const [hasSavedProjectsAtStartup, setHasSavedProjectsAtStartup] = useState(false);
   useEffect(() => {
     if (!isReady || catalog.status !== "ready" || !historyRef.current.document.imported) return;
-    const cache = new WeakMap();
+    const cache = new WeakMap<ImportedInstance, ImportedInstance>();
     const apply = (document: BuilderDocument) => document.imported
       ? { ...document, imported: refreshedCatalogModel(document.imported, cache) } : document;
     const current = historyRef.current;
