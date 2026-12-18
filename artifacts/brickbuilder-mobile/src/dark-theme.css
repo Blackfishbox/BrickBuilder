@@ -107,6 +107,17 @@
 .dark .sle-meta div {
   background-color: hsl(var(--muted));
 }
+.dark .parts-drawer .plib-favorite-toggle {
+  background-color: hsl(var(--input));
+  border-color: hsl(var(--border));
+  color: hsl(var(--muted-foreground));
+}
+.dark .parts-drawer .plib-favorite-toggle:hover,
+.dark .parts-drawer .plib-favorite-toggle.is-favorite {
+  background-color: hsl(38 34% 22%);
+  border-color: hsl(38 58% 44%);
+  color: hsl(40 90% 72%);
+}
 .dark .canvas-host {
   border-color: hsl(var(--border));
   background: rgba(10, 18, 16, .25);

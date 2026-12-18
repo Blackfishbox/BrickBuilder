@@ -86,6 +86,7 @@ it("automatically shows offline parts, bounds rendered results, filters categori
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
       expect(host.querySelectorAll(".plib-part")).toHaveLength(40);
     }, { timeout: 15_000 });
+    expect(host.querySelector('[data-testid="button-category-Constraction"]')).toBeNull();
     const firstPart = host.querySelector<HTMLElement>(".plib-part-entry")!;
     expect(firstPart.querySelector(".plib-part-number")?.textContent).toMatch(/\d/);
     expect(firstPart.querySelector(".plib-part-number")?.textContent).not.toContain("LDraw");

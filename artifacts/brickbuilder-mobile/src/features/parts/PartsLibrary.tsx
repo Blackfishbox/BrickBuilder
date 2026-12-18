@@ -26,7 +26,6 @@ const CATEGORIES = [
   { value: 'Technik', label: 'parts.cat.technic' as const },
   { value: 'Fahrzeug & Details', label: 'parts.cat.vehicle' as const },
   { value: 'Tiere', label: 'parts.cat.animals' as const },
-  { value: 'Constraction', label: 'parts.cat.constraction' as const },
   { value: 'Duplo', label: 'parts.cat.duplo' as const },
   { value: 'Minifiguren', label: 'parts.cat.minifigs' as const },
 ];

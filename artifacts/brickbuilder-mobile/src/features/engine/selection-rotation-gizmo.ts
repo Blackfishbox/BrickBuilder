@@ -110,12 +110,15 @@ export class SelectionRotationGizmo {
     this.readout.setAttribute("role", "group");
     this.readoutAxis.className = "selection-rotation-readout-axis";
     this.angleInput.className = "selection-rotation-angle-input";
+    const degreeSign = document.createElement("span");
+    degreeSign.className = "selection-rotation-degree";
+    degreeSign.textContent = "°";
     this.angleInput.type = "number";
     this.angleInput.step = "1";
     this.angleInput.inputMode = "numeric";
     this.angleInput.dataset.testid = "selection-rotation-angle-input";
     this.angleInput.addEventListener("change", () => this.commitReadoutAngle());
-    this.readout.append(this.readoutAxis, this.angleInput, document.createTextNode("°"));
+    this.readout.append(this.readoutAxis, this.angleInput, degreeSign);
     this.root.appendChild(this.readout);
     document.addEventListener("pointerdown", this.outsidePointerDown, true);
     for (const { axis, sign } of HANDLES) {
@@ -200,7 +203,7 @@ export class SelectionRotationGizmo {
     this.readoutAnchor = centerScreen;
     this.positionReadout();
     const size = bounds.getSize(new Vector3());
-    const radius = Math.max(size.length() * 0.58, camera.position.distanceTo(center) * 0.1, 1);
+    const radius = Math.max(size.length() * 0.9, camera.position.distanceTo(center) * 0.14, 1);
     this.layouts.clear();
 
     for (const { axis, sign } of HANDLES) {

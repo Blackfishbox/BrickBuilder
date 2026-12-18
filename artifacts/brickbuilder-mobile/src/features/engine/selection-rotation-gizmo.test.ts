@@ -49,6 +49,12 @@ it("shows one handle per axis and supports dragging in both directions", () => {
   expect(buttons.every(button => button.style.display === "grid")).toBe(true);
   expect(buttons.map(button => button.querySelector(".selection-rotation-axis")?.textContent))
     .toEqual(["X", "Y", "Z"]);
+  expect(gizmo.readout.querySelector(".selection-rotation-degree")?.textContent).toBe("°");
+  expect(gizmo.readout.querySelector(".selection-rotation-readout-axis")?.nextElementSibling)
+    .toBe(gizmo.readout.querySelector(".selection-rotation-angle-input"));
+  expect(buttons.every(button =>
+    Math.hypot(Number.parseFloat(button.style.left) - 200, Number.parseFloat(button.style.top) - 150) > 34,
+  )).toBe(true);
   expect(buttons.every(button =>
     button.querySelectorAll(".rotation-arrow-outline").length === 2 &&
     button.querySelectorAll(".rotation-arrow").length === 2,

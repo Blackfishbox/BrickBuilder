@@ -2109,6 +2109,15 @@ it("uses dark surfaces for part search results and loading placeholders", () => 
   expect(darkThemeCss).toMatch(/\.dark \.plib :is\([^}]*\.plib-part[^}]*\)\s*\{[^}]*background:\s*hsl\(var\(--card\)\)/s);
   expect(darkThemeCss).toMatch(/\.dark \.plib \.plib-part:is\(:hover,\s*\.chosen\)\s*\{[^}]*background:\s*hsl\(var\(--muted\)\)/s);
   expect(darkThemeCss).toMatch(/\.dark \.plib :is\(\.plib-skel,\s*\.plib-row-skel\)\s*\{[^}]*background:\s*linear-gradient\(90deg,\s*hsl\(var\(--muted\)\),\s*hsl\(var\(--card\)\),\s*hsl\(var\(--muted\)\)\)/s);
+  expect(darkThemeCss).toMatch(/\.dark \.parts-drawer \.plib-favorite-toggle\s*\{[^}]*background-color:\s*hsl\(var\(--input\)\)[^}]*border-color:\s*hsl\(var\(--border\)\)/s);
+  expect(darkThemeCss).toMatch(/\.dark \.parts-drawer \.plib-favorite-toggle:hover,\s*\.dark \.parts-drawer \.plib-favorite-toggle\.is-favorite\s*\{[^}]*background-color:\s*hsl\(38 34% 22%\)[^}]*color:\s*hsl\(40 90% 72%\)/s);
+});
+
+it("keeps the axis label in its own horizontal field beside the angle input", () => {
+  expect(editorCss).toMatch(/\.selection-rotation-readout\s*\{[^}]*display:\s*flex[^}]*flex-flow:\s*row nowrap[^}]*gap:\s*10px/s);
+  expect(editorCss).toMatch(/\.selection-rotation-readout-axis\s*\{[^}]*flex:\s*0 0 28px[^}]*height:\s*34px[^}]*border:\s*1px solid/s);
+  expect(editorCss).toMatch(/\.selection-rotation-angle-input\s*\{[^}]*flex:\s*0 0 100px[^}]*width:\s*100px/s);
+  expect(editorCss).toMatch(/\.selection-rotation-degree\s*\{[^}]*flex:\s*0 0 14px/s);
 });
 
 it("opens the existing rotation controls when the canvas reports a part double tap", async () => {
