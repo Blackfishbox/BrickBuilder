@@ -17,6 +17,27 @@ case "${COMMIT_SUBJECT,,}" in
     ;;
 esac
 
+node - "$COMMIT_BODY" <<'NODE'
+const body = process.argv[2] ?? "";
+for (const language of ["DE", "EN"]) {
+  const trailer = new RegExp(`^Release-Notes-${language}(?:-Complete)?:\\s*(.*?)\\s*$`, "gm");
+  const matches = [...body.matchAll(trailer)];
+  if (matches.length !== 1 || !matches[0][1].trim()) {
+    console.error(`GitHub backup stopped: add exactly one Release-Notes-${language} or Release-Notes-${language}-Complete trailer.`);
+    process.exit(2);
+  }
+  const note = matches[0][1].trim();
+  if ([...note].length > 500) {
+    console.error(`GitHub backup stopped: ${language} release notes exceed Google's 500-character limit.`);
+    process.exit(2);
+  }
+  if (/\bpwa\b|progressive web app/i.test(note)) {
+    console.error("GitHub backup stopped: Android release notes must not mention the PWA.");
+    process.exit(2);
+  }
+}
+NODE
+
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
 REPOSITORY="https://github.com/Blackfishbox/BrickBuilder.git"
