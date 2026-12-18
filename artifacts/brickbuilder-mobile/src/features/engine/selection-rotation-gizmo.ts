@@ -1,6 +1,7 @@
 import { Box3, PerspectiveCamera, Vector3 } from "three";
 
 export type RotationAxis = "x" | "y" | "z";
+export type RotationAngles = Record<RotationAxis, number>;
 export type RotationHandleKey = `${RotationAxis}:${1 | -1}`;
 export type RotationHandleLabels = {
   group: string;
@@ -71,6 +72,7 @@ export class SelectionRotationGizmo {
   } | null = null;
   private readonly accumulatedAngles = new Map<string, number>();
   private selectionKey = "";
+  private selectionInitialized = false;
   private pendingChange: PendingChange | null = null;
   private pendingFrame: number | null = null;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,10 +151,23 @@ export class SelectionRotationGizmo {
     labels: RotationHandleLabels,
     pivotOverride: Vector3 | null = null,
     selectionKey = "",
+    initialAngles?: Partial<RotationAngles>,
   ): void {
     this.labels = labels;
-    if (this.selectionKey && selectionKey !== this.selectionKey) this.hideReadout();
+    const selectionChanged = !this.selectionInitialized || selectionKey !== this.selectionKey;
+    if (selectionChanged) {
+      this.hideReadout();
+      this.selectionInitialized = true;
+    }
     this.selectionKey = selectionKey;
+    if (initialAngles && (selectionChanged || !this.activeDrag)) {
+      for (const axis of ["x", "y", "z"] as const) {
+        const angle = initialAngles[axis];
+        if (angle === undefined || !Number.isFinite(angle)) continue;
+        if (!selectionChanged && this.readoutState?.axis === axis) continue;
+        this.accumulatedAngles.set(`${selectionKey}:${axis}`, Math.round(angle));
+      }
+    }
     this.root.setAttribute("aria-label", labels.group);
     const host = this.root.parentElement;
     const rectangle = host?.getBoundingClientRect();

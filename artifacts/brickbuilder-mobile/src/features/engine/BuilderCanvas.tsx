@@ -64,7 +64,7 @@ import { cameraGesture, type GestureStart, type PointerPoint } from "./camera-ge
 import { appearanceCode, rotateSelectionMembersAroundAxis, type PreparedPart } from "../editor/ldraw-editing";
 import { resolveColor } from "../formats/colors";
 import type { EdgeMode } from "./edge-mode";
-import { SelectionRotationGizmo, type RotationAxis, type RotationHandleLabels } from "./selection-rotation-gizmo";
+import { SelectionRotationGizmo, type RotationAngles, type RotationAxis, type RotationHandleLabels } from "./selection-rotation-gizmo";
 import {
   setWideLineResolution, THICK_EDGE_WIDTH_PX, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
   deriveLineNormals,
@@ -79,6 +79,7 @@ import {
   type ToolMode,
 } from "@/features/editor/model";
 import { brickTransformMatrix } from "@/features/editor/brick-transform";
+import { importedControlAngles } from "@/features/editor/imported-control-angles";
 import { brickConstructionBounds, constructionArea, createStudGridGeometry, type ConstructionArea } from "./construction-floor";
 import { snapFloorCoordinate } from "./floor-snapping";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -1712,6 +1713,16 @@ export function BuilderCanvas({
           const bounds = outlineBounds(id);
           if (bounds) selectedBounds.union(bounds.clone().translate(new Vector3(0, importedOffsetRef.current, 0)));
         }
+        const primarySelectionId = current.selectedId && selectionIds.includes(current.selectedId)
+          ? current.selectedId : selectionIds[0];
+        const primaryBrick = current.bricks.find(brick => brick.id === primarySelectionId);
+        const primaryImported = current.imported?.instances.find(instance => instance.id === primarySelectionId);
+        const initialRotationAngles: Partial<RotationAngles> | undefined = primaryBrick
+          ? { x: primaryBrick.tiltX ?? 0, y: primaryBrick.rotation, z: primaryBrick.tiltZ ?? 0 }
+          : primaryImported ? (() => {
+            const angles = importedControlAngles(primaryImported);
+            return { x: angles.tiltX, y: angles.rotationY, z: angles.tiltZ };
+          })() : undefined;
         rotationGizmo.update(
           camera,
           selectedBounds,
@@ -1719,7 +1730,8 @@ export function BuilderCanvas({
             !!current.onChangeSelectionRotation,
           rotationHandleLabelsRef.current,
           rotationGizmoPivot,
-          [...selectionIds].sort().join("\u001f"),
+          `${current.projectId}\u001e${[...selectionIds].sort().join("\u001f")}`,
+          initialRotationAngles,
         );
         const focus = propsRef.current.instructionFocusIds;
         if (focus?.size && propsRef.current.instructionHighlightEnabled) {

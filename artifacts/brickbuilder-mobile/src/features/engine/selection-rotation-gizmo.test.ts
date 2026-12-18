@@ -176,3 +176,22 @@ it("keeps the angle editor open after rotation and applies an edited whole-degre
   expect(gizmo.angleInput.value).toBe("37");
   button.dispatchEvent(pointer("pointerup", 53, 100, 100));
 });
+
+it("starts from the selected part's saved Euler angle", () => {
+  const { host, camera, bounds } = setup();
+  const gizmo = new SelectionRotationGizmo(host, {
+    onStart: vi.fn(), onChange: vi.fn(), onEnd: vi.fn(),
+  });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels, null, "saved-project:brick-1", {
+    x: 42, y: 90, z: -15,
+  });
+
+  const button = gizmo.root.querySelector<HTMLButtonElement>('[data-axis="x"][data-sign="1"]')!;
+  const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+  Object.defineProperties(down, {
+    pointerId: { value: 61 }, clientX: { value: 100 }, clientY: { value: 100 },
+  });
+  button.dispatchEvent(down);
+  expect(gizmo.angleInput.value).toBe("42");
+});

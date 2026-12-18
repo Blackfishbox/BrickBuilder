@@ -27,7 +27,7 @@ import { parseLDraw } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { createEmptyDocument, type Brick, type ToolMode } from "../editor/model";
 import type { InstructionCamera } from "../instructions/types";
-import { moveImported, tiltImported, placePreparedPart } from "../editor/ldraw-editing";
+import { moveImported, tiltImported, setImportedRotation, placePreparedPart } from "../editor/ldraw-editing";
 import { brickTransformMatrix } from "../editor/brick-transform";
 import type { PreparedPart } from "../editor/ldraw-editing";
 import { localPartBounds, stackingBounds } from "./stacking";
@@ -775,6 +775,55 @@ describe("selection rotation gizmo", () => {
       expect(handles.every(handle => handle.style.display === "none")).toBe(true);
     });
   }
+
+  it("shows stored rotation angles when reopening and selecting a rotated local part", async () => {
+    observed.webglEnabled = false;
+    const brick: Brick = {
+      id: "saved-rotated-brick", type: "brick-2x4", color: "#B40000",
+      x: 0, y: 0, z: 0, rotation: 90, tiltX: 32, tiltZ: -17,
+    };
+    act(() => root.render(<BuilderCanvas projectId="saved-rotation" bricks={[brick]}
+      selectedId={brick.id} selectedType={brick.type} selectedColor={brick.color} toolMode="select"
+      onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    act(() => flushFrame());
+
+    const button = element.querySelector<HTMLButtonElement>('[data-testid="rotation-handle-x-positive"]')!;
+    expect(button.style.display).toBe("grid");
+    const pointerDown = new Event("pointerdown", { bubbles: true, cancelable: true });
+    Object.defineProperties(pointerDown, {
+      pointerId: { value: 71 }, clientX: { value: 100 }, clientY: { value: 100 },
+    });
+    button.dispatchEvent(pointerDown);
+    expect(element.querySelector<HTMLInputElement>('[data-testid="selection-rotation-angle-input"]')?.value)
+      .toBe("32");
+  });
+
+  it("shows stored rotation angles for an imported part when reopening a project", async () => {
+    observed.webglEnabled = true;
+    const sourceModel = engineFixture(1, 3);
+    const id = sourceModel.instances[0].id;
+    const document = setImportedRotation({
+      ...createEmptyDocument("Saved imported rotation"),
+      imported: sourceModel,
+    }, id, 63);
+    const imported = document.imported!;
+    act(() => root.render(<BuilderCanvas projectId="saved-imported-rotation" bricks={[]} imported={imported}
+      selectedId={id} selectedType="brick-2x4" selectedColor="#B40000" toolMode="select"
+      onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+    });
+    flushFrame();
+
+    const button = element.querySelector<HTMLButtonElement>('[data-testid="rotation-handle-y-positive"]')!;
+    const pointerDown = new Event("pointerdown", { bubbles: true, cancelable: true });
+    Object.defineProperties(pointerDown, {
+      pointerId: { value: 72 }, clientX: { value: 100 }, clientY: { value: 100 },
+    });
+    button.dispatchEvent(pointerDown);
+    expect(element.querySelector<HTMLInputElement>('[data-testid="selection-rotation-angle-input"]')?.value)
+      .toBe("63");
+  });
 
   it("previews an imported rotation in the GPU scene without replacing document matrices", async () => {
     observed.webglEnabled = true;
