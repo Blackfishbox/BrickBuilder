@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  previousPublishedCommit, releaseNotesSince, summarizeCommitMessages, validateNotes,
+  appendSupplementalNote, previousPublishedCommit, releaseNotesSince, summarizeCommitMessages, validateNotes,
   writeGooglePlayNoteFiles,
 } from "./play-release-notes.mjs";
 
@@ -88,6 +88,15 @@ test("custom notes are bounded, trimmed and reject controls", () => {
   assert.throws(() => validateNotes("a\u0000b"), /control/);
 });
 
+test("manual notes are appended without replacing changes since the last production release", () => {
+  const generated = "• Die Änderungen seit dem letzten Produktions-Release.";
+  assert.equal(appendSupplementalNote(generated, "Zusätzlicher Hinweis."),
+    `${generated}\n• Zusätzlicher Hinweis.`);
+  assert.equal(appendSupplementalNote(generated, "Die Änderungen seit dem letzten Produktions-Release."), generated);
+  assert.equal(appendSupplementalNote(generated, "", "en"), generated);
+  assert.throws(() => appendSupplementalNote("x".repeat(490), "Extra note"), /1–500/);
+});
+
 test("rejects PWA references from Android release notes in both languages", () => {
   for (const [note, language] of [
     ["Die PWA wurde verbessert.", "de"],
@@ -151,18 +160,20 @@ test("uses only a successful production upload as the release baseline", async (
   assert.equal(sha, release.head_sha);
 });
 
-test("does not advance the baseline for pending or unsuccessful production jobs", async () => {
+test("uses only a completed successful production workflow as the release baseline", async () => {
   const pending = { ...release, id: 191, run_number: 20, status: "in_progress", conclusion: null };
   const failed = { ...release, id: 192, run_number: 19, conclusion: "failure" };
+  const publishedThenFailed = { ...release, id: 194, run_number: 19, head_sha: "d".repeat(40), conclusion: "failure" };
   const previous = { ...release, id: 193, run_number: 18, head_sha: "c".repeat(40) };
   const sha = await previousPublishedCommit(env, githubApi({
-    runs: [pending, failed, previous],
+    runs: [pending, failed, publishedThenFailed, previous],
     jobs: {
       [pending.id]: [
         { name: "Publish closed test (alpha)", conclusion: "success" },
         { name: "Publish production release", conclusion: null },
       ],
       [failed.id]: [{ name: "Publish production release", conclusion: "failure" }],
+      [publishedThenFailed.id]: successfulProduction,
       [previous.id]: successfulProduction,
     },
   }));

@@ -10,11 +10,11 @@ on:
         required: false
         type: string
       release_notes_de:
-        description: "Optional German notes (maximum 500 characters)"
+        description: "Optional German addendum; generated notes since the last successful production release are always included (500 characters total)"
         required: false
         type: string
       release_notes_en:
-        description: "Optional English notes (maximum 500 characters)"
+        description: "Optional English addendum; generated notes since the last successful production release are always included (500 characters total)"
         required: false
         type: string
 

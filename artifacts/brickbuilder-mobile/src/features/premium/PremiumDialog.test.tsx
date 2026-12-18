@@ -2,7 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import PremiumDialog from "./PremiumDialog";
+
+const editorCss = readFileSync("src/components/mobile/editor.css", "utf8");
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(async () => {}), buy: vi.fn(async () => "pending"),
@@ -106,6 +109,20 @@ it.each(["en", "de"] as const)("shows the RevenueCat ID instead of purchase acti
     .toContain(locale === "de" ? "Nutzer-ID kopieren" : "Copy user ID");
   expect(dialog.querySelector("h2")?.textContent).toBe("BrickBuilder Premium");
   expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
+});
+it("wraps long RevenueCat IDs inside the dialog without allowing horizontal overflow", async () => {
+  mocks.state.active = true;
+  mocks.state.appUserId = `rc-user-${"x".repeat(320)}`;
+  await mount("en");
+
+  const dialog = document.querySelector<HTMLElement>('[data-testid="dialog-premium"]')!;
+  const idRow = dialog.querySelector<HTMLElement>('[data-testid="text-premium-revenuecat-id"]')!;
+  const idText = idRow.querySelector<HTMLElement>(".premium-revenuecat-id-value")!;
+  expect(idText.textContent).toContain(mocks.state.appUserId);
+  expect(idRow.querySelector('[data-testid="button-copy-premium-user-id"]')).not.toBeNull();
+  expect(editorCss).toMatch(/\.premium-dialog\s*\{[^}]*overflow-x:\s*hidden/s);
+  expect(editorCss).toMatch(/\.premium-revenuecat-id-value\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+  expect(editorCss).toMatch(/\.premium-revenuecat-id-row[^}]*\.popover-action\s*\{[^}]*max-width:\s*100%/s);
 });
 
 it.each(["en", "de"] as const)("shows updated verified ownership in the open dialog in %s", async locale => {

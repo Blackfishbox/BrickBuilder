@@ -51,6 +51,10 @@ Do not translate application resources merely to remove German source strings.
 - Both subject and body must be specific English descriptions of actual changes,
   not generic backup messages. Task merge subjects must also be English because
   they can become GitHub messages; do not forward German subjects unchanged.
+- Android release notes must cover all user-visible changes since the last
+  completed workflow that successfully published to production. Keep German and
+  English notes within 500 characters each; optional manual notes supplement
+  the generated summary and must never replace it.
 - Do not rewrite history without an explicit request. Normal backups are
   fast-forward pushes, with remote drift checked before writing and remote
   success verified afterward.

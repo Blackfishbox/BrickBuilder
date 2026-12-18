@@ -114,8 +114,10 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
         <p className="text-sm">{t("premium.consent")}</p>
         {premium.active ? <>
           <p role="status">{t("premium.success")}</p>
-          <div data-testid="text-premium-revenuecat-id">
-            <p>{t("premium.revenueCatUserId", { id: premium.appUserId ?? t("premium.userIdUnavailable") })}</p>
+          <div className="premium-revenuecat-id-row" data-testid="text-premium-revenuecat-id">
+            <p className="premium-revenuecat-id-value">
+              {t("premium.revenueCatUserId", { id: premium.appUserId ?? t("premium.userIdUnavailable") })}
+            </p>
             {premium.appUserId && <button type="button" className="popover-action" disabled={copyingUserId}
               onClick={() => void copyUserId()} data-testid="button-copy-premium-user-id">
               <Copy size={18} aria-hidden="true" />

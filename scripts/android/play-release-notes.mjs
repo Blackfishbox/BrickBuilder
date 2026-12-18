@@ -102,6 +102,22 @@ export function validateNotes(text, language = "de") {
   return trimmed;
 }
 
+export function appendSupplementalNote(automaticNotes, supplementalNote, language = "de") {
+  const automatic = validateNotes(automaticNotes, language);
+  if (!supplementalNote?.trim()) return automatic;
+
+  const supplemental = validateNotes(supplementalNote, language)
+    .replace(/\s+/gu, " ")
+    .replace(/^\s*•\s*/u, "");
+  const locale = LANGUAGES[language].locale;
+  const normalize = note => note.replace(/^\s*•\s*/u, "").replace(/\s+/gu, " ")
+    .trim().toLocaleLowerCase(locale);
+  if (automatic.split(/\r?\n/).some(note => normalize(note) === normalize(supplemental))) {
+    return automatic;
+  }
+  return validateNotes(`${automatic}\n• ${supplemental}`, language);
+}
+
 export function writeGooglePlayNoteFiles(notes, directory = outputDirectory) {
   mkdirSync(directory, { recursive: true });
   writeFileSync(`${directory}/whatsnew-de-DE`, validateNotes(notes.de, "de"));
@@ -143,6 +159,7 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
       if (!/^\d+$/.test(String(run.id)) || !Number.isSafeInteger(Number(run.run_number))) {
         throw new Error("Unexpected GitHub workflow run metadata.");
       }
+      if (run.status !== "completed" || run.conclusion !== "success") continue;
 
       // Production publication is the release boundary. A build-only run or a
       // production job waiting for approval does not advance the notes baseline.
@@ -240,12 +257,12 @@ async function main() {
     console.log("No earlier automated Play release: using this push's first commit as the note baseline.");
   }
   const notes = {
-    de: process.env.PLAY_RELEASE_NOTES_DE?.trim()
-      ? validateNotes(process.env.PLAY_RELEASE_NOTES_DE, "de")
-      : releaseNotesSince(base, undefined, "de"),
-    en: process.env.PLAY_RELEASE_NOTES_EN?.trim()
-      ? validateNotes(process.env.PLAY_RELEASE_NOTES_EN, "en")
-      : releaseNotesSince(base, undefined, "en"),
+    de: appendSupplementalNote(
+      releaseNotesSince(base, undefined, "de"), process.env.PLAY_RELEASE_NOTES_DE, "de",
+    ),
+    en: appendSupplementalNote(
+      releaseNotesSince(base, undefined, "en"), process.env.PLAY_RELEASE_NOTES_EN, "en",
+    ),
   };
   writeGooglePlayNoteFiles(notes);
   console.log(`German release notes:\n${notes.de}\nEnglish release notes:\n${notes.en}`);
