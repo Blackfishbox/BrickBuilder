@@ -134,4 +134,5 @@ overrides:
   source-map-js@^1: ^1.2.2
   tar: ^8.0.0
   terser: ^5.51.3
+  uuid: ^11.1.1
   workbox-build>glob: ^14.0.6
