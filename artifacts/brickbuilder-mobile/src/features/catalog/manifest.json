@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "version": "2026-12-02.1",
-  "sha256": "7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f",
-  "bytes": 2183934,
-  "url": "api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin",
+  "version": "2026-12-18.1",
+  "sha256": "292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c",
+  "bytes": 2180813,
+  "url": "api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin",
   "sources": {
     "parts": {
       "url": "https://cdn.rebrickable.com/media/downloads/parts.csv.gz",
-      "sha256": "94720843484fb3ce52332c56106344e38f1196cab815c87e2b4f8ae3b5199d9b",
-      "decodedSha256": "e57cc740ec3e16143ec8711f2aa3b9f6568e85c8eb0f6fc17b6e23c3b45ef9b7",
-      "bytes": 1061155,
-      "rows": 65054,
+      "sha256": "f2dc9e524c3a10bef698f4c4c15bde48a5f56f728daa730558c762e3e46c38a0",
+      "decodedSha256": "1a84613adde8db44a2f920c0a80c24f9bfbc4a120d4e9092e0d68e3dc9b3a27e",
+      "bytes": 1061841,
+      "rows": 65097,
       "columns": [
         "part_num",
         "name",
@@ -20,9 +20,9 @@
     },
     "colors": {
       "url": "https://cdn.rebrickable.com/media/downloads/colors.csv.gz",
-      "sha256": "534f050631052a829196eec232e3cba295135ecacfe1be72c3bfb6f1d22dcaf7",
-      "decodedSha256": "583f85dd792fc37b7af65dff472c12c1c1e34b9ef3ae5e4f8cab143c248fd8a2",
-      "bytes": 4889,
+      "sha256": "19da6a7637409f996ad1a291428f51a691dda1f9ae0e5bd0122a6ae0faba9b39",
+      "decodedSha256": "6bca55e1c0cade04aa8712ff225a6b2aff4586507088ffb802cf5f864a79c601",
+      "bytes": 4895,
       "rows": 275,
       "columns": [
         "id",
@@ -37,10 +37,10 @@
     },
     "part_mappings": {
       "url": "https://cdn.rebrickable.com/media/downloads/part_mappings.csv.gz",
-      "sha256": "f6a73af14cb128000ba133bc4dd4128b735ae8a85050cdc9138c665d1af19274",
-      "decodedSha256": "62c75b2b44b256a7bc7932361ef5bc16a6d5fb208ba3eab4345e285dba6d1c70",
-      "bytes": 1438029,
-      "rows": 183623,
+      "sha256": "05caee4afb6f48ee9c448e2befe118bee107129cf47072440e0000c11563508b",
+      "decodedSha256": "ec48c9206951696517031faa52d681c461fee4bfa98d758119eb1eb9fc9640b5",
+      "bytes": 1433082,
+      "rows": 183039,
       "columns": [
         "part_num",
         "ext_system",
@@ -51,9 +51,9 @@
     },
     "color_mappings": {
       "url": "https://cdn.rebrickable.com/media/downloads/color_mappings.csv.gz",
-      "sha256": "6f2f021291d70b8b286819e71fc4988004de297d85e0c70aaab535523e3fb23a",
-      "decodedSha256": "43d6292ec560574dab54c6c560eac5466535f80f3b547c260293fa1b8f8d0143",
-      "bytes": 8008,
+      "sha256": "cbca47c61f15df5d89c846a56fe2ffe5f35ac3e5a7df28acb792883a480574a8",
+      "decodedSha256": "06988960d9c47103f3b2dc01563f8f4195f50e5b7af886a6635ed0014f083319",
+      "bytes": 8006,
       "rows": 846,
       "columns": [
         "id",
@@ -65,7 +65,7 @@
       ]
     }
   },
-  "attribution": "Catalog data sourced from Rebrickable (https://rebrickable.com/downloads/). Public catalog CSV downloads; permitted use under https://rebrickable.com/terms/ sections 5.1 and 5.3, reviewed 2026-12-02. No MOC data, images or Studio resources. Not a CC BY geometry license. No endorsement by Rebrickable, LEGO or BrickLink.",
+  "attribution": "Catalog data sourced from Rebrickable (https://rebrickable.com/downloads/). Public catalog CSV downloads; permitted use under https://rebrickable.com/terms/ sections 5.1 and 5.3, reviewed 2026-12-18. No MOC data, images or Studio resources. Not a CC BY geometry license. No endorsement by Rebrickable, LEGO or BrickLink.",
   "termsUrl": "https://rebrickable.com/terms/",
-  "object": "catalog/approved/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin"
+  "object": "catalog/approved/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin"
 }

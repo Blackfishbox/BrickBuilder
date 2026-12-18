@@ -8,14 +8,14 @@ This means the complete published source snapshot, **not every part ever made,
 not the entire BrickLink catalog, and not a guaranteed counterpart in LDraw**.
 The source catalogs have different coverage, variants, assemblies and aliases.
 
-Snapshot: `2026-12-02.1`, approved from the matching server-hosted snapshot on
-2026-12-02; source terms reviewed on 2026-12-02.
+Snapshot: `2026-12-18.1`, built from the matching public Rebrickable downloads
+on 2026-12-18; source terms reviewed on 2026-12-18.
 
 | Source | Complete source rows |
 | --- | ---: |
-| parts.csv | 65,054 |
+| parts.csv | 65,097 |
 | colors.csv | 275 |
-| part_mappings.csv | 183,623 |
+| part_mappings.csv | 183,039 |
 | color_mappings.csv | 846 |
 
 All external systems and both direction flags remain in the snapshot and
@@ -23,11 +23,12 @@ catalog search, including records without LDraw or BrickLink counterparts.
 Nothing is filled in by matching numeric identifiers, stripping variant suffixes
 or borrowing a similar printed part.
 
-The approved payload preserves the server snapshot's color usage statistics.
-Compared with a separately downloaded same-day candidate, all part rows and both
-mapping tables are identical; the only catalog-row differences are
-`num_parts`/`num_sets` statistics for color IDs `71` and `179`. The IDs, names,
-RGB values and transparency fields are unchanged.
+Compared with snapshot `2026-12-02.1`, the published part table has 64 new IDs,
+21 removed IDs and 25 changed rows. Part mappings add 185 rows and remove 769;
+most removed rows were BrickOwl mappings, but BrickLink and LDraw rows also
+changed. The color table retains all 275 IDs and has updated usage statistics
+on 54 rows; names, RGB values and transparency fields are unchanged. Color
+mappings replace one BrickOwl row; no LDraw or BrickLink color mapping changed.
 
 ### Directional resolution
 
@@ -45,7 +46,7 @@ Source-only coverage after those direction rules:
 
 | LDraw import identifiers | Unique BL target | Multiple BL targets | No BL target | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Parts | 14,510 | 0 | 203 | 14,713 |
+| Parts | 14,563 | 0 | 206 | 14,769 |
 | Colors | 206 | 3 | 8 | 217 |
 
 These denominators are **source LDraw import IDs**, not all Rebrickable records
@@ -70,7 +71,7 @@ remain separate from the retained mapping evidence.
 Sources:
 
 - https://rebrickable.com/downloads/
-- https://rebrickable.com/terms/ (sections 5.1 and 5.3 reviewed 2026-12-02)
+- https://rebrickable.com/terms/ (sections 5.1 and 5.3 reviewed 2026-12-18)
 
 The downloads page permits personal and commercial catalog use with source
 acknowledgment. The terms explicitly describe full catalog downloads and exempt
@@ -90,7 +91,7 @@ not silently replace this snapshot.
 
 ## Processing, offline storage and project safety
 
-The 2,183,934-byte gzip payload (`7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f`)
+The 2,180,813-byte gzip payload (`292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c`)
 is transported as `application/octet-stream`
 without HTTP Content-Encoding. It is checked against a pinned SHA-256 before
 decompression, schema/foreign-key/direction validation and indexing in a Web
@@ -123,9 +124,11 @@ do not receive fabricated LDraw codes. Control codes 16/24 remain controls.
 From the repository root, using the tested Linux/Python gzip toolchain:
 
 ```sh
-python scripts/build-mapping-catalog.py --download --version YYYY-MM-DD.N
+python scripts/build-mapping-catalog.py --download \
+  --version YYYY-MM-DD.N --terms-reviewed YYYY-MM-DD
 # Review terms, schemas, full row counts, aliases/conflicts and reference imports.
-python scripts/build-mapping-catalog.py --version YYYY-MM-DD.N --approve
+python scripts/build-mapping-catalog.py \
+  --version YYYY-MM-DD.N --terms-reviewed YYYY-MM-DD --approve
 python scripts/test_mapping_catalog.py
 pnpm --filter @workspace/brickbuilder-mobile test
 pnpm --filter @workspace/brickbuilder-mobile typecheck

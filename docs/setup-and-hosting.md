@@ -24,9 +24,9 @@ After a frontend build, prepare the pinned snapshot and copy it under the
 
 ```sh
 node scripts/android/prepare-catalog.mjs
-mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f
+mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c
 cp generated-artifacts/android-inputs/catalog.bin \
-  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/7c4e19508506209a55bcb6c798face557c9eb6f6e928d3580c9ee6c638e7ac8f/catalog.bin
+  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin
 ```
 
 Use the descriptor's actual digest when updating, serve `application/octet-stream`,

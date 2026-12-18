@@ -1,7 +1,7 @@
 {
-  "version": "2026-11-30.1",
-  "snapshotDate": "2026-11-30",
-  "sha256": "0ed60c67b974c2dcc61261c85cadbe5e5c8712ed4b42867d54ac36bc95409e01",
+  "version": "2026-12-18.1",
+  "snapshotDate": "2026-12-18",
+  "sha256": "62e44e2bf52a6e14c9ed2d4d170511b90cb6518fdc504646ad0ebb2e9098d141",
   "defaultLibrary": {
     "entries": 383,
     "distinctIds": 383,
@@ -9,8 +9,8 @@
       "known": 342,
       "knownWithoutDisplayColors": 1,
       "ambiguous": 0,
-      "noObservations": 7,
-      "noMapping": 33
+      "noObservations": 8,
+      "noMapping": 32
     },
     "ids": {
       "known": [
@@ -368,7 +368,8 @@
         "7523",
         "7526",
         "7880",
-        "7894"
+        "7894",
+        "8435"
       ],
       "noMapping": [
         "119129",
@@ -397,7 +398,6 @@
         "7790",
         "799",
         "80513",
-        "8435",
         "u0245",
         "u9191",
         "u9192",
@@ -414,8 +414,8 @@
       "known": 326,
       "knownWithoutDisplayColors": 1,
       "ambiguous": 0,
-      "noObservations": 23,
-      "noMapping": 33
+      "noObservations": 24,
+      "noMapping": 32
     },
     "ids": {
       "known": [
@@ -770,6 +770,7 @@
         "7526",
         "7880",
         "7894",
+        "8435",
         "911a",
         "911b",
         "u405",
@@ -802,7 +803,6 @@
         "7790",
         "799",
         "80513",
-        "8435",
         "u0245",
         "u9191",
         "u9192",
@@ -839,8 +839,8 @@
           "known": 342,
           "knownWithoutDisplayColors": 1,
           "ambiguous": 0,
-          "noObservations": 7,
-          "noMapping": 33
+          "noObservations": 8,
+          "noMapping": 32
         },
         "newlyKnownIds": [
           "24308a",
@@ -866,8 +866,8 @@
           "known": 326,
           "knownWithoutDisplayColors": 1,
           "ambiguous": 0,
-          "noObservations": 23,
-          "noMapping": 33
+          "noObservations": 24,
+          "noMapping": 32
         },
         "newlyKnownIds": []
       }
@@ -884,7 +884,7 @@
                 "inventoryId": "7592",
                 "owner": "75870-1",
                 "version": "1",
-                "csvRow": 236132,
+                "csvRow": 236135,
                 "quantity": 4,
                 "isSpare": true
               }
@@ -898,7 +898,7 @@
                 "inventoryId": "12518",
                 "owner": "75871-1",
                 "version": "1",
-                "csvRow": 395267,
+                "csvRow": 395270,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -917,7 +917,7 @@
                 "inventoryId": "119",
                 "owner": "323-1",
                 "version": "1",
-                "csvRow": 4338,
+                "csvRow": 4336,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -931,7 +931,7 @@
                 "inventoryId": "119",
                 "owner": "323-1",
                 "version": "1",
-                "csvRow": 4336,
+                "csvRow": 4339,
                 "quantity": 8,
                 "isSpare": false
               }
@@ -945,7 +945,7 @@
                 "inventoryId": "119",
                 "owner": "323-1",
                 "version": "1",
-                "csvRow": 4337,
+                "csvRow": 4338,
                 "quantity": 6,
                 "isSpare": false
               }
@@ -959,7 +959,7 @@
                 "inventoryId": "119",
                 "owner": "323-1",
                 "version": "1",
-                "csvRow": 4339,
+                "csvRow": 4337,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -973,7 +973,7 @@
                 "inventoryId": "7541",
                 "owner": "621-2",
                 "version": "1",
-                "csvRow": 234825,
+                "csvRow": 234828,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -987,7 +987,7 @@
                 "inventoryId": "3319",
                 "owner": "321-1",
                 "version": "1",
-                "csvRow": 103217,
+                "csvRow": 103219,
                 "quantity": 11,
                 "isSpare": false
               }
@@ -1020,7 +1020,7 @@
                 "inventoryId": "2137",
                 "owner": "294-1",
                 "version": "1",
-                "csvRow": 65949,
+                "csvRow": 65947,
                 "quantity": 1,
                 "isSpare": false
               }
@@ -1034,7 +1034,7 @@
                 "inventoryId": "1961",
                 "owner": "270-2",
                 "version": "1",
-                "csvRow": 60628,
+                "csvRow": 60629,
                 "quantity": 1,
                 "isSpare": false
               }
@@ -1076,7 +1076,7 @@
                 "inventoryId": "2179",
                 "owner": "260-3",
                 "version": "1",
-                "csvRow": 67328,
+                "csvRow": 67329,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -1123,7 +1123,7 @@
                 "inventoryId": "2137",
                 "owner": "294-1",
                 "version": "1",
-                "csvRow": 65950,
+                "csvRow": 65953,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -1137,7 +1137,7 @@
                 "inventoryId": "1158",
                 "owner": "295-1",
                 "version": "1",
-                "csvRow": 34724,
+                "csvRow": 34726,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -1179,7 +1179,7 @@
                 "inventoryId": "1158",
                 "owner": "295-1",
                 "version": "1",
-                "csvRow": 34726,
+                "csvRow": 34725,
                 "quantity": 9,
                 "isSpare": false
               }
@@ -1339,7 +1339,7 @@
                 "inventoryId": "762",
                 "owner": "7838-1",
                 "version": "1",
-                "csvRow": 23318,
+                "csvRow": 23319,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -1367,7 +1367,7 @@
                 "inventoryId": "762",
                 "owner": "7838-1",
                 "version": "1",
-                "csvRow": 23319,
+                "csvRow": 23318,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -1381,7 +1381,7 @@
                 "inventoryId": "2125",
                 "owner": "918-1",
                 "version": "1",
-                "csvRow": 65208,
+                "csvRow": 65207,
                 "quantity": 10,
                 "isSpare": false
               }
@@ -1395,7 +1395,7 @@
                 "inventoryId": "3612",
                 "owner": "7814-1",
                 "version": "1",
-                "csvRow": 112448,
+                "csvRow": 112449,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -1442,7 +1442,7 @@
                 "inventoryId": "1890",
                 "owner": "50-1",
                 "version": "1",
-                "csvRow": 58405,
+                "csvRow": 58404,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -1484,7 +1484,7 @@
                 "inventoryId": "5563",
                 "owner": "394-1",
                 "version": "1",
-                "csvRow": 174135,
+                "csvRow": 174136,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -1522,7 +1522,7 @@
                 "inventoryId": "11245",
                 "owner": "398-1",
                 "version": "1",
-                "csvRow": 354035,
+                "csvRow": 354038,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -1541,7 +1541,7 @@
                 "inventoryId": "4685",
                 "owner": "8816-1",
                 "version": "1",
-                "csvRow": 145516,
+                "csvRow": 145518,
                 "quantity": 4,
                 "isSpare": false
               }
@@ -1574,7 +1574,7 @@
                 "inventoryId": "14779",
                 "owner": "343-1",
                 "version": "1",
-                "csvRow": 469494,
+                "csvRow": 469497,
                 "quantity": 1,
                 "isSpare": false
               }
@@ -1593,7 +1593,7 @@
                 "inventoryId": "24720",
                 "owner": "343-2",
                 "version": "1",
-                "csvRow": 615428,
+                "csvRow": 615434,
                 "quantity": 1,
                 "isSpare": false
               }
@@ -1626,7 +1626,7 @@
                 "inventoryId": "15479",
                 "owner": "698-1",
                 "version": "1",
-                "csvRow": 491566,
+                "csvRow": 491569,
                 "quantity": 1,
                 "isSpare": false
               }
@@ -1645,7 +1645,7 @@
                 "inventoryId": "20386",
                 "owner": "5005107-1",
                 "version": "1",
-                "csvRow": 564490,
+                "csvRow": 564493,
                 "quantity": 2,
                 "isSpare": false
               }
@@ -1659,7 +1659,7 @@
                 "inventoryId": "20550",
                 "owner": "5005107-1",
                 "version": "2",
-                "csvRow": 564778,
+                "csvRow": 564781,
                 "quantity": 2,
                 "isSpare": false
               }

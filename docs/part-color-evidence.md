@@ -4,13 +4,13 @@
 
 BrickBuilder includes a deliberately reviewed, offline snapshot of actual
 Rebrickable element and official set/minifigure inventory observations,
-**2026-11-30**, version `2026-11-30.1`. Each element or inventory-part row names
+**2026-12-18**, version `2026-12-18.1`. Each element or inventory-part row names
 an exact Rebrickable part and color. Deduplicating these explicit pairs is
 evidence; taking the Cartesian product of the separate parts/colors catalogs
 would not be.
 
 Sources: [public downloads](https://rebrickable.com/downloads/) and
-[terms](https://rebrickable.com/terms/), reviewed 2026-12-02. Sections 5.1 and
+[terms](https://rebrickable.com/terms/), reviewed 2026-12-18. Sections 5.1 and
 5.3 permit catalog use in apps, including commercial apps, and identify the
 public downloads as the bulk-access alternative to the API. Both pages were
 fetched and checked again for this inventory extension, not inferred from the
@@ -26,11 +26,11 @@ No MOC data, site scraping, images, Studio resources, paid API or BrickLink
 store data is used. No endorsement by Rebrickable, LEGO or BrickLink is implied.
 The app's color picker includes the source, date, terms and limitations offline.
 
-The source files were refreshed from the public 2026-11-30 downloads. The source
+The source files were refreshed from the public 2026-12-18 downloads. The source
 hashes, byte sizes, schemas and row counts are pinned in
 [`color-evidence-manifest.json`](../artifacts/brickbuilder-mobile/src/features/catalog/color-evidence-manifest.json).
-The compact gzip-in-`.bin` snapshot is **817,149 bytes**, SHA-256
-`0ed60c67b974c2dcc61261c85cadbe5e5c8712ed4b42867d54ac36bc95409e01`.
+The compact gzip-in-`.bin` snapshot is **817,616 bytes**, SHA-256
+`62e44e2bf52a6e14c9ed2d4d170511b90cb6518fdc504646ad0ebb2e9098d141`.
 Its payload schema **2** contains explicitly named `ldParts`, `ldColors`,
 Rebrickable-keyed union `pairs`, and `pairsBySource` with independent
 `elements`, `setInventories` and `minifigInventories` maps. A pair may have
@@ -76,10 +76,8 @@ already linked by `inventories` to the `minifigs` table.
   identity is not required to show a known LDraw appearance. This snapshot
   claims Rebrickable observations, not independent BrickLink observations.
 - Unknown-color sentinel -1 is excluded, not offered as a real color.
-- Inventory exclusions: **2 unknown-color rows** and **0 missing-part rows**.
-  The refreshed `inventories.csv` contains 39 inventory records without an
-  official set or minifigure owner; none of their rows is accepted as official
-  inventory evidence.
+- Inventory exclusions: **2 unknown-color rows**, **0 missing-part rows** and
+  **0 rows without an official owner**.
 
 ## Offline behavior and editing
 
@@ -117,32 +115,32 @@ whole. The editor also enforces this protection against stale callbacks.
 
 ## Measured coverage
 
-The complete union has **110,308 distinct observed pairs for 63,614
-Rebrickable parts**, **21,134 additional pairs** beyond elements alone.
+The complete union has **110,333 distinct observed pairs for 63,630
+Rebrickable parts**, **21,145 additional pairs** beyond elements alone.
 This is an observation count, not all-time color availability.
 
 | Source | Parts | Distinct pairs | Pairs absent from elements |
 | --- | ---: | ---: | ---: |
-| Elements (current baseline) | 47,908 | 89,174 | 0 |
-| Official set inventories | 43,012 | 82,288 | 19,734 |
-| Official minifigure inventories | 22,749 | 27,661 | 1,604 |
+| Elements (current baseline) | 47,915 | 89,188 | 0 |
+| Official set inventories | 43,004 | 82,280 | 19,744 |
+| Official minifigure inventories | 22,770 | 27,685 | 1,605 |
 
 The two inventory gains overlap by **204 pairs**, so they must not simply
-be added. There are **1,492,939 accepted set rows** and **83,189 accepted
-minifigure rows** among **1,576,130 inventory-part rows**. All nine source
+be added. There are **1,494,308 accepted set rows** and **83,266 accepted
+minifigure rows** among **1,577,576 inventory-part rows**. All nine source
 files are newly pinned in this snapshot.
 
 Measured against the **383 exact selectable IDs** in the expanded default
-library (including its retained compatibility reference), using the unchanged
-2026-11-30 observations:
+library (including its retained compatibility reference), using the refreshed
+2026-12-18 observations:
 
 | Status | Elements only | Combined |
 | --- | ---: | ---: |
 | Unique part mapping, observations and at least one displayable color | 326 (85.12%) | **342 (89.30%)** |
 | Observations, but no safely displayable mapped colors | 1 | 1 |
 | Ambiguous Rebrickable part mapping | 0 | 0 |
-| Unique part mapping but no observations | 23 | 7 |
-| No exact LDraw import mapping | 33 | 33 |
+| Unique part mapping but no observations | 24 | 8 |
+| No exact LDraw import mapping | 32 | 32 |
 
 The incremental gain is **16 exact IDs / 4.18 percentage points**, all from
 set inventories: `24308a`, `3023a`, `3068a`, `3069a`, `3070a`, `3096-f1`,
@@ -158,8 +156,8 @@ mapping. No new BrickLink identity or color is inferred.
 
 Thus **40 IDs (10.44%) remain explicitly unknown**, without disabling those
 parts. One additional observed ID, `7830`, has no safely displayable mapped
-color. The seven mapped IDs without observations are `5787`, `7246`, `7435`,
-`7523`, `7526`, `7880`, `7894`. The 33 unmapped IDs remain explicitly listed;
+color. The eight mapped IDs without observations are `5787`, `7246`, `7435`,
+`7523`, `7526`, `7880`, `7894`, `8435`. The 32 unmapped IDs remain explicitly listed;
 in particular `3023` does not borrow evidence from `3023a`.
 See the generated, exact per-ID report
 [`part-color-coverage.json`](../artifacts/brickbuilder-mobile/docs/part-color-coverage.json).
@@ -176,12 +174,14 @@ is a distinct physical part.
 # Deliberate maintenance only; never invoked by Android, Vite or app startup.
 python3 scripts/build-color-evidence.py \
   --directory generated-artifacts/color-evidence-sources \
-  --version 2026-11-30.1 --snapshot-date 2026-11-30 --download
+  --version 2026-12-18.1 --snapshot-date 2026-12-18 \
+  --terms-reviewed 2026-12-18 --download
 # Verify the downloaded hashes against the pinned manifest before approval.
 # Re-run without --download to reproduce from the same frozen source bytes.
 python3 scripts/build-color-evidence.py \
   --directory generated-artifacts/color-evidence-sources \
-  --version 2026-11-30.1 --snapshot-date 2026-11-30 --approve
+  --version 2026-12-18.1 --snapshot-date 2026-12-18 \
+  --terms-reviewed 2026-12-18 --approve
 python3 -m unittest scripts/test_color_evidence.py
 pnpm --filter @workspace/brickbuilder-mobile exec vitest run src/features/catalog
 python3 -m unittest discover -s scripts/android -p 'test_*.py'

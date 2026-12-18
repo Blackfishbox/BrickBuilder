@@ -106,7 +106,9 @@ class ColorEvidenceBuildTests(unittest.TestCase):
         if not (source / "elements.csv.gz").exists():
             self.skipTest("Reviewed complete downloads not present")
         pinned = json.loads((builder.APP / "src/features/catalog/color-evidence-manifest.json").read_text())
-        self.assertEqual(builder.build(source, pinned["version"], pinned["snapshotDate"]), pinned)
+        self.assertEqual(builder.build(
+            source, pinned["version"], pinned["snapshotDate"],
+            terms_reviewed=pinned["termsReviewed"]), pinned)
         generated = json.loads((source / "coverage-report.json").read_text())
         self.assertEqual(generated, json.loads((builder.APP / "docs/part-color-coverage.json").read_text()))
         # Every newly covered exact ID has auditable row witnesses, not aliases.

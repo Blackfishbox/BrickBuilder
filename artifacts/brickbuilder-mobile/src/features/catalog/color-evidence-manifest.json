@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "version": "2026-11-30.1",
-  "snapshotDate": "2026-11-30",
-  "sha256": "0ed60c67b974c2dcc61261c85cadbe5e5c8712ed4b42867d54ac36bc95409e01",
-  "bytes": 817149,
-  "url": "catalog/part-colors-0ed60c67b974c2dcc61261c85cadbe5e5c8712ed4b42867d54ac36bc95409e01.bin",
+  "version": "2026-12-18.1",
+  "snapshotDate": "2026-12-18",
+  "sha256": "62e44e2bf52a6e14c9ed2d4d170511b90cb6518fdc504646ad0ebb2e9098d141",
+  "bytes": 817616,
+  "url": "catalog/part-colors-62e44e2bf52a6e14c9ed2d4d170511b90cb6518fdc504646ad0ebb2e9098d141.bin",
   "sources": {
     "elements": {
       "url": "https://cdn.rebrickable.com/media/downloads/elements.csv.gz",
-      "sha256": "a82f9737b4513e63e7cffbaa7ba62a1df4a4e3ba94956678f00f84bfad416b78",
-      "decodedSha256": "7d54276bc9adb1fd55f742cf06bdbc9c072eead4ec01ab42e6de73d1a6cfba9d",
-      "rows": 114840,
-      "bytes": 1137658,
+      "sha256": "33379e7d676c0058ef38d7f2fdac7137e2ef6225ec1ee8c15ef22d43c24c9728",
+      "decodedSha256": "b08b8a4d962ae2bf4bc837c8bd5e32638deeb73f1050bcfc6cef1770adae61c0",
+      "rows": 114864,
+      "bytes": 1137932,
       "columns": [
         "element_id",
         "part_num",
@@ -21,10 +21,10 @@
     },
     "parts": {
       "url": "https://cdn.rebrickable.com/media/downloads/parts.csv.gz",
-      "sha256": "850fac4e3baa818555914961abdf24344190b7f73e56f9d681ea5210a14c74c5",
-      "decodedSha256": "e57cc740ec3e16143ec8711f2aa3b9f6568e85c8eb0f6fc17b6e23c3b45ef9b7",
-      "rows": 65054,
-      "bytes": 1061155,
+      "sha256": "f2dc9e524c3a10bef698f4c4c15bde48a5f56f728daa730558c762e3e46c38a0",
+      "decodedSha256": "1a84613adde8db44a2f920c0a80c24f9bfbc4a120d4e9092e0d68e3dc9b3a27e",
+      "rows": 65097,
+      "bytes": 1061841,
       "columns": [
         "part_num",
         "name",
@@ -34,10 +34,10 @@
     },
     "colors": {
       "url": "https://cdn.rebrickable.com/media/downloads/colors.csv.gz",
-      "sha256": "e788e774cb5cc9ee8f68b2864dfa7d02a16b951a3db7e84f06c004f1cd5c68b0",
-      "decodedSha256": "a5ac53c6952b1cbc1fa5ecd9c4e9064811de375ebede8ca826015daafe77dbe2",
+      "sha256": "19da6a7637409f996ad1a291428f51a691dda1f9ae0e5bd0122a6ae0faba9b39",
+      "decodedSha256": "6bca55e1c0cade04aa8712ff225a6b2aff4586507088ffb802cf5f864a79c601",
       "rows": 275,
-      "bytes": 4887,
+      "bytes": 4895,
       "columns": [
         "id",
         "name",
@@ -51,10 +51,10 @@
     },
     "part_mappings": {
       "url": "https://cdn.rebrickable.com/media/downloads/part_mappings.csv.gz",
-      "sha256": "f6a73af14cb128000ba133bc4dd4128b735ae8a85050cdc9138c665d1af19274",
-      "decodedSha256": "62c75b2b44b256a7bc7932361ef5bc16a6d5fb208ba3eab4345e285dba6d1c70",
-      "rows": 183623,
-      "bytes": 1438029,
+      "sha256": "05caee4afb6f48ee9c448e2befe118bee107129cf47072440e0000c11563508b",
+      "decodedSha256": "ec48c9206951696517031faa52d681c461fee4bfa98d758119eb1eb9fc9640b5",
+      "rows": 183039,
+      "bytes": 1433082,
       "columns": [
         "part_num",
         "ext_system",
@@ -65,10 +65,10 @@
     },
     "color_mappings": {
       "url": "https://cdn.rebrickable.com/media/downloads/color_mappings.csv.gz",
-      "sha256": "6f2f021291d70b8b286819e71fc4988004de297d85e0c70aaab535523e3fb23a",
-      "decodedSha256": "43d6292ec560574dab54c6c560eac5466535f80f3b547c260293fa1b8f8d0143",
+      "sha256": "cbca47c61f15df5d89c846a56fe2ffe5f35ac3e5a7df28acb792883a480574a8",
+      "decodedSha256": "06988960d9c47103f3b2dc01563f8f4195f50e5b7af886a6635ed0014f083319",
       "rows": 846,
-      "bytes": 8008,
+      "bytes": 8006,
       "columns": [
         "id",
         "ext_system",
@@ -80,10 +80,10 @@
     },
     "sets": {
       "url": "https://cdn.rebrickable.com/media/downloads/sets.csv.gz",
-      "sha256": "6c437d5535d6703c908ff32dac2b96c28b45529b0373f05c4b1e939d922137e6",
-      "decodedSha256": "a42c56e04b436230a8f1256ded20d1dcfa59186fb7cde980a832eaf053802eee",
-      "rows": 28710,
-      "bytes": 525210,
+      "sha256": "f12a991f3916ecaf0081f182fce88fd34a8119bb1a7f3cce49d9b98a6b6ed62e",
+      "decodedSha256": "7fd606a10cb8c9fcb3e712523add53ce5c538c442025abf3ad839fa857d5aa1c",
+      "rows": 28948,
+      "bytes": 622328,
       "columns": [
         "set_num",
         "name",
@@ -95,10 +95,10 @@
     },
     "minifigs": {
       "url": "https://cdn.rebrickable.com/media/downloads/minifigs.csv.gz",
-      "sha256": "718798eb08624410c33c6624637005c079b3121a4f0133bfd0f023db0e83972b",
-      "decodedSha256": "024bff00a0a2cdc2a7684b88f22b5f7f7c77bcc0afab509393f3789bdf389e6a",
-      "rows": 17403,
-      "bytes": 304156,
+      "sha256": "db749e29b8dadf9f22e1c9088d653bf39d180d9bf800f3b66beff3d85b83c95b",
+      "decodedSha256": "08e500946c040278d6484eb815422c1c5d63f144ec66c1ba102f199704e67926",
+      "rows": 17421,
+      "bytes": 352145,
       "columns": [
         "fig_num",
         "name",
@@ -108,10 +108,10 @@
     },
     "inventories": {
       "url": "https://cdn.rebrickable.com/media/downloads/inventories.csv.gz",
-      "sha256": "ca3c2aa4089b02abb7c68f29b3ebad4cda22d8ae3cb22d4c021b9621ef38dbc0",
-      "decodedSha256": "02bce51b634a79295054b68bc0de0b811d612b359d5636d46ebc318e7d2dc56f",
-      "rows": 48145,
-      "bytes": 268980,
+      "sha256": "d6940d9c38f66e199d2ec311b5db8eb60ad0265a8638f7a962f1108e70820087",
+      "decodedSha256": "4ba93a855c6e676a3233160fb9f3e28b059379c26568e936b7068f02e28d65c4",
+      "rows": 48390,
+      "bytes": 270376,
       "columns": [
         "id",
         "version",
@@ -120,10 +120,10 @@
     },
     "inventory_parts": {
       "url": "https://cdn.rebrickable.com/media/downloads/inventory_parts.csv.gz",
-      "sha256": "b73de8fc8d589e899aea9c14dfabada12d869ebe9e7187af875b64f58f219243",
-      "decodedSha256": "4d7efd6f85b3563c6022ba41b0319666f56e666e50051c353dace012d2ca3296",
-      "rows": 1576130,
-      "bytes": 14283057,
+      "sha256": "7980a2f80a9d521e6fe0256e6385c49ba1e8cd438012d0b151faf5cf19603e61",
+      "decodedSha256": "c44c30c09958c03c965dea367c6b549aa2f55f7ae8a357726382808385b3023d",
+      "rows": 1577576,
+      "bytes": 14296108,
       "columns": [
         "inventory_id",
         "part_num",
@@ -135,238 +135,42 @@
     }
   },
   "coverage": {
-    "parts": 63614,
-    "pairs": 110308,
+    "parts": 63630,
+    "pairs": 110333,
     "excludedUnknownColorRows": 0,
     "excludedMissingPartRows": [],
     "bySource": {
       "elements": {
-        "parts": 47908,
-        "pairs": 89174,
+        "parts": 47915,
+        "pairs": 89188,
         "additionalPairsBeyondElements": 0
       },
       "setInventories": {
-        "parts": 43012,
-        "pairs": 82288,
-        "additionalPairsBeyondElements": 19734
+        "parts": 43004,
+        "pairs": 82280,
+        "additionalPairsBeyondElements": 19744
       },
       "minifigInventories": {
-        "parts": 22749,
-        "pairs": 27661,
-        "additionalPairsBeyondElements": 1604
+        "parts": 22770,
+        "pairs": 27685,
+        "additionalPairsBeyondElements": 1605
       }
     },
     "acceptedInventoryRows": {
-      "setInventories": 1492939,
-      "minifigInventories": 83189
+      "setInventories": 1494308,
+      "minifigInventories": 83266
     },
     "excludedInventoryRows": {
       "unknownColorRows": 2,
       "missingPartRows": 0,
       "missingOwnerRows": 0
     },
-    "inventoriesWithoutOfficialOwner": [
-      {
-        "inventoryId": "370886",
-        "owner": "30758-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370887",
-        "owner": "42245-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370889",
-        "owner": "42249-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370890",
-        "owner": "42250-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370891",
-        "owner": "60526-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370892",
-        "owner": "60527-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370893",
-        "owner": "60528-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370894",
-        "owner": "60530-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370896",
-        "owner": "71055-0",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370897",
-        "owner": "67001-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370898",
-        "owner": "67002-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370899",
-        "owner": "67004-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370900",
-        "owner": "67022-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370901",
-        "owner": "71887-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370914",
-        "owner": "71055-14",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370954",
-        "owner": "16775-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370955",
-        "owner": "16763-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370956",
-        "owner": "16760-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370958",
-        "owner": "PP16438LEGMVN-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370959",
-        "owner": "16593-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370960",
-        "owner": "16587-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370961",
-        "owner": "16571-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370962",
-        "owner": "16445-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370963",
-        "owner": "34102-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370964",
-        "owner": "34104-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370965",
-        "owner": "34101-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370966",
-        "owner": "34105-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370967",
-        "owner": "34103-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370968",
-        "owner": "34106-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370969",
-        "owner": "16819-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370970",
-        "owner": "16585-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370971",
-        "owner": "16761-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370972",
-        "owner": "16444-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370973",
-        "owner": "16582-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370974",
-        "owner": "16776-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370975",
-        "owner": "16586-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370976",
-        "owner": "16584-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370977",
-        "owner": "16653-1",
-        "version": "1"
-      },
-      {
-        "inventoryId": "370978",
-        "owner": "PP16437LEGMVN-1",
-        "version": "1"
-      }
-    ],
-    "additionalPairsBeyondElements": 21134
+    "inventoriesWithoutOfficialOwner": [],
+    "additionalPairsBeyondElements": 21145
   },
   "attribution": "Catalog element, official set/minifigure inventory and mapping data sourced from Rebrickable and its community (https://rebrickable.com/downloads/).",
   "termsUrl": "https://rebrickable.com/terms/",
-  "termsReviewed": "2026-12-02",
+  "termsReviewed": "2026-12-18",
   "license": "Rebrickable catalog use permission, terms sections 5.1 and 5.3; not a Creative Commons license.",
   "scope": "Observed element and official set/minifigure inventory part-color pairs only; includes positive-quantity spare rows and all published inventory versions. Not BrickLink stock, prices, or exhaustive historical availability. No MOCs, images, geometry or Studio resources."
 }

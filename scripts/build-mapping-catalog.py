@@ -16,7 +16,7 @@ FILES = {
     "color_mappings": ["id", "ext_system", "ext_id", "ext_descr", "is_export_id", "is_import_id"],
 }
 
-def build(directory, version, download=False):
+def build(directory, version, download=False, terms_reviewed="2026-12-02"):
     directory.mkdir(parents=True, exist_ok=True)
     data, sources = {}, {}
     for name, columns in FILES.items():
@@ -49,7 +49,7 @@ def build(directory, version, download=False):
                 raise ValueError(f"Invalid mapping direction: {table}")
     attribution = ("Catalog data sourced from Rebrickable (https://rebrickable.com/downloads/). "
                    "Public catalog CSV downloads; permitted use under https://rebrickable.com/terms/ "
-                   "sections 5.1 and 5.3, reviewed 2026-12-02. No MOC data, images or Studio resources. "
+                   f"sections 5.1 and 5.3, reviewed {terms_reviewed}. No MOC data, images or Studio resources. "
                    "Not a CC BY geometry license. No endorsement by Rebrickable, LEGO or BrickLink.")
     payload = dict(schema=1, version=version, sources=sources, attribution=attribution, **data)
     packed = gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode(), mtime=0)
@@ -67,9 +67,10 @@ if __name__ == "__main__":
     parser.add_argument("--directory", type=Path, default=Path("generated-artifacts/catalog-sources"))
     parser.add_argument("--version", required=True)
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--terms-reviewed", default="2026-12-02")
     parser.add_argument("--approve", action="store_true", help="Explicitly update both pinned application descriptors")
     args = parser.parse_args()
-    manifest = build(args.directory, args.version, args.download)
+    manifest = build(args.directory, args.version, args.download, args.terms_reviewed)
     if args.approve:
         for target in ["artifacts/brickbuilder-mobile/src/features/catalog/manifest.json",
                        "artifacts/api-server/src/lib/catalog-manifest.json"]:

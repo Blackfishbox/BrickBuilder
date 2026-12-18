@@ -103,7 +103,7 @@ def ordered_pairs(pairs):
     return {part: sorted(values, key=int) for part, values in sorted(pairs.items())}
 
 
-def build(directory, version, snapshot_date, download=False):
+def build(directory, version, snapshot_date, download=False, terms_reviewed="2026-12-02"):
     directory.mkdir(parents=True, exist_ok=True)
     sources = {}
     data = {name: list(source_rows(directory, name, download, sources))
@@ -222,7 +222,7 @@ def build(directory, version, snapshot_date, download=False):
                       inventoriesWithoutOfficialOwner=missing_owners,
                       additionalPairsBeyondElements=sum(map(len, pairs.values())) - len(element_pairs)),
         attribution="Catalog element, official set/minifigure inventory and mapping data sourced from Rebrickable and its community (https://rebrickable.com/downloads/).",
-        termsUrl="https://rebrickable.com/terms/", termsReviewed="2026-12-02",
+        termsUrl="https://rebrickable.com/terms/", termsReviewed=terms_reviewed,
         license="Rebrickable catalog use permission, terms sections 5.1 and 5.3; not a Creative Commons license.",
         scope="Observed element and official set/minifigure inventory part-color pairs only; includes positive-quantity spare rows and all published inventory versions. Not BrickLink stock, prices, or exhaustive historical availability. No MOCs, images, geometry or Studio resources.",
     )
@@ -244,9 +244,10 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True)
     parser.add_argument("--snapshot-date", required=True)
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--terms-reviewed", default="2026-12-02")
     parser.add_argument("--approve", action="store_true")
     args = parser.parse_args()
-    manifest = build(args.directory, args.version, args.snapshot_date, args.download)
+    manifest = build(args.directory, args.version, args.snapshot_date, args.download, args.terms_reviewed)
     if args.approve:
         target = APP / "public" / manifest["url"]
         target.parent.mkdir(parents=True, exist_ok=True)

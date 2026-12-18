@@ -11,7 +11,7 @@ test("reads and integrity-checks the pinned catalog directly from the developmen
   const path = resolve(process.cwd(),
     `../brickbuilder-mobile/snapshots/catalog-${manifest.sha256}.bin`);
   const bytes = await readVerifiedCatalog(path, manifest);
-  assert.equal(bytes.length, 2_183_934);
+  assert.equal(bytes.length, 2_180_813);
   assert.equal(createHash("sha256").update(bytes).digest("hex"), manifest.sha256);
 });
 
