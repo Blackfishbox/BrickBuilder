@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import TiltControls, { snapRotationDetent } from "./TiltControls";
 import DraggablePanel from "./DraggablePanel";
 import type { RotationAnchor } from "@/features/connections/rotation-anchors";
+import { LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
 
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement | undefined;
@@ -49,6 +50,7 @@ afterEach(() => {
   if (initialViewportHeight) Object.defineProperty(window, "innerHeight", initialViewportHeight);
   if (initialVisualViewport) Object.defineProperty(window, "visualViewport", initialVisualViewport);
   else Reflect.deleteProperty(window, "visualViewport");
+  localStorage.removeItem(LANGUAGE_STORAGE_KEY);
 });
 
 it("shows only three whole-degree sliders for rotation and tilt", () => {
@@ -94,12 +96,30 @@ it("uses only supplied anchors and reports an explicit origin fallback", () => {
     onPivotChange={onPivotChange} rotationPivot={null} />));
 
   const select = host.querySelector<HTMLSelectElement>('[data-testid="select-rotation-anchor"]')!;
+  expect(host.querySelector('[data-testid="rotation-origin-only"]')).toBeNull();
   expect([...select.options].map(option => option.value)).toEqual(["origin", anchor.id]);
   act(() => {
     select.value = anchor.id;
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(onPivotChange).toHaveBeenCalledWith(anchor.position);
+
+  act(() => root!.render(<TiltControls tiltX={0} tiltZ={0} onTilt={vi.fn()} anchors={[anchor]}
+    onPivotChange={onPivotChange} rotationPivot={anchor.position} />));
+  expect(select.value).toBe(anchor.id);
+});
+
+it.each([
+  ["en", "Only the part origin is available as a rotation pivot."],
+  ["de", "Als Drehpunkt für die Drehung steht nur der Teilursprung zur Verfügung."],
+] as const)("explains origin-only rotation in %s", (locale, expectedMessage) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, locale);
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<TiltControls open tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+
+  expect(host.querySelector('[data-testid="rotation-origin-only"]')?.textContent?.trim()).toBe(expectedMessage);
+  expect(host.querySelector('[data-testid="select-rotation-anchor"]')).toBeNull();
 });
 
 it("keeps the rotation anchor combobox dark when its panel is portaled on mobile", () => {

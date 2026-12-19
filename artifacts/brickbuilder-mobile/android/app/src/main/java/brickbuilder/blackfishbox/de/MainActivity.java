@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(IOFileOpenPlugin.class);
         registerPlugin(ModelSoundPlugin.class);
         super.onCreate(savedInstanceState);
+        SeasonalAppIcon.refresh(this);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (exitSavePending) return;
@@ -139,6 +140,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        SeasonalAppIcon.refresh(this);
         requestContentInsets();
     }
 

@@ -20,11 +20,33 @@ export const CONNECTION_PREVIEW_STUDS = 1.5;
 const CELL = 80, CAPTURE_REACH_LDU = MAGNET_CAPTURE_STUDS * 20, EPS = 1e-4, MAX_CONTACTS = 64;
 const MAX_PREVIEWS = 12;
 interface Entry { id: string; instance: ImportedInstance; connectors: Connector[]; box: Box3 }
-interface Index { entries: Map<string, Entry>; cells: Map<string, Set<Entry>>; wide: Entry[] }
+interface Index {
+  entries: Map<string, Entry>;
+  cells: Map<string, Set<Entry>>;
+  wide: Entry[];
+  instances: ImportedInstance[];
+}
 const indexes = new WeakMap<ImportedModel, Index>();
 const selectedCache = new WeakMap<ImportedModel, Map<string, Contact[]>>();
-const nativeConnectionCaches = new WeakMap<ImportedModel, WeakMap<readonly Brick[], Map<string, Set<string>>>>();
+const nativeConnectionCaches = new WeakMap<
+  ImportedModel,
+  WeakMap<readonly Brick[], { signature: string; connections: Map<string, Set<string>> }>
+>();
+const boundsCaches = new WeakMap<ImportedModel, {
+  cells: Map<string, string[]>;
+  columns: Map<string, string[]>;
+  wide: string[];
+  floor: number;
+}>();
 const lduPoint = (p: Vector3): [number, number, number] => [p.x / 20, -p.y / 20, p.z / 20];
+function compareOccurrenceOrder(a: ImportedInstance, b: ImportedInstance): number {
+  const aPath = a.sourceOccurrence ?? [], bPath = b.sourceOccurrence ?? [];
+  for (let i = 0; i < Math.min(aPath.length, bPath.length); i++) {
+    if (aPath[i] !== bPath[i]) return aPath[i] - bPath[i];
+  }
+  if (aPath.length !== bPath.length) return aPath.length - bPath.length;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
 // Studio stores transforms as rounded decimal floats. A few thousandths of an
 // LDU are serialization noise, not a physically meaningful connector gap.
 const CONTACT_POSITION_TOLERANCE = 0.05;
@@ -35,8 +57,17 @@ function buckets(box: Box3, visit: (key: string) => void): void {
       for (let z = Math.floor(box.min.z / CELL); z <= Math.floor(box.max.z / CELL); z++) visit(`${x}:${y}:${z}`);
 }
 function indexFor(model: ImportedModel): Index {
-  const cached = indexes.get(model); if (cached) return cached;
-  const index: Index = { entries: new Map(), cells: new Map(), wide: [] };
+  const cached = indexes.get(model);
+  if (cached && cached.instances.length === model.instances.length &&
+    cached.instances.every((instance, position) => instance === model.instances[position])) return cached;
+  if (cached) {
+    // Imported models may be edited in place. Invalidate every derived
+    // connection/bounds view when occurrences are added, removed, or replaced.
+    selectedCache.delete(model);
+    nativeConnectionCaches.delete(model);
+    boundsCaches.delete(model);
+  }
+  const index: Index = { entries: new Map(), cells: new Map(), wide: [], instances: [...model.instances] };
   for (const instance of model.instances) {
     // Connector descriptions can come from the pinned LDraw/Shadow data even
     // when the visible part mesh is not installed. Keep those independent:
@@ -182,7 +213,6 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
   }
   return false;
 }
-const boundsCaches = new WeakMap<ImportedModel, { cells: Map<string, string[]>; columns: Map<string, string[]>; wide: string[]; floor: number }>();
 function boundsIndex(model: ImportedModel) {
   const old = boundsCaches.get(model); if (old) return old;
   const index = { cells: new Map<string, string[]>(), columns: new Map<string, string[]>(), wide: [] as string[], floor: 0 };
@@ -351,8 +381,11 @@ export function activeNativeBrickConnections(
   const imported = indexFor(model).entries.get(id);
   if (!imported?.connectors.length) return [];
 
+  const signature = JSON.stringify(bricks.map(brick => [
+    brick.id, brick.type, brick.x, brick.y, brick.z, brick.rotation, brick.tiltX, brick.tiltZ,
+  ]));
   const cached = nativeConnectionCaches.get(model)?.get(bricks);
-  if (cached) return [...(cached.get(id) ?? [])];
+  if (cached?.signature === signature) return [...(cached.connections.get(id) ?? [])];
 
   const index = indexFor(model);
   const connectorsByBrick = new Map<string, Connector[]>();
@@ -365,11 +398,11 @@ export function activeNativeBrickConnections(
   }
 
   // Native connectors have exclusive ownership. Resolve imported occurrences
-  // in model order so the first verified connection keeps its target while
-  // later occurrences can still use other free connectors on that brick.
+  // by their original source positions so array reordering does not change
+  // ownership; stable IDs also order legacy occurrences without source paths.
   const claimedNativeConnectors = new Set<string>();
   const connectionsByInstance = new Map<string, Set<string>>();
-  for (const instance of model.instances) {
+  for (const instance of [...model.instances].sort(compareOccurrenceOrder)) {
     const entry = index.entries.get(instance.id);
     if (!entry) continue;
     const used = new Set(activeConnections(model, instance.id).map(c => c.movingConnectorId));
@@ -395,7 +428,7 @@ export function activeNativeBrickConnections(
 
   let byBricks = nativeConnectionCaches.get(model);
   if (!byBricks) { byBricks = new WeakMap(); nativeConnectionCaches.set(model, byBricks); }
-  byBricks.set(bricks, connectionsByInstance);
+  byBricks.set(bricks, { signature, connections: connectionsByInstance });
   return [...(connectionsByInstance.get(id) ?? [])];
 }
 

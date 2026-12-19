@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Matrix4, Vector3 } from "three";
 import type { Affine, ImportedModel } from "../formats/types";
 import { compilePart, installCompiledPart, worldMatrix } from "../engine/ldraw-geometry";
 import { createEmptyDocument } from "../editor/model";
 import { rotateSelection, setImportedRotation } from "../editor/ldraw-editing";
+import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
 import { affine, describeConnections, matrix4 } from "./description";
 import { activeConnections, diagnosticMatingRegions, magneticConstructionTransform, previewConnections, snapConnection } from "./engine";
@@ -63,6 +64,10 @@ function fixture(source: Source = "converted", yaw = 0, tilt = 0) {
 const position = (matrix: Affine) => ({ x: matrix[3] / 20, y: -matrix[7] / 20, z: matrix[11] / 20 });
 const world = (point: Vector3) => point.clone().multiply(new Vector3(1 / 20, -1 / 20, 1 / 20));
 
+afterEach(async () => {
+  await builderDatabase.delete();
+});
+
 describe("selectable rotation pivots in the rendered local frame", () => {
   it.each<Source>(["converted", "ldr", "mpd", "embedded", "centered", "unrecognized", "missing", "incomplete"])(
     "keeps the selected connector fixed when rotating %s geometry", source => {
@@ -116,6 +121,35 @@ describe("selectable rotation pivots in the rendered local frame", () => {
     installCompiledPart(restored, "70681.dat", surfaces);
     expect(rotationAnchors("70681.dat", restored)[0].position).toEqual([0, -4, -20]);
     expect(activeConnections(restored, "arch")).toHaveLength(1);
+  });
+
+  it("recomputes a mesh-free source-backed pivot after the saved project is reopened", async () => {
+    const { model } = fixture("missing");
+    const document = { ...createEmptyDocument(), imported: model };
+    const instance = model.instances[0];
+    const anchorsBeforeSave = rotationAnchors(instance.reference, model);
+    expect(anchorsBeforeSave).toHaveLength(1);
+    expect(model.resources["parts/70681.dat"]).toBeUndefined();
+
+    await builderDatabase.open();
+    await saveProject(document);
+    builderDatabase.close();
+    await builderDatabase.open();
+
+    const reopened = await loadProject(document.id);
+    expect(reopened?.imported).toBeDefined();
+    const restoredModel = reopened!.imported!;
+    const restoredInstance = restoredModel.instances.find(item => item.id === instance.id)!;
+    expect(restoredModel.resources["parts/70681.dat"]).toBeUndefined();
+    const [anchor] = rotationAnchors(restoredInstance.reference, restoredModel);
+    expect(anchor).toEqual(anchorsBeforeSave[0]);
+
+    const before = new Vector3(...anchor.position).applyMatrix4(worldMatrix(restoredInstance.matrix));
+    const rotated = rotateSelection(reopened!, [restoredInstance.id], restoredInstance.id, 73, 0, anchor.position);
+    const rotatedInstance = rotated.imported!.instances.find(item => item.id === restoredInstance.id)!;
+    const after = new Vector3(...anchor.position).applyMatrix4(worldMatrix(rotatedInstance.matrix));
+    expect(rotatedInstance.rotationPivot).toEqual(anchor.position);
+    expect(after.distanceTo(before)).toBeLessThan(1e-8);
   });
 });
 

@@ -227,6 +227,9 @@ export default function TiltControls({
         title={t("tilt.title")} headingClassName="tilt-panel-heading"
         handleTestId="button-move-tilt-panel" portalOnMobile={portalOnMobile} hidden={!isOpen}>
         <small>{t("tilt.range")}</small>
+        {anchors.length === 0 && <small className="tilt-anchor-only" data-testid="rotation-origin-only">
+          {t("tilt.originOnly")}
+        </small>}
         {anchors.length > 0 && <label className="tilt-anchor-control">
           <span>{t("tilt.anchor")}</span>
           <select aria-label={t("tilt.anchor")} value={rotationPivot

@@ -23,6 +23,18 @@ function pointInPolygon(point: SelectionPoint, polygon: readonly SelectionPoint[
   return inside;
 }
 
+function pointOnSegment(point: SelectionPoint, a: SelectionPoint, b: SelectionPoint): boolean {
+  const epsilon = 1e-7;
+  return Math.abs(orientation(a, b, point)) <= epsilon &&
+    point.x >= Math.min(a.x, b.x) - epsilon && point.x <= Math.max(a.x, b.x) + epsilon &&
+    point.y >= Math.min(a.y, b.y) - epsilon && point.y <= Math.max(a.y, b.y) + epsilon;
+}
+
+function pointInPolygonOrOnEdge(point: SelectionPoint, polygon: readonly SelectionPoint[]): boolean {
+  if (pointInPolygon(point, polygon)) return true;
+  return polygon.some((a, index) => pointOnSegment(point, a, polygon[(index + 1) % polygon.length]));
+}
+
 function orientation(a: SelectionPoint, b: SelectionPoint, c: SelectionPoint): number {
   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
@@ -33,8 +45,40 @@ function segmentsIntersect(
   const epsilon = 1e-7;
   const abC = orientation(a, b, c), abD = orientation(a, b, d);
   const cdA = orientation(c, d, a), cdB = orientation(c, d, b);
-  return ((abC > epsilon && abD < -epsilon) || (abC < -epsilon && abD > epsilon)) &&
-    ((cdA > epsilon && cdB < -epsilon) || (cdA < -epsilon && cdB > epsilon));
+  if (
+    ((abC > epsilon && abD < -epsilon) || (abC < -epsilon && abD > epsilon)) &&
+    ((cdA > epsilon && cdB < -epsilon) || (cdA < -epsilon && cdB > epsilon))
+  ) return true;
+  return (Math.abs(abC) <= epsilon && pointOnSegment(c, a, b)) ||
+    (Math.abs(abD) <= epsilon && pointOnSegment(d, a, b)) ||
+    (Math.abs(cdA) <= epsilon && pointOnSegment(a, c, d)) ||
+    (Math.abs(cdB) <= epsilon && pointOnSegment(b, c, d));
+}
+
+function convexHull(points: readonly SelectionPoint[]): SelectionPoint[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const unique = sorted.filter((point, index) =>
+    index === 0 || point.x !== sorted[index - 1].x || point.y !== sorted[index - 1].y,
+  );
+  if (unique.length <= 2) return unique;
+  const lower: SelectionPoint[] = [];
+  for (const point of unique) {
+    while (lower.length >= 2 && orientation(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) {
+      lower.pop();
+    }
+    lower.push(point);
+  }
+  const upper: SelectionPoint[] = [];
+  for (let index = unique.length - 1; index >= 0; index--) {
+    const point = unique[index];
+    while (upper.length >= 2 && orientation(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) {
+      upper.pop();
+    }
+    upper.push(point);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
 }
 
 function polygonBounds(polygon: readonly SelectionPoint[]): ScreenRect {
@@ -48,30 +92,26 @@ function polygonBounds(polygon: readonly SelectionPoint[]): ScreenRect {
   return bounds;
 }
 
-function polygonIntersectsRect(
-  polygon: readonly SelectionPoint[],
+function polygonIntersectsPolygon(
+  marquee: readonly SelectionPoint[],
   marqueeBounds: ScreenRect,
-  rect: ScreenRect,
+  projectedBounds: readonly SelectionPoint[],
 ): boolean {
+  if (marquee.length < 3 || projectedBounds.length < 3) return false;
+  const projectedRect = polygonBounds(projectedBounds);
   if (
-    rect.maxX < marqueeBounds.minX || rect.minX > marqueeBounds.maxX ||
-    rect.maxY < marqueeBounds.minY || rect.minY > marqueeBounds.maxY
+    projectedRect.maxX < marqueeBounds.minX || projectedRect.minX > marqueeBounds.maxX ||
+    projectedRect.maxY < marqueeBounds.minY || projectedRect.minY > marqueeBounds.maxY
   ) return false;
-  const corners: SelectionPoint[] = [
-    { x: rect.minX, y: rect.minY },
-    { x: rect.maxX, y: rect.minY },
-    { x: rect.maxX, y: rect.maxY },
-    { x: rect.minX, y: rect.maxY },
-  ];
-  if (corners.some(corner => pointInPolygon(corner, polygon))) return true;
-  if (polygon.some(point =>
-    point.x >= rect.minX && point.x <= rect.maxX &&
-    point.y >= rect.minY && point.y <= rect.maxY)) return true;
+  if (projectedBounds.some(point => pointInPolygonOrOnEdge(point, marquee))) return true;
+  if (marquee.some(point => pointInPolygonOrOnEdge(point, projectedBounds))) return true;
 
-  for (let i = 0; i < polygon.length; i++) {
-    const a = polygon[i], b = polygon[(i + 1) % polygon.length];
-    for (let edge = 0; edge < 4; edge++) {
-      if (segmentsIntersect(a, b, corners[edge], corners[(edge + 1) % 4])) return true;
+  for (let i = 0; i < marquee.length; i++) {
+    const start = marquee[i], end = marquee[(i + 1) % marquee.length];
+    for (let edge = 0; edge < projectedBounds.length; edge++) {
+      if (segmentsIntersect(start, end, projectedBounds[edge], projectedBounds[(edge + 1) % projectedBounds.length])) {
+        return true;
+      }
     }
   }
   return false;
@@ -81,6 +121,7 @@ const viewCorners = Array.from({ length: 8 }, () => new Vector3());
 const projectedPoint = new Vector3();
 const clippedPoint = new Vector3();
 const edgeBits = [1, 2, 4] as const;
+const projectedPoints: SelectionPoint[] = [];
 
 /** Prepares shared camera and marquee data for testing many part bounds. */
 export function createSelectionRegionTester(
@@ -90,6 +131,8 @@ export function createSelectionRegionTester(
   polygon: readonly SelectionPoint[],
 ): (bounds: Box3) => boolean {
   if (width <= 0 || height <= 0 || polygon.length < 3) return () => false;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
   camera.updateWorldMatrix(true, false);
   const marqueeBounds = polygonBounds(polygon);
   const near = -camera.near;
@@ -98,7 +141,7 @@ export function createSelectionRegionTester(
   return bounds => {
     if (bounds.isEmpty()) return false;
     const { min, max } = bounds;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    projectedPoints.length = 0;
     for (let index = 0; index < 8; index++) {
       viewCorners[index].set(
         index & 1 ? max.x : min.x,
@@ -111,10 +154,10 @@ export function createSelectionRegionTester(
     const includeProjected = (point: Vector3) => {
       projectedPoint.copy(point).applyMatrix4(camera.projectionMatrix);
       if (!Number.isFinite(projectedPoint.x) || !Number.isFinite(projectedPoint.y)) return;
-      const x = (projectedPoint.x + 1) * width / 2;
-      const y = (1 - projectedPoint.y) * height / 2;
-      minX = Math.min(minX, x); minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+      projectedPoints.push({
+        x: (projectedPoint.x + 1) * width / 2,
+        y: (1 - projectedPoint.y) * height / 2,
+      });
       visibleVertices++;
     };
     for (const point of viewCorners) {
@@ -138,8 +181,8 @@ export function createSelectionRegionTester(
       }
     }
 
-    return visibleVertices > 0 && polygonIntersectsRect(
-      polygon, marqueeBounds, { minX, minY, maxX, maxY },
+    return visibleVertices > 0 && polygonIntersectsPolygon(
+      polygon, marqueeBounds, convexHull(projectedPoints),
     );
   };
 }

@@ -192,6 +192,7 @@ interface ActiveSelectionGesture {
   operation: SelectionOperation;
   start: SelectionPoint;
   points: SelectionPoint[];
+  camera: PerspectiveCamera;
 }
 
 export type RotationPreviewController = {
@@ -2426,9 +2427,8 @@ export function BuilderCanvas({
     };
 
     const selectionIdsInRegion = (gesture: ActiveSelectionGesture): string[] => {
-      const camera = cameraRef.current;
       const rectangle = host.getBoundingClientRect();
-      if (!camera || rectangle.width <= 0 || rectangle.height <= 0) return [];
+      if (rectangle.width <= 0 || rectangle.height <= 0) return [];
       importedRootRef.current?.updateMatrixWorld(true);
       const current = propsRef.current;
       const bricksById = new Map(current.bricks.map(part => [part.id, part]));
@@ -2447,7 +2447,7 @@ export function BuilderCanvas({
         polygon = gesture.points;
       }
       const intersectsRegion = createSelectionRegionTester(
-        camera, rectangle.width, rectangle.height, polygon,
+        gesture.camera, rectangle.width, rectangle.height, polygon,
       );
       const ids = new Set<string>();
       for (const part of current.bricks) {
@@ -2883,6 +2883,9 @@ export function BuilderCanvas({
       }
       if (current.toolMode === "select" && selectionGestureModeRef.current !== "off" && !hit) {
         const rectangle = host.getBoundingClientRect();
+        const camera = cameraRef.current;
+        if (!camera) return;
+        camera.updateWorldMatrix(true, false);
         const start = { x: point.x - rectangle.left, y: point.y - rectangle.top };
         const operation = event.altKey ? "subtract"
           : event.shiftKey || event.ctrlKey || event.metaKey ? "add"
@@ -2893,6 +2896,7 @@ export function BuilderCanvas({
           operation,
           start,
           points: [start],
+          camera: camera.clone(),
         };
         selectionGestureRef.current = gesture;
         clickRef.current.moved = true;
@@ -3103,7 +3107,8 @@ export function BuilderCanvas({
       const click = clickRef.current;
       const longPressHandled = longPressPointerRef.current === event.pointerId;
       const activeSelectionGesture = selectionGestureRef.current;
-      const isSelectionGesture = activeSelectionGesture?.pointerId === event.pointerId;
+      const isSelectionGesture = !cameraOnlyRef.current &&
+        activeSelectionGesture?.pointerId === event.pointerId;
       clearLongPressTimer();
       if (isSelectionGesture && activeSelectionGesture) {
         const rectangle = host.getBoundingClientRect();

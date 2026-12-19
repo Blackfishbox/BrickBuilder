@@ -1,4 +1,5 @@
-import type { ComponentType } from "react";
+import { useSyncExternalStore, type ComponentType } from "react";
+import { getCurrentAppLogoUrl, subscribeSeasonalBranding } from "@/platform/seasonal-branding";
 import {
   Cloud,
   CircleHelp,
@@ -37,10 +38,15 @@ export type ControlSymbol = ComponentType<{ size?: number }>;
 
 export function AppLogo({ size = 18 }: { size?: number }) {
   const iconSize = Math.round(size * 1.5);
+  const src = useSyncExternalStore(
+    subscribeSeasonalBranding,
+    getCurrentAppLogoUrl,
+    () => `${import.meta.env.BASE_URL}favicon.svg`,
+  );
   return (
     <img
       className="brickbuilder-app-logo"
-      src={`${import.meta.env.BASE_URL}favicon.svg`}
+      src={src}
       width={iconSize}
       height={iconSize}
       alt=""

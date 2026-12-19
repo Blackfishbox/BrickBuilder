@@ -6,6 +6,7 @@ import { I18nProvider } from '@/i18n/I18nProvider';
 import { registerPwa } from '@/app/registerPwa';
 import { applyColorTheme, readColorTheme } from '@/platform/color-theme';
 import { installAndroidBackNavigation } from '@/platform/android-back';
+import { startSeasonalBranding } from '@/platform/seasonal-branding';
 
 import './index.css';
 import './dark-theme.css';
@@ -13,6 +14,8 @@ import './brand-theme.css';
 import './floating-menu-theme.css';
 
 applyColorTheme(readColorTheme());
+const removeSeasonalBranding = startSeasonalBranding();
+if (import.meta.hot) import.meta.hot.dispose(removeSeasonalBranding);
 const removeAndroidBackNavigation = installAndroidBackNavigation();
 if (import.meta.hot) import.meta.hot.dispose(removeAndroidBackNavigation);
 registerPwa();

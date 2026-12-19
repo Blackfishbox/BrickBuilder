@@ -3229,6 +3229,91 @@ describe("frame-coalesced drag transactions", () => {
       expect.arrayContaining([model.instances[0].id]), "add",
     );
   });
+  it("does not commit a marquee interrupted by two-finger camera control", async () => {
+    const { props } = await mount("select");
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+
+    const cameraBefore = observed.camera!.position.clone();
+    pointer("pointerdown", 5, 5, 11);
+    pointer("pointermove", 595, 595, 11);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    expect(marquee.style.display).toBe("block");
+
+    pointer("pointerdown", 200, 300, 12);
+    expect(marquee.style.display).toBe("none");
+    pointer("pointermove", 5, 5, 11);
+    pointer("pointermove", 240, 330, 12);
+    expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+    pointer("pointerup", 5, 5, 11);
+    pointer("pointerup", 240, 330, 12);
+
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+  });
+  it("keeps marquee selection aligned with the camera view from pointer-down", async () => {
+    const model = engineFixture(2, 2), onSelectParts = vi.fn();
+    const props = {
+      projectId: "marquee-camera-snapshot", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const project = catalogProjection();
+    const first = project(0.25, -0.25, 0);
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+    pointer("pointerdown", first.x - 45, first.y - 45);
+    pointer("pointermove", first.x + 45, first.y + 45);
+    const initialDistance = observed.camera!.position.distanceTo(new Vector3(...observed.cameraPose!.target));
+    wheel(-1000, 590, 10);
+    flushFrame();
+
+    expect(observed.camera!.position.distanceTo(new Vector3(...observed.cameraPose!.target)))
+      .toBeLessThan(initialDistance);
+    pointer("pointerup", first.x + 45, first.y + 45);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts.mock.calls[0][0]).toEqual([model.instances[0].id]);
+  });
+  it("keeps lasso selection aligned with the camera view from pointer-down after zooming", async () => {
+    const model = engineFixture(2, 2), onSelectParts = vi.fn();
+    const props = {
+      projectId: "lasso-camera-snapshot", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const project = catalogProjection();
+    const center = project(0.25, -0.25, 0);
+    const first = { x: center.x - 45, y: center.y - 45 };
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    act(() => mode.click());
+    expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+    pointer("pointerdown", first.x, first.y);
+    pointer("pointermove", center.x + 45, center.y - 45);
+    pointer("pointermove", center.x + 45, center.y + 45);
+    const initialDistance = observed.camera!.position.distanceTo(new Vector3(...observed.cameraPose!.target));
+    wheel(-1000, 590, 10);
+    flushFrame();
+
+    expect(observed.camera!.position.distanceTo(new Vector3(...observed.cameraPose!.target)))
+      .toBeLessThan(initialDistance);
+    pointer("pointerup", center.x - 45, center.y + 45);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts.mock.calls[0][0]).toEqual([model.instances[0].id]);
+  });
   it("transforms each large-model part bound once into camera space", async () => {
     const model = engineFixture(1_200, 1), onSelectParts = vi.fn();
     const props = {
@@ -3252,7 +3337,7 @@ describe("frame-coalesced drag transactions", () => {
 
     expect(onSelectParts).toHaveBeenCalledOnce();
     expect(onSelectParts.mock.calls[0][0]).toContain(model.instances[0].id);
-    expect(applyMatrix4.mock.calls.filter(([matrix]) => matrix === observed.camera!.matrixWorldInverse))
+    expect(applyMatrix4.mock.calls.filter(([matrix]) => matrix.equals(observed.camera!.matrixWorldInverse)))
       .toHaveLength(model.instances.length * 8);
     expect(updateWorldMatrix).toHaveBeenCalledOnce();
   });

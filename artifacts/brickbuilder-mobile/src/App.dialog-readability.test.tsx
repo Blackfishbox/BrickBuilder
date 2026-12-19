@@ -5,11 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import App from "./App";
 import { I18nProvider, LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
+import { getAppLogoUrl } from "@/platform/seasonal-branding";
 import { createEmptyDocument } from "@/features/editor/model";
 import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "@/features/engine/gesture-guide";
 import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { GETTING_STARTED_STORAGE_KEY } from "@/features/engine/getting-started";
 import { connectionFixture, partLine } from "@/features/connections/fixtures";
+import { rotationAnchors } from "@/features/connections/rotation-anchors";
 import { parseInventory } from "@/features/inventory/import";
 import { parseLDraw } from "@/features/formats/ldraw/parser";
 import { readStudioInstructions } from "@/features/instructions/studio";
@@ -647,7 +649,7 @@ it("shows the BrickBuilder logo instead of the hamburger in the main menu button
   expect(menuButton.querySelector(".project-dot")).toBeNull();
   expect(menuButton.querySelector(".lucide-menu")).toBeNull();
   expect(menuButton.querySelector<HTMLImageElement>(".brickbuilder-app-logo")?.getAttribute("src"))
-    .toBe(`${import.meta.env.BASE_URL}favicon.svg`);
+    .toBe(getAppLogoUrl());
   expect(menuButton.querySelector(".lucide-chevron-down")).not.toBeNull();
 });
 
@@ -2233,6 +2235,51 @@ it("opens the rotation panel with the selected imported part's current values", 
   expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')?.value).toBe("90");
   expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-tilt-x"]')?.value).toBe("12");
   expect(documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-tilt-z"]')?.value).toBe("-24");
+});
+
+it("selects a source-backed pivot and passes it to rotation for an imported part without a mesh", async () => {
+  const host = await mount("light", true);
+  const selectedInstance = {
+    id: "mesh-free-import",
+    reference: "3820.dat",
+    colorCode: "4",
+    matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+    sourcePath: [],
+    part: { ldrawId: "3820", status: "missing" },
+  };
+  const imported = {
+    format: "ldr",
+    issues: [],
+    resources: {},
+    sourceText: "",
+    sections: {},
+    legalDocuments: [],
+    instances: [selectedInstance],
+  };
+  editor.imported = imported;
+  editor.document.imported = imported;
+  editor.selectedInstance = selectedInstance;
+  editor.selectedId = selectedInstance.id;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+
+  const [anchor] = rotationAnchors(selectedInstance.reference, imported);
+  expect(anchor).toBeDefined();
+  expect(imported.resources["parts/3820.dat"]).toBeUndefined();
+  const menu = host.querySelector<HTMLElement>('[data-testid="tilt-controls-menu"]')!;
+  await act(async () => menu.querySelector<HTMLButtonElement>('[data-testid="button-tilt-controls"]')!.click());
+  const select = documentRef.body.querySelector<HTMLSelectElement>('[data-testid="select-rotation-anchor"]')!;
+  expect([...select.options].map(option => option.value)).toContain(anchor.id);
+
+  await act(async () => {
+    select.value = anchor.id;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(select.value).toBe(anchor.id);
+
+  const rotationSlider = documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(rotationSlider, "90");
+  await act(async () => rotationSlider.dispatchEvent(new Event("input", { bubbles: true })));
+  expect(editor.setSelectedRotation).toHaveBeenCalledWith(90, [selectedInstance.id], anchor.position);
 });
 
 it("previews rotation-menu slider movement without updating the editor until release", async () => {

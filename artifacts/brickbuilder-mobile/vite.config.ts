@@ -43,6 +43,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: [
         'favicon.svg',
+        'icons/brickbuilder-seasonal-192.png',
+        'icons/brickbuilder-seasonal-512.png',
+        'icons/brickbuilder-seasonal.svg',
         'icons/brickbuilder-192.png',
         'icons/brickbuilder-512.png',
         'audio/brick-placement.wav',

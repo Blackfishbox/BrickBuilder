@@ -20,6 +20,13 @@ const rotatedCamera = () => {
   return result;
 };
 
+const rolledCamera = () => {
+  const result = camera();
+  result.rotateZ(Math.PI / 4);
+  result.updateMatrixWorld(true);
+  return result;
+};
+
 const partBounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
 
 describe("spatial selection regions", () => {
@@ -29,6 +36,107 @@ describe("spatial selection regions", () => {
       { x: 320, y: 320 }, { x: 280, y: 320 },
     ];
     expect(selectionRegionIntersectsBounds(partBounds, camera(), 600, 600, rectangle)).toBe(true);
+  });
+
+  it("uses the current projection for a new marquee after camera zoom changes", () => {
+    const view = camera();
+    const candidate = new Box3(
+      new Vector3(0.95, -0.05, -0.05),
+      new Vector3(1.05, 0.05, 0.05),
+    );
+    const projectCenter = (projectionCamera: PerspectiveCamera) => {
+      const projected = new Vector3(1, 0, 0).project(projectionCamera);
+      return {
+        x: (projected.x + 1) * 300,
+        y: (1 - projected.y) * 300,
+      };
+    };
+    const oldCenter = projectCenter(view);
+    const marqueeAround = (center: { x: number; y: number }): SelectionPoint[] => [
+      { x: center.x - 6, y: center.y - 6 }, { x: center.x + 6, y: center.y - 6 },
+      { x: center.x + 6, y: center.y + 6 }, { x: center.x - 6, y: center.y + 6 },
+    ];
+    const firstMarquee = createSelectionRegionTester(view, 600, 600, marqueeAround(oldCenter));
+    expect(firstMarquee(candidate)).toBe(true);
+
+    view.zoom = 2;
+    const updatedView = camera();
+    updatedView.zoom = view.zoom;
+    updatedView.updateProjectionMatrix();
+    const updatedCenter = projectCenter(updatedView);
+    const nextMarquee = createSelectionRegionTester(view, 600, 600, marqueeAround(updatedCenter));
+    const stalePositionMarquee = createSelectionRegionTester(view, 600, 600, marqueeAround(oldCenter));
+
+    expect(nextMarquee(candidate)).toBe(true);
+    expect(stalePositionMarquee(candidate)).toBe(false);
+  });
+
+  it("uses updated near and far clipping limits for a new marquee", () => {
+    const view = camera();
+    const rectangle: SelectionPoint[] = [
+      { x: 280, y: 280 }, { x: 320, y: 280 },
+      { x: 320, y: 320 }, { x: 280, y: 320 },
+    ];
+    const atDistance = (distance: number) => new Box3(
+      new Vector3(-0.01, -0.01, 10 - distance - 0.01),
+      new Vector3(0.01, 0.01, 10 - distance + 0.01),
+    );
+    const beforeUpdatedLimits = createSelectionRegionTester(view, 600, 600, rectangle);
+    const beforeNear = atDistance(1);
+    const withinUpdatedLimits = atDistance(3);
+    const beyondUpdatedFar = atDistance(6);
+
+    expect(beforeUpdatedLimits(beforeNear)).toBe(true);
+    expect(beforeUpdatedLimits(withinUpdatedLimits)).toBe(true);
+    expect(beforeUpdatedLimits(beyondUpdatedFar)).toBe(true);
+
+    const oldProjection = view.projectionMatrix.clone();
+    view.near = 2;
+    view.far = 5;
+    const afterUpdatedLimits = createSelectionRegionTester(view, 600, 600, rectangle);
+
+    expect(view.projectionMatrix.equals(oldProjection)).toBe(false);
+    expect(afterUpdatedLimits(withinUpdatedLimits)).toBe(true);
+    expect(afterUpdatedLimits(beforeNear)).toBe(false);
+    expect(afterUpdatedLimits(beyondUpdatedFar)).toBe(false);
+  });
+
+  it("uses the resized canvas aspect for a new marquee", () => {
+    const view = camera();
+    const candidate = new Box3(
+      new Vector3(1.95, -0.05, -0.05),
+      new Vector3(2.05, 0.05, 0.05),
+    );
+    const resizedWidth = 900;
+    const resizedHeight = 600;
+    const projectCenter = (projectionCamera: PerspectiveCamera) => {
+      const projected = new Vector3(2, 0, 0).project(projectionCamera);
+      return {
+        x: (projected.x + 1) * resizedWidth / 2,
+        y: (1 - projected.y) * resizedHeight / 2,
+      };
+    };
+    const marqueeAround = (center: { x: number; y: number }): SelectionPoint[] => [
+      { x: center.x - 4, y: center.y - 4 }, { x: center.x + 4, y: center.y - 4 },
+      { x: center.x + 4, y: center.y + 4 }, { x: center.x - 4, y: center.y + 4 },
+    ];
+    const staleAspectCamera = view.clone();
+    const stalePosition = projectCenter(staleAspectCamera);
+    const updatedAspectCamera = view.clone();
+    updatedAspectCamera.aspect = resizedWidth / resizedHeight;
+    updatedAspectCamera.updateProjectionMatrix();
+    const updatedPosition = projectCenter(updatedAspectCamera);
+
+    const nextMarquee = createSelectionRegionTester(
+      view, resizedWidth, resizedHeight, marqueeAround(updatedPosition),
+    );
+    const stalePositionMarquee = createSelectionRegionTester(
+      view, resizedWidth, resizedHeight, marqueeAround(stalePosition),
+    );
+
+    expect(updatedPosition.x).not.toBeCloseTo(stalePosition.x);
+    expect(nextMarquee(candidate)).toBe(true);
+    expect(stalePositionMarquee(candidate)).toBe(false);
   });
 
   it("uses a moved camera rig when starting a new marquee", () => {
@@ -62,6 +170,51 @@ describe("spatial selection regions", () => {
     const outsideCorner = new Box3(new Vector3(0.7, -0.9, -0.2), new Vector3(0.9, -0.7, 0.2));
     expect(selectionRegionIntersectsBounds(outsideCorner, camera(), 600, 600, lasso)).toBe(false);
     expect(selectionRegionIntersectsBounds(partBounds, camera(), 600, 600, lasso)).toBe(true);
+  });
+
+  it("selects visible lasso bounds and rejects an empty corner when the camera is rolled", () => {
+    const view = rolledCamera();
+    const elongatedBounds = new Box3(
+      new Vector3(-2, -0.2, -0.1),
+      new Vector3(2, 0.2, 0.1),
+    );
+    const lassoAroundVisibleBounds: SelectionPoint[] = [
+      { x: 204, y: 204 }, { x: 216, y: 204 }, { x: 210, y: 216 },
+    ];
+    // This lasso is inside the projected bounds' enclosing rectangle, but the
+    // rolled part outline does not reach this empty corner.
+    const lassoAroundEmptyCorner: SelectionPoint[] = [
+      { x: 384, y: 204 }, { x: 396, y: 204 }, { x: 390, y: 216 },
+    ];
+
+    expect(selectionRegionIntersectsBounds(
+      elongatedBounds, view, 600, 600, lassoAroundVisibleBounds,
+    )).toBe(true);
+    expect(selectionRegionIntersectsBounds(
+      elongatedBounds, view, 600, 600, lassoAroundEmptyCorner,
+    )).toBe(false);
+  });
+
+  it("selects visible bounds and rejects a nearby miss when the camera is rolled", () => {
+    const view = rolledCamera();
+    const elongatedBounds = new Box3(
+      new Vector3(-2, -0.2, -0.1),
+      new Vector3(2, 0.2, 0.1),
+    );
+    const projectedCenter = new Vector3(0, 0, 0).project(view);
+    const centerX = (projectedCenter.x + 1) * 300;
+    const centerY = (1 - projectedCenter.y) * 300;
+    const visibleBounds: SelectionPoint[] = [
+      { x: centerX - 20, y: centerY - 10 }, { x: centerX + 20, y: centerY - 10 },
+      { x: centerX + 20, y: centerY + 10 }, { x: centerX - 20, y: centerY + 10 },
+    ];
+    const nearbyMiss: SelectionPoint[] = [
+      { x: centerX + 94, y: centerY - 98 }, { x: centerX + 98, y: centerY - 98 },
+      { x: centerX + 98, y: centerY - 94 }, { x: centerX + 94, y: centerY - 94 },
+    ];
+
+    expect(selectionRegionIntersectsBounds(elongatedBounds, view, 600, 600, visibleBounds)).toBe(true);
+    expect(selectionRegionIntersectsBounds(elongatedBounds, view, 600, 600, nearbyMiss)).toBe(false);
   });
 
   it("does not select parts outside the marquee or behind the camera", () => {
@@ -207,6 +360,63 @@ describe("spatial selection regions", () => {
       expect(selectionRegionIntersectsBounds(partBounds, view, width, height, lasso)).toBe(true);
       expect(selectionRegionIntersectsBounds(outside, view, width, height, rectangle)).toBe(false);
       expect(selectionRegionIntersectsBounds(outside, view, width, height, lasso)).toBe(false);
+    },
+  );
+
+  it.each([{ width: 360, height: 640 }, { width: 1280, height: 480 }])(
+    "matches rotated-camera projections at $width×$height",
+    ({ width, height }) => {
+      const view = new PerspectiveCamera(50, width / height, 0.1, 100);
+      view.position.set(8, 3, 10);
+      view.lookAt(new Vector3(0, 0, 0));
+      view.updateProjectionMatrix();
+      view.updateMatrixWorld(true);
+
+      const candidate = new Box3(
+        new Vector3(-1, -1, -1),
+        new Vector3(1, 1, 1),
+      );
+      const projectedCorners = Array.from({ length: 8 }, (_, index) => {
+        const corner = new Vector3(
+          index & 1 ? candidate.max.x : candidate.min.x,
+          index & 2 ? candidate.max.y : candidate.min.y,
+          index & 4 ? candidate.max.z : candidate.min.z,
+        ).project(view);
+        return {
+          x: (corner.x + 1) * width / 2,
+          y: (1 - corner.y) * height / 2,
+        };
+      });
+      const projectedBounds = {
+        minX: Math.min(...projectedCorners.map(point => point.x)),
+        maxX: Math.max(...projectedCorners.map(point => point.x)),
+        minY: Math.min(...projectedCorners.map(point => point.y)),
+        maxY: Math.max(...projectedCorners.map(point => point.y)),
+      };
+      const projectedCenter = new Vector3(0, 0, 0).project(view);
+      const center = {
+        x: (projectedCenter.x + 1) * width / 2,
+        y: (1 - projectedCenter.y) * height / 2,
+      };
+      const hit: SelectionPoint[] = [
+        { x: center.x - 8, y: center.y - 8 },
+        { x: center.x + 8, y: center.y - 8 },
+        { x: center.x + 8, y: center.y + 8 },
+        { x: center.x - 8, y: center.y + 8 },
+      ];
+      const missLeft = projectedBounds.maxX + 28 > width;
+      const missX = missLeft ? projectedBounds.minX - 28 : projectedBounds.maxX + 12;
+      const miss: SelectionPoint[] = [
+        { x: missX, y: center.y - 8 },
+        { x: missX + 16, y: center.y - 8 },
+        { x: missX + 16, y: center.y + 8 },
+        { x: missX, y: center.y + 8 },
+      ];
+
+      expect(center.x).toBeGreaterThan(projectedBounds.minX);
+      expect(center.x).toBeLessThan(projectedBounds.maxX);
+      expect(selectionRegionIntersectsBounds(candidate, view, width, height, hit)).toBe(true);
+      expect(selectionRegionIntersectsBounds(candidate, view, width, height, miss)).toBe(false);
     },
   );
 

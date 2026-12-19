@@ -70,6 +70,12 @@ Do not translate application resources merely to remove German source strings.
 ## Important constraints
 
 - Vite requires `PORT` and `BASE_PATH` even for builds.
+- The seasonal logo is active from December 1 through December 30 in the
+  device/browser's local date. Keep its white background transparent, preserve
+  the existing logo outside that window, and always keep PDF branding on the
+  standard logo. The native Android launcher icon is date-switched. Keep the
+  installed PWA home-screen icon on the standard manifest asset; the user chose
+  not to add server-side manifest switching.
 - Snapshot updates are deliberate maintenance actions, never automatic app-build
   downloads. Preserve original data and license evidence.
 - Private-reference tests must skip explicitly without local uploads while
