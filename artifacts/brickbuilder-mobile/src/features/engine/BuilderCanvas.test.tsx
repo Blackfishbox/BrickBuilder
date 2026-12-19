@@ -2779,6 +2779,51 @@ describe("frame-coalesced drag transactions", () => {
     expect(onMove).toHaveBeenCalledOnce();
     expect(-onMove.mock.calls[0][2][7] / 20).toBeCloseTo(2.8);
   });
+  it("snaps a tall axle-hole part onto an elevated horizontal axle instead of sticking above or below it", async () => {
+    const model = connectionFixture([
+      partLine("3705", 0, -160, 0, "0 1 0 1 0 0 0 0 1"),
+      partLine("32064", 160, -60, 0),
+    ].join("\n"));
+    model.resources = {
+      ...model.resources,
+      "parts/tall-rotor.dat": {
+        path: "parts/tall-rotor.dat",
+        author: "Synthetic fixture",
+        license: "CC-BY-4.0",
+        content: [
+          "0 Synthetic tall rotor with central axle hole",
+          "1 16 0 0 0 1 0 0 0 1 0 0 0 1 32064.dat",
+          "4 16 -6 -60 -4 6 -60 -4 6 60 -4 -6 60 -4",
+          "4 16 -6 -60 4 6 -60 4 6 60 4 -6 60 4",
+        ].join("\n"),
+      },
+    };
+    const rotor = model.instances[1];
+    rotor.reference = "tall-rotor.dat";
+    rotor.part.ldrawId = "tall-rotor";
+    const onMove = vi.fn();
+    act(() => root.render(<BuilderCanvas projectId="elevated-axle-snap" bricks={[]} imported={model}
+      selectedId={rotor.id} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+      onMove={onMove} onSelect={vi.fn()} onPlace={vi.fn()} />));
+    await act(async () => { await vi.waitFor(() => expect(observed.scene).toBeDefined()); });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const project = catalogProjection();
+    const start = project(8, 3, 0);
+    const axleHit = project(0, 8, 0);
+    pointer("pointerdown", start.x, start.y);
+    pointer("pointermove", axleHit.x, axleHit.y);
+    flushFrame();
+    pointer("pointerup", axleHit.x, axleHit.y);
+    expect(onMove).toHaveBeenCalledOnce();
+    const snappedMatrix = onMove.mock.calls[0][2] as Affine;
+    expect(Math.abs(-snappedMatrix[7] / 20 - 8)).toBeLessThan(0.6);
+    const committed: ImportedModel = {
+      ...model,
+      instances: model.instances.map(instance => instance.id === rotor.id ? { ...instance, matrix: snappedMatrix } : instance),
+    };
+    expect(snapping.activeConnections(committed, rotor.id).some(contact => contact.targetId === model.instances[0].id)).toBe(true);
+  });
   it("drags real catalog plate geometry onto both rows with live contacts and identical committed rendering", async () => {
     const snapshot = JSON.parse(new TextDecoder().decode(gunzipSync(readFileSync(resolve("public/parts/import-geometry-2026-10-31.bin")))));
     const sourceText = "1 4 0 -8 0 1 0 0 0 1 0 0 0 1 3795.dat\n1 7 80 -8 0 1 0 0 0 1 0 0 0 1 3023b.dat";

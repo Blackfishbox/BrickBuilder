@@ -86,6 +86,16 @@ describe("connector cache refresh after geometry resolution", () => {
 
     expect(localConnections(model, "70681.dat")[0].frame[11]).toBe(-20);
     expect(activeConnections(model, "arch")).toHaveLength(1);
+
+    const priorArchMatrix = [...model.instances[0].matrix] as Affine;
+    const unattached = { ...model.instances[0], id: "new-arch", matrix: [...priorArchMatrix] as Affine };
+    unattached.matrix[3] += 20;
+    const nextModel: ImportedModel = { ...model, instances: [model.instances[1], unattached] };
+    const desired = position(priorArchMatrix);
+    const snap = magneticConstructionTransform(nextModel, "new-arch", desired, undefined, false, true);
+    expect(snap.transform.status).toBe("candidate");
+    expect(snap.transform.contacts).toHaveLength(1);
+    expect(snap.transform.matrix[3]).toBeCloseTo(priorArchMatrix[3], 6);
   });
 });
 

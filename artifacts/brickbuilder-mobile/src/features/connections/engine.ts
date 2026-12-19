@@ -190,17 +190,17 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
     const other = boxes.get(otherId);
     if (!other || !positiveOverlap(moved, other)) continue;
     const target = indexFor(model).entries.get(otherId)?.instance;
+    const allowed = contacts.filter(c => c.targetId === otherId);
     if (target) {
       const dragCollision = overlaps(instance.reference, proposed, target.reference, target.matrix);
       if (dragCollision === "clear") continue;
       // A source-backed connector match may still be physically valid when open
-      // LDraw shells cross at their seams. Only a proven closed-solid overlap
-      // blocks magnetic insertion; unknown geometry is not enough to reject a
-      // matching connector profile.
-      if (dragSurfaces &&
+      // LDraw shells cross at their seams on an unrelated neighbour. Keep the
+      // mating-volume check for the connected counterpart itself, and still
+      // reject any proven closed-solid overlap.
+      if (dragSurfaces && !allowed.length &&
           solidOverlaps?.(instance.reference, proposed, target.reference, target.matrix) !== "overlap") continue;
     }
-    const allowed = contacts.filter(c => c.targetId === otherId);
     if (!allowed.length) return true;
     const slabs = allowed.map(c => {
       const a = moving.find(v => v.id === c.movingConnectorId)!;

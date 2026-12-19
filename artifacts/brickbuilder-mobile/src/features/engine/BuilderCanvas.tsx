@@ -2632,11 +2632,23 @@ export function BuilderCanvas({
             snapContext = { original, prepared, model: placementSnapModel(original, prepared) };
             placementLatch = undefined;
           }
-          const snapped = magneticConstructionTransform(snapContext.model, PLACEMENT_SNAP_ID, {
+          const onFloor = Math.abs(destination.y) < 0.01;
+          let snapped = magneticConstructionTransform(snapContext.model, PLACEMENT_SNAP_ID, {
             x: destination.x,
             y: destination.y - importedOffsetRef.current - prepared.bottom,
             z: destination.z,
-          }, placementLatch, Math.abs(destination.y) < 0.01);
+          }, placementLatch, onFloor);
+          if (!onFloor && !snapped.transform.contacts.length) {
+            // Coaxial/side-mounted parts (e.g. wheels, gears, propellers on a
+            // horizontal axle) mate near the 3D hit height rather than shifted
+            // above it by their full bounding-box bottom.
+            const directHit = magneticConstructionTransform(snapContext.model, PLACEMENT_SNAP_ID, {
+              x: destination.x,
+              y: destination.y - importedOffsetRef.current,
+              z: destination.z,
+            }, placementLatch, false, !!original);
+            if (directHit.transform.contacts.length) snapped = directHit;
+          }
           placementLatch = snapped.latch;
           matrix = [...snapped.transform.matrix] as Affine;
           if (overlayRef.current) overlayRef.current.contacts = snapped.transform.contacts;
@@ -2704,6 +2716,8 @@ export function BuilderCanvas({
         const instance = propsRef.current.imported.instances.find(item => item.id === drag.id);
         const bounds = stackingBounds(propsRef.current.imported).get(drag.id);
         const originY = instance ? -instance.matrix[7] / 20 + offset : drag.origin.y;
+        let support: { id: string; point: Vector3 } | null = null;
+        let supportTarget: { x: number; z: number } | undefined;
         // Settle toward the floor from the original height, including raised
         // supports with empty space underneath (for example a vehicle roof).
         if (instance && bounds && !instance.tiltX && !instance.tiltZ) {
@@ -2712,7 +2726,7 @@ export function BuilderCanvas({
           // The surface under the pointer chooses the storey. Original drag
           // height alone makes either the lowest opening or upper shelves
           // unreachable. Exclude the dragged preview from this hit test.
-          const support = drag.pointer ? findBrick(drag.pointer, new Set(drag.members.map(member => member.id))) : null;
+          support = drag.pointer ? findBrick(drag.pointer, new Set(drag.members.map(member => member.id))) : null;
           const supportBounds = support ? stackingBounds(propsRef.current.imported).get(support.id) : undefined;
           const undersideY = supportBounds ? supportBounds.min.y - (bounds.max.y - modelOriginY) : -Infinity;
           // A lower face (or the lower half of a side) targets the underside.
@@ -2730,6 +2744,7 @@ export function BuilderCanvas({
           const target = supportBounds && support && drag.grabOffset
             ? { x: support.point.x + drag.grabOffset.x, z: support.point.z + drag.grabOffset.z }
             : drag.destination;
+          if (supportBounds && support) supportTarget = { x: target.x, z: target.z };
           drag.destination = settledDragPosition(propsRef.current.imported, drag.id, {
             ...target,
             y: floorPosition,
@@ -2741,9 +2756,31 @@ export function BuilderCanvas({
             Math.abs(bounds.min.y + offset + drag.destination.y - originY) < 0.05;
         }
         const requested = { ...drag.destination, y: drag.destination.y - offset };
-        const magnetic = onConstructionFloor
+        let magnetic = onConstructionFloor
           ? magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, true, true)
           : magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, false, true);
+        if (support && supportTarget &&
+            !magnetic.transform.contacts.some(contact => contact.targetId === support!.id)) {
+          // Coaxial and side-mounted connections (such as wheels, gears or
+          // propellers on a horizontal axle/pin) mate near the 3D hit point on
+          // the targeted part rather than above or below its bounding box.
+          const supportHitY = support.point.y - offset;
+          const candidates = [
+            { x: supportTarget.x, y: supportHitY, z: supportTarget.z },
+            ...(drag.grabOffset && (Math.abs(drag.grabOffset.x) > 1e-4 || Math.abs(drag.grabOffset.z) > 1e-4)
+              ? [{ x: support.point.x, y: supportHitY, z: support.point.z }]
+              : []),
+          ];
+          for (const candidate of candidates) {
+            const attempt = magneticConstructionTransform(
+              propsRef.current.imported, drag.id, candidate, drag.magneticLatch, false, true,
+            );
+            if (attempt.transform.contacts.some(contact => contact.targetId === support!.id)) {
+              magnetic = attempt;
+              break;
+            }
+          }
+        }
         let result = magnetic.transform;
         const returnTarget = {
           x: pointerDestination.x,
