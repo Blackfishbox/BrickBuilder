@@ -262,7 +262,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             <div className="sm-notice sm-cleanup-retry" role="alert" key={cleanup.projectId}>
               <span>{t('storage.projectDeletedCacheCleanupFailed', { name })}</span>
               <button type="button" className="sm-btn sm-ghost" onClick={() => void retryPdfCleanup(cleanup)}
-                disabled={busy} data-testid="button-retry-pdf-cleanup">
+                disabled={busy} data-testid={`button-retry-pdf-cleanup-${cleanup.projectId}`}>
                 {busyId === cleanup.projectId ? <LoaderCircle className="spin" size={14} /> : null}
                 {t('storage.retry')}
               </button>

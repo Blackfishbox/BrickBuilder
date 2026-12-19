@@ -27,7 +27,7 @@ import { getColorEvidenceState } from "../catalog/color-evidence-state";
 import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
-import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, setSelectionTilt, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, setSelectionTilt, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { inheritStackingBounds, localPartBounds, stackingBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections, constructionTransform } from "../connections/engine";
@@ -965,10 +965,16 @@ export function useBuilder() {
     if (!selectedId || !Number.isFinite(angle)) return;
     const transaction = rotationEditRef.current;
     const document = transaction?.document ?? historyRef.current.document;
-    const nextDocument = setSelectionTilt(
-      document, selectedId, axis, angle, ids,
-      document.imported ? constructionGround(document.imported) : 0,
-    );
+    const targetIds = new Set(ids);
+    const singleImported = targetIds.size === 1 && targetIds.has(selectedId) &&
+      document.imported?.instances.some(instance => instance.id === selectedId);
+    const nextDocument = singleImported
+      ? setImportedControlAngle(document, selectedId, axis, angle, undefined,
+        document.imported ? constructionGround(document.imported) : 0)
+      : setSelectionTilt(
+        document, selectedId, axis, angle, ids,
+        document.imported ? constructionGround(document.imported) : 0,
+      );
     if (nextDocument === document) return;
     if (transaction) {
       const next = { ...transaction, document: nextDocument };
@@ -1002,21 +1008,65 @@ export function useBuilder() {
     if (!selectedId || !Number.isFinite(angle)) return;
     const rotationY = clampRotationAngle(Math.round(angle));
     const transaction = rotationEditRef.current;
+    const targetIds = new Set(selectedIds);
     if (transaction) {
       const document = transaction.document;
-      const nextDocument = rotateSelection(document, selectedIds, selectedId, rotationY,
-        document.imported ? constructionGround(document.imported) : 0, rotationPivot);
+      const singleImported = targetIds.size === 1 && targetIds.has(selectedId) &&
+        document.imported?.instances.some(instance => instance.id === selectedId);
+      const nextDocument = singleImported
+        ? setImportedControlAngle(document, selectedId, "y", rotationY, rotationPivot,
+          document.imported ? constructionGround(document.imported) : 0)
+        : rotateSelection(document, selectedIds, selectedId, rotationY,
+          document.imported ? constructionGround(document.imported) : 0, rotationPivot);
       const next = { ...transaction, document: nextDocument };
       historyRef.current = next;
       documentRef.current = nextDocument;
       setHistory(next);
       return;
     }
-    updateDocument(document => rotateSelection(
-      document, selectedIds, selectedId, rotationY,
-      document.imported ? constructionGround(document.imported) : 0,
+    updateDocument(document => {
+      const singleImported = targetIds.size === 1 && targetIds.has(selectedId) &&
+        document.imported?.instances.some(instance => instance.id === selectedId);
+      return singleImported
+        ? setImportedControlAngle(document, selectedId, "y", rotationY, rotationPivot,
+          document.imported ? constructionGround(document.imported) : 0)
+        : rotateSelection(
+          document, selectedIds, selectedId, rotationY,
+          document.imported ? constructionGround(document.imported) : 0,
+          rotationPivot,
+        );
+    });
+  }, [constructionGround, selectedId, updateDocument]);
+
+  const setSelectedImportedControlAngle = useCallback((
+    axis: "x" | "y" | "z",
+    angle: number,
+    ids: readonly string[] = selectedId ? [selectedId] : [],
+    rotationPivot?: [number, number, number] | null,
+  ) => {
+    if (!selectedId || !Number.isFinite(angle)) return;
+    const targets = new Set(ids);
+    if (targets.size !== 1 || !targets.has(selectedId)) return;
+    const transaction = rotationEditRef.current;
+    const document = transaction?.document ?? historyRef.current.document;
+    if (!document.imported?.instances.some(instance => instance.id === selectedId)) return;
+    const nextDocument = setImportedControlAngle(
+      document,
+      selectedId,
+      axis,
+      angle,
       rotationPivot,
-    ));
+      document.imported ? constructionGround(document.imported) : 0,
+    );
+    if (nextDocument === document) return;
+    if (transaction) {
+      const next = { ...transaction, document: nextDocument };
+      historyRef.current = next;
+      documentRef.current = nextDocument;
+      setHistory(next);
+      return;
+    }
+    updateDocument(() => nextDocument);
   }, [constructionGround, selectedId, updateDocument]);
 
   const rotateSelectedAroundAxis = useCallback((
@@ -1184,6 +1234,7 @@ export function useBuilder() {
     nudgeSelected,
     rotateSelected,
     setSelectedRotation,
+    setSelectedImportedControlAngle,
     rotateSelectedAroundAxis,
     beginSelectedRotationEdit,
     endSelectedRotationEdit,

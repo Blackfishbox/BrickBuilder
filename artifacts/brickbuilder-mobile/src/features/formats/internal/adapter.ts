@@ -51,6 +51,11 @@ const schema = z.object({
       rotationY: z.number().finite().min(0).max(360).optional(),
       tiltX: z.number().finite().min(-180).max(180).optional(),
       tiltZ: z.number().finite().min(-180).max(180).optional(),
+      controlRotation: z.tuple([
+        z.number().finite().min(-180).max(180),
+        z.number().finite().min(0).max(360),
+        z.number().finite().min(-180).max(180),
+      ]).optional(),
       rotationBaseMatrix: z.tuple([finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite]).optional(),
       rotationPivot: z.tuple([finite, finite, finite]).optional(),
       tiltBaseMatrix: z.tuple([finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite]).optional(),

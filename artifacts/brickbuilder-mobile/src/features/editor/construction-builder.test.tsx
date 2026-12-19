@@ -20,7 +20,7 @@ import { activeConnections } from "../connections/engine";
 import { installPackage, searchLocalParts } from "../parts/library";
 import type { LibraryPart } from "../parts/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
-import { importedControlAngles, importedTiltOffset } from "./imported-control-angles";
+import { importedControlAngles } from "./imported-control-angles";
 import { cameraAlignedNudge, cameraGroundBasis } from "../engine/camera-views";
 
 vi.mock("../catalog/client", () => ({
@@ -732,18 +732,21 @@ it("sets every preset tilt angle on local and imported parts without changing so
   await act(async () => editor.select(importedId));
   const originalInstance = editor.imported!.instances[0];
   const baseAngles = importedControlAngles(originalInstance);
-  const originalRotation = originalInstance.rotationY;
-  const originalSourceBasis = [0, 1, 2, 4, 5, 6, 8, 9, 10].map(index => originalInstance.matrix[index]);
+  const originalRotation = baseAngles.rotationY;
   const originalBytes = [...editor.imported!.originalBytes];
+  let expectedTiltX = baseAngles.tiltX;
+  let expectedTiltZ = baseAngles.tiltZ;
   for (const axis of ["x", "z"] as const) {
-    const base = axis === "x" ? baseAngles.baseTiltX : baseAngles.baseTiltZ;
-    const otherAxisOffset = editor.imported!.instances[0][axis === "x" ? "tiltZ" : "tiltX"] ?? 0;
     for (const angle of presets) {
-      await act(async () => editor.setSelectedTilt(axis, importedTiltOffset(angle, base)));
+      await act(async () => editor.setSelectedTilt(axis, angle));
       const instance = editor.imported!.instances[0];
-      expect(importedControlAngles(instance)[axis === "x" ? "tiltX" : "tiltZ"]).toBe(angle);
-      expect(instance.rotationY).toBe(originalRotation);
-      expect(instance[axis === "x" ? "tiltZ" : "tiltX"] ?? 0).toBe(otherAxisOffset);
+      const actual = importedControlAngles(instance);
+      if (axis === "x") expectedTiltX = angle;
+      else expectedTiltZ = angle;
+      expect(actual[axis === "x" ? "tiltX" : "tiltZ"]).toBeCloseTo(angle);
+      expect(actual.rotationY).toBeCloseTo(originalRotation);
+      expect(actual.tiltX).toBeCloseTo(expectedTiltX);
+      expect(actual.tiltZ).toBeCloseTo(expectedTiltZ);
     }
   }
   await act(async () => editor.undo());
@@ -752,9 +755,6 @@ it("sets every preset tilt angle on local and imported parts without changing so
   expect(importedControlAngles(editor.imported!.instances[0]).tiltZ).toBe(135);
   expect(editor.imported!.sourceText).toBe(sourceText);
   expect(editor.imported!.originalBytes).toEqual(originalBytes);
-  const editedBase = editor.imported!.instances[0].rotationBaseMatrix ?? editor.imported!.instances[0].tiltBaseMatrix;
-  expect(editedBase && [0, 1, 2, 4, 5, 6, 8, 9, 10].map(index => editedBase[index]))
-    .toEqual(originalSourceBasis);
 });
 
 it("rotates local and imported selections with undo, redo, floor clamping, and saved angles", async () => {
@@ -800,13 +800,14 @@ it("rotates local and imported selections with undo, redo, floor clamping, and s
   await act(async () => editor.setSelectedRotation(47.25));
   await act(async () => editor.setSelectedTilt("x", 20));
   const edited = editor.imported!.instances.find(instance => instance.id === importedId)!;
-  expect(edited).toMatchObject({ rotationY: 47, tiltX: 20 });
+  expect(importedControlAngles(edited).rotationY).toBeCloseTo(47);
+  expect(importedControlAngles(edited).tiltX).toBeCloseTo(20);
   expect(editor.imported!.sourceText).toBe(sourceText);
   expect(stackingBounds(editor.imported!).get(importedId)!.min.y).toBeGreaterThanOrEqual(importedFloor - 1e-9);
   const savedMatrix = [...edited.matrix];
   await act(async () => editor.undo());
-  expect(editor.selectedInstance?.rotationY).toBe(47);
-  expect(editor.selectedInstance?.tiltX).toBeUndefined();
+  expect(importedControlAngles(editor.selectedInstance!).rotationY).toBeCloseTo(47);
+  expect(importedControlAngles(editor.selectedInstance!).tiltX).toBeCloseTo(0);
   await act(async () => editor.redo());
   expect(editor.selectedInstance?.matrix).toEqual(savedMatrix);
   await act(async () => editor.save());

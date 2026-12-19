@@ -64,7 +64,7 @@ import { isGeneratedProjectName } from '@/i18n/project-name';
 import { rotationAnchors } from '@/features/connections/rotation-anchors';
 import { connectedPartComponent } from '@/features/connections/connected-move';
 import { importedControlAngles, importedRotationOffset, importedTiltOffset } from '@/features/editor/imported-control-angles';
-import { rotateSelection, setSelectionTilt } from '@/features/editor/ldraw-editing';
+import { rotateSelection, setImportedControlAngle, setSelectionTilt } from '@/features/editor/ldraw-editing';
 import type { RotationPreviewController } from '@/features/engine/BuilderCanvas';
 import { applySelectionOperation, invertedSelectionIds, matchingPartIds, type SelectionOperation } from '@/features/engine/selection-state';
 import { displayColorName } from '@/features/catalog/color-evidence';
@@ -615,8 +615,19 @@ function App() {
   const previewRotationMenuGesture = () => {
     const gesture = rotationMenuGestureRef.current;
     if (!gesture) return;
-    const nextDocument = gesture.axis === "y"
-      ? rotateSelection(
+    const singleImported = gesture.ids.length === 1 &&
+      gesture.baseDocument.imported?.instances.some(instance => instance.id === gesture.primaryId);
+    const nextDocument = singleImported
+      ? setImportedControlAngle(
+        gesture.baseDocument,
+        gesture.primaryId,
+        gesture.axis,
+        gesture.lastAngle,
+        gesture.rotationPivot,
+        gesture.importedFloor,
+      )
+      : gesture.axis === "y"
+        ? rotateSelection(
         gesture.baseDocument,
         gesture.ids,
         gesture.primaryId,
@@ -625,19 +636,19 @@ function App() {
           : importedRotationOffset(gesture.lastAngle, gesture.baseRotationY),
         gesture.importedFloor,
         gesture.rotationPivot,
-      )
-      : setSelectionTilt(
-        gesture.baseDocument,
-        gesture.primaryId,
-        gesture.axis,
-        gesture.axis === "x" && gesture.baseTiltX !== null
-          ? importedTiltOffset(gesture.lastAngle, gesture.baseTiltX)
-          : gesture.axis === "z" && gesture.baseTiltZ !== null
-            ? importedTiltOffset(gesture.lastAngle, gesture.baseTiltZ)
-            : gesture.lastAngle,
-        gesture.ids,
-        gesture.importedFloor,
-      );
+        )
+        : setSelectionTilt(
+          gesture.baseDocument,
+          gesture.primaryId,
+          gesture.axis,
+          gesture.axis === "x" && gesture.baseTiltX !== null
+            ? importedTiltOffset(gesture.lastAngle, gesture.baseTiltX)
+            : gesture.axis === "z" && gesture.baseTiltZ !== null
+              ? importedTiltOffset(gesture.lastAngle, gesture.baseTiltZ)
+              : gesture.lastAngle,
+          gesture.ids,
+          gesture.importedFloor,
+        );
     rotationPreviewControllerRef.current?.previewMembers(nextDocument.bricks, nextDocument.imported);
     gesture.previewedAngle = gesture.lastAngle;
   };
@@ -694,7 +705,10 @@ function App() {
       previewRotationMenuGesture();
     }
     if (gesture.lastAngle !== gesture.initialAngle) {
-      if (gesture.axis === "y") {
+      const singleImported = gesture.ids.length === 1 && !!editor.selectedInstance;
+      if (singleImported) {
+        editor.setSelectedImportedControlAngle(gesture.axis, gesture.lastAngle, gesture.ids, gesture.rotationPivot);
+      } else if (gesture.axis === "y") {
         editor.setSelectedRotation(
           gesture.baseRotationY === null
             ? gesture.lastAngle
@@ -720,6 +734,10 @@ function App() {
       queueRotationMenuPreview("y", angle);
       return;
     }
+    if (editor.selectedInstance && rotationTargetIds.length === 1) {
+      editor.setSelectedImportedControlAngle("y", angle, rotationTargetIds, rotationPivot);
+      return;
+    }
     editor.setSelectedRotation(
       importedAngles ? importedRotationOffset(angle, importedAngles.baseRotationY) : angle,
       rotationTargetIds,
@@ -729,6 +747,10 @@ function App() {
   const applyTiltControl = (axis: "x" | "z", angle: number) => {
     if (rotationMenuGestureRef.current?.axis === axis) {
       queueRotationMenuPreview(axis, angle);
+      return;
+    }
+    if (editor.selectedInstance && rotationTargetIds.length === 1) {
+      editor.setSelectedImportedControlAngle(axis, angle, rotationTargetIds);
       return;
     }
     editor.setSelectedTilt(
@@ -1350,7 +1372,9 @@ function App() {
                 }}
                 onSetSelectionRotation={(axis, degrees) => {
                   editor.beginSelectedRotationEdit();
-                  if (axis === "y") {
+                  if (editor.selectedInstance && rotationTargetIds.length === 1) {
+                    editor.setSelectedImportedControlAngle(axis, degrees, rotationTargetIds, rotationPivot);
+                  } else if (axis === "y") {
                     editor.setSelectedRotation(
                       importedAngles ? importedRotationOffset(degrees, importedAngles.baseRotationY) : degrees,
                       rotationTargetIds,

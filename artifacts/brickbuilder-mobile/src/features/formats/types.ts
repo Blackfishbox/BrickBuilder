@@ -34,6 +34,8 @@ export interface ImportedInstance {
   rotationY?: number;
   tiltX?: number;
   tiltZ?: number;
+  /** Absolute XYZ Euler values last set in the controls; avoids Euler ambiguity at gimbal lock. */
+  controlRotation?: [number, number, number];
   /** Original source transform used to apply yaw and tilt without accumulated drift. */
   rotationBaseMatrix?: Affine;
   /** Explicit local Shadow Library connection location used as a yaw pivot, in LDU. */

@@ -52,7 +52,7 @@ import type { MagneticLatch } from "../connections/engine";
 import { placementSnapModel, PLACEMENT_SNAP_ID } from "./placement-snapping";
 import { ConnectionOverlay } from "../connections/overlay";
 import { partOutlineGeometry } from "./part-outline-geometry";
-import { createSelectionRegionTester, type SelectionPoint } from "./selection-region";
+import { createSelectionRegionTester, remapSelectionPoint, type SelectionPoint } from "./selection-region";
 import type { SelectionOperation } from "./selection-state";
 import type { InstructionCamera } from "../instructions/types";
 import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlightOccurrences, instructionGroupBounds } from "../instructions/outlines";
@@ -193,6 +193,10 @@ interface ActiveSelectionGesture {
   start: SelectionPoint;
   points: SelectionPoint[];
   camera: PerspectiveCamera;
+  viewportWidth: number;
+  viewportHeight: number;
+  viewportLeft: number;
+  viewportTop: number;
 }
 
 export type RotationPreviewController = {
@@ -919,6 +923,13 @@ export function BuilderCanvas({
   const selectionGestureModeRef = useRef<SelectionGestureMode>("off");
   const [selectionOperation, setSelectionOperation] = useState<SelectionOperation>("replace");
   const selectionOperationRef = useRef<SelectionOperation>("replace");
+  const discardSelectionGesture = () => {
+    selectionGestureRef.current = null;
+    if (selectionMarqueePathRef.current) selectionMarqueePathRef.current.style.display = "none";
+  };
+  useEffect(() => {
+    if (toolMode !== "select") discardSelectionGesture();
+  }, [toolMode]);
   useEffect(() => {
     if (!toggleToast) return;
     const timer = setTimeout(() => setToggleToast(""), 2200);
@@ -1797,6 +1808,36 @@ export function BuilderCanvas({
     const resizeObserver = new ResizeObserver(() => {
       const { width, height } = host.getBoundingClientRect();
       if (width <= 0 || height <= 0) return;
+      const selectionGesture = selectionGestureRef.current;
+      if (selectionGesture &&
+        (selectionGesture.viewportWidth !== width || selectionGesture.viewportHeight !== height)) {
+        const previousWidth = selectionGesture.viewportWidth;
+        const previousHeight = selectionGesture.viewportHeight;
+        selectionGesture.start = remapSelectionPoint(
+          selectionGesture.start, previousWidth, previousHeight, width, height,
+        );
+        selectionGesture.points = selectionGesture.points.map(point =>
+          remapSelectionPoint(point, previousWidth, previousHeight, width, height),
+        );
+        selectionGesture.viewportWidth = width;
+        selectionGesture.viewportHeight = height;
+        const path = selectionMarqueePathRef.current;
+        if (path) {
+          selectionMarqueeSvgRef.current?.setAttribute("viewBox", `0 0 ${width} ${height}`);
+          const end = selectionGesture.points.at(-1) ?? selectionGesture.start;
+          const points = selectionGesture.mode === "rectangle"
+            ? [
+              selectionGesture.start,
+              { x: end.x, y: selectionGesture.start.y },
+              end,
+              { x: selectionGesture.start.x, y: end.y },
+            ]
+            : selectionGesture.points;
+          const [first, ...rest] = points;
+          path.setAttribute("d", `M ${first.x} ${first.y} ${rest.map(point => `L ${point.x} ${point.y}`).join(" ")} Z`);
+          path.style.display = "block";
+        }
+      }
       if (rendererRef.current) setRendererSize(rendererRef.current, width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -2426,8 +2467,26 @@ export function BuilderCanvas({
       return sourceBounds?.translate(new Vector3(0, importedOffsetRef.current, 0)) ?? null;
     };
 
+    const rebaseSelectionGesture = (
+      gesture: ActiveSelectionGesture,
+      rectangle: DOMRect,
+    ) => {
+      const deltaX = gesture.viewportLeft - rectangle.left;
+      const deltaY = gesture.viewportTop - rectangle.top;
+      if (deltaX || deltaY) {
+        gesture.start = { x: gesture.start.x + deltaX, y: gesture.start.y + deltaY };
+        gesture.points = gesture.points.map(point => ({
+          x: point.x + deltaX,
+          y: point.y + deltaY,
+        }));
+        gesture.viewportLeft = rectangle.left;
+        gesture.viewportTop = rectangle.top;
+      }
+    };
+
     const selectionIdsInRegion = (gesture: ActiveSelectionGesture): string[] => {
       const rectangle = host.getBoundingClientRect();
+      rebaseSelectionGesture(gesture, rectangle);
       if (rectangle.width <= 0 || rectangle.height <= 0) return [];
       importedRootRef.current?.updateMatrixWorld(true);
       const current = propsRef.current;
@@ -2897,6 +2956,10 @@ export function BuilderCanvas({
           start,
           points: [start],
           camera: camera.clone(),
+          viewportWidth: rectangle.width,
+          viewportHeight: rectangle.height,
+          viewportLeft: rectangle.left,
+          viewportTop: rectangle.top,
         };
         selectionGestureRef.current = gesture;
         clickRef.current.moved = true;
@@ -3009,6 +3072,7 @@ export function BuilderCanvas({
       const selectionGesture = selectionGestureRef.current;
       if (selectionGesture?.pointerId === event.pointerId) {
         const rectangle = host.getBoundingClientRect();
+        rebaseSelectionGesture(selectionGesture, rectangle);
         const point = { x: currentPoint.x - rectangle.left, y: currentPoint.y - rectangle.top };
         const click = clickRef.current;
         if (click && Math.hypot(event.clientX - click.start.x, event.clientY - click.start.y) > 5) click.moved = true;
@@ -3107,11 +3171,15 @@ export function BuilderCanvas({
       const click = clickRef.current;
       const longPressHandled = longPressPointerRef.current === event.pointerId;
       const activeSelectionGesture = selectionGestureRef.current;
+      const selectionModeChanged = activeSelectionGesture &&
+        (current.toolMode !== "select" || selectionGestureModeRef.current !== activeSelectionGesture.mode);
+      if (selectionModeChanged) discardSelectionGesture();
       const isSelectionGesture = !cameraOnlyRef.current &&
-        activeSelectionGesture?.pointerId === event.pointerId;
+        !selectionModeChanged && activeSelectionGesture?.pointerId === event.pointerId;
       clearLongPressTimer();
       if (isSelectionGesture && activeSelectionGesture) {
         const rectangle = host.getBoundingClientRect();
+        rebaseSelectionGesture(activeSelectionGesture, rectangle);
         const end = { x: point.x - rectangle.left, y: point.y - rectangle.top };
         if (activeSelectionGesture.mode === "lasso") {
           const previous = activeSelectionGesture.points.at(-1) ?? activeSelectionGesture.start;
@@ -3405,12 +3473,9 @@ export function BuilderCanvas({
   const cycleSelectionGestureMode = () => {
     const next: SelectionGestureMode = selectionGestureMode === "off"
       ? "rectangle" : selectionGestureMode === "rectangle" ? "lasso" : "off";
+    discardSelectionGesture();
     selectionGestureModeRef.current = next;
     setSelectionGestureMode(next);
-    if (next === "off") {
-      selectionGestureRef.current = null;
-      if (selectionMarqueePathRef.current) selectionMarqueePathRef.current.style.display = "none";
-    }
     setToggleToast(t(next === "off" ? "selection.region.off"
       : next === "rectangle" ? "selection.region.rectangle" : "selection.region.lasso"));
   };

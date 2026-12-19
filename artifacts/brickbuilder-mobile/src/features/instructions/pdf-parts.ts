@@ -70,7 +70,10 @@ export async function drawInstructionPartBox(
     } catch {
       signal?.throwIfAborted();
       pdf.setFont("helvetica", "normal"); pdf.setFontSize(6.5); pdf.setTextColor(142, 61, 40);
-      pdf.text(translate(locale, "instruction.pdf.previewUnavailable"), x + 15, top + 11, { align: "center" });
+      pdf.text(translate(locale, "instruction.pdf.previewUnavailable"), x + 15, top + 11, {
+        align: "center",
+        ...(heading === "instruction.pdf.totalParts" ? { maxWidth: 26 } : {}),
+      });
     }
     pdf.setTextColor(35, 55, 46); pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
     pdf.text(`${entry.count}×`, x + 27, top + 4, { align: "right" });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "@/features/editor/model";
 import StorageManager from "./StorageManager";
 import { I18nProvider } from "@/i18n/I18nProvider";
-import { builderDatabase } from "@/storage/database";
+import { builderDatabase, pdfCacheCleanupRetryMetadata } from "@/storage/database";
 import { getStorageOverview } from "@/storage/management";
 import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache,
@@ -92,15 +92,67 @@ it("keeps a PDF cleanup retry available after reopening storage", async () => {
     );
     await new Promise(resolve => setTimeout(resolve, 50));
   });
-  await vi.waitFor(() => expect(document.querySelector('[data-testid="button-retry-pdf-cleanup"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector(
+    `[data-testid="button-retry-pdf-cleanup-${project.id}"]`,
+  )).not.toBeNull());
 
   await act(async () => {
-    document.querySelector<HTMLButtonElement>('[data-testid="button-retry-pdf-cleanup"]')!.click();
+    document.querySelector<HTMLButtonElement>(
+      `[data-testid="button-retry-pdf-cleanup-${project.id}"]`,
+    )!.click();
     await vi.waitFor(() => expect(clearPdfResumeCache).toHaveBeenCalledTimes(2));
   });
-  await vi.waitFor(() => expect(document.querySelector('[data-testid="button-retry-pdf-cleanup"]')).toBeNull());
+  await vi.waitFor(() => expect(document.querySelector(
+    `[data-testid="button-retry-pdf-cleanup-${project.id}"]`,
+  )).toBeNull());
   expect(document.querySelector('[data-testid="status-storage-notice"]')?.textContent)
     .toContain("PDF-Fortschritt für „Saved sample“ wurde entfernt");
+});
+
+it("keeps each deleted project's PDF cleanup retry separate", async () => {
+  const first = createEmptyDocument("First deleted project");
+  const second = createEmptyDocument("Second deleted project");
+  const activeProject = createEmptyDocument("Current project");
+  await builderDatabase.projects.add(activeProject);
+  await builderDatabase.metadata.bulkPut([
+    pdfCacheCleanupRetryMetadata(first.id, first.name),
+    pdfCacheCleanupRetryMetadata(second.id, second.name),
+  ]);
+  root = createRoot(host);
+
+  act(() => root.render(
+    <I18nProvider>
+      <StorageManager currentProjectId={activeProject.id} onClose={() => {}} onProjectsChanged={async () => undefined} />
+    </I18nProvider>,
+  ));
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  });
+
+  const firstRetry = document.querySelector<HTMLButtonElement>(
+    `[data-testid="button-retry-pdf-cleanup-${first.id}"]`,
+  );
+  const secondRetry = document.querySelector<HTMLButtonElement>(
+    `[data-testid="button-retry-pdf-cleanup-${second.id}"]`,
+  );
+  expect(firstRetry).not.toBeNull();
+  expect(secondRetry).not.toBeNull();
+  expect(document.querySelectorAll('[data-testid^="button-retry-pdf-cleanup-"]')).toHaveLength(2);
+
+  await act(async () => {
+    firstRetry!.click();
+    await vi.waitFor(() => expect(clearPdfResumeCache).toHaveBeenCalledExactlyOnceWith(first.id));
+  });
+  await vi.waitFor(() => expect(document.querySelector(
+    `[data-testid="button-retry-pdf-cleanup-${first.id}"]`,
+  )).toBeNull());
+
+  expect(document.querySelector(
+    `[data-testid="button-retry-pdf-cleanup-${second.id}"]`,
+  )).not.toBeNull();
+  expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual([
+    { projectId: second.id, projectName: second.name },
+  ]);
 });
 
 it("shows the PDF resume estimate separately from project storage", async () => {

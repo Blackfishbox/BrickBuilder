@@ -208,6 +208,32 @@ describe("user-controlled offline storage", () => {
     expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual([]);
   });
 
+  it("retries one deleted project's PDF cleanup without clearing another pending retry", async () => {
+    const first = createEmptyDocument("First inactive project");
+    const second = createEmptyDocument("Second inactive project");
+    await builderDatabase.projects.bulkAdd([first, second]);
+    vi.mocked(clearPdfResumeCache)
+      .mockRejectedValueOnce(new Error("first cleanup failed"))
+      .mockRejectedValueOnce(new Error("second cleanup failed"));
+
+    await expect(removeStoredProject(first.id, "current-project")).rejects.toMatchObject({
+      name: "ProjectDeletedCacheCleanupError", projectId: first.id,
+    });
+    await expect(removeStoredProject(second.id, "current-project")).rejects.toMatchObject({
+      name: "ProjectDeletedCacheCleanupError", projectId: second.id,
+    });
+
+    expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual(expect.arrayContaining([
+      { projectId: first.id, projectName: first.name },
+      { projectId: second.id, projectName: second.name },
+    ]));
+    await expect(retryProjectPdfCacheCleanup(first.id)).resolves.toBeUndefined();
+    expect((await getStorageOverview()).pendingPdfCacheCleanups).toEqual([
+      { projectId: second.id, projectName: second.name },
+    ]);
+    expect(clearPdfResumeCache).toHaveBeenLastCalledWith(first.id);
+  });
+
   it("clears all removable records in one operation but protects open projects and their embedded resources", async () => {
     vi.mocked(clearPdfResumeCache).mockClear();
     const current = await seed();

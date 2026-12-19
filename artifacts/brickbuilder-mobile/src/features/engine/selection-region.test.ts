@@ -1,6 +1,11 @@
 import { Box3, Object3D, PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { createSelectionRegionTester, selectionRegionIntersectsBounds, type SelectionPoint } from "./selection-region";
+import {
+  createSelectionRegionTester,
+  remapSelectionPoint,
+  selectionRegionIntersectsBounds,
+  type SelectionPoint,
+} from "./selection-region";
 
 const camera = () => {
   const result = new PerspectiveCamera(50, 1, 0.1, 100);
@@ -139,6 +144,31 @@ describe("spatial selection regions", () => {
     expect(stalePositionMarquee(candidate)).toBe(false);
   });
 
+  it("remaps in-progress marquee points to keep their projected location after resizing", () => {
+    const view = camera();
+    const previousWidth = 600, previousHeight = 600, nextWidth = 900, nextHeight = 600;
+    const point = new Vector3(2, 1, 0);
+    const project = (width: number, height: number) => {
+      const projected = point.clone().project(view);
+      return { x: (projected.x + 1) * width / 2, y: (1 - projected.y) * height / 2 };
+    };
+    const before = project(previousWidth, previousHeight);
+    const resizedCamera = view.clone();
+    resizedCamera.aspect = nextWidth / nextHeight;
+    resizedCamera.updateProjectionMatrix();
+    const afterProjection = point.clone().project(resizedCamera);
+    const expected = {
+      x: (afterProjection.x + 1) * nextWidth / 2,
+      y: (1 - afterProjection.y) * nextHeight / 2,
+    };
+
+    expect(remapSelectionPoint(before, previousWidth, previousHeight, nextWidth, nextHeight))
+      .toEqual(expect.objectContaining({
+        x: expect.closeTo(expected.x),
+        y: expect.closeTo(expected.y),
+      }));
+  });
+
   it("uses a moved camera rig when starting a new marquee", () => {
     const oldView = camera();
     const rig = new Object3D();
@@ -170,6 +200,31 @@ describe("spatial selection regions", () => {
     const outsideCorner = new Box3(new Vector3(0.7, -0.9, -0.2), new Vector3(0.9, -0.7, 0.2));
     expect(selectionRegionIntersectsBounds(outsideCorner, camera(), 600, 600, lasso)).toBe(false);
     expect(selectionRegionIntersectsBounds(partBounds, camera(), 600, 600, lasso)).toBe(true);
+  });
+
+  it("rejects a part in a concave lasso notch while selecting a part in a lobe", () => {
+    const view = camera();
+    const lasso: SelectionPoint[] = [
+      { x: 250, y: 250 }, { x: 350, y: 250 }, { x: 350, y: 350 },
+      { x: 320, y: 350 }, { x: 300, y: 300 }, { x: 280, y: 350 },
+      { x: 250, y: 350 },
+    ];
+    const worldUnitsPerPixel = 2 * 10 * Math.tan((view.fov * Math.PI) / 360) / 600;
+    const boundsAtScreenPoint = (x: number, y: number) => {
+      const centerX = (x - 300) * worldUnitsPerPixel;
+      const centerY = (300 - y) * worldUnitsPerPixel;
+      return new Box3(
+        new Vector3(centerX - 0.02, centerY - 0.02, -0.02),
+        new Vector3(centerX + 0.02, centerY + 0.02, 0.02),
+      );
+    };
+
+    expect(selectionRegionIntersectsBounds(
+      boundsAtScreenPoint(300, 330), view, 600, 600, lasso,
+    )).toBe(false);
+    expect(selectionRegionIntersectsBounds(
+      boundsAtScreenPoint(270, 330), view, 600, 600, lasso,
+    )).toBe(true);
   });
 
   it("selects visible lasso bounds and rejects an empty corner when the camera is rolled", () => {
@@ -293,6 +348,116 @@ describe("spatial selection regions", () => {
 
     expect(selectionRegionIntersectsBounds(crossingFar, camera(), 600, 600, rectangle)).toBe(true);
     expect(selectionRegionIntersectsBounds(fullyBeyondFar, camera(), 600, 600, rectangle)).toBe(false);
+  });
+
+  it("selects bounds that touch either clipping plane exactly", () => {
+    const view = camera();
+    const rectangle: SelectionPoint[] = [
+      { x: 280, y: 280 }, { x: 320, y: 280 },
+      { x: 320, y: 320 }, { x: 280, y: 320 },
+    ];
+    const touchingNear = new Box3(
+      new Vector3(-0.01, -0.01, 9.9),
+      new Vector3(0.01, 0.01, 9.9),
+    );
+    const touchingFar = new Box3(
+      new Vector3(-1, -1, -90),
+      new Vector3(1, 1, -90),
+    );
+
+    expect(selectionRegionIntersectsBounds(touchingNear, view, 600, 600, rectangle)).toBe(true);
+    expect(selectionRegionIntersectsBounds(touchingFar, view, 600, 600, rectangle)).toBe(true);
+  });
+
+  it("rejects lasso regions outside exact clipping-plane outlines with a rolled camera", () => {
+    const view = rolledCamera();
+    const nearContact = new Box3(
+      new Vector3(-0.01, -0.01, 9.9),
+      new Vector3(0.01, 0.01, 9.9),
+    );
+    const farContact = new Box3(
+      new Vector3(-1, -1, -90),
+      new Vector3(1, 1, -90),
+    );
+    const centerLasso: SelectionPoint[] = [
+      { x: 295, y: 295 }, { x: 305, y: 295 },
+      { x: 305, y: 305 }, { x: 295, y: 305 },
+    ];
+    // These lassos lie inside the projected bounds' enclosing rectangles,
+    // but outside the diamond-shaped outlines produced by the camera roll.
+    const outsideNearOutline: SelectionPoint[] = [
+      { x: 360, y: 230 }, { x: 370, y: 230 },
+      { x: 370, y: 240 }, { x: 360, y: 240 },
+    ];
+    const outsideFarOutline: SelectionPoint[] = [
+      { x: 308, y: 290 }, { x: 310, y: 290 },
+      { x: 310, y: 292 }, { x: 308, y: 292 },
+    ];
+
+    expect(selectionRegionIntersectsBounds(nearContact, view, 600, 600, centerLasso)).toBe(true);
+    expect(selectionRegionIntersectsBounds(
+      nearContact, view, 600, 600, outsideNearOutline,
+    )).toBe(false);
+    expect(selectionRegionIntersectsBounds(farContact, view, 600, 600, centerLasso)).toBe(true);
+    expect(selectionRegionIntersectsBounds(
+      farContact, view, 600, 600, outsideFarOutline,
+    )).toBe(false);
+  });
+
+  it("selects the rolled visible outline crossing the near plane and rejects a nearby miss", () => {
+    const view = rolledCamera();
+    const direction = view.getWorldDirection(new Vector3());
+    const center = view.position.clone().addScaledVector(direction, 0.2);
+    const crossingNear = new Box3(
+      center.clone().add(new Vector3(-0.02, -0.01, -0.15)),
+      center.clone().add(new Vector3(0.02, 0.01, 0.15)),
+    );
+    const visibleOutline: SelectionPoint[] = [
+      { x: 205, y: 205 }, { x: 210, y: 205 },
+      { x: 210, y: 210 }, { x: 205, y: 210 },
+    ];
+    // This nearby lasso lies inside the projected bounds' enclosing rectangle,
+    // but outside the visible outline after the near-plane cut.
+    const outsideClippedOutline: SelectionPoint[] = [
+      { x: 195, y: 195 }, { x: 200, y: 195 },
+      { x: 200, y: 200 }, { x: 195, y: 200 },
+    ];
+
+    expect(selectionRegionIntersectsBounds(
+      crossingNear, view, 600, 600, visibleOutline,
+    )).toBe(true);
+    expect(selectionRegionIntersectsBounds(
+      crossingNear, view, 600, 600, outsideClippedOutline,
+    )).toBe(false);
+  });
+
+  it("selects the rolled visible outline crossing the far plane and rejects a nearby miss", () => {
+    const view = rotatedCamera();
+    view.rotateZ(Math.PI / 4);
+    view.updateMatrixWorld(true);
+    const direction = view.getWorldDirection(new Vector3());
+    const center = view.position.clone().addScaledVector(direction, 99.9);
+    const crossingFar = new Box3(
+      center.clone().add(new Vector3(-0.5, -0.2, -0.5)),
+      center.clone().add(new Vector3(0.5, 0.2, 0.5)),
+    );
+    const visibleOutline: SelectionPoint[] = [
+      { x: 300, y: 300 }, { x: 303, y: 300 },
+      { x: 303, y: 303 }, { x: 300, y: 303 },
+    ];
+    // This nearby lasso sits inside the enclosing rectangle but outside the
+    // rolled outline of the part visible before it reaches the far plane.
+    const outsideClippedOutline: SelectionPoint[] = [
+      { x: 295, y: 299 }, { x: 297, y: 299 },
+      { x: 297, y: 301 }, { x: 295, y: 301 },
+    ];
+
+    expect(selectionRegionIntersectsBounds(
+      crossingFar, view, 600, 600, visibleOutline,
+    )).toBe(true);
+    expect(selectionRegionIntersectsBounds(
+      crossingFar, view, 600, 600, outsideClippedOutline,
+    )).toBe(false);
   });
 
   it("keeps bounds beyond the far plane unselected after camera rotation", () => {

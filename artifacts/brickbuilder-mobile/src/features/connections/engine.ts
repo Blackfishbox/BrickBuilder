@@ -25,6 +25,7 @@ interface Index {
   cells: Map<string, Set<Entry>>;
   wide: Entry[];
   instances: ImportedInstance[];
+  transforms: Affine[];
 }
 const indexes = new WeakMap<ImportedModel, Index>();
 const selectedCache = new WeakMap<ImportedModel, Map<string, Contact[]>>();
@@ -59,15 +60,19 @@ function buckets(box: Box3, visit: (key: string) => void): void {
 function indexFor(model: ImportedModel): Index {
   const cached = indexes.get(model);
   if (cached && cached.instances.length === model.instances.length &&
-    cached.instances.every((instance, position) => instance === model.instances[position])) return cached;
+    cached.instances.every((instance, position) => instance === model.instances[position] &&
+      cached.transforms[position].every((value, index) => value === instance.matrix[index]))) return cached;
   if (cached) {
     // Imported models may be edited in place. Invalidate every derived
-    // connection/bounds view when occurrences are added, removed, or replaced.
+    // connection/bounds view when occurrences or their transforms change.
     selectedCache.delete(model);
     nativeConnectionCaches.delete(model);
     boundsCaches.delete(model);
   }
-  const index: Index = { entries: new Map(), cells: new Map(), wide: [], instances: [...model.instances] };
+  const index: Index = {
+    entries: new Map(), cells: new Map(), wide: [],
+    instances: [...model.instances], transforms: model.instances.map(instance => [...instance.matrix] as Affine),
+  };
   for (const instance of model.instances) {
     // Connector descriptions can come from the pinned LDraw/Shadow data even
     // when the visible part mesh is not installed. Keep those independent:

@@ -16,6 +16,14 @@ const labels: RotationHandleLabels = {
 const hosts: HTMLElement[] = [];
 const gizmos: SelectionRotationGizmo[] = [];
 
+function pointer(type: string, pointerId: number, clientX: number, clientY: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId }, clientX: { value: clientX }, clientY: { value: clientY },
+  });
+  return event;
+}
+
 function setup() {
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -200,6 +208,30 @@ it("starts from the selected part's saved Euler angle", () => {
   });
   button.dispatchEvent(down);
   expect(gizmo.angleInput.value).toBe("42");
+});
+
+it("refreshes an open angle readout when the same project selection is reloaded", () => {
+  const { host, camera, bounds } = setup();
+  const gizmo = new SelectionRotationGizmo(host, {
+    onStart: vi.fn(), onChange: vi.fn(), onEnd: vi.fn(),
+  });
+  gizmos.push(gizmo);
+  gizmo.update(camera, bounds, true, labels, null, "reloaded-project:brick-1", {
+    x: 42, y: 90, z: -15,
+  });
+
+  const button = gizmo.root.querySelector<HTMLButtonElement>('[data-axis="x"][data-sign="1"]')!;
+  button.dispatchEvent(pointer("pointerdown", 64, 100, 100));
+  button.dispatchEvent(pointer("pointerup", 64, 100, 100));
+  expect(gizmo.angleInput.value).toBe("42");
+
+  gizmo.update(camera, bounds, true, labels, null, "reloaded-project:brick-1", {
+    x: 127, y: 245, z: 33,
+  });
+  expect(gizmo.angleInput.value).toBe("127");
+
+  button.dispatchEvent(pointer("pointerdown", 65, 100, 100));
+  expect(gizmo.angleInput.value).toBe("127");
 });
 
 it("sets one chosen axis to zero instead of applying an Euler-coupled delta", () => {

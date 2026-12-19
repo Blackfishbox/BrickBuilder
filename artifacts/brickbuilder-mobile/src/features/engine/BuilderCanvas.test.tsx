@@ -38,6 +38,7 @@ import { connectionFixture, partLine } from "../connections/fixtures";
 import { affine, describeConnections, matrix4, transformConnector } from "../connections/description";
 import { axes, intervals, potentialPair, profileOverlap } from "../connections/profiles";
 import { ConnectionOverlay } from "../connections/overlay";
+import { applySelectionOperation, type SelectionOperation } from "./selection-state";
 import { PartOutlines } from "./part-outlines";
 import {
   MODEL_SOUND_AUTOPLAY_BLOCKED_EVENT,
@@ -101,7 +102,7 @@ vi.mock("@/platform/sound-effects", () => ({
 }));
 let root: Root, element: HTMLDivElement, host: HTMLElement;
 let frames: Map<number, FrameRequestCallback>, nextFrame: number;
-let resizeCallbacks: ResizeObserverCallback[], canvasHeight: number;
+let resizeCallbacks: ResizeObserverCallback[], canvasWidth: number, canvasHeight: number, canvasLeft: number, canvasTop: number;
 let observedLineWidths: number[];
 let observedStrokes: { width: number; color: string }[], contextLineWidth: number, contextStrokeStyle: string;
 let observedPaints: { fillStyle: string; globalAlpha: number }[], contextFillStyle: string, contextGlobalAlpha: number;
@@ -184,7 +185,7 @@ beforeEach(() => {
   frames = new Map(); nextFrame = 0; observed.scene = undefined; observed.scene3d = undefined;
   observed.camera = undefined; observed.cameraPose = undefined; observed.webglEnabled = false; observed.preparations = 0;
   observed.prepareGeometry = undefined; observed.prepareGeometryStarted = false;
-  resizeCallbacks = []; canvasHeight = 600;
+  resizeCallbacks = []; canvasWidth = 600; canvasHeight = 600; canvasLeft = 0; canvasTop = 0;
   observedLineWidths = [];
   observedStrokes = []; contextLineWidth = 1; contextStrokeStyle = "";
   observedPaints = []; contextFillStyle = ""; contextGlobalAlpha = 1;
@@ -211,7 +212,9 @@ beforeEach(() => {
     return cameraLookAt.call(this, target as Vector3, y, z);
   });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
-    x: 0, y: 0, left: 0, top: 0, right: 600, bottom: canvasHeight, width: 600, height: canvasHeight, toJSON() {},
+    x: canvasLeft, y: canvasTop, left: canvasLeft, top: canvasTop,
+    right: canvasLeft + canvasWidth, bottom: canvasTop + canvasHeight,
+    width: canvasWidth, height: canvasHeight, toJSON() {},
   }));
   HTMLElement.prototype.setPointerCapture = vi.fn();
   HTMLElement.prototype.hasPointerCapture = () => false;
@@ -3229,6 +3232,491 @@ describe("frame-coalesced drag transactions", () => {
       expect.arrayContaining([model.instances[0].id]), "add",
     );
   });
+  it("discards an active lasso when the region-selection mode changes", async () => {
+    const { props } = await mount("select");
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+    expect(regionMode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+
+    pointer("pointerdown", 5, 5);
+    pointer("pointermove", 595, 595);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    expect(marquee.style.display).toBe("block");
+
+    act(() => regionMode.click());
+    expect(marquee.style.display).toBe("none");
+    pointer("pointerup", 595, 595);
+
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+  });
+  it("discards an active lasso when the tool mode changes", async () => {
+    const { props } = await mount("select");
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+
+    pointer("pointerdown", 5, 5);
+    pointer("pointermove", 595, 595);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    expect(marquee.style.display).toBe("block");
+
+    act(() => root.render(<BuilderCanvas {...props} toolMode="view" />));
+    expect(marquee.style.display).toBe("none");
+    pointer("pointerup", 595, 595);
+
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+  });
+  it("keeps parts outside a subtractive lasso selected", async () => {
+    const model = engineFixture(3, 2);
+    model.instances.forEach((instance, index) => {
+      instance.matrix[3] = (index - 1) * 240;
+    });
+    const selectedPart = model.instances[1];
+    let selectedIds = model.instances.map(instance => instance.id);
+    const onSelectParts = vi.fn((requestedIds: readonly string[], operation: SelectionOperation) => {
+      selectedIds = applySelectionOperation(selectedIds, requestedIds, operation);
+    });
+    const props = {
+      projectId: "subtract-lasso-preserves-outside-parts",
+      bricks: [],
+      imported: model,
+      selectedId: selectedIds[0],
+      selectedIds,
+      selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const bounds = observed.scene!.instanceBounds.get(selectedPart.id)!.clone();
+    bounds.translate(new Vector3(0, Math.max(0, -observed.scene!.bounds.min.y), 0));
+    observed.camera!.updateMatrixWorld(true);
+    const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+      index & 1 ? bounds.max.x : bounds.min.x,
+      index & 2 ? bounds.max.y : bounds.min.y,
+      index & 4 ? bounds.max.z : bounds.min.z,
+    ).project(observed.camera!));
+    const region = {
+      minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 6,
+      maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 6,
+      minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 6,
+      maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 6,
+    };
+
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+    const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+    act(() => operationButton.click());
+    act(() => operationButton.click());
+
+    pointer("pointerdown", region.minX, region.minY);
+    pointer("pointermove", region.maxX, region.minY);
+    pointer("pointermove", region.maxX, region.maxY);
+    pointer("pointermove", region.minX, region.maxY);
+    pointer("pointerup", region.minX, region.maxY);
+
+    const outsideIds = model.instances
+      .filter(instance => instance.id !== selectedPart.id)
+      .map(instance => instance.id);
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith([selectedPart.id], "subtract");
+    expect(selectedIds.sort()).toEqual(outsideIds.sort());
+  });
+  it("lassos a built brick and imported part without selecting an outside instance", async () => {
+    const model = engineFixture(2, 2);
+    const importedPart = model.instances[0];
+    const outsidePart = model.instances[1];
+    outsidePart.matrix[3] = 280;
+    const brick: Brick = {
+      id: "lasso-built-part",
+      type: "brick-2x2",
+      color: "#B40000",
+      x: 5,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    const onSelectParts = vi.fn();
+    act(() => root.render(<BuilderCanvas
+      projectId="mixed-built-imported-lasso"
+      bricks={[brick]}
+      imported={model}
+      selectedId={null}
+      selectedType="brick-2x2"
+      selectedColor="#B40000"
+      toolMode="select"
+      onMove={vi.fn()}
+      onSelect={vi.fn()}
+      onSelectParts={onSelectParts}
+      onPlace={vi.fn()}
+    />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+
+    const projectBounds = (bounds: Box3) => {
+      const projected = Array.from({ length: 8 }, (_, index) => {
+        const point = new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).project(observed.camera!);
+        return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+      });
+      return {
+        minX: Math.min(...projected.map(point => point.x)),
+        maxX: Math.max(...projected.map(point => point.x)),
+        minY: Math.min(...projected.map(point => point.y)),
+        maxY: Math.max(...projected.map(point => point.y)),
+      };
+    };
+    const importedOffset = Math.max(0, -observed.scene!.bounds.min.y);
+    const importedBounds = observed.scene!.instanceBounds.get(importedPart.id)!.clone()
+      .translate(new Vector3(0, importedOffset, 0));
+    const localBounds = brickConstructionBounds(brick);
+    const localScreen = projectBounds(localBounds);
+    const importedScreen = projectBounds(importedBounds);
+    const region = {
+      minX: Math.min(localScreen.minX, importedScreen.minX) - 8,
+      maxX: Math.max(localScreen.maxX, importedScreen.maxX) + 8,
+      minY: Math.min(localScreen.minY, importedScreen.minY) - 8,
+      maxY: Math.max(localScreen.maxY, importedScreen.maxY) + 8,
+    };
+
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    act(() => mode.click());
+    expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+    const first = { x: region.minX, y: region.minY };
+    pointer("pointerdown", first.x, first.y);
+    pointer("pointermove", region.maxX, region.minY);
+    pointer("pointermove", region.maxX, region.maxY);
+    pointer("pointermove", region.minX, region.maxY);
+    pointer("pointerup", region.minX, region.maxY);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts.mock.calls[0][0]).toEqual([brick.id, importedPart.id]);
+    expect(onSelectParts.mock.calls[0][0]).not.toContain(outsidePart.id);
+  });
+  it("uses the latest hidden IDs for each lasso without remounting", async () => {
+    const model = engineFixture(2, 2);
+    model.instances[0].matrix[3] = 0;
+    model.instances[1].matrix[3] = 240;
+    const visibleBrick: Brick = {
+      id: "latest-visibility-visible-brick",
+      type: "brick-2x2",
+      color: "#B40000",
+      x: 10,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    const hiddenBrick: Brick = {
+      ...visibleBrick,
+      id: "latest-visibility-hidden-brick",
+      x: 20,
+    };
+    const visibleImported = model.instances[0];
+    const hiddenImported = model.instances[1];
+    const onSelectParts = vi.fn();
+    const props = {
+      projectId: "lasso-latest-visibility",
+      bricks: [visibleBrick, hiddenBrick],
+      imported: model,
+      hiddenIds: new Set<string>(),
+      selectedId: null,
+      selectedType: "brick-2x2" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+
+    const projectBounds = (bounds: Box3) => {
+      const projected = Array.from({ length: 8 }, (_, index) => {
+        const point = new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).project(observed.camera!);
+        return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+      });
+      return {
+        minX: Math.min(...projected.map(point => point.x)),
+        maxX: Math.max(...projected.map(point => point.x)),
+        minY: Math.min(...projected.map(point => point.y)),
+        maxY: Math.max(...projected.map(point => point.y)),
+      };
+    };
+    const importedOffset = Math.max(0, -observed.scene!.bounds.min.y);
+    const allBounds = [
+      brickConstructionBounds(visibleBrick),
+      brickConstructionBounds(hiddenBrick),
+      ...model.instances.map(instance =>
+        observed.scene!.instanceBounds.get(instance.id)!.clone()
+          .translate(new Vector3(0, importedOffset, 0))),
+    ].map(projectBounds);
+    const region = {
+      minX: Math.min(...allBounds.map(bounds => bounds.minX)) - 8,
+      maxX: Math.max(...allBounds.map(bounds => bounds.maxX)) + 8,
+      minY: Math.min(...allBounds.map(bounds => bounds.minY)) - 8,
+      maxY: Math.max(...allBounds.map(bounds => bounds.maxY)) + 8,
+    };
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    act(() => mode.click());
+    expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+
+    const lassoAllParts = () => {
+      pointer("pointerdown", region.minX, region.minY);
+      pointer("pointermove", region.maxX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      pointer("pointermove", region.minX, region.maxY);
+      pointer("pointerup", region.minX, region.maxY);
+    };
+    const mountedScene = observed.scene;
+    lassoAllParts();
+    expect(onSelectParts).toHaveBeenLastCalledWith(
+      [visibleBrick.id, hiddenBrick.id, visibleImported.id, hiddenImported.id],
+      "replace",
+    );
+
+    const updatedProps = {
+      ...props,
+      hiddenIds: new Set([hiddenBrick.id, hiddenImported.id]),
+    };
+    act(() => root.render(<BuilderCanvas {...updatedProps} />));
+    flushFrame();
+    expect(observed.scene).toBe(mountedScene);
+
+    lassoAllParts();
+    expect(onSelectParts).toHaveBeenCalledTimes(2);
+    expect(onSelectParts).toHaveBeenLastCalledWith(
+      [visibleBrick.id, visibleImported.id],
+      "replace",
+    );
+  });
+  it("uses visibility changes made while a rectangular marquee is active", async () => {
+    const model = engineFixture(2, 2);
+    model.instances[0].matrix[3] = 0;
+    model.instances[1].matrix[3] = 240;
+    const visibleBrick: Brick = {
+      id: "active-marquee-visible-brick",
+      type: "brick-2x2",
+      color: "#B40000",
+      x: 10,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    const hiddenBrick: Brick = { ...visibleBrick, id: "active-marquee-hidden-brick", x: 20 };
+    const visibleImported = model.instances[0];
+    const hiddenImported = model.instances[1];
+    const onSelectParts = vi.fn();
+    const props = {
+      projectId: "active-marquee-visibility",
+      bricks: [visibleBrick, hiddenBrick],
+      imported: model,
+      hiddenIds: new Set<string>(),
+      selectedId: null,
+      selectedType: "brick-2x2" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+
+    const projectBounds = (bounds: Box3) => {
+      const projected = Array.from({ length: 8 }, (_, index) => {
+        const point = new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).project(observed.camera!);
+        return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+      });
+      return {
+        minX: Math.min(...projected.map(point => point.x)),
+        maxX: Math.max(...projected.map(point => point.x)),
+        minY: Math.min(...projected.map(point => point.y)),
+        maxY: Math.max(...projected.map(point => point.y)),
+      };
+    };
+    const importedOffset = Math.max(0, -observed.scene!.bounds.min.y);
+    const bounds = [
+      brickConstructionBounds(visibleBrick),
+      brickConstructionBounds(hiddenBrick),
+      ...model.instances.map(instance =>
+        observed.scene!.instanceBounds.get(instance.id)!.clone()
+          .translate(new Vector3(0, importedOffset, 0))),
+    ].map(projectBounds);
+    const region = {
+      minX: Math.min(...bounds.map(item => item.minX)) - 8,
+      maxX: Math.max(...bounds.map(item => item.maxX)) + 8,
+      minY: Math.min(...bounds.map(item => item.minY)) - 8,
+      maxY: Math.max(...bounds.map(item => item.maxY)) + 8,
+    };
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+
+    pointer("pointerdown", region.minX, region.minY);
+    pointer("pointermove", region.maxX, region.maxY);
+    expect(element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!.style.display)
+      .toBe("block");
+
+    act(() => root.render(<BuilderCanvas {...props} hiddenIds={new Set([hiddenImported.id])} />));
+    pointer("pointerup", region.maxX, region.maxY);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith(
+      [visibleBrick.id, hiddenBrick.id, visibleImported.id],
+      "replace",
+    );
+    expect(onSelectParts.mock.calls[0][0]).not.toContain(hiddenImported.id);
+  });
+  it.each([
+    ["rectangle", "replace"],
+    ["rectangle", "add"],
+    ["rectangle", "subtract"],
+    ["lasso", "replace"],
+  ] as const)(
+    "excludes hidden built and imported parts from mixed-model %s %s results",
+    async (gestureMode, operation) => {
+    const model = engineFixture(2, 2);
+    model.instances[0].matrix[3] = 0;
+    model.instances[1].matrix[3] = 240;
+    const visibleBrick: Brick = {
+      id: "lasso-visible-brick",
+      type: "brick-2x2",
+      color: "#B40000",
+      x: 10,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    const hiddenBrick: Brick = {
+      ...visibleBrick,
+      id: "lasso-hidden-brick",
+      x: 20,
+    };
+    const visibleImported = model.instances[0];
+    const hiddenImported = model.instances[1];
+    const onSelectParts = vi.fn();
+    act(() => root.render(<BuilderCanvas
+      projectId={`mixed-hidden-parts-${gestureMode}-${operation}`}
+      bricks={[visibleBrick, hiddenBrick]}
+      imported={model}
+      hiddenIds={new Set([hiddenBrick.id, hiddenImported.id])}
+      selectedId={null}
+      selectedType="brick-2x2"
+      selectedColor="#B40000"
+      toolMode="select"
+      onMove={vi.fn()}
+      onSelect={vi.fn()}
+      onSelectParts={onSelectParts}
+      onPlace={vi.fn()}
+    />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+
+    const projectBounds = (bounds: Box3) => {
+      const projected = Array.from({ length: 8 }, (_, index) => {
+        const point = new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).project(observed.camera!);
+        return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+      });
+      return {
+        minX: Math.min(...projected.map(point => point.x)),
+        maxX: Math.max(...projected.map(point => point.x)),
+        minY: Math.min(...projected.map(point => point.y)),
+        maxY: Math.max(...projected.map(point => point.y)),
+      };
+    };
+    const importedOffset = Math.max(0, -observed.scene!.bounds.min.y);
+    const allBounds = [
+      brickConstructionBounds(visibleBrick),
+      brickConstructionBounds(hiddenBrick),
+      ...model.instances.map(instance =>
+        observed.scene!.instanceBounds.get(instance.id)!.clone()
+          .translate(new Vector3(0, importedOffset, 0))),
+    ].map(projectBounds);
+    const region = {
+      minX: Math.min(...allBounds.map(bounds => bounds.minX)) - 8,
+      maxX: Math.max(...allBounds.map(bounds => bounds.maxX)) + 8,
+      minY: Math.min(...allBounds.map(bounds => bounds.minY)) - 8,
+      maxY: Math.max(...allBounds.map(bounds => bounds.maxY)) + 8,
+    };
+
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+    if (operation === "add") act(() => operationButton.click());
+    if (operation === "subtract") {
+      act(() => operationButton.click());
+      act(() => operationButton.click());
+    }
+    if (gestureMode === "lasso") {
+      act(() => mode.click());
+      expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+      pointer("pointerdown", region.minX, region.minY);
+      pointer("pointermove", region.maxX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      pointer("pointermove", region.minX, region.maxY);
+      pointer("pointerup", region.minX, region.maxY);
+    } else {
+      expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("rechteck");
+      pointer("pointerdown", region.minX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      pointer("pointerup", region.maxX, region.maxY);
+    }
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith(
+      [visibleBrick.id, visibleImported.id],
+      operation,
+    );
+    },
+  );
   it("does not commit a marquee interrupted by two-finger camera control", async () => {
     const { props } = await mount("select");
     act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
@@ -3249,6 +3737,131 @@ describe("frame-coalesced drag transactions", () => {
 
     expect(props.onSelectParts).not.toHaveBeenCalled();
   });
+  it("keeps a marquee canceled when the camera pointer lifts first", async () => {
+    const { props } = await mount("select");
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+
+    const cameraBefore = observed.camera!.position.clone();
+    pointer("pointerdown", 5, 5, 11);
+    pointer("pointermove", 595, 595, 11);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    expect(marquee.style.display).toBe("block");
+
+    pointer("pointerdown", 200, 300, 12);
+    expect(marquee.style.display).toBe("none");
+    pointer("pointermove", 5, 5, 11);
+    pointer("pointermove", 240, 330, 12);
+    expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+    pointer("pointerup", 240, 330, 12);
+    pointer("pointermove", 595, 595, 11);
+    pointer("pointerup", 595, 595, 11);
+
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+  it("does not commit a lasso interrupted by two-finger camera control", async () => {
+    const model = engineFixture(2, 2), onSelectParts = vi.fn();
+    const props = {
+      projectId: "lasso-camera-takeover", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const center = catalogProjection()(0.25, -0.25, 0);
+    const first = { x: center.x - 60, y: center.y - 60 };
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    act(() => mode.click());
+    expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+
+    const cameraBefore = observed.camera!.position.clone();
+    pointer("pointerdown", first.x, first.y, 21);
+    pointer("pointermove", center.x + 60, center.y - 60, 21);
+    pointer("pointermove", center.x + 60, center.y + 60, 21);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    expect(marquee.style.display).toBe("block");
+
+    pointer("pointerdown", 200, 300, 22);
+    expect(marquee.style.display).toBe("none");
+    pointer("pointermove", first.x, first.y, 21);
+    pointer("pointermove", 240, 330, 22);
+    expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+    pointer("pointerup", first.x, first.y, 21);
+    pointer("pointerup", 240, 330, 22);
+
+    expect(onSelectParts).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+  it.each(["pointercancel", "lostpointercapture"] as const)(
+    "clears a lasso interrupted by %s without changing selection",
+    async interruption => {
+      const { props } = await mount("select");
+      const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => mode.click());
+      act(() => mode.click());
+      expect(mode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+
+      pointer("pointerdown", 70, 70);
+      pointer("pointermove", 240, 100);
+      pointer("pointermove", 320, 260);
+      const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+      expect(marquee.style.display).toBe("block");
+
+      pointer(interruption, 320, 260);
+
+      expect(props.onSelectParts).not.toHaveBeenCalled();
+      expect(props.onSelect).not.toHaveBeenCalled();
+      expect(marquee.style.display).toBe("none");
+    },
+  );
+  it.each(["pointercancel", "lostpointercapture"] as const)(
+    "does not commit a rectangle interrupted by %s",
+    async interruption => {
+      const { props } = await mount("select");
+      const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => mode.click());
+
+      pointer("pointerdown", 5, 5);
+      pointer("pointermove", 595, 595);
+      const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+      expect(marquee.style.display).toBe("block");
+
+      pointer(interruption, 595, 595);
+
+      expect(props.onSelectParts).not.toHaveBeenCalled();
+      expect(props.onSelect).not.toHaveBeenCalled();
+      expect(marquee.style.display).toBe("none");
+    },
+  );
+  it.each(["pointercancel", "lostpointercapture"] as const)(
+    "starts and commits a fresh rectangle after %s cancels a moved rectangle",
+    async interruption => {
+      const { props } = await mount("select");
+      const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => mode.click());
+      const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+
+      pointer("pointerdown", 5, 5);
+      pointer("pointermove", 595, 595);
+      expect(marquee.style.display).toBe("block");
+      pointer(interruption, 595, 595);
+      expect(marquee.style.display).toBe("none");
+
+      pointer("pointerdown", 20, 20);
+      pointer("pointermove", 580, 580);
+      expect(marquee.style.display).toBe("block");
+      pointer("pointerup", 580, 580);
+
+      expect(props.onSelectParts).toHaveBeenCalledTimes(1);
+      expect(marquee.style.display).toBe("none");
+    },
+  );
   it("keeps marquee selection aligned with the camera view from pointer-down", async () => {
     const model = engineFixture(2, 2), onSelectParts = vi.fn();
     const props = {
@@ -3278,6 +3891,126 @@ describe("frame-coalesced drag transactions", () => {
 
     expect(onSelectParts).toHaveBeenCalledOnce();
     expect(onSelectParts.mock.calls[0][0]).toEqual([model.instances[0].id]);
+  });
+  it("starts new marquee selections from the current zoomed camera view", async () => {
+    const model = engineFixture(2, 2), onSelectParts = vi.fn();
+    const props = {
+      projectId: "marquee-after-zoom", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const instance = model.instances[0];
+    const bounds = observed.scene!.instanceBounds.get(instance.id)!.clone();
+    const offset = Math.max(0, -observed.scene!.bounds.min.y);
+    bounds.translate(new Vector3(0, offset, 0));
+    const projectCenter = () => {
+      observed.camera!.updateWorldMatrix(true, false);
+      const point = bounds.getCenter(new Vector3()).project(observed.camera!);
+      return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+    };
+    const previousPosition = projectCenter();
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+
+    wheel(-1000, 590, 10);
+    flushFrame();
+    const zoomedPosition = projectCenter();
+    expect(Math.hypot(zoomedPosition.x - previousPosition.x, zoomedPosition.y - previousPosition.y))
+      .toBeGreaterThan(90);
+
+    const marqueeAt = (center: { x: number; y: number }) => {
+      pointer("pointerdown", center.x - 45, center.y - 45);
+      pointer("pointermove", center.x + 45, center.y + 45);
+      pointer("pointerup", center.x + 45, center.y + 45);
+    };
+    marqueeAt(zoomedPosition);
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts.mock.calls[0][0]).toEqual([instance.id]);
+
+    marqueeAt(previousPosition);
+    expect(onSelectParts).toHaveBeenCalledTimes(2);
+    expect(onSelectParts.mock.calls[1][0]).toEqual([]);
+  });
+  it("uses the resized viewport and camera projection for the next marquee", async () => {
+    const model = engineFixture(1, 2), onSelectParts = vi.fn();
+    const props = {
+      projectId: "marquee-after-resize", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const instance = model.instances[0];
+    const bounds = observed.scene!.instanceBounds.get(instance.id)!.clone();
+    const offset = Math.max(0, -observed.scene!.bounds.min.y);
+    bounds.translate(new Vector3(0, offset, 0));
+    const projectedBounds = (width: number, height: number) => {
+      observed.camera!.updateWorldMatrix(true, false);
+      const corners = Array.from({ length: 8 }, (_, index) => {
+        const point = new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).project(observed.camera!);
+        return {
+          x: (point.x + 1) * width / 2,
+          y: (1 - point.y) * height / 2,
+        };
+      });
+      return {
+        minX: Math.min(...corners.map(point => point.x)),
+        maxX: Math.max(...corners.map(point => point.x)),
+        minY: Math.min(...corners.map(point => point.y)),
+        maxY: Math.max(...corners.map(point => point.y)),
+      };
+    };
+    const marqueeAt = (region: { minX: number; maxX: number; minY: number; maxY: number }) => {
+      pointer("pointerdown", region.minX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      pointer("pointerup", region.maxX, region.maxY);
+    };
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+
+    const initial = projectedBounds(600, 600);
+    marqueeAt({
+      minX: initial.minX - 10, maxX: initial.maxX + 10,
+      minY: initial.minY - 10, maxY: initial.maxY + 10,
+    });
+    expect(onSelectParts).toHaveBeenLastCalledWith([instance.id], "replace");
+
+    onSelectParts.mockClear();
+    canvasWidth = 900;
+    act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+    expect(observed.camera!.aspect).toBeCloseTo(900 / 600);
+
+    const resized = projectedBounds(900, 600);
+    marqueeAt({
+      minX: resized.minX - 10, maxX: resized.maxX + 10,
+      minY: resized.minY - 10, maxY: resized.maxY + 10,
+    });
+    expect(onSelectParts).toHaveBeenLastCalledWith([instance.id], "replace");
+
+    onSelectParts.mockClear();
+    const centerY = (resized.minY + resized.maxY) / 2;
+    const nearbyMissX = resized.minX - 22;
+    marqueeAt({
+      minX: nearbyMissX, maxX: nearbyMissX + 10,
+      minY: centerY - 5, maxY: centerY + 5,
+    });
+    expect(onSelectParts).toHaveBeenLastCalledWith([], "replace");
   });
   it("keeps lasso selection aligned with the camera view from pointer-down after zooming", async () => {
     const model = engineFixture(2, 2), onSelectParts = vi.fn();
@@ -3314,6 +4047,187 @@ describe("frame-coalesced drag transactions", () => {
     expect(onSelectParts).toHaveBeenCalledOnce();
     expect(onSelectParts.mock.calls[0][0]).toEqual([model.instances[0].id]);
   });
+  it.each(["rectangle", "lasso"] as const)(
+    "keeps an active %s aligned with the scene when the canvas widens",
+    async mode => {
+      const model = engineFixture(2, 2), onSelectParts = vi.fn();
+      const props = {
+        projectId: `resize-active-${mode}`, bricks: [], imported: model, selectedId: null,
+        selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+        onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+      });
+      host = element.querySelector("[data-testid='canvas-3d']")!;
+      flushFrame();
+
+      const center = catalogProjection()(0.25, -0.25, 0);
+      const modeButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => modeButton.click());
+      if (mode === "lasso") act(() => modeButton.click());
+      const start = { x: center.x - 45, y: center.y - 45 };
+      pointer("pointerdown", start.x, start.y);
+      if (mode === "rectangle") {
+        pointer("pointermove", center.x + 45, center.y + 45);
+      } else {
+        pointer("pointermove", center.x + 45, center.y - 45);
+        pointer("pointermove", center.x + 45, center.y + 45);
+      }
+
+      canvasWidth = 900;
+      act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+      if (mode === "rectangle") {
+        pointer("pointermove", center.x + 45, center.y + 45);
+        pointer("pointerup", center.x + 45, center.y + 45);
+      } else {
+        pointer("pointermove", center.x - 45, center.y + 45);
+        pointer("pointerup", start.x, start.y);
+      }
+
+      expect(onSelectParts).toHaveBeenCalledOnce();
+      expect(onSelectParts.mock.calls[0][0]).toEqual([model.instances[0].id]);
+    },
+  );
+  it.each([
+    ["rectangle", "replace"],
+    ["rectangle", "add"],
+    ["rectangle", "subtract"],
+    ["lasso", "replace"],
+    ["lasso", "add"],
+    ["lasso", "subtract"],
+  ] as const)(
+    "keeps an active %s %s selection under the pointer when the canvas moves",
+    async (mode, operation) => {
+      const model = engineFixture(2, 2);
+      const targetId = model.instances[0].id;
+      const outsideId = model.instances[1].id;
+      let selectedIds = operation === "subtract" ? [targetId, outsideId]
+        : operation === "add" ? [outsideId] : [];
+      const onSelectParts = vi.fn((requestedIds: readonly string[], requestedOperation: SelectionOperation) => {
+        selectedIds = applySelectionOperation(selectedIds, requestedIds, requestedOperation);
+      });
+      const props = {
+        projectId: `move-active-${mode}-${operation}`, bricks: [], imported: model,
+        selectedId: selectedIds[0] ?? null, selectedIds,
+        selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+        onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+      });
+      host = element.querySelector("[data-testid='canvas-3d']")!;
+      flushFrame();
+
+      const center = catalogProjection()(0.25, -0.25, 0);
+      const offset = { x: 60, y: 35 };
+      const start = { x: center.x - 45, y: center.y - 45 };
+      const modeButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => modeButton.click());
+      if (mode === "lasso") act(() => modeButton.click());
+      const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+      if (operation === "add") act(() => operationButton.click());
+      if (operation === "subtract") {
+        act(() => operationButton.click());
+        act(() => operationButton.click());
+      }
+      pointer("pointerdown", start.x, start.y);
+      if (mode === "rectangle") {
+        pointer("pointermove", center.x + 45, center.y + 45);
+      } else {
+        pointer("pointermove", center.x + 45, center.y - 45);
+      }
+
+      canvasLeft = offset.x;
+      canvasTop = offset.y;
+      const end = { x: center.x + 45 + offset.x, y: center.y + 45 + offset.y };
+      pointer("pointermove", end.x, end.y);
+      if (mode === "lasso") {
+        pointer("pointermove", center.x - 45 + offset.x, center.y + 45 + offset.y);
+        pointer("pointerup", start.x + offset.x, start.y + offset.y);
+      } else {
+        pointer("pointerup", end.x, end.y);
+      }
+
+      const path = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+      const firstPoint = path.getAttribute("d")!.match(/^M ([\d.-]+) ([\d.-]+)/);
+      expect(firstPoint).not.toBeNull();
+      expect(Number(firstPoint![1])).toBeCloseTo(start.x - offset.x);
+      expect(Number(firstPoint![2])).toBeCloseTo(start.y - offset.y);
+      expect(onSelectParts).toHaveBeenCalledOnce();
+      expect(onSelectParts).toHaveBeenCalledWith([targetId], operation);
+      const expectedSelectedIds = operation === "replace" ? [targetId]
+        : operation === "add" ? [outsideId, targetId] : [outsideId];
+      expect(selectedIds.sort()).toEqual(expectedSelectedIds.sort());
+    },
+  );
+  it.each([
+    ["rectangle", "add"],
+    ["rectangle", "subtract"],
+    ["lasso", "add"],
+    ["lasso", "subtract"],
+  ] as const)(
+    "keeps an active %s %s selection aligned when the viewport resizes",
+    async (mode, operation) => {
+      const model = engineFixture(1, 2);
+      const targetId = model.instances[0].id;
+      const outsideId = "already-selected-outside";
+      let selectedIds = operation === "add" ? [outsideId] : [targetId, outsideId];
+      const onSelectParts = vi.fn((requestedIds: readonly string[], requestedOperation: SelectionOperation) => {
+        selectedIds = applySelectionOperation(selectedIds, requestedIds, requestedOperation);
+      });
+      const props = {
+        projectId: `resize-active-${mode}-${operation}`, bricks: [], imported: model,
+        selectedId: selectedIds[0] ?? null, selectedIds,
+        selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+        onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+      });
+      host = element.querySelector("[data-testid='canvas-3d']")!;
+      flushFrame();
+
+      const modeButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => modeButton.click());
+      if (mode === "lasso") act(() => modeButton.click());
+      const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+      if (operation === "subtract") {
+        act(() => operationButton.click());
+        act(() => operationButton.click());
+      } else {
+        act(() => operationButton.click());
+      }
+
+      const center = catalogProjection()(0.25, -0.25, 0);
+      const start = { x: center.x - 45, y: center.y - 45 };
+      pointer("pointerdown", start.x, start.y);
+      if (mode === "rectangle") {
+        pointer("pointermove", center.x + 45, center.y + 45);
+      } else {
+        pointer("pointermove", center.x + 45, center.y - 45);
+        pointer("pointermove", center.x + 45, center.y + 45);
+      }
+
+      canvasWidth = 900;
+      act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+      if (mode === "rectangle") {
+        pointer("pointermove", center.x + 45, center.y + 45);
+        pointer("pointerup", center.x + 45, center.y + 45);
+      } else {
+        pointer("pointermove", center.x - 45, center.y + 45);
+        pointer("pointerup", start.x, start.y);
+      }
+
+      expect(onSelectParts).toHaveBeenCalledOnce();
+      expect(onSelectParts).toHaveBeenCalledWith([targetId], operation);
+      const expectedSelectedIds = operation === "add" ? [outsideId, targetId] : [outsideId];
+      expect([...selectedIds].sort()).toEqual([...expectedSelectedIds].sort());
+    },
+  );
   it("transforms each large-model part bound once into camera space", async () => {
     const model = engineFixture(1_200, 1), onSelectParts = vi.fn();
     const props = {

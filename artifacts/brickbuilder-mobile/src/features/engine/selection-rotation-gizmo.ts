@@ -173,8 +173,15 @@ export class SelectionRotationGizmo {
       for (const axis of ["x", "y", "z"] as const) {
         const angle = initialAngles[axis];
         if (angle === undefined || !Number.isFinite(angle)) continue;
-        if (!selectionChanged && this.readoutState?.axis === axis) continue;
-        this.accumulatedAngles.set(`${selectionKey}:${axis}`, normalizedInitialAngle(axis, angle));
+        const normalized = normalizedInitialAngle(axis, angle);
+        if (!selectionChanged && this.readoutState?.axis === axis &&
+          document.activeElement === this.angleInput) continue;
+        this.accumulatedAngles.set(`${selectionKey}:${axis}`, normalized);
+        if (!selectionChanged && this.readoutState?.selectionKey === selectionKey &&
+          this.readoutState.axis === axis && this.readoutState.degrees !== normalized) {
+          this.readoutState.degrees = normalized;
+          this.showAngle(axis, normalized);
+        }
       }
     }
     this.root.setAttribute("aria-label", labels.group);

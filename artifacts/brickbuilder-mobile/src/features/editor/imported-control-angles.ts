@@ -12,10 +12,15 @@ export interface ImportedControlAngles {
   baseTiltZ: number;
 }
 
-function affineAngles(matrix: Affine): [number, number, number] {
+export function affineRotationQuaternion(matrix: Affine): Quaternion {
   const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3();
   const basisFlip = new Matrix4().makeScale(1, -1, 1);
   worldMatrix(matrix).multiply(basisFlip).decompose(position, quaternion, scale);
+  return quaternion;
+}
+
+function affineAngles(matrix: Affine): [number, number, number] {
+  const quaternion = affineRotationQuaternion(matrix);
   const euler = new Euler().setFromQuaternion(quaternion, "XYZ");
   return [
     normalizeTiltAngle(euler.x * 180 / Math.PI),
@@ -26,13 +31,28 @@ function affineAngles(matrix: Affine): [number, number, number] {
 
 /** Report effective slider angles, including orientation already present in the source matrix. */
 export function importedControlAngles(instance: ImportedInstance): ImportedControlAngles {
-  const sourceBasis = instance.rotationBaseMatrix ?? instance.tiltBaseMatrix ?? instance.matrix;
-  const [baseTiltX, baseYaw, baseTiltZ] = affineAngles(sourceBasis);
+  const [matrixTiltX, matrixYaw, matrixTiltZ] = affineAngles(instance.matrix);
+  const matrixQuaternion = affineRotationQuaternion(instance.matrix);
+  const savedQuaternion = instance.controlRotation
+    ? new Quaternion().setFromEuler(new Euler(
+      instance.controlRotation[0] * Math.PI / 180,
+      normalizeTiltAngle(instance.controlRotation[1]) * Math.PI / 180,
+      instance.controlRotation[2] * Math.PI / 180,
+      "XYZ",
+    ))
+    : null;
+  const savedRotationMatchesMatrix = savedQuaternion !== null &&
+    savedQuaternion.angleTo(matrixQuaternion) < 1e-5;
+  const [tiltX, yaw, tiltZ] = savedRotationMatchesMatrix && instance.controlRotation
+    ? instance.controlRotation
+    : [matrixTiltX, matrixYaw, matrixTiltZ];
+  const baseline = instance.rotationBaseMatrix ?? instance.tiltBaseMatrix ?? instance.matrix;
+  const [baseTiltX, baseYaw, baseTiltZ] = affineAngles(baseline);
   const baseRotationY = (baseYaw + 360) % 360;
   return {
-    rotationY: (baseRotationY + (instance.rotationY ?? 0)) % 360,
-    tiltX: normalizeTiltAngle(baseTiltX + (instance.tiltX ?? 0)),
-    tiltZ: normalizeTiltAngle(baseTiltZ + (instance.tiltZ ?? 0)),
+    rotationY: (yaw + 360) % 360,
+    tiltX,
+    tiltZ,
     baseRotationY,
     baseTiltX,
     baseTiltZ,

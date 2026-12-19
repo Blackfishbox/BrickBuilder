@@ -16,6 +16,7 @@ import type { InventoryChoice } from "../inventory/types";
 import { allocatedCounts, MAX_INVENTORY_SPREAD_UNITS, type InventorySpreadRequest, requireAvailable } from "../inventory/accounting";
 import { getImportPartFailures } from "../formats/import-failures";
 import { brickBounds, brickTransformMatrix, clampBrickToGround } from "./brick-transform";
+import { affineRotationQuaternion, importedControlAngles } from "./imported-control-angles";
 
 export interface PreparedPart {
   part: LibraryPart;
@@ -161,6 +162,86 @@ export function editImported(
   });
   return { ...document, updatedAt: new Date().toISOString(), imported: { ...document.imported, edited: true, instances } };
 }
+
+/** Set one imported part's absolute XYZ Euler component while preserving its center and affine shape. */
+export function setImportedControlAngle(
+  document: BuilderDocument,
+  id: string,
+  axis: "x" | "y" | "z",
+  degrees: number,
+  rotationPivot?: [number, number, number] | null,
+  importedFloor = 0,
+): BuilderDocument {
+  if (!Number.isFinite(degrees) || !Number.isFinite(importedFloor) || !document.imported) return document;
+  const model = document.imported;
+  const instance = model.instances.find(value => value.id === id);
+  if (!instance) return document;
+
+  const current = importedControlAngles(instance);
+  const target = {
+    x: current.tiltX,
+    y: current.rotationY,
+    z: current.tiltZ,
+  };
+  target[axis] = axis === "y"
+    ? ((Math.round(degrees) % 360) + 360) % 360
+    : normalizeTiltAngle(Math.round(degrees));
+  const currentOrientation = affineRotationQuaternion(instance.matrix);
+  const targetOrientation = new Quaternion().setFromEuler(new Euler(
+    target.x * Math.PI / 180,
+    normalizeTiltAngle(target.y) * Math.PI / 180,
+    target.z * Math.PI / 180,
+    "XYZ",
+  ));
+  const delta = targetOrientation.multiply(currentOrientation.invert()).normalize();
+  const unchangedControl = instance.controlRotation?.every((value, index) =>
+    Math.abs(value - [target.x, target.y, target.z][index]) < 1e-9,
+  );
+  if (delta.angleTo(new Quaternion()) < 1e-10 && unchangedControl) return document;
+
+  const sourceWorld = worldMatrix(instance.matrix);
+  let pivot: Vector3;
+  if (rotationPivot) {
+    pivot = new Vector3(...rotationPivot).applyMatrix4(sourceWorld);
+  } else {
+    try {
+      pivot = localPartBounds(model, instance.reference).getCenter(new Vector3()).applyMatrix4(sourceWorld);
+    } catch {
+      pivot = new Vector3().setFromMatrixPosition(sourceWorld);
+    }
+  }
+  let changedMatrix = [...instance.matrix] as Affine;
+  if (delta.angleTo(new Quaternion()) >= 1e-10) {
+    const aroundPivot = new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
+      .multiply(new Matrix4().makeRotationFromQuaternion(delta))
+      .multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    const changedWorld = aroundPivot.multiply(sourceWorld);
+    changedMatrix = affineFromWorldMatrix(changedWorld);
+    try {
+      changedMatrix = groundedTransform(model, id, {
+        x: changedMatrix[3] / 20,
+        y: -changedMatrix[7] / 20,
+        z: changedMatrix[11] / 20,
+      }, importedFloor, changedMatrix);
+    } catch {
+      // Preserve the rotation if the imported part has no measurable geometry.
+    }
+  }
+
+  return editImported(document, id, currentInstance => {
+    const {
+      rotationY: _rotationY,
+      tiltX: _tiltX,
+      tiltZ: _tiltZ,
+      rotationBaseMatrix: _rotationBaseMatrix,
+      tiltBaseMatrix: _tiltBaseMatrix,
+      rotationPivot: _rotationPivot,
+      ...rest
+    } = currentInstance;
+    return { ...rest, matrix: changedMatrix, controlRotation: [target.x, target.y, target.z] };
+  });
+}
+
 export function recolorImported(document: BuilderDocument, id: string, hex: string, code?: string): BuilderDocument {
   const colorCode = appearanceCode(hex, code);
   return editImported(document, id, instance => ({ ...instance, colorCode, color: resolveColor(colorCode) }));
@@ -173,6 +254,14 @@ function affineFromWorldMatrix(matrix: Matrix4): Affine {
     clean(-e[1] * scale), clean(-e[5] * scale), clean(-e[9] * scale), clean(-e[13] * scale),
     clean(e[2] * scale), clean(e[6] * scale), clean(e[10] * scale), clean(e[14] * scale),
   ];
+}
+function withMatrixControlAngles(instance: ImportedInstance): ImportedInstance {
+  const { controlRotation: _controlRotation, ...withoutControl } = instance;
+  const angles = importedControlAngles(withoutControl);
+  return {
+    ...withoutControl,
+    controlRotation: [angles.tiltX, angles.rotationY, angles.tiltZ],
+  };
 }
 function importedYawMatrix(angle: number): Matrix4 {
   const radians = ((angle % 360) + 360) % 360 * Math.PI / 180;
@@ -218,7 +307,8 @@ export function tiltImported(document: BuilderDocument, id: string, tiltX: numbe
     const base = instance.rotationBaseMatrix ?? instance.tiltBaseMatrix ?? instance.matrix;
     const rotationY = instance.rotationY ?? 0;
     if (x === 0 && z === 0 && rotationY === 0) {
-      const { tiltBaseMatrix: _tiltBase, rotationBaseMatrix: _rotationBase, rotationY: _rotation, tiltX: _x, tiltZ: _z, ...rest } = instance;
+      const { tiltBaseMatrix: _tiltBase, rotationBaseMatrix: _rotationBase, rotationY: _rotation,
+        tiltX: _x, tiltZ: _z, controlRotation: _controlRotation, ...rest } = instance;
       return { ...rest, matrix: [...base] as Affine };
     }
     let matrix: Affine;
@@ -243,11 +333,12 @@ export function tiltImported(document: BuilderDocument, id: string, tiltX: numbe
         tiltBaseMatrix = affineFromWorldMatrix(world);
       }
     }
-    return {
-      ...instance, tiltX: x, tiltZ: z,
+    const { controlRotation: _controlRotation, ...rest } = instance;
+    return withMatrixControlAngles({
+      ...rest, tiltX: x, tiltZ: z,
       ...(rotationY ? { rotationY, rotationBaseMatrix: [...base] as Affine } : {}),
       tiltBaseMatrix, matrix,
-    };
+    });
   });
 }
 
@@ -312,7 +403,7 @@ export function setImportedRotation(
     const tiltX = instance.tiltX ?? 0, tiltZ = instance.tiltZ ?? 0;
     if (!angle && !tiltX && !tiltZ) {
       const { rotationY: _rotation, rotationBaseMatrix: _rotationBase, rotationPivot: _pivot,
-        tiltBaseMatrix: _tiltBase, tiltX: _x, tiltZ: _z, ...rest } = instance;
+        tiltBaseMatrix: _tiltBase, tiltX: _x, tiltZ: _z, controlRotation: _controlRotation, ...rest } = instance;
       return { ...rest, matrix: [...base] as Affine };
     }
     let matrix: Affine, tiltBaseMatrix = [...base] as Affine;
@@ -337,13 +428,13 @@ export function setImportedRotation(
         tiltBaseMatrix = affineFromWorldMatrix(yawWorld);
       }
     }
-    const { rotationPivot: _previousPivot, ...withoutPreviousPivot } = instance;
-    return {
+    const { rotationPivot: _previousPivot, controlRotation: _controlRotation, ...withoutPreviousPivot } = instance;
+    return withMatrixControlAngles({
       ...withoutPreviousPivot, matrix, rotationY: angle || undefined,
       ...(angle ? { rotationBaseMatrix: [...base] as Affine } : {}),
       ...(angle && pivot ? { rotationPivot: [...pivot] as [number, number, number] } : {}),
       ...(angle || tiltX || tiltZ ? { tiltBaseMatrix } : {}),
-    };
+    });
   });
 }
 export function rotateImported(document: BuilderDocument, id: string): BuilderDocument {
@@ -536,9 +627,10 @@ export function rotateSelectionMembersAroundAxis(
           tiltBaseMatrix: _tiltBase,
           tiltX: _tiltX,
           tiltZ: _tiltZ,
+          controlRotation: _controlRotation,
           ...rest
         } = instance;
-        return { ...rest, matrix: affineFromWorldMatrix(displayMatrix) };
+        return withMatrixControlAngles({ ...rest, matrix: affineFromWorldMatrix(displayMatrix) });
       }),
     };
   }

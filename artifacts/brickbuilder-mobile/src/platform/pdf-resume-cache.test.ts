@@ -2,8 +2,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Capacitor } from "@capacitor/core";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const memory = vi.hoisted(() => new Map<string, string>());
+const nativeRenderer = vi.hoisted(() => ({ version: "1", build: "1" }));
 const storage = vi.hoisted(() => ({
   projectDelete: vi.fn(),
   projectGet: vi.fn(),
@@ -11,6 +13,8 @@ const storage = vi.hoisted(() => ({
   metadataPut: vi.fn(),
   metadataDelete: vi.fn(),
   transaction: vi.fn(),
+  packagesToArray: vi.fn(),
+  libraryFilesToArray: vi.fn(),
 }));
 const fs = vi.hoisted(() => ({
   readFile: vi.fn(), writeFile: vi.fn(), appendFile: vi.fn(),
@@ -19,7 +23,7 @@ const fs = vi.hoisted(() => ({
 const renderer = vi.hoisted(() => ({ create: vi.fn(), image: vi.fn(), dispose: vi.fn(), part: vi.fn() }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: vi.fn(() => true), getPlatform: vi.fn(() => "android") },
-  registerPlugin: () => ({ resumeVersion: async () => ({ version: "1", build: "1" }) }),
+  registerPlugin: () => ({ resumeVersion: async () => ({ ...nativeRenderer }) }),
 }));
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Encoding: { UTF8: "utf8" }, Filesystem: fs }));
 vi.mock("../storage/database", () => ({
@@ -30,7 +34,8 @@ vi.mock("../storage/database", () => ({
     value: projectName,
   }),
   builderDatabase: {
-    partPackages: { toArray: async () => [] },
+    partPackages: { toArray: storage.packagesToArray },
+    libraryFiles: { toArray: storage.libraryFilesToArray },
     projects: { delete: storage.projectDelete, get: storage.projectGet },
     metadata: { get: storage.metadataGet, put: storage.metadataPut, delete: storage.metadataDelete },
     transaction: storage.transaction,
@@ -58,6 +63,8 @@ const png = `data:image/png;base64,${readFileSync(new URL("../../public/icons/br
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   memory.clear(); vi.resetAllMocks();
+  nativeRenderer.version = "1";
+  nativeRenderer.build = "1";
   vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
   vi.mocked(Capacitor.getPlatform).mockReturnValue("android");
   storage.projectDelete.mockResolvedValue(undefined);
@@ -66,6 +73,8 @@ beforeEach(() => {
   storage.metadataPut.mockResolvedValue(undefined);
   storage.metadataDelete.mockResolvedValue(undefined);
   storage.transaction.mockImplementation(async (...args) => args.at(-1)!());
+  storage.packagesToArray.mockResolvedValue([]);
+  storage.libraryFilesToArray.mockResolvedValue([]);
   renderer.create.mockResolvedValue({ image: renderer.image, dispose: renderer.dispose });
   renderer.image.mockReturnValue(png);
   renderer.part.mockResolvedValue(png);
@@ -169,6 +178,58 @@ it("reuses raster pages across PDF-only settings but resets page progress", asyn
       expect(rerender).toHaveBeenCalledOnce();
     }
   }, "busy");
+});
+
+it("reuses Studio pages for the same native renderer and rerenders after a renderer upgrade", async () => {
+  const document = createEmptyDocument("Native renderer PDF resume");
+  const plan = { version: 1 as const, steps: [] };
+  const first = await createPdfRenderResume(document, plan, {}, signal(), true);
+  await first.cache.image(["studio-page", 1], async () => image("renderer-one"));
+  await first.cache.checkpoint(1, 1);
+
+  const unchanged = await createPdfRenderResume(document, plan, {}, signal(), true);
+  expect(unchanged.cache.completed).toBe(1);
+  const shouldReuse = vi.fn(async () => image("unexpected"));
+  expect(await unchanged.cache.image(["studio-page", 1], shouldReuse)).toBe(image("renderer-one"));
+  expect(shouldReuse).not.toHaveBeenCalled();
+
+  for (const [field, value] of [["version", "2"], ["build", "2"]] as const) {
+    nativeRenderer[field] = value;
+    const upgraded = await createPdfRenderResume(document, plan, {}, signal(), true);
+    expect(upgraded.cache.completed).toBe(0);
+    const rerender = vi.fn(async () => image(`renderer-${field}-${value}`));
+    expect(await upgraded.cache.image(["studio-page", 1], rerender)).toBe(image(`renderer-${field}-${value}`));
+    expect(rerender).toHaveBeenCalledOnce();
+    await upgraded.cache.checkpoint(1, 1);
+  }
+});
+
+it("reuses Studio images when installed package files are unchanged and rerenders after content changes", async () => {
+  const document = createEmptyDocument("Installed package PDF resume");
+  const plan = { version: 1 as const, steps: [] };
+  storage.packagesToArray.mockResolvedValue([
+    { id: "geometry", version: "1", sha256: "manifest-hash", installedAt: "unchanged" },
+  ]);
+  const installedFile = { id: "geometry:parts/brick.dat", packageId: "geometry", path: "parts/brick.dat",
+    content: "0 original geometry" };
+  storage.libraryFilesToArray.mockResolvedValue([installedFile]);
+
+  const first = await createPdfRenderResume(document, plan, {}, signal(), true);
+  await first.cache.image(["studio-part", "brick"], async () => image("original"));
+  await first.cache.checkpoint(1, 1);
+
+  const unchanged = await createPdfRenderResume(document, plan, {}, signal(), true);
+  expect(unchanged.cache.completed).toBe(1);
+  const shouldReuse = vi.fn(async () => image("unexpected"));
+  expect(await unchanged.cache.image(["studio-part", "brick"], shouldReuse)).toBe(image("original"));
+  expect(shouldReuse).not.toHaveBeenCalled();
+
+  storage.libraryFilesToArray.mockResolvedValue([{ ...installedFile, content: "0 updated geometry" }]);
+  const updated = await createPdfRenderResume(document, plan, {}, signal(), true);
+  expect(updated.cache.completed).toBe(0);
+  const rerender = vi.fn(async () => image("updated"));
+  expect(await updated.cache.image(["studio-part", "brick"], rerender)).toBe(image("updated"));
+  expect(rerender).toHaveBeenCalledOnce();
 });
 
 it("ignores archive-only edits for standard PDFs but invalidates Studio PDFs", async () => {
@@ -403,6 +464,115 @@ it("reassembles a real PDF after interruption without rendering the completed pa
   expect(renderer.part).toHaveBeenCalledTimes(2);
 });
 
+it("exports a valid PDF with unavailable-preview text before reporting the page complete", async () => {
+  const document = createEmptyDocument("Unavailable part preview");
+  document.bricks = [
+    { id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+  ];
+  const plan = { version: 1 as const, steps: [
+    { id: "first", title: "", notes: "", partIds: ["one"] },
+  ] };
+  const resumed = await createPdfRenderResume(document, plan, { locale: "en" }, signal(), false);
+  let failThumbnail!: () => void;
+  let thumbnailStarted!: () => void;
+  const thumbnailFailure = new Promise<void>(resolve => { failThumbnail = resolve; });
+  const started = new Promise<void>(resolve => { thumbnailStarted = resolve; });
+  let thumbnailFailureReleased = false;
+  renderer.part.mockImplementationOnce(async () => {
+    thumbnailStarted();
+    await thumbnailFailure;
+    thumbnailFailureReleased = true;
+    throw new Error("part-thumbnail renderer failed");
+  });
+
+  const progress: Array<[number, number]> = [];
+  const progressAfterFailure: boolean[] = [];
+  const exportPromise = (async () => {
+    const chunks = await exportInstructionPdfChunks(document, plan, {
+      locale: "en",
+      onCheckpoint: resumed.cache.checkpoint,
+      onProgress: (done, total) => {
+        progress.push([done, total]);
+        if (done === 1) progressAfterFailure.push(thumbnailFailureReleased);
+      },
+    }, resumed.createRenderer, resumed.normalPart);
+    return collectByteSource(chunks);
+  })();
+
+  await started;
+  const progressWhileThumbnailPending = progress.slice();
+  const completedWhileThumbnailPending = resumed.cache.completed;
+  failThumbnail();
+  const bytes = await exportPromise;
+
+  expect(progressWhileThumbnailPending).toEqual([[0, 1]]);
+  expect(completedWhileThumbnailPending).toBe(0);
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  expect(progress).toEqual([[0, 1], [1, 1]]);
+  expect(progressAfterFailure).toEqual([true]);
+  expect(resumed.cache.completed).toBe(1);
+
+  const loadingTask = getDocument({ data: Uint8Array.from(bytes) });
+  try {
+    const pdf = await loadingTask.promise;
+    expect(pdf.numPages).toBeGreaterThan(0);
+    const extractedText = await Promise.all(Array.from({ length: pdf.numPages }, async (_, index) => {
+      const page = await pdf.getPage(index + 1);
+      const content = await page.getTextContent();
+      return content.items.filter((item): item is typeof item & { str: string } => "str" in item)
+        .map(item => item.str).join(" ");
+    }));
+    expect(extractedText.join(" ")).toContain("Preview unavailable");
+  } finally {
+    await loadingTask.destroy();
+  }
+});
+
+it.each([
+  { locale: "en" as const, previewLabel: "Preview unavailable" },
+  { locale: "de" as const, previewLabel: "Vorschau fehlt" },
+])("keeps $locale inventory part details readable when its thumbnail fails", async ({ locale, previewLabel }) => {
+  const document = createEmptyDocument("Unavailable inventory preview");
+  document.bricks = [
+    { id: "inventory-part", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+  ];
+  const plan = { version: 1 as const, steps: [
+    { id: "step", title: "", notes: "", partIds: ["inventory-part"] },
+  ] };
+  const inventoryThumbnail = vi.fn(async (
+    _document: typeof document,
+    _entry: ReturnType<typeof instructionPartGroups>[number],
+    _signal: AbortSignal,
+    _upright?: boolean,
+    targetSize?: { fitContent?: boolean },
+  ) => {
+    if (targetSize?.fitContent) throw new Error("inventory thumbnail renderer failed");
+    return png;
+  });
+
+  const bytes = await collectByteSource(await exportInstructionPdfChunks(
+    document, plan, { locale }, undefined, inventoryThumbnail,
+  ));
+  const loadingTask = getDocument({ data: Uint8Array.from(bytes) });
+  try {
+    const pdf = await loadingTask.promise;
+    const extractedText = await Promise.all(Array.from({ length: pdf.numPages }, async (_, index) => {
+      const page = await pdf.getPage(index + 1);
+      const content = await page.getTextContent();
+      return content.items.filter((item): item is typeof item & { str: string } => "str" in item)
+        .map(item => item.str).join(" ");
+    }));
+    const allText = extractedText.join(" ");
+    const entry = instructionPartGroups(document, ["inventory-part"])[0]!;
+    expect(allText).toContain(previewLabel);
+    expect(allText).toContain(entry.number);
+    expect(allText).toContain(entry.colorName);
+    expect(allText).toContain("1×");
+  } finally {
+    await loadingTask.destroy();
+  }
+});
+
 it("regenerates a damaged regular instruction thumbnail before completing a resumed PDF", async () => {
   const document = createEmptyDocument("Damaged instruction thumbnail");
   document.bricks = [
@@ -586,6 +756,82 @@ it("regenerates a damaged regular model-page image before completing a resumed P
   expect(repairedRecord.imageHash).toBe(originalHash);
   expect(repairedRecord.imageHash).toBe(await pdfCacheHash(repairedRecord.image));
   expect(resumed.cache.completed).toBeGreaterThan(1);
+});
+
+it("repairs a damaged highlighted and faded regular page image before resuming a PDF", async () => {
+  const document = createEmptyDocument("Damaged highlighted instruction page");
+  document.bricks = [
+    { id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "two", type: "brick-1x2", color: "#00ff00", x: 0, y: 1.2, z: 0, rotation: 0 },
+    { id: "three", type: "brick-1x2", color: "#0000ff", x: 0, y: 2.4, z: 0, rotation: 0 },
+  ];
+  const plan = { version: 1 as const, steps: [
+    { id: "first", title: "", notes: "", partIds: ["one"] },
+    { id: "second", title: "", notes: "", partIds: ["two"] },
+    { id: "third", title: "", notes: "", partIds: ["three"] },
+  ] };
+  const settings = { locale: "en", highlight: true, fadePreviousParts: true };
+
+  const first = await createPdfRenderResume(document, plan, settings, signal(), false);
+  await expect(exportInstructionPdfChunks(document, plan, {
+    ...settings,
+    onCheckpoint: async (done, total) => {
+      await first.cache.checkpoint(done, total);
+      if (done === 2) throw Error("simulated highlighted page-image interruption");
+    },
+  }, first.createRenderer, first.normalPart))
+    .rejects.toThrow("simulated highlighted page-image interruption");
+  expect(first.cache.completed).toBe(2);
+  expect(renderer.image).toHaveBeenCalledTimes(2);
+  expect(renderer.image.mock.calls[1]![6]).toMatchObject({
+    highlightNewParts: true,
+    fadePreviousParts: true,
+  });
+
+  const highlightedPageKey = await pdfCacheKey(["model", renderer.image.mock.calls[1]]);
+  const highlightedPagePath = [...memory.keys()].find(key => key.endsWith(`/image-${highlightedPageKey}.json`));
+  expect(highlightedPagePath).toBeDefined();
+  const savedRecord = JSON.parse(memory.get(highlightedPagePath!)!) as { image: string; imageHash: string };
+  const originalHash = savedRecord.imageHash;
+  savedRecord.image = "data:image/png;base64,AAAA";
+  memory.set(highlightedPagePath!, JSON.stringify(savedRecord));
+  expect(savedRecord.imageHash).toBe(originalHash);
+  expect(savedRecord.imageHash).not.toBe(await pdfCacheHash(savedRecord.image));
+
+  const resumed = await createPdfRenderResume(
+    { ...document, updatedAt: "later" }, plan, settings, signal(), false,
+  );
+  expect(resumed.cache.completed).toBe(2);
+
+  const recoveryError = new Error("Highlighted page renderer failed");
+  renderer.image.mockImplementationOnce(() => { throw recoveryError; });
+  await expect((async () => collectByteSource(await exportInstructionPdfChunks(document, plan, {
+    ...settings,
+    onCheckpoint: resumed.cache.checkpoint,
+  }, resumed.createRenderer, resumed.normalPart)))()).rejects.toBe(recoveryError);
+  expect(resumed.cache.completed).toBe(2);
+  expect(await hasPdfResumeCache(document.id)).toBe(true);
+  expect(renderer.create).toHaveBeenCalledTimes(2);
+
+  const retried = await createPdfRenderResume(
+    { ...document, updatedAt: "retry" }, plan, settings, signal(), false,
+  );
+  expect(retried.cache.completed).toBe(2);
+  const bytes = await collectByteSource(await exportInstructionPdfChunks(document, plan, {
+    ...settings,
+    onCheckpoint: retried.cache.checkpoint,
+  }, retried.createRenderer, retried.normalPart));
+
+  expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+  expect(renderer.create).toHaveBeenCalledTimes(3);
+  const renderedHighlightedPageKeys = await Promise.all(renderer.image.mock.calls.map(args =>
+    pdfCacheKey(["model", args])));
+  expect(renderedHighlightedPageKeys.filter(key => key === highlightedPageKey)).toHaveLength(3);
+  const repairedRecord = JSON.parse(memory.get(highlightedPagePath!)!) as { image: string; imageHash: string };
+  expect(repairedRecord.image).toBe(png);
+  expect(repairedRecord.imageHash).toBe(originalHash);
+  expect(repairedRecord.imageHash).toBe(await pdfCacheHash(repairedRecord.image));
+  expect(retried.cache.completed).toBeGreaterThan(2);
 });
 
 it("invalidates completed Studio page assets when the saved layout changes after interruption", async () => {

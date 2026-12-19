@@ -24,6 +24,11 @@ export async function createPdfRenderResume(
   const { builderDatabase } = await import("../storage/database");
   const build = await pdfResumeVersion();
   const packages = await builderDatabase.partPackages.toArray();
+  const packageFiles = await builderDatabase.libraryFiles.toArray();
+  // Manifest hashes identify the downloaded package archive, but stored files
+  // can change independently. Include their content in the cache identity so
+  // resumed rasters never use geometry from an older installed package.
+  const packageContent = await pdfCacheKey(packageFiles);
   const { createdAt: _created, updatedAt: _updated, instructions: _instructions, imported, ...model } = document;
   // The original ZIP supplies Studio images, while imported resources supply
   // the rendered part geometry. Hash those inputs explicitly without retaining
@@ -39,7 +44,7 @@ export async function createPdfRenderResume(
   }
   const commonFingerprint = { model, imported: source, plan,
     studioLayout: studio ? document.instructions?.studioLayout : undefined,
-    studio, build: [build.version, build.build], packages };
+    studio, build: [build.version, build.build], packages, packageContent };
   const cache = await openPdfResumeCache(document.id, { ...commonFingerprint, settings }, signal, lease, {
     ...commonFingerprint,
     // These options change model pixels. Locale, branding, and page limits only
@@ -53,9 +58,18 @@ export async function createPdfRenderResume(
       imageAsync: (...args) => cache.image(["model", args], async () => {
         renderSignal?.throwIfAborted();
         current ??= await createExportInstructionRenderer(doc, renderSignal);
-        return renderInstructionImage(current, ...args);
+        try {
+          return await renderInstructionImage(current, ...args);
+        } catch (error) {
+          current.dispose();
+          current = undefined;
+          throw error;
+        }
       }),
-      dispose() { current?.dispose(); },
+      dispose() {
+        current?.dispose();
+        current = undefined;
+      },
     };
   };
   // Separate adapters retain the two existing public renderer signatures.

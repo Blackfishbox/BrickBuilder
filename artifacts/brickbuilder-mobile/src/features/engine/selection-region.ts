@@ -5,6 +5,26 @@ export interface SelectionPoint {
   y: number;
 }
 
+/**
+ * Maps a screen point between viewport sizes while preserving its position in
+ * the same camera projection. Perspective projection scales with viewport
+ * height; width changes move the viewport center but do not stretch the view.
+ */
+export function remapSelectionPoint(
+  point: SelectionPoint,
+  previousWidth: number,
+  previousHeight: number,
+  nextWidth: number,
+  nextHeight: number,
+): SelectionPoint {
+  if (previousWidth <= 0 || previousHeight <= 0 || nextWidth <= 0 || nextHeight <= 0) return point;
+  const scale = nextHeight / previousHeight;
+  return {
+    x: nextWidth / 2 + (point.x - previousWidth / 2) * scale,
+    y: nextHeight / 2 + (point.y - previousHeight / 2) * scale,
+  };
+}
+
 interface ScreenRect {
   minX: number;
   minY: number;
@@ -137,6 +157,7 @@ export function createSelectionRegionTester(
   const marqueeBounds = polygonBounds(polygon);
   const near = -camera.near;
   const far = -camera.far;
+  const depthEpsilon = Number.EPSILON * Math.max(1, Math.abs(near), Math.abs(far)) * 8;
   const clipPlanes = [near, far] as const;
   return bounds => {
     if (bounds.isEmpty()) return false;
@@ -161,7 +182,12 @@ export function createSelectionRegionTester(
       visibleVertices++;
     };
     for (const point of viewCorners) {
-      if (point.z <= near && point.z >= far) includeProjected(point);
+      if (point.z <= near + depthEpsilon && point.z >= far - depthEpsilon) {
+        clippedPoint.copy(point);
+        if (Math.abs(clippedPoint.z - near) <= depthEpsilon) clippedPoint.z = near;
+        else if (Math.abs(clippedPoint.z - far) <= depthEpsilon) clippedPoint.z = far;
+        includeProjected(clippedPoint);
+      }
     }
 
     // Clip the box's twelve edges against both depth planes. This keeps the

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Euler, Matrix4, Ray, Vector3 } from "three";
+import { Euler, Matrix4, Quaternion, Ray, Vector3 } from "three";
 import { createEmptyDocument } from "./model";
 import { brickBounds } from "./brick-transform";
 import { commit, createHistory, redo, undo } from "./history";
-import { editImported, enrichImportedGeometry, moveImported, placePreparedPart, placePreparedPartBatch, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { editImported, enrichImportedGeometry, moveImported, placePreparedPart, placePreparedPartBatch, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
 import { MAX_PART_BATCH_PLACEMENT_UNITS } from "../parts/placement-limits";
 import { importedControlAngles } from "./imported-control-angles";
 import { parseLDraw } from "../formats/ldraw/parser";
@@ -52,11 +52,89 @@ describe("editable imported LDraw instances", () => {
     const id = instance.id;
     const rotated = setImportedRotation(document, id, 12);
     const tilted = tiltImported(rotated, id, 7, -5);
-    const values = importedControlAngles(tilted.imported!.instances[0]);
-    expect(values.rotationY).toBeCloseTo(90);
-    expect(values.tiltX).toBeCloseTo(31);
-    expect(values.tiltZ).toBeCloseTo(-36);
+    const edited = tilted.imported!.instances[0];
+    const values = importedControlAngles(edited);
+    const effective = worldMatrix(edited.matrix).multiply(new Matrix4().makeScale(1, -1, 1));
+    const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3();
+    effective.decompose(position, quaternion, scale);
+    const euler = new Euler().setFromQuaternion(quaternion, "XYZ");
+    expect(values.rotationY).toBeCloseTo(((euler.y * 180 / Math.PI % 360) + 360) % 360);
+    expect(values.tiltX).toBeCloseTo(euler.x * 180 / Math.PI);
+    expect(values.tiltZ).toBeCloseTo(euler.z * 180 / Math.PI);
+    expect(values.baseRotationY).toBeCloseTo(78);
+    expect(values.baseTiltX).toBeCloseTo(24);
+    expect(values.baseTiltZ).toBeCloseTo(-31);
     expect(tilted.imported!.instances[0].matrix).not.toEqual(instance.matrix);
+  });
+  it("uses the saved effective transform when rotation offsets are reset to zero", () => {
+    const instance = fixture().imported!.instances[0];
+    const sourceRotation = new Matrix4().makeRotationFromEuler(
+      new Euler(121 * Math.PI / 180, 47 * Math.PI / 180, -68 * Math.PI / 180, "XYZ"),
+    );
+    const basisFlip = new Matrix4().makeScale(1, -1, 1);
+    const e = basisFlip.clone().multiply(sourceRotation).multiply(basisFlip).elements;
+    instance.matrix = [
+      e[0], e[4], e[8], 0,
+      e[1], e[5], e[9], 0,
+      e[2], e[6], e[10], 0,
+    ];
+    instance.rotationBaseMatrix = [
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+    ];
+    instance.rotationY = 0;
+    instance.tiltX = 0;
+    instance.tiltZ = 0;
+
+    expect(importedControlAngles(instance)).toMatchObject({
+      rotationY: 47,
+      tiltX: 121,
+      tiltZ: -68,
+      baseRotationY: 0,
+      baseTiltX: 0,
+      baseTiltZ: 0,
+    });
+  });
+  it("clears a compound imported rotation one absolute axis at a time and keeps zero after reload", () => {
+    const document = fixture(), instance = document.imported!.instances[0], id = instance.id;
+    const sourceRotation = new Matrix4().makeRotationFromEuler(
+      new Euler(38 * Math.PI / 180, 90 * Math.PI / 180, -41 * Math.PI / 180, "XYZ"),
+    );
+    const basisFlip = new Matrix4().makeScale(1, -1, 1);
+    const e = basisFlip.clone().multiply(sourceRotation).multiply(basisFlip).elements;
+    instance.matrix = [
+      e[0], e[4], e[8], 0,
+      e[1], e[5], e[9], 0,
+      e[2], e[6], e[10], 0,
+    ];
+    const startingAngles = importedControlAngles(instance);
+
+    let changed = setImportedControlAngle(document, id, "x", 0);
+    let angles = importedControlAngles(changed.imported!.instances[0]);
+    expect(angles.tiltX).toBeCloseTo(0);
+    expect(angles.rotationY).toBeCloseTo(startingAngles.rotationY);
+    expect(angles.tiltZ).toBeCloseTo(startingAngles.tiltZ);
+    changed = setImportedControlAngle(changed, id, "y", 0);
+    angles = importedControlAngles(changed.imported!.instances[0]);
+    expect(angles.tiltX).toBeCloseTo(0);
+    expect(angles.rotationY).toBeCloseTo(0);
+    expect(angles.tiltZ).toBeCloseTo(startingAngles.tiltZ);
+    changed = setImportedControlAngle(changed, id, "z", 0);
+    angles = importedControlAngles(changed.imported!.instances[0]);
+    expect(angles.tiltX).toBeCloseTo(0);
+    expect(angles.rotationY).toBeCloseTo(0);
+    expect(angles.tiltZ).toBeCloseTo(0);
+
+    const reloaded = importInternal(exportInternal(changed)).imported!.instances[0];
+    angles = importedControlAngles(reloaded);
+    expect(angles.tiltX).toBeCloseTo(0);
+    expect(angles.rotationY).toBeCloseTo(0);
+    expect(angles.tiltZ).toBeCloseTo(0);
+    const orientation = worldMatrix(reloaded.matrix).multiply(new Matrix4().makeScale(1, -1, 1));
+    const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3();
+    orientation.decompose(position, quaternion, scale);
+    expect(quaternion.angleTo(new Quaternion())).toBeLessThan(1e-8);
   });
 
   it("edits only the selected occurrence and keeps all original upload metadata untouched", () => {
