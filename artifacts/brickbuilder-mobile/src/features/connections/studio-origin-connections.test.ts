@@ -8,6 +8,7 @@ import { builderDatabase, loadProject, saveProject } from "@/storage/database";
 import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
 import { affine, describeConnections, matrix4 } from "./description";
 import { activeConnections, diagnosticMatingRegions, magneticConstructionTransform, previewConnections, snapConnection } from "./engine";
+import { localConnections } from "./local-connections";
 import { rotationAnchors } from "./rotation-anchors";
 
 // Public synthetic geometry and connector evidence only; no uploaded models.
@@ -66,6 +67,26 @@ const world = (point: Vector3) => point.clone().multiply(new Vector3(1 / 20, -1 
 
 afterEach(async () => {
   await builderDatabase.delete();
+});
+
+describe("connector cache refresh after geometry resolution", () => {
+  it("rebuilds Studio connectors and collision bounds when resolved resources arrive", () => {
+    const { model } = fixture("converted");
+    const convertedGeometry = model.resources["parts/70681.dat"];
+    const incompleteResources = { ...model.resources };
+    delete incompleteResources["parts/70681.dat"];
+    model.resources = incompleteResources;
+    model.instances[0].part.status = "missing";
+
+    expect(localConnections(model, "70681.dat")[0].frame[11]).toBe(-40);
+    expect(activeConnections(model, "arch")).toHaveLength(0);
+
+    model.resources = { ...model.resources, "parts/70681.dat": convertedGeometry };
+    model.instances[0].part.status = "resolved";
+
+    expect(localConnections(model, "70681.dat")[0].frame[11]).toBe(-20);
+    expect(activeConnections(model, "arch")).toHaveLength(1);
+  });
 });
 
 describe("selectable rotation pivots in the rendered local frame", () => {

@@ -93,7 +93,6 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
     }
   }
   if (new Set(parsed.bricks.map(b => b.id)).size !== parsed.bricks.length) throw new Error("Doppelte Stein-IDs.");
-  const remappedIds = new Map<string, string>();
   if (parsed.imported) {
     if (Object.keys(parsed.imported.resources).length > 4096) throw new Error("Zu viele Geometriedateien.");
     if (Object.values(parsed.imported.resources).reduce((n, f) => n + f.content.length, 0) > IO_GEOMETRY_LIMITS.totalBytes) throw new Error("Geometriedaten zu groß.");
@@ -113,9 +112,12 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
         mapping.candidates.some(e => `${e.ldrawId}.dat` !== instance.reference.toLowerCase()) ||
         instance.part.brickLinkId !== (mapping.status === "confirmed" ? mapping.candidates[0].brickLinkId : undefined)
       )) throw new Error("Teilenummer und gespeicherte Nachweise widersprechen sich.");
-      const newId = crypto.randomUUID();
-      remappedIds.set(instance.id, newId);
-      instance.id = newId;
+    }
+    if (new Set(parsed.imported.instances.map(instance => instance.id)).size !== parsed.imported.instances.length) {
+      throw new Error("Doppelte importierte Teile-IDs.");
+    }
+    if (parsed.imported.instances.some(instance => parsed.bricks.some(brick => brick.id === instance.id))) {
+      throw new Error("Doppelte Teile-IDs.");
     }
     // An internal JSON import must be just as safe as an IO import before storage.
     const model = parsed.imported as NonNullable<BuilderDocument["imported"]>;
@@ -125,11 +127,6 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
     for (const instance of model.instances) {
       if (instance.part.status === "resolved") compilePart(model, instance.reference, instance.colorCode);
     }
-  }
-  if (parsed.instructions) {
-    parsed.instructions.steps = parsed.instructions.steps.map(step => ({
-      ...step, partIds: step.partIds.map(id => remappedIds.get(id) ?? id),
-    }));
   }
   return normalizeDocument({ ...parsed, id: crypto.randomUUID() } as BuilderDocument);
 }

@@ -7,7 +7,7 @@ import { geometryReferenceFor } from "../formats/geometry-fallback";
 import type { Affine } from "../formats/types";
 
 const instanceBounds = new WeakMap<ImportedInstance, { resources: ImportedModel["resources"]; studio: boolean; box: Box3 }>();
-const modelBounds = new WeakMap<ImportedModel, Map<string, Box3>>();
+const modelBounds = new WeakMap<ImportedModel, { resources: ImportedModel["resources"]; boxes: Map<string, Box3> }>();
 const localBounds = new WeakMap<ImportedModel["resources"], Map<string, Box3>>();
 
 /** Exact local source bounds are shared by collision queries for rotated snaps. */
@@ -26,7 +26,7 @@ export function localPartBounds(model: ImportedModel, reference: string): Box3 {
 /** Conservative broad-phase bounds, cached independently of temporary drag previews. */
 export function stackingBounds(model: ImportedModel): Map<string, Box3> {
   const cached = modelBounds.get(model);
-  if (cached) return cached;
+  if (cached?.resources === model.resources) return cached.boxes;
   const result = new Map<string, Box3>();
   for (const instance of model.instances) {
     if (instance.part.status !== "resolved") continue;
@@ -44,7 +44,7 @@ export function stackingBounds(model: ImportedModel): Map<string, Box3> {
     }
     if (!entry.box.isEmpty()) result.set(instance.id, entry.box);
   }
-  modelBounds.set(model, result);
+  modelBounds.set(model, { resources: model.resources, boxes: result });
   return result;
 }
 

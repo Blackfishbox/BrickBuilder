@@ -21,6 +21,7 @@ const CELL = 80, CAPTURE_REACH_LDU = MAGNET_CAPTURE_STUDS * 20, EPS = 1e-4, MAX_
 const MAX_PREVIEWS = 12;
 interface Entry { id: string; instance: ImportedInstance; connectors: Connector[]; box: Box3 }
 interface Index {
+  resources: ImportedModel["resources"];
   entries: Map<string, Entry>;
   cells: Map<string, Set<Entry>>;
   wide: Entry[];
@@ -28,12 +29,22 @@ interface Index {
   transforms: Affine[];
 }
 const indexes = new WeakMap<ImportedModel, Index>();
-const selectedCache = new WeakMap<ImportedModel, Map<string, Contact[]>>();
+const selectedCache = new WeakMap<ImportedModel, Map<string, { resources: ImportedModel["resources"]; contacts: Contact[] }>>();
+interface PreviousConnection {
+  reference: string;
+  matrix: Affine;
+  contacts: Contact[];
+  scene: Map<string, { reference: string; matrix: Affine }>;
+  validatedModel?: ImportedModel;
+  restored?: ConnectionTransform | null;
+}
+const previousConnections = new WeakMap<ImportedModel, Map<string, PreviousConnection>>();
 const nativeConnectionCaches = new WeakMap<
   ImportedModel,
   WeakMap<readonly Brick[], { signature: string; connections: Map<string, Set<string>> }>
 >();
 const boundsCaches = new WeakMap<ImportedModel, {
+  resources: ImportedModel["resources"];
   cells: Map<string, string[]>;
   columns: Map<string, string[]>;
   wide: string[];
@@ -59,7 +70,7 @@ function buckets(box: Box3, visit: (key: string) => void): void {
 }
 function indexFor(model: ImportedModel): Index {
   const cached = indexes.get(model);
-  if (cached && cached.instances.length === model.instances.length &&
+  if (cached && cached.resources === model.resources && cached.instances.length === model.instances.length &&
     cached.instances.every((instance, position) => instance === model.instances[position] &&
       cached.transforms[position].every((value, index) => value === instance.matrix[index]))) return cached;
   if (cached) {
@@ -68,8 +79,13 @@ function indexFor(model: ImportedModel): Index {
     selectedCache.delete(model);
     nativeConnectionCaches.delete(model);
     boundsCaches.delete(model);
+    for (const previous of previousConnections.get(model)?.values() ?? []) {
+      previous.validatedModel = undefined;
+      previous.restored = undefined;
+    }
   }
   const index: Index = {
+    resources: model.resources,
     entries: new Map(), cells: new Map(), wide: [],
     instances: [...model.instances], transforms: model.instances.map(instance => [...instance.matrix] as Affine),
   };
@@ -168,12 +184,22 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
   if (size.x * size.y * size.z > 1024) return true;
   buckets(lduBox, key => { for (const other of obstacleIndex.cells.get(key) ?? []) candidates.add(other); });
   const overlaps = dragSurfaces ? importedDragCollisionQuery(model) : importedCollisionQuery(model);
+  const solidOverlaps = dragSurfaces ? importedCollisionQuery(model) : undefined;
   for (const otherId of candidates) {
     if (otherId === id) continue;
     const other = boxes.get(otherId);
     if (!other || !positiveOverlap(moved, other)) continue;
     const target = indexFor(model).entries.get(otherId)?.instance;
-    if (target && overlaps(instance.reference, proposed, target.reference, target.matrix) === "clear") continue;
+    if (target) {
+      const dragCollision = overlaps(instance.reference, proposed, target.reference, target.matrix);
+      if (dragCollision === "clear") continue;
+      // A source-backed connector match may still be physically valid when open
+      // LDraw shells cross at their seams. Only a proven closed-solid overlap
+      // blocks magnetic insertion; unknown geometry is not enough to reject a
+      // matching connector profile.
+      if (dragSurfaces &&
+          solidOverlaps?.(instance.reference, proposed, target.reference, target.matrix) !== "overlap") continue;
+    }
     const allowed = contacts.filter(c => c.targetId === otherId);
     if (!allowed.length) return true;
     const slabs = allowed.map(c => {
@@ -219,8 +245,8 @@ function obstructed(model: ImportedModel, id: string, proposed: Affine, contacts
   return false;
 }
 function boundsIndex(model: ImportedModel) {
-  const old = boundsCaches.get(model); if (old) return old;
-  const index = { cells: new Map<string, string[]>(), columns: new Map<string, string[]>(), wide: [] as string[], floor: 0 };
+  const old = boundsCaches.get(model); if (old?.resources === model.resources) return old;
+  const index = { resources: model.resources, cells: new Map<string, string[]>(), columns: new Map<string, string[]>(), wide: [] as string[], floor: 0 };
   for (const [id, box] of stackingBounds(model)) {
     index.floor = Math.min(index.floor, box.min.y);
     const b = box.clone().applyMatrix4(new Matrix4().makeScale(20, -20, 20));
@@ -355,8 +381,12 @@ function allContacts(moving: Connector[], nearby: Entry[], id: string, state: Co
 }
 /** Committed contacts are derived from current transforms, never a last-snap flag. */
 export function activeConnections(model: ImportedModel, id: string): Contact[] {
-  const cache = selectedCache.get(model) ?? new Map<string, Contact[]>(); selectedCache.set(model, cache);
-  const old = cache.get(id); if (old) return old;
+  const cache = selectedCache.get(model) ??
+    new Map<string, { resources: ImportedModel["resources"]; contacts: Contact[] }>();
+  selectedCache.set(model, cache);
+  const old = cache.get(id);
+  if (old?.resources === model.resources) return old.contacts;
+  if (old) cache.delete(id);
   const index = indexFor(model), entry = index.entries.get(id);
   if (!entry || !entry.connectors.length) return [];
   const near = neighbours(index, entry.box.clone().expandByScalar(CAPTURE_REACH_LDU), id);
@@ -372,7 +402,7 @@ export function activeConnections(model: ImportedModel, id: string): Contact[] {
   // only when the moving part has usable source bounds.
   if (instance && result.length && stackingBounds(model).has(id) &&
     obstructed(model, id, instance.matrix, result, entry.connectors, near)) result.length = 0;
-  cache.set(id, result); return result;
+  cache.set(id, { resources: model.resources, contacts: result }); return result;
 }
 
 /** Return native brick IDs connected to an imported instance by verified
@@ -402,33 +432,72 @@ export function activeNativeBrickConnections(
       .filter((connector): connector is Connector => !!connector));
   }
 
-  // Native connectors have exclusive ownership. Resolve imported occurrences
-  // by their original source positions so array reordering does not change
-  // ownership; stable IDs also order legacy occurrences without source paths.
+  // Every native connector occurrence has exclusive ownership, including
+  // axle-profile receivers. For axle-to-hole matches, prefer the closest
+  // eligible imported connector; source positions break equal-distance ties.
+  // Other connector types retain source-order ownership. Keep claims per
+  // connector ID so separate receivers on one brick remain available.
   const claimedNativeConnectors = new Set<string>();
   const connectionsByInstance = new Map<string, Set<string>>();
-  for (const instance of [...model.instances].sort(compareOccurrenceOrder)) {
+  const usedByInstance = new Map<string, Set<string>>();
+  const orderedBricks = [...bricks].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const orderedInstances = [...model.instances].sort(compareOccurrenceOrder);
+  const candidates: Array<{
+    instanceId: string;
+    source: Connector;
+    brickId: string;
+    target: Connector;
+    distance: number;
+    axlePair: boolean;
+    sequence: number;
+  }> = [];
+  let sequence = 0;
+  for (const instance of orderedInstances) {
     const entry = index.entries.get(instance.id);
     if (!entry) continue;
     const used = new Set(activeConnections(model, instance.id).map(c => c.movingConnectorId));
-    const connected = new Set<string>();
-    for (const brick of bricks) {
+    usedByInstance.set(instance.id, used);
+    connectionsByInstance.set(instance.id, new Set());
+    for (const brick of orderedBricks) {
       const targets = connectorsByBrick.get(brick.id) ?? [];
       for (const source of entry.connectors) {
         if (used.has(source.id)) continue;
         for (const target of targets) {
-          const key = `${brick.id}|${target.id}`;
-          if (claimedNativeConnectors.has(key) ||
-            !contact(source, target, instance.id, brick.id, "verified") ||
+          if (!contact(source, target, instance.id, brick.id, "verified") ||
             occupied(index, source, instance.id, brick.id, target)) continue;
-          claimedNativeConnectors.add(key);
-          used.add(source.id);
-          connected.add(brick.id);
-          break;
+          candidates.push({
+            instanceId: instance.id,
+            source,
+            brickId: brick.id,
+            target,
+            distance: axes(source).position.distanceToSquared(axes(target).position),
+            axlePair: source.sections.some(section => section.shape === "A") &&
+              target.sections.some(section => section.shape === "S"),
+            sequence: sequence++,
+          });
         }
       }
     }
-    connectionsByInstance.set(instance.id, connected);
+  }
+  const candidatesByTarget = new Map<string, typeof candidates>();
+  for (const candidate of candidates) {
+    const key = `${candidate.brickId}|${candidate.target.id}`;
+    const group = candidatesByTarget.get(key) ?? [];
+    group.push(candidate);
+    candidatesByTarget.set(key, group);
+  }
+  for (const [key, targetCandidates] of candidatesByTarget) {
+    if (targetCandidates.every(candidate => candidate.axlePair)) {
+      targetCandidates.sort((a, b) => a.distance - b.distance || a.sequence - b.sequence);
+    }
+    for (const candidate of targetCandidates) {
+      const used = usedByInstance.get(candidate.instanceId);
+      if (!used || used.has(candidate.source.id) || claimedNativeConnectors.has(key)) continue;
+      claimedNativeConnectors.add(key);
+      used.add(candidate.source.id);
+      connectionsByInstance.get(candidate.instanceId)!.add(candidate.brickId);
+    }
   }
 
   let byBricks = nativeConnectionCaches.get(model);
@@ -520,6 +589,107 @@ export function previewConnections(
     if (result.length >= MAX_PREVIEWS) return result;
   }
   return result;
+}
+
+/** Remember verified contacts before an edit moves an imported instance. */
+export function rememberExistingConnection(model: ImportedModel, id: string): void {
+  const instance = indexFor(model).entries.get(id)?.instance;
+  if (!instance) return;
+  const contacts = activeConnections(model, id);
+  if (!contacts.length) return;
+  const entries = new Map(previousConnections.get(model) ?? []);
+  entries.set(id, {
+    reference: instance.reference,
+    matrix: [...instance.matrix] as Affine,
+    contacts: contacts.map(contact => ({ ...contact, state: "candidate" })),
+    scene: new Map(model.instances.map(current => [current.id, {
+      reference: current.reference,
+      matrix: [...current.matrix] as Affine,
+    }])),
+  });
+  previousConnections.set(model, entries);
+}
+
+/** Carry the small in-memory connection history across immutable model edits. */
+export function carryPreviousConnections(from: ImportedModel, to: ImportedModel): void {
+  const entries = previousConnections.get(from);
+  if (entries) previousConnections.set(to, new Map([...entries].map(([id, previous]) => [id, {
+    ...previous,
+    validatedModel: undefined,
+    restored: undefined,
+  }])));
+}
+
+/** Fast guard for drag frames; full scene validation runs only near the old pose. */
+export function hasPreviousConnectionNear(model: ImportedModel, id: string, desired: Position3): boolean {
+  const instance = indexFor(model).entries.get(id)?.instance;
+  const previous = previousConnections.get(model)?.get(id);
+  if (!instance || !previous || instance.reference !== previous.reference) return false;
+  return Math.hypot(
+    desired.x - previous.matrix[3] / 20,
+    desired.y + previous.matrix[7] / 20,
+    desired.z - previous.matrix[11] / 20,
+  ) <= MAGNET_CAPTURE_STUDS;
+}
+
+/** Restore a formerly verified contact when the user returns to its old pose. */
+export function restoreExistingConnection(
+  model: ImportedModel,
+  id: string,
+  desired: Position3,
+): ConnectionTransform | null {
+  if (!previousConnections.get(model)?.has(id)) rememberExistingConnection(model, id);
+  const instance = indexFor(model).entries.get(id)?.instance;
+  const previous = previousConnections.get(model)?.get(id);
+  if (!instance || !previous || instance.reference !== previous.reference) return null;
+  const originalPosition = {
+    x: previous.matrix[3] / 20,
+    y: -previous.matrix[7] / 20,
+    z: previous.matrix[11] / 20,
+  };
+  if (Math.hypot(
+    desired.x - originalPosition.x,
+    desired.y - originalPosition.y,
+    desired.z - originalPosition.z,
+  ) > MAGNET_CAPTURE_STUDS) return null;
+  if (previous.validatedModel === model) {
+    return previous.restored ? {
+      ...previous.restored,
+      matrix: [...previous.restored.matrix] as Affine,
+      contacts: previous.restored.contacts.map(contact => ({ ...contact })),
+    } : null;
+  }
+  if (previous.scene.size !== model.instances.length || model.instances.some(current => {
+    const old = previous.scene.get(current.id);
+    return !old || old.reference !== current.reference ||
+      (current.id !== id && !current.matrix.every((value, index) => value === old.matrix[index]));
+  })) {
+    previous.validatedModel = model;
+    previous.restored = null;
+    return null;
+  }
+  const restoredModel: ImportedModel = {
+    ...model,
+    instances: model.instances.map(current => current.id === id
+      ? { ...current, matrix: [...previous.matrix] as Affine }
+      : current),
+  };
+  const contacts = activeConnections(restoredModel, id).filter(contact =>
+    previous.contacts.some(previousContact =>
+      contact.targetId === previousContact.targetId &&
+      contact.targetConnectorId === previousContact.targetConnectorId &&
+      contact.movingConnectorId === previousContact.movingConnectorId));
+  previous.validatedModel = model;
+  previous.restored = contacts.length ? {
+    matrix: [...previous.matrix] as Affine,
+    contacts: contacts.map(contact => ({ ...contact, state: "candidate" })),
+    status: "candidate",
+  } : null;
+  return previous.restored ? {
+    ...previous.restored,
+    matrix: [...previous.restored.matrix] as Affine,
+    contacts: previous.restored.contacts.map(contact => ({ ...contact })),
+  } : null;
 }
 
 export function snapConnection(model: ImportedModel, id: string, desired: Position3, preferredY?: number, dragSurfaces = false): ConnectionTransform | null {

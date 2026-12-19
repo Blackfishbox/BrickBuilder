@@ -877,6 +877,28 @@ it("exposes localized quick selection actions and applies marquee operations", a
   expect(panel.textContent).toContain("1 parts selected");
 });
 
+it("clears the editor selection and closes selection controls after subtracting its final part", async () => {
+  const container = await mount("light", true, "en");
+  editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("true");
+  expect(canvasProps.current.selectedIds).toEqual(["selected-brick"]);
+
+  await act(async () => {
+    (canvasProps.current.onSelectParts as (ids: readonly string[], operation: "replace" | "add" | "subtract") => void)(
+      ["selected-brick"], "subtract",
+    );
+    root!.render(<I18nProvider><App /></I18nProvider>);
+  });
+
+  expect(editor.select).toHaveBeenCalledWith(null, false);
+  expect(editor.selectedId).toBeNull();
+  expect(canvasProps.current.selectedId).toBeNull();
+  expect(canvasProps.current.selectedIds).toEqual([]);
+  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("false");
+  expect(container.querySelector(".canvas-stage")?.classList.contains("has-selection")).toBe(false);
+});
+
 it("opens the English gesture guide from the header after theme and language", async () => {
   const container = await mount("light", false, "en");
   const headerControls = [...container.querySelector<HTMLElement>(".topbar-end")!.children];

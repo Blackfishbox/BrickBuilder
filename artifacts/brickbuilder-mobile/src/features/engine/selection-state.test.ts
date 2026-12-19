@@ -12,6 +12,10 @@ describe("selection operations", () => {
     expect(applySelectionOperation(["a", "b", "b"], ["b"], "subtract")).toEqual(["a"]);
   });
 
+  it("returns an empty selection when subtracting its only ID", () => {
+    expect(applySelectionOperation(["only-part"], ["only-part"], "subtract")).toEqual([]);
+  });
+
   it("inverts only the provided visible IDs", () => {
     expect(invertedSelectionIds(["a", "b", "c", "c"], new Set(["b"]))).toEqual(["a", "c"]);
   });

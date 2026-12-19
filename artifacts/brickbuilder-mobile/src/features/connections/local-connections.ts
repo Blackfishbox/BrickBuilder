@@ -5,7 +5,7 @@ import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
 import { affine, describeConnections, transformConnector } from "./description";
 import type { Connector } from "./types";
 
-const localConnectorCaches = new WeakMap<ImportedModel, Map<string, Connector[]>>();
+const localConnectorCaches = new WeakMap<ImportedModel["resources"], Map<string, Connector[]>>();
 
 /** Source descriptions stay in LDraw coordinates. Apply only a conversion
  * actually performed on this model's geometry, before the occurrence matrix.
@@ -14,8 +14,8 @@ const localConnectorCaches = new WeakMap<ImportedModel, Map<string, Connector[]>
  */
 export function localConnections(model: ImportedModel | undefined, reference: string): Connector[] {
   if (!model) return describeConnections(reference).connectors;
-  const cache = localConnectorCaches.get(model) ?? new Map<string, Connector[]>();
-  localConnectorCaches.set(model, cache);
+  const cache = localConnectorCaches.get(model.resources) ?? new Map<string, Connector[]>();
+  localConnectorCaches.set(model.resources, cache);
   const cached = cache.get(reference); if (cached) return cached;
   let connectors = describeConnections(reference, model).connectors;
   if (model.format === "io" && connectors.length) {

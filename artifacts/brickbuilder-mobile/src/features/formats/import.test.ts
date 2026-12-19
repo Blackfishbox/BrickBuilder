@@ -2,8 +2,13 @@ import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { gunzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEmptyDocument } from "../editor/model";
+import { Matrix4 } from "three";
+import { createEmptyDocument, type Brick } from "../editor/model";
 import { builderDatabase, createImportedProject, loadCurrentProject, loadProject, saveProject } from "@/storage/database";
+import { activeNativeBrickConnections } from "../connections/engine";
+import { connectionFixture, partLine } from "../connections/fixtures";
+import { affine } from "../connections/description";
+import type { ImportedModel } from "./types";
 import { importIO } from "./io/import";
 import { importLDraw } from "./ldraw/import";
 import { parseLDraw, multiply, IDENTITY } from "./ldraw/parser";
@@ -107,6 +112,62 @@ describe("geometry, formats and storage", () => {
     const reopened = await loadCurrentProject();
     expect(reopened?.imported).toEqual(imported.imported);
     expect(compilePart(reopened!.imported!, imported.imported!.instances[0].reference, "0").length).toBeGreaterThan(0);
+  });
+  it("keeps legacy pin IDs and exclusive connector ownership after browser storage reload", async () => {
+    const pinMatrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
+    const offsetPinMatrix = (offset: number) => {
+      const matrix = pinMatrix.clone();
+      matrix.elements[12] += offset;
+      return affine(matrix);
+    };
+    const fixture = connectionFixture(Array.from({ length: 4 }, () => partLine("2780")).join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const legacyPins = fixture.instances.map((instance, index) => {
+      const { sourceOccurrence: _sourceOccurrence, ...legacyPin } = instance;
+      const ids = ["legacy-pin-a", "legacy-pin-b", "legacy-pin-nearby", "legacy-pin-available"];
+      const offsets = [0, 0, 1, 100];
+      return {
+        ...legacyPin,
+        id: ids[index],
+        matrix: offsetPinMatrix(offsets[index]),
+        part: { ...instance.part, status: "missing" as const },
+      };
+    });
+    const imported: ImportedModel = {
+      ...fixture,
+      // Put the duplicate and available pins first to ensure ownership comes
+      // from stable occurrence IDs, not the saved instance order.
+      instances: [legacyPins[1], legacyPins[3], legacyPins[2], legacyPins[0]],
+    };
+    const bricks: Brick[] = [
+      { id: "first-native-pin", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "second-native-pin", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    const project = { ...createEmptyDocument("Legacy pin ownership"), imported, bricks };
+    const expectedIds = imported.instances.map(instance => instance.id);
+
+    await saveProject(project);
+    builderDatabase.close();
+    await builderDatabase.open();
+    const reopened = await loadProject(project.id);
+    expect(reopened?.imported).toBeDefined();
+    const reopenedModel = reopened!.imported!;
+    expect(reopenedModel.instances.map(instance => instance.id)).toEqual(expectedIds);
+    expect(reopenedModel.instances.every(instance => instance.sourceOccurrence === undefined)).toBe(true);
+
+    const ownership = new Map(reopenedModel.instances.map(instance => [
+      instance.id,
+      activeNativeBrickConnections(reopenedModel, instance.id, reopened!.bricks),
+    ]));
+    expect(ownership.get("legacy-pin-a")).toEqual(["first-native-pin"]);
+    expect(ownership.get("legacy-pin-b")).toEqual([]);
+    expect(ownership.get("legacy-pin-nearby")).toEqual([]);
+    expect(ownership.get("legacy-pin-available")).toEqual(["second-native-pin"]);
+    for (const nativeId of ["first-native-pin", "second-native-pin"]) {
+      expect(reopenedModel.instances.filter(instance =>
+        ownership.get(instance.id)?.includes(nativeId),
+      )).toHaveLength(1);
+    }
   });
   it("retains missing references/colors without replacements or data loss; no download is required to reopen JSON", async () => {
     const doc = await importLDraw(encode(ref.replace("4 10", "987654 10").replace("3001.dat", "unknown.dat")), "unknown.ldr");

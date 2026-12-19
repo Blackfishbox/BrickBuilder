@@ -2816,6 +2816,38 @@ describe("frame-coalesced drag transactions", () => {
     expect(observed.scene!.positions).toEqual(preview);
     expect(snapping.activeConnections(committed.imported!, id)).toHaveLength(2);
   });
+  it("restores a pre-existing imported connection when returning to its unchanged pose", async () => {
+    const model = connectionFixture([partLine("3001", 0, -24), partLine("3003", 0, -48)].join("\n"));
+    const sourceMoving = model.instances[1];
+    const originalMatrix = [...sourceMoving.matrix] as Affine;
+    const detached = moveImported({ ...createEmptyDocument(), imported: model }, sourceMoving.id,
+      { x: 4, y: 2.4, z: 0 }, false).imported!;
+    const moving = detached.instances[1], onMove = vi.fn(), onSelect = vi.fn();
+    expect(snapping.activeConnections(detached, moving.id)).toHaveLength(0);
+    act(() => root.render(<BuilderCanvas projectId="return-to-joint" bricks={[]} imported={detached}
+      selectedId={moving.id} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+      onMove={onMove} onSelect={onSelect} onPlace={vi.fn()} />));
+    await act(async () => { await vi.waitFor(() => expect(observed.scene).toBeDefined()); });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const restore = vi.spyOn(snapping, "restoreExistingConnection");
+    vi.spyOn(snapping, "magneticConstructionTransform").mockReturnValue({
+      transform: { matrix: [...moving.matrix] as Affine, contacts: [], status: "unconnected" },
+      latch: undefined,
+    });
+    const project = catalogProjection();
+    const start = project(5, 2.7, 1), end = project(1, 2.7, 1);
+    pointer("pointerdown", start.x, start.y);
+    expect(onSelect).toHaveBeenCalledWith(moving.id);
+    pointer("pointermove", end.x, end.y);
+    flushFrame();
+    pointer("pointerup", end.x, end.y);
+
+    expect(restore).toHaveBeenCalled();
+    expect(onMove).toHaveBeenCalledOnce();
+    expect(onMove.mock.calls[0][2]).toEqual(originalMatrix);
+    expect(restore.mock.results.at(-1)?.value?.contacts.length).toBeGreaterThan(0);
+  });
   for (const webgl of [true, false]) {
     it(`previews and commits real tilted stud contacts with ${webgl ? "WebGL" : "software rendering"}`, async () => {
       observed.webglEnabled = webgl;
@@ -3334,6 +3366,69 @@ describe("frame-coalesced drag transactions", () => {
     expect(onSelectParts).toHaveBeenCalledOnce();
     expect(onSelectParts).toHaveBeenCalledWith([selectedPart.id], "subtract");
     expect(selectedIds.sort()).toEqual(outsideIds.sort());
+  });
+  it("clears the only selected part after a subtractive lasso", async () => {
+    const model = engineFixture(1, 2);
+    const selectedPart = model.instances[0];
+    let selectedIds = [selectedPart.id];
+    let selectedId: string | null = selectedPart.id;
+    const onSelectParts = vi.fn((requestedIds: readonly string[], operation: SelectionOperation) => {
+      selectedIds = applySelectionOperation(selectedIds, requestedIds, operation);
+      selectedId = selectedIds[0] ?? null;
+    });
+    const props = {
+      projectId: "subtract-lasso-clears-final-part",
+      bricks: [],
+      imported: model,
+      selectedId,
+      selectedIds,
+      selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const bounds = observed.scene!.instanceBounds.get(selectedPart.id)!.clone();
+    bounds.translate(new Vector3(0, Math.max(0, -observed.scene!.bounds.min.y), 0));
+    observed.camera!.updateMatrixWorld(true);
+    const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+      index & 1 ? bounds.max.x : bounds.min.x,
+      index & 2 ? bounds.max.y : bounds.min.y,
+      index & 4 ? bounds.max.z : bounds.min.z,
+    ).project(observed.camera!));
+    const region = {
+      minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 6,
+      maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 6,
+      minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 6,
+      maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 6,
+    };
+
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+    const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+    act(() => operationButton.click());
+    act(() => operationButton.click());
+    pointer("pointerdown", region.minX, region.minY);
+    pointer("pointermove", region.maxX, region.minY);
+    pointer("pointermove", region.maxX, region.maxY);
+    pointer("pointermove", region.minX, region.maxY);
+    pointer("pointerup", region.minX, region.maxY);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith([selectedPart.id], "subtract");
+    expect(selectedIds).toEqual([]);
+    expect(selectedId).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} selectedId={selectedId} selectedIds={selectedIds} />));
   });
   it("lassos a built brick and imported part without selecting an outside instance", async () => {
     const model = engineFixture(2, 2);

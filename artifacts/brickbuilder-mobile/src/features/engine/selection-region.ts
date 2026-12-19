@@ -32,6 +32,8 @@ interface ScreenRect {
   maxY: number;
 }
 
+const SCREEN_POINT_EPSILON = 1e-6;
+
 function pointInPolygon(point: SelectionPoint, polygon: readonly SelectionPoint[]): boolean {
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -44,10 +46,12 @@ function pointInPolygon(point: SelectionPoint, polygon: readonly SelectionPoint[
 }
 
 function pointOnSegment(point: SelectionPoint, a: SelectionPoint, b: SelectionPoint): boolean {
-  const epsilon = 1e-7;
-  return Math.abs(orientation(a, b, point)) <= epsilon &&
-    point.x >= Math.min(a.x, b.x) - epsilon && point.x <= Math.max(a.x, b.x) + epsilon &&
-    point.y >= Math.min(a.y, b.y) - epsilon && point.y <= Math.max(a.y, b.y) + epsilon;
+  const orientationTolerance = SCREEN_POINT_EPSILON * Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+  return Math.abs(orientation(a, b, point)) <= orientationTolerance &&
+    point.x >= Math.min(a.x, b.x) - SCREEN_POINT_EPSILON &&
+    point.x <= Math.max(a.x, b.x) + SCREEN_POINT_EPSILON &&
+    point.y >= Math.min(a.y, b.y) - SCREEN_POINT_EPSILON &&
+    point.y <= Math.max(a.y, b.y) + SCREEN_POINT_EPSILON;
 }
 
 function pointInPolygonOrOnEdge(point: SelectionPoint, polygon: readonly SelectionPoint[]): boolean {
@@ -62,17 +66,18 @@ function orientation(a: SelectionPoint, b: SelectionPoint, c: SelectionPoint): n
 function segmentsIntersect(
   a: SelectionPoint, b: SelectionPoint, c: SelectionPoint, d: SelectionPoint,
 ): boolean {
-  const epsilon = 1e-7;
   const abC = orientation(a, b, c), abD = orientation(a, b, d);
   const cdA = orientation(c, d, a), cdB = orientation(c, d, b);
+  const abTolerance = SCREEN_POINT_EPSILON * Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+  const cdTolerance = SCREEN_POINT_EPSILON * Math.max(1, Math.hypot(d.x - c.x, d.y - c.y));
   if (
-    ((abC > epsilon && abD < -epsilon) || (abC < -epsilon && abD > epsilon)) &&
-    ((cdA > epsilon && cdB < -epsilon) || (cdA < -epsilon && cdB > epsilon))
+    ((abC > abTolerance && abD < -abTolerance) || (abC < -abTolerance && abD > abTolerance)) &&
+    ((cdA > cdTolerance && cdB < -cdTolerance) || (cdA < -cdTolerance && cdB > cdTolerance))
   ) return true;
-  return (Math.abs(abC) <= epsilon && pointOnSegment(c, a, b)) ||
-    (Math.abs(abD) <= epsilon && pointOnSegment(d, a, b)) ||
-    (Math.abs(cdA) <= epsilon && pointOnSegment(a, c, d)) ||
-    (Math.abs(cdB) <= epsilon && pointOnSegment(b, c, d));
+  return (Math.abs(abC) <= abTolerance && pointOnSegment(c, a, b)) ||
+    (Math.abs(abD) <= abTolerance && pointOnSegment(d, a, b)) ||
+    (Math.abs(cdA) <= cdTolerance && pointOnSegment(a, c, d)) ||
+    (Math.abs(cdB) <= cdTolerance && pointOnSegment(b, c, d));
 }
 
 function convexHull(points: readonly SelectionPoint[]): SelectionPoint[] {
@@ -120,8 +125,10 @@ function polygonIntersectsPolygon(
   if (marquee.length < 3 || projectedBounds.length < 3) return false;
   const projectedRect = polygonBounds(projectedBounds);
   if (
-    projectedRect.maxX < marqueeBounds.minX || projectedRect.minX > marqueeBounds.maxX ||
-    projectedRect.maxY < marqueeBounds.minY || projectedRect.minY > marqueeBounds.maxY
+    projectedRect.maxX < marqueeBounds.minX - SCREEN_POINT_EPSILON ||
+    projectedRect.minX > marqueeBounds.maxX + SCREEN_POINT_EPSILON ||
+    projectedRect.maxY < marqueeBounds.minY - SCREEN_POINT_EPSILON ||
+    projectedRect.minY > marqueeBounds.maxY + SCREEN_POINT_EPSILON
   ) return false;
   if (projectedBounds.some(point => pointInPolygonOrOnEdge(point, marquee))) return true;
   if (marquee.some(point => pointInPolygonOrOnEdge(point, projectedBounds))) return true;

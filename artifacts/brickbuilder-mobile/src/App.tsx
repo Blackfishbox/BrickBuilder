@@ -457,7 +457,8 @@ function App() {
     const anchor = nextIds[0] ?? null;
     setAdditionalSelectionIds(nextIds.slice(1));
     if (anchor !== editor.selectedId) {
-      selectionMenuAnchorUpdateRef.current = true;
+      selectionMenuAnchorUpdateRef.current = Boolean(anchor);
+      if (!anchor) setGroupSelectionOpen(false);
       editor.select(anchor, Boolean(anchor));
     } else if (!anchor && editor.selectedId) {
       editor.select(null);

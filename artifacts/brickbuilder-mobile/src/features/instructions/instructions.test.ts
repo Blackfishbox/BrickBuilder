@@ -334,13 +334,13 @@ describe("local construction instructions", () => {
     expect(normalizeDocument({ ...doc, instructions: plan }).instructions).toEqual(plan);
   });
 
-  it("preserves plan IDs across JSON instance-ID remapping", () => {
+  it("preserves occurrence and plan IDs across an internal JSON round trip", () => {
     const doc = fixture();
     doc.instructions!.steps[0].title = "Boden & Räder";
     const restored = importInternal(exportInternal(doc));
     expect(restored.instructions!.steps[0].title).toBe("Boden & Räder");
     expect(new Set(restored.instructions!.steps.flatMap(step => step.partIds))).toEqual(new Set(restored.imported!.instances.map(part => part.id)));
-    expect(restored.imported!.instances[0].id).not.toBe(doc.imported!.instances[0].id);
+    expect(restored.imported!.instances.map(part => part.id)).toEqual(doc.imported!.instances.map(part => part.id));
   });
 
   it("rejects duplicate part assignments and invalid JSON plans", () => {

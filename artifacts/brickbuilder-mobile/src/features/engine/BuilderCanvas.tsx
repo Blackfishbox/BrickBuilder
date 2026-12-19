@@ -46,7 +46,8 @@ import { importedSelectionBounds, pickSoftwareInstance } from "./imported-select
 import { createSoftwareScene, updateSoftwareScene, previewSoftware, previewSoftwareTranslation, restoreSoftware, applySoftwareInstructionFocus, INTERACTIVE_TRIANGLE_BUDGET, type SoftwareScene } from "./software-scene";
 import { InstanceIndex, instanceIndex } from "./instance-index";
 import {
-  activeConnections, magneticConstructionTransform, hasUsableConnections, settledDragPosition,
+  activeConnections, magneticConstructionTransform, hasUsableConnections, hasPreviousConnectionNear,
+  rememberExistingConnection, restoreExistingConnection, settledDragPosition,
 } from "../connections/engine";
 import type { MagneticLatch } from "../connections/engine";
 import { placementSnapModel, PLACEMENT_SNAP_ID } from "./placement-snapping";
@@ -267,6 +268,7 @@ interface DragCandidate {
   destination: Position3 | null;
   needsSnap?: boolean;
   matrix?: Affine;
+  importedAtStart?: ImportedModel;
   connection?: ConnectionTransform;
   magneticLatch?: MagneticLatch;
   planeStart: Position3 | null;
@@ -2695,6 +2697,7 @@ export function BuilderCanvas({
     };
     const resolveDrag = (drag: DragCandidate) => {
       if (!drag.destination || !drag.needsSnap) return;
+      const pointerDestination = { ...drag.destination };
       let onConstructionFloor = false;
       if (drag.matrix && propsRef.current.imported) {
         const offset = importedOffsetRef.current;
@@ -2741,8 +2744,22 @@ export function BuilderCanvas({
         const magnetic = onConstructionFloor
           ? magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, true, true)
           : magneticConstructionTransform(propsRef.current.imported, drag.id, requested, drag.magneticLatch, false, true);
-        drag.magneticLatch = magnetic.latch;
-        const result = magnetic.transform;
+        let result = magnetic.transform;
+        const returnTarget = {
+          x: pointerDestination.x,
+          y: pointerDestination.y - offset,
+          z: pointerDestination.z,
+        };
+        if (!result.contacts.length && drag.matrix && drag.importedAtStart &&
+            propsRef.current.imported === drag.importedAtStart && drag.members.length === 1 &&
+            hasPreviousConnectionNear(drag.importedAtStart, drag.id, returnTarget)) {
+          const previous = restoreExistingConnection(drag.importedAtStart, drag.id, returnTarget);
+          if (previous && !previous.contacts.some(contact =>
+            drag.members.some(member => member.id === contact.targetId))) {
+            result = previous;
+          }
+        }
+        drag.magneticLatch = result === magnetic.transform ? magnetic.latch : undefined;
         drag.connection = result;
         if (overlayRef.current) {
           overlayRef.current.contacts = result.contacts;
@@ -2996,6 +3013,7 @@ export function BuilderCanvas({
                 ? { id: brick.id, brick }
                 : { id: instance!.id, matrix: [...instance!.matrix] as Affine });
             }
+            if (instance && current.imported) rememberExistingConnection(current.imported, instance.id);
             dragRef.current = {
               id: hit.id,
               pointerId: event.pointerId,
@@ -3004,6 +3022,7 @@ export function BuilderCanvas({
               moved: false,
               destination: null,
               matrix: instance?.matrix,
+              importedAtStart: instance ? current.imported : undefined,
               planeStart: projectToPlane(point, origin.y),
               grabOffset: { x: origin.x - hit.point.x, z: origin.z - hit.point.z },
               members,

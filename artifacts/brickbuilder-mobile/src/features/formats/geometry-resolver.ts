@@ -280,7 +280,10 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
       message: `${reference}: Unbedruckte Grundform ${usedFallback} wird angezeigt; Quelldaten und Teilenummer bleiben unverändert.`,
     });
   }
-  for (const path of included) model.resources[path] = available[path];
+  model.resources = {
+    ...model.resources,
+    ...Object.fromEntries([...included].map(path => [path, available[path]])),
+  };
   // Geometry compilation is part of validation, not a late canvas crash.
   for (const reference of needed) {
     const instances = model.instances.filter(i => key(i.reference) === reference && i.part.status === "resolved");

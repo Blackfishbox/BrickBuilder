@@ -346,6 +346,56 @@ it.each([
 });
 
 it.each([
+  ["de", "unconnected", "Für 2 Teile wurde keine bestätigte Verbindung gefunden: Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name. Prüfe ihre Platzierung in den erzeugten Schritten."],
+  ["en", "unconnected", "No confirmed connection was found for 2 parts: Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name. Check their placement in the generated steps."],
+  ["de", "missingGeometry", "Für 2 Teile (Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name) fehlt Geometrie; ihre Verbindungen konnten daher nicht geprüft werden."],
+  ["en", "missingGeometry", "Geometry is unavailable for 2 parts (Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name), so their connections could not be checked."],
+] as const)("shows the localized generated-instruction review notice for %s %s", async (language, noticeType, notice) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  const source = createEmptyDocument();
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat",
+    "1 4 20 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat",
+  ].join("\n");
+  source.imported = {
+    version: 1, format: "ldr", sourceName: "Generated review labels",
+    originalBytes: [], sourceText, ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  const parts = source.imported.instances;
+  const label = "Imported part label with a deliberately long visible name";
+  for (const part of parts) part.part.name = label;
+  const partIds = parts.map(part => part.id);
+  vi.mocked(generateAutomaticInstructionSteps).mockResolvedValueOnce({
+    steps: [
+      { id: "auto-step-1", title: "Step 1", notes: "", partIds: [partIds[0]!] },
+      { id: "auto-step-2", title: "Step 2", notes: "", partIds: [partIds[1]!] },
+    ],
+    unconnectedPartIds: noticeType === "unconnected" ? partIds : [],
+    missingGeometryPartIds: noticeType === "missingGeometry" ? partIds : [],
+    fallbackPartIds: [],
+  });
+  function Harness() {
+    const [doc, setDoc] = useState(source);
+    return <InstructionsPanel document={doc} onChange={plan => setDoc(current => updateInstructions(current, plan))}
+      onClose={() => {}} onExportPDF={async () => {}} />;
+  }
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<Harness />));
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 5));
+  });
+
+  const warnings = host.querySelector('[data-testid="list-instructions-warnings"]');
+  expect(warnings?.textContent).toContain(notice);
+  expect(warnings?.textContent).not.toContain(noticeType === "unconnected"
+    ? language === "de" ? "fehlt Geometrie" : "Geometry is unavailable"
+    : language === "de" ? "keine bestätigte Verbindung" : "No confirmed connection");
+});
+
+it.each([
   ["de", "Die vorgeschlagene Reihenfolge garantiert weder, dass sich das Modell bauen lässt", "Die aktuelle Schrittfolge ersetzen?"],
   ["en", "The suggested order does not guarantee that the model can be built", "Replace the current step sequence?"],
 ])("shows the localized reliability note without a mapped Studio layout (%s)", async (language, reliabilityNote, confirmText) => {

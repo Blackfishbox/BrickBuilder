@@ -238,12 +238,19 @@ export default function InstructionsPanel({
       await new Promise(resolve => setTimeout(resolve, 0));
       const result = await generateAutomaticInstructionSteps(document, controller.signal, setAutoProgress);
       controller.signal.throwIfAborted();
+      const labelsFor = (ids: string[]) => ids.map(id => parts.get(id)?.label ?? id).join("; ");
       const warnings = [
         t("instruction.autoSequenceHeuristic"),
         ...(result.unconnectedPartIds.length && parts.size > 1
-          ? [t("instruction.autoUnconnected", { count: result.unconnectedPartIds.length })] : []),
+          ? [t("instruction.autoUnconnected", {
+            count: result.unconnectedPartIds.length,
+            parts: labelsFor(result.unconnectedPartIds),
+          })] : []),
         ...(result.missingGeometryPartIds.length
-          ? [t("instruction.autoMissingGeometry", { count: result.missingGeometryPartIds.length })] : []),
+          ? [t("instruction.autoMissingGeometry", {
+            count: result.missingGeometryPartIds.length,
+            parts: labelsFor(result.missingGeometryPartIds),
+          })] : []),
         ...(result.fallbackPartIds.length
           ? [t("instruction.autoFallback", { count: result.fallbackPartIds.length })] : []),
         ...(plan.studioLayout

@@ -202,6 +202,45 @@ describe("spatial selection regions", () => {
     expect(selectionRegionIntersectsBounds(partBounds, camera(), 600, 600, lasso)).toBe(true);
   });
 
+  it("selects a single-point lasso touch despite subpixel rounding but rejects a nearby miss", () => {
+    const view = rotatedCamera();
+    const bounds = new Box3(
+      new Vector3(-2, -0.2, -0.1),
+      new Vector3(2, 0.2, 0.1),
+    );
+    const projectedCorners: SelectionPoint[] = [];
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const projected = new Vector3(x, y, z).project(view);
+          projectedCorners.push({
+            x: (projected.x + 1) * 300,
+            y: (1 - projected.y) * 300,
+          });
+        }
+      }
+    }
+    const projectedVertex = projectedCorners.reduce((smallest, point) =>
+      point.x <= smallest.x && point.y <= smallest.y ? point : smallest,
+    );
+    const touch = {
+      x: Number(projectedVertex.x.toFixed(6)),
+      y: Number(projectedVertex.y.toFixed(6)),
+    };
+    const lassoAtTouch: SelectionPoint[] = [
+      { x: touch.x - 4, y: touch.y },
+      touch,
+      { x: touch.x, y: touch.y - 4 },
+    ];
+    const nearbyMiss = lassoAtTouch.map(point => ({
+      x: point.x - 0.01,
+      y: point.y - 0.01,
+    }));
+
+    expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, lassoAtTouch)).toBe(true);
+    expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, nearbyMiss)).toBe(false);
+  });
+
   it("rejects a part in a concave lasso notch while selecting a part in a lobe", () => {
     const view = camera();
     const lasso: SelectionPoint[] = [

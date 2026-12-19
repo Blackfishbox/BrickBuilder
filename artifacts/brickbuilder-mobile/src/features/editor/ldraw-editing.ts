@@ -17,6 +17,7 @@ import { allocatedCounts, MAX_INVENTORY_SPREAD_UNITS, type InventorySpreadReques
 import { getImportPartFailures } from "../formats/import-failures";
 import { brickBounds, brickTransformMatrix, clampBrickToGround } from "./brick-transform";
 import { affineRotationQuaternion, importedControlAngles } from "./imported-control-angles";
+import { carryPreviousConnections, rememberExistingConnection } from "../connections/engine";
 
 export interface PreparedPart {
   part: LibraryPart;
@@ -665,7 +666,10 @@ export function rotateSelectionAroundAxis(
 }
 
 export function moveImported(document: BuilderDocument, id: string, position: Position3, snapXZ = true, transform?: Affine): BuilderDocument {
-  return editImported(document, id, instance => {
+  const source = document.imported;
+  if (!source) return document;
+  rememberExistingConnection(source, id);
+  const next = editImported(document, id, instance => {
     if (transform && (transform.length !== 12 || !transform.every(Number.isFinite))) throw new Error("Ungültige Verbindungstransformation.");
     const matrix = [...(transform ?? instance.matrix)] as Affine;
     // Do not divide and multiply the source LDU translation through UI units:
@@ -687,6 +691,8 @@ export function moveImported(document: BuilderDocument, id: string, position: Po
       ...(instance.rotationBaseMatrix ? { rotationBaseMatrix: translateBase(instance.rotationBaseMatrix) } : {}),
     };
   });
+  if (next.imported && next.imported !== source) carryPreviousConnections(source, next.imported);
+  return next;
 }
 export function placePreparedPart(document: BuilderDocument, prepared: PreparedPart, position: Position3, hex: string, code?: string): BuilderDocument {
   if (![position.x, position.y, position.z].every(Number.isFinite)) throw new Error("Ungültige Platzierungsposition.");

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { describeConnections, transformConnector, matrix4 } from "./description";
 import { potentialPair, profileOverlap } from "./profiles";
-import { activeConnections, constructionTransform, magneticConstructionTransform, snapConnection } from "./engine";
+import {
+  activeConnections, constructionTransform, magneticConstructionTransform, restoreExistingConnection, snapConnection,
+} from "./engine";
 import { connectionFixture, partLine } from "./fixtures";
 import { IDENTITY } from "../formats/ldraw/parser";
 import { createEmptyDocument } from "../editor/model";
@@ -231,6 +233,25 @@ describe("oriented connection transactions", () => {
     ].join("\n"));
     expect(activeConnections(model, model.instances[1].id).length).toBeGreaterThan(0);
   });
+  it("offers a prior verified connection as a return target after a separate move", () => {
+    const model = connectionFixture([partLine("3001", 0, -24), partLine("3003", 0, -48)].join("\n"));
+    const moving = model.instances[1];
+    const originalMatrix = [...moving.matrix] as Affine;
+
+    const document = { ...createEmptyDocument(), imported: model };
+    const detached = moveImported(document, moving.id, { x: 4, y: 2.4, z: 0 }, false);
+    expect(activeConnections(detached.imported!, moving.id)).toHaveLength(0);
+
+    const restored = restoreExistingConnection(detached.imported!, moving.id, { x: 0, y: 2.4, z: 0 });
+    expect(restored?.status).toBe("candidate");
+    expect(restored?.matrix).toEqual(originalMatrix);
+    expect(restored?.contacts.length).toBeGreaterThan(0);
+    expect(restored?.contacts.every(contact => contact.state === "candidate")).toBe(true);
+    expect(restoreExistingConnection(detached.imported!, moving.id, { x: 4, y: 2.4, z: 0 })).toBeNull();
+
+    const changedTarget = moveImported(detached, model.instances[0].id, { x: 4, y: 1.2, z: 0 }, false);
+    expect(restoreExistingConnection(changedTarget.imported!, moving.id, { x: 0, y: 2.4, z: 0 })).toBeNull();
+  });
   it("magnetically reconnects parts when their render meshes are not installed", () => {
     const model = connectionFixture([partLine("3001"), partLine("3003", 160)].join("\n"));
     model.resources = { ...model.resources };
@@ -259,6 +280,16 @@ describe("oriented connection transactions", () => {
     const snap = snapConnection(model, id, { x: 0.03, y: -0.5, z: 0.5 });
     expect(snap?.contacts.some(c => c.evidence.some(e => e.path === "parts/3673.dat"))).toBe(true);
     expect(snap!.matrix.some((v, i) => ![3, 7, 11].includes(i) && v !== model.instances[1].matrix[i])).toBe(true);
+  });
+  it("magnetically inserts a new pin during a 3D drag without prior connection history", () => {
+    const model = connectionFixture([partLine("3700"), partLine("2780", 160, 10, 0)].join("\n"));
+    const id = model.instances[1].id;
+    expect(activeConnections(model, id)).toHaveLength(0);
+
+    const result = snapConnection(model, id, { x: 0.03, y: -0.5, z: 0.5 }, undefined, true);
+
+    expect(result?.contacts.some(contact =>
+      contact.evidence.some(evidence => evidence.path === "parts/3673.dat"))).toBe(true);
   });
   it("commits the validated nonzero depth of a genuine asymmetric friction-pin profile", () => {
     // Unlike the symmetric complete pin, confric5 has one base collar and a
