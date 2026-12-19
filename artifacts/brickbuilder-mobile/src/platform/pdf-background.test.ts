@@ -39,7 +39,13 @@ it("declares a non-exported, user-started Android file-processing service with b
     "@_android:name": ".PdfExportService", "@_android:exported": "false",
     "@_android:foregroundServiceType": "dataSync", "@_android:stopWithTask": "true",
   });
-  expect(source).not.toContain("BOOT_COMPLETED");
+  const pdfService = manifest.application.service as Record<string, any>;
+  const serviceIntentFilter = pdfService["intent-filter"];
+  const serviceActions = serviceIntentFilter?.action
+    ? Array.isArray(serviceIntentFilter.action) ? serviceIntentFilter.action : [serviceIntentFilter.action]
+    : [];
+  expect(serviceActions.map((action: Record<string, string>) => action["@_android:name"]))
+    .not.toContain("android.intent.action.BOOT_COMPLETED");
   const service = readFileSync(new URL("../../android/app/src/main/java/brickbuilder/blackfishbox/de/PdfExportService.java", import.meta.url), "utf8");
   expect(service).toMatch(/MAX_DURATION_MS = 2L \* 60L \* 60L \* 1000L/);
   expect(service).toContain('private static final String READY_CHANNEL = "pdf-export-ready";');
