@@ -1,3 +1,14 @@
+.canvas-topline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.flex-topline-toggle {
+  position: relative;
+}
+
 .flex-panel {
   position: fixed;
   top: 76px;

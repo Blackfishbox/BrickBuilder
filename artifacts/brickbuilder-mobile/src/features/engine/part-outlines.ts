@@ -7,7 +7,7 @@ export interface OutlineGeometry {
   matrix: Matrix4;
 }
 export interface OutlinePart { bounds: Box3; geometry: OutlineGeometry[] }
-export const OUTLINE_TRIANGLE_BUDGET = 48_000;
+export const OUTLINE_TRIANGLE_BUDGET = 8_000;
 const PIXEL_BUDGET = 2_500_000;
 const FRAME_BUDGET_MS = 16;
 
@@ -93,8 +93,12 @@ export class PartOutlines {
       const m12 = m[12], m13 = m[13], m14 = m[14], m15 = m[15];
       const positions = geometry.positions, indices = geometry.indices;
       const count = indices?.length ?? positions.length / 3;
+      const minArea = triangles > 1_500 ? 0.5 : 1e-8;
       for (let i = 0; i + 2 < count; i += 3) {
-        if (i % 768 === 0 && !priority && this.now() > this.warningDeadline) return false;
+        if (i > 0 && i % 768 === 0) {
+          if (!priority && this.now() > this.warningDeadline) return false;
+          if (priority && this.now() > this.deadline) return false;
+        }
         const i0 = (indices ? indices[i] : i) * 3;
         const i1 = (indices ? indices[i + 1] : i + 1) * 3;
         const i2 = (indices ? indices[i + 2] : i + 2) * 3;
@@ -127,7 +131,7 @@ export class PartOutlines {
           // Every projected triangle must contribute opaque mask coverage:
           // opposite-facing surfaces must not cancel under the nonzero fill rule.
           const area = (sx1 - sx0) * (sy2 - sy0) - (sx2 - sx0) * (sy1 - sy0);
-          if (Math.abs(area) < 1e-8) continue;
+          if (Math.abs(area) < minArea) continue;
           context.moveTo(sx0, sy0);
           if (area > 0) {
             context.lineTo(sx1, sy1);

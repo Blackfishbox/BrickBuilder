@@ -514,58 +514,54 @@ function App() {
     [editor.imported, editor.selectedInstance],
   );
   const selectedFlexInstance = selectedFlexSpec ? editor.selectedInstance : null;
-  const flexControlsButton = () => (
-    <div className="fine-position submodel-controls">
-      {!flexAccess ? (
-        <button
-          type="button"
-          className="fine-position-toggle submodel-toggle"
-          data-testid="button-flex-tool"
-          data-premium-locked="true"
-          aria-label={t("flex.premiumRequired")}
-          title={t("flex.premiumRequired")}
-          onClick={() => { setPremiumReturnToFlex(true); setPremiumOpen(true); }}
-        >
-          <CONTROL_SYMBOLS.flexTool size={18} aria-hidden="true" />
-          <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
-        </button>
-      ) : (
-        <button
-          type="button"
-          className={`fine-position-toggle submodel-toggle ${flexOpen ? "is-open" : ""}`}
-          data-testid="button-flex-tool"
-          aria-label={t("flex.panelTitle")}
-          title={t("flex.panelTitle")}
-          aria-expanded={flexOpen}
-          onClick={() => setFlexOpen(open => !open)}
-        >
-          <CONTROL_SYMBOLS.flexTool size={18} aria-hidden="true" />
-        </button>
-      )}
-    </div>
+  const flexToplineButton = () => (
+    !flexAccess ? (
+      <button
+        type="button"
+        className="thick-edges-toggle flex-topline-toggle"
+        data-testid="button-flex-tool"
+        data-premium-locked="true"
+        aria-label={t("flex.premiumRequired")}
+        title={t("flex.premiumRequired")}
+        onClick={() => { setPremiumReturnToFlex(true); setPremiumOpen(true); }}
+      >
+        <CONTROL_SYMBOLS.flexTool size={16} aria-hidden="true" />
+        <span className="thick-edges-label">{t("flex.panelTitle")}</span>
+        <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="thick-edges-toggle flex-topline-toggle"
+        data-testid="button-flex-tool"
+        aria-label={t("flex.panelTitle")}
+        title={t("flex.panelTitle")}
+        aria-pressed={flexOpen}
+        aria-expanded={flexOpen}
+        onClick={() => setFlexOpen(open => !open)}
+      >
+        <CONTROL_SYMBOLS.flexTool size={16} aria-hidden="true" />
+        <span className="thick-edges-label">{t("flex.panelTitle")}</span>
+      </button>
+    )
   );
-  const submodelControls = () => (
-    <>
-      {submodelsAvailable && (
-        !submodelAccess ? <div className="fine-position submodel-controls">
-          <button type="button" className="fine-position-toggle submodel-toggle"
-            data-testid="button-submodels" data-premium-locked="true"
-            aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
-            onClick={() => { setPremiumReturnToSubmodels(true); setPremiumOpen(true); }}>
-            <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
-            <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
-          </button>
-        </div> :
-        <SubmodelControls groups={submodelGroups} document={editor.document}
-          hiddenGroupIds={hiddenSubmodelIds} hiddenPartIds={hiddenPartIds}
-          open={submodelsOpen} onOpenChange={setSubmodelsOpen}
-          selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
-          onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
-          onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
-          portalToBody />
-      )}
-      {flexControlsButton()}
-    </>
+  const submodelControls = () => submodelsAvailable && (
+    !submodelAccess ? <div className="fine-position submodel-controls">
+      <button type="button" className="fine-position-toggle submodel-toggle"
+        data-testid="button-submodels" data-premium-locked="true"
+        aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
+        onClick={() => { setPremiumReturnToSubmodels(true); setPremiumOpen(true); }}>
+        <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
+        <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
+      </button>
+    </div> :
+    <SubmodelControls groups={submodelGroups} document={editor.document}
+      hiddenGroupIds={hiddenSubmodelIds} hiddenPartIds={hiddenPartIds}
+      open={submodelsOpen} onOpenChange={setSubmodelsOpen}
+      selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
+      onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
+      onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
+      portalToBody />
   );
   const toggleSelectionTarget = (id: string, checked: boolean) => {
     const nextIds = checked
@@ -1348,20 +1344,23 @@ function App() {
               <span className="context-divider" />
               <span className="brick-count" data-testid="text-brick-count">{t(editor.brickCount === 1 ? "canvas.partCount.one" : "canvas.partCount", { count: editor.brickCount })}</span>
             </div>
-            <button type="button" className="thick-edges-toggle"
-              aria-pressed={edgeMode !== "off"}
-              aria-label={t(`canvas.edges.${edgeMode}`)}
-              title={t(`canvas.edges.${edgeMode}`)}
-              data-edge-mode={edgeMode}
-              data-testid="button-thick-edges"
-              onClick={() => {
-                const next = nextEdgeMode(edgeMode);
-                setEdgeMode(next);
-                try { window.localStorage.setItem(THICK_EDGES_STORAGE_KEY, next); } catch { /* Keep the session preference if storage is unavailable. */ }
-              }}>
-              <CONTROL_SYMBOLS.edges />
-              <span className="thick-edges-label">{t("canvas.thickEdges")}</span>
-            </button>
+            <div className="canvas-topline-actions">
+              <button type="button" className="thick-edges-toggle"
+                aria-pressed={edgeMode !== "off"}
+                aria-label={t(`canvas.edges.${edgeMode}`)}
+                title={t(`canvas.edges.${edgeMode}`)}
+                data-edge-mode={edgeMode}
+                data-testid="button-thick-edges"
+                onClick={() => {
+                  const next = nextEdgeMode(edgeMode);
+                  setEdgeMode(next);
+                  try { window.localStorage.setItem(THICK_EDGES_STORAGE_KEY, next); } catch { /* Keep the session preference if storage is unavailable. */ }
+                }}>
+                <CONTROL_SYMBOLS.edges />
+                <span className="thick-edges-label">{t("canvas.thickEdges")}</span>
+              </button>
+              {flexToplineButton()}
+            </div>
             <div className="history-controls">
               <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="button-undo">
                 <CONTROL_SYMBOLS.undo size={17} />

@@ -49,6 +49,11 @@ export function detectFlexProfile(instance: ImportedInstance): FlexProfileId | n
   return null;
 }
 
+const inferredFlexCache = new WeakMap<
+  ImportedInstance,
+  { resources: ImportedModel["resources"] | undefined; spec: FlexSpec | null }
+>();
+
 /**
  * Derive an initial FlexSpec from an existing library/imported flexible part
  * (such as 73590c01a) using its real local LDU bounding box so the anchors
@@ -60,8 +65,13 @@ export function resolveFlexSpecForInstance(
 ): FlexSpec | null {
   if (!instance) return null;
   if (instance.flex) return instance.flex;
+  const cached = inferredFlexCache.get(instance);
+  if (cached && cached.resources === model?.resources) return cached.spec;
   const profile = detectFlexProfile(instance);
-  if (!profile) return null;
+  if (!profile) {
+    inferredFlexCache.set(instance, { resources: model?.resources, spec: null });
+    return null;
+  }
 
   const preset = FLEX_PRESETS[profile];
   let start: FlexAnchor = [-preset.defaultLengthLdu / 2, 0, 0];
@@ -98,11 +108,13 @@ export function resolveFlexSpecForInstance(
     }
   }
 
-  return {
+  const spec: FlexSpec = {
     version: 1,
     profile,
     anchors: [start, mid, end],
     tension: preset.defaultTension,
     sagLdu: 0,
   };
+  inferredFlexCache.set(instance, { resources: model?.resources, spec });
+  return spec;
 }
