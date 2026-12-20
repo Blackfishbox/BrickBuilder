@@ -3,12 +3,20 @@ import type { Affine } from "../formats/types";
 import type { FlexAnchor } from "../flex/types";
 import { worldMatrix } from "./ldraw-geometry";
 
+export interface FlexGizmoSnapContext {
+  camera: PerspectiveCamera;
+  width: number;
+  height: number;
+  screenX: number;
+  screenY: number;
+}
+
 export interface FlexGizmoCallbacks {
   onSelectAnchor(index: number): void;
   onStart(): void;
   onMoveAnchor(index: number, nextLocalLdu: FlexAnchor): void;
   onEnd(): void;
-  resolveSnap?(index: number, worldPoint: Vector3): Vector3 | null;
+  resolveSnap?(index: number, worldPoint: Vector3, pointer: FlexGizmoSnapContext): Vector3 | null;
   onSnapCommit?(): void;
 }
 
@@ -190,7 +198,13 @@ export class FlexAnchorGizmo {
     if (!raycaster.ray.intersectPlane(drag.plane, hit)) return;
     const isEndpoint = drag.index === 0 || drag.index === this.lastAnchors.length - 1;
     const snappedWorld = isEndpoint && !event.shiftKey
-      ? this.callbacks.resolveSnap?.(drag.index, hit) ?? null
+      ? this.callbacks.resolveSnap?.(drag.index, hit, {
+        camera: this.lastCamera,
+        width: rect.width,
+        height: rect.height,
+        screenX: event.clientX - rect.left,
+        screenY: event.clientY - rect.top,
+      }) ?? null
       : null;
     drag.snapped = snappedWorld !== null;
     const activeButton = this.buttons[drag.index];

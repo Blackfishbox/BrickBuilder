@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Quaternion, Vector3 } from "three";
+import { Box3, type Camera, Matrix4, Quaternion, Vector3 } from "three";
 import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import { BRICK_DEFINITIONS, type Brick, type Position3 } from "../editor/model";
 import { brickLDrawMatrix } from "../editor/brick-transform";
@@ -870,9 +870,21 @@ export interface FlexEndpointSnap {
   connectorId: string;
 }
 
+export interface FlexSnapPointer {
+  camera: Camera;
+  width: number;
+  height: number;
+  screenX: number;
+  screenY: number;
+  maxScreenPx?: number;
+}
+
 /**
  * Magnetically snap a flexible part's endpoint (in Three.js scene stud coordinates)
  * to the nearest connector on any other visible part or native brick.
+ * When `pointer` is supplied, matches connectors directly under the user's cursor/finger
+ * across all 3D depths (preferring the closest on screen and frontmost to the camera),
+ * falling back to 3D proximity around `worldScenePoint`.
  */
 export function snapFlexEndpoint(
   model: ImportedModel | undefined,
@@ -882,7 +894,77 @@ export function snapFlexEndpoint(
   offsetY: number,
   hiddenIds?: ReadonlySet<string>,
   reachStuds = 1.25,
+  pointer?: FlexSnapPointer,
 ): FlexEndpointSnap | null {
+  if (pointer && pointer.width > 0 && pointer.height > 0) {
+    const maxPx = pointer.maxScreenPx ?? 32;
+    const maxPxSq = maxPx * maxPx;
+    pointer.camera.updateMatrixWorld();
+    const tmp = new Vector3();
+    let bestScore = Infinity;
+    let bestScreen: FlexEndpointSnap | null = null;
+
+    const considerWorldScene = (wx: number, wy: number, wz: number, targetId: string, connectorId: string) => {
+      tmp.set(wx, wy, wz).project(pointer.camera);
+      if (tmp.z < -1 || tmp.z > 1) return;
+      const sx = (tmp.x * 0.5 + 0.5) * pointer.width;
+      const sy = (-tmp.y * 0.5 + 0.5) * pointer.height;
+      const dx = sx - pointer.screenX;
+      const dy = sy - pointer.screenY;
+      const distSq = dx * dx + dy * dy;
+      if (distSq > maxPxSq) return;
+      // Primary: closeness to pointer in pixels; tie-break: closer to camera (smaller NDC z).
+      const score = Math.sqrt(distSq) + (tmp.z + 1) * 4;
+      if (score < bestScore) {
+        bestScore = score;
+        bestScreen = { worldScene: [wx, wy, wz], targetId, connectorId };
+      }
+    };
+
+    if (model) {
+      const idx = indexFor(model);
+      for (const entry of idx.entries.values()) {
+        if (entry.id === flexId || hiddenIds?.has(entry.id) || entry.connectors.length === 0) continue;
+        for (const connector of entry.connectors) {
+          const f = connector.frame;
+          considerWorldScene(f[3] / 20, -f[7] / 20 + offsetY, f[11] / 20, entry.id, connector.id);
+          if (connector.length > 4) {
+            const axis = new Vector3(f[1], f[5], f[9]);
+            const axisLen = axis.length();
+            if (axisLen > 1e-4) {
+              axis.divideScalar(axisLen);
+              const lo = connector.centered ? -connector.length * 0.5 : 0;
+              const hi = connector.centered ? connector.length * 0.5 : connector.length;
+              for (const endOffset of [lo, hi]) {
+                if (Math.abs(endOffset) < 1e-3) continue;
+                const px = f[3] + axis.x * endOffset;
+                const py = f[7] + axis.y * endOffset;
+                const pz = f[11] + axis.z * endOffset;
+                considerWorldScene(px / 20, -py / 20 + offsetY, pz / 20, entry.id, connector.id);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (const brick of bricks) {
+      if (brick.id === flexId || hiddenIds?.has(brick.id)) continue;
+      const def = BRICK_DEFINITIONS[brick.type];
+      const mat = matrix4(brickLDrawMatrix(brick));
+      for (let sx = 0; sx < def.studsX; sx++) {
+        for (let sz = 0; sz < def.studsZ; sz++) {
+          const lx = (sx - (def.studsX - 1) / 2) * 20;
+          const lz = (sz - (def.studsZ - 1) / 2) * 20;
+          const studLdu = new Vector3(lx, 0, lz).applyMatrix4(mat);
+          considerWorldScene(studLdu.x / 20, -studLdu.y / 20, studLdu.z / 20, brick.id, `stud-${sx}-${sz}`);
+        }
+      }
+    }
+
+    if (bestScreen) return bestScreen;
+  }
+
   const reachLdu = reachStuds * 20;
   const queryLdu = new Vector3(
     worldScenePoint.x * 20,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
+import { PerspectiveCamera, Vector3 } from "three";
 import { createEmptyDocument } from "@/features/editor/model";
 import { createFlexPart, updateFlexPart } from "@/features/editor/ldraw-editing";
 import { duplicateSelectionDocument } from "@/features/editor/duplicate-selection";
@@ -229,6 +229,28 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     expect(snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", nearStud, 0, new Set(["b1"]))).toBeNull();
     // Out of reach returns null.
     expect(snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", new Vector3(20, 0, 20), 0)).toBeNull();
+
+    // Screen-space pointer snapping works across different 3D depths even when the drag plane hit is far away.
+    const camera = new PerspectiveCamera(45, 400 / 300, 0.1, 1000);
+    camera.position.set(5, 8, 18);
+    camera.lookAt(5, 1, 0);
+    camera.updateMatrixWorld();
+    const targetStud = new Vector3(4.5, 1.2, 0.5).project(camera);
+    const screenX = (targetStud.x * 0.5 + 0.5) * 400;
+    const screenY = (-targetStud.y * 0.5 + 0.5) * 300;
+    const farDragPlaneHit = new Vector3(4.5, 4, 10);
+    const screenSnap = snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", farDragPlaneHit, 0, undefined, 1.25, {
+      camera,
+      width: 400,
+      height: 300,
+      screenX: screenX + 4,
+      screenY: screenY - 3,
+    });
+    expect(screenSnap).not.toBeNull();
+    expect(screenSnap?.targetId).toBe("b1");
+    expect(screenSnap?.worldScene[0]).toBeCloseTo(4.5, 2);
+    expect(screenSnap?.worldScene[1]).toBeCloseTo(1.2, 2);
+    expect(screenSnap?.worldScene[2]).toBeCloseTo(0.5, 2);
   });
 
   it("preserves custom anchor count when applying straight, arch, and s-curve presets", () => {

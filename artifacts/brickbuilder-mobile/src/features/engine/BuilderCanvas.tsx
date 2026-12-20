@@ -1497,7 +1497,7 @@ export function BuilderCanvas({
         if (id) propsRef.current.onMoveFlexAnchor?.(id, index, position);
       },
       onEnd: () => propsRef.current.onFlexEditEnd?.(),
-      resolveSnap: (_index, worldPoint) => {
+      resolveSnap: (_index, worldPoint, pointer) => {
         const current = propsRef.current;
         const id = current.selectedId;
         if (!id) return null;
@@ -1508,6 +1508,8 @@ export function BuilderCanvas({
           worldPoint,
           importedOffsetRef.current,
           current.hiddenIds,
+          1.25,
+          pointer,
         );
         return snap ? new Vector3(...snap.worldScene) : null;
       },
