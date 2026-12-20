@@ -8,7 +8,6 @@ import {
   insertFlexAnchor,
   removeFlexAnchor,
   reverseFlexAnchors,
-  setFlexProfile,
   setFlexSag,
   setFlexTargetLength,
   setFlexTension,
@@ -153,24 +152,6 @@ export default function FlexControls({
       <div className="flex-panel-body">
         {selectedFlex && selectedFlexId ? (
           <>
-            <section className="flex-section">
-              <span className="flex-section-label">{t("flex.profileLabel")}</span>
-              <div className="flex-chip-row">
-                {FLEX_PROFILE_LIST.map(preset => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className={`flex-chip ${selectedFlex.profile === preset.id ? "active" : ""}`}
-                    onClick={() => onUpdateFlex(selectedFlexId, spec => setFlexProfile(spec, preset.id))}
-                    aria-pressed={selectedFlex.profile === preset.id}
-                    data-testid={`flex-edit-profile-${preset.id}`}
-                  >
-                    {t(preset.labelKey)}
-                  </button>
-                ))}
-              </div>
-            </section>
-
             <section className="flex-section">
               <div className="flex-section-head">
                 <span className="flex-section-label">{t("flex.anchorsLabel")}</span>

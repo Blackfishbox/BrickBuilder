@@ -59,8 +59,8 @@ describe("FlexControls", () => {
     expect(document.body.querySelector("[data-testid='flex-create-section']")).toBeNull();
     expect(document.body.querySelector("[data-testid='button-create-flex-part']")).toBeNull();
 
-    const ropeButton = document.body.querySelector<HTMLButtonElement>("[data-testid='flex-edit-profile-rope']");
-    expect(ropeButton?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.body.querySelector("[data-testid='flex-edit-profile-rope']")).toBeNull();
+    expect(document.body.querySelector("[data-testid^='flex-edit-profile-']")).toBeNull();
 
     const fixedBtn = document.body.querySelector<HTMLButtonElement>("[data-testid='button-flex-length-fixed']");
     expect(fixedBtn?.getAttribute("aria-pressed")).toBe("true");
