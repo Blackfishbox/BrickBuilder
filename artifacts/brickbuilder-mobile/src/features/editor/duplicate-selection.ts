@@ -55,6 +55,18 @@ function freeOffset(selected: Box3[], obstacles: Box3[]): { x: number; z: number
   return { x: rightmost + 0.5 - bounds.min.x, z: 0 };
 }
 
+/** Find nearby floor space for a new placement without moving any existing parts. */
+export function findFreeFloorOffset(document: BuilderDocument, candidateBounds: Box3): { x: number; z: number } {
+  if (candidateBounds.isEmpty()) return { x: 0, z: 0 };
+  const importedBounds = document.imported ? stackingBounds(document.imported) : new Map();
+  const obstacles: Box3[] = document.bricks.map(brick => brickBounds(brick));
+  for (const instance of document.imported?.instances ?? []) {
+    obstacles.push(importedBounds.get(instance.id)?.clone() ?? importedFallbackBounds(instance));
+  }
+  if (!obstacles.length) return { x: 0, z: 0 };
+  return freeOffset([candidateBounds], obstacles);
+}
+
 function shiftedAffine(source: Affine | undefined, x: number, z: number): Affine | undefined {
   if (!source) return undefined;
   const matrix = [...source] as Affine;

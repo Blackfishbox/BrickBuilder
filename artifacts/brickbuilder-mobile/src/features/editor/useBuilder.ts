@@ -49,7 +49,7 @@ import {
   createImportedProject,
 } from "@/storage/database";
 import { useI18n } from "@/i18n/I18nProvider";
-import { duplicateSelectionDocument } from "./duplicate-selection";
+import { duplicateSelectionDocument, findFreeFloorOffset } from "./duplicate-selection";
 
 export interface ModelAnalysis {
   count: number;
@@ -1138,7 +1138,27 @@ export function useBuilder() {
     updateDocument(document => {
       const created = createFlexPart(document, profile, selectedColor, selectedColorCode);
       createdId = created.id;
-      return created.document;
+      const imported = created.document.imported;
+      const bounds = imported ? stackingBounds(imported).get(created.id) : undefined;
+      if (!imported || !bounds) return created.document;
+      const offset = findFreeFloorOffset(document, bounds);
+      if (offset.x === 0 && offset.z === 0) return created.document;
+      return {
+        ...created.document,
+        imported: {
+          ...imported,
+          instances: imported.instances.map(instance => instance.id === created.id
+            ? {
+              ...instance,
+              matrix: [
+                instance.matrix[0], instance.matrix[1], instance.matrix[2], instance.matrix[3] + offset.x * 20,
+                instance.matrix[4], instance.matrix[5], instance.matrix[6], instance.matrix[7],
+                instance.matrix[8], instance.matrix[9], instance.matrix[10], instance.matrix[11] + offset.z * 20,
+              ],
+            }
+            : instance),
+        },
+      };
     });
     if (createdId) {
       setSelectedId(createdId);

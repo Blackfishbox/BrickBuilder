@@ -1899,6 +1899,7 @@ function App() {
         onCreateFlex={profile => {
           const id = editor.addFlexPart(profile);
           if (id) setSelectedFlexAnchorIndex(1);
+          setFlexOpen(false);
         }}
         onUpdateFlex={editor.updateFlex}
         onBeginEdit={editor.beginFlexEdit}

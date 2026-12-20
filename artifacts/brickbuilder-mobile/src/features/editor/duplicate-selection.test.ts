@@ -2,10 +2,20 @@ import { Box3 } from "three";
 import { describe, expect, it } from "vitest";
 import { brickBounds } from "./brick-transform";
 import { createEmptyDocument } from "./model";
-import { duplicateSelectionDocument } from "./duplicate-selection";
+import { duplicateSelectionDocument, findFreeFloorOffset } from "./duplicate-selection";
 import type { ImportedModel } from "../formats/types";
 
 describe("duplicate selected placements", () => {
+  it("finds nearby unoccupied floor space for a newly created part", () => {
+    const brick = { id: "first", type: "brick-2x2" as const, color: "#b40000", x: 0, y: 0, z: 0, rotation: 0 };
+    const candidate = brickBounds(brick);
+    const document = { ...createEmptyDocument(), bricks: [brick] };
+    const offset = findFreeFloorOffset(document, candidate);
+    const placed = candidate.clone().translate({ x: offset.x, y: 0, z: offset.z });
+    expect(placed.intersectsBox(brickBounds(brick))).toBe(false);
+    expect(Math.hypot(offset.x, offset.z)).toBeGreaterThan(0);
+  });
+
   it("keeps a mixed group together, finds nearby free floor space, and preserves originals", () => {
     const first = { id: "first", type: "brick-2x2" as const, color: "#b40000", x: 0, y: 0, z: 0, rotation: 0 };
     const second = { id: "second", type: "brick-1x2" as const, color: "#0055bb", x: 4, y: 0, z: 1, rotation: 90 };
