@@ -866,6 +866,8 @@ export function magneticConstructionTransform(
 
 export interface FlexEndpointSnap {
   worldScene: [number, number, number];
+  /** Outward unit axis of the snapped stud/pin/connector in Three.js scene space. */
+  axisWorldScene?: [number, number, number];
   targetId: string;
   connectorId: string;
 }
@@ -883,7 +885,7 @@ export interface FlexSnapPointer {
  * Magnetically snap a flexible part's endpoint (in Three.js scene stud coordinates)
  * to the nearest connector on any other visible part or native brick.
  * When `pointer` is supplied, matches connectors directly under the user's cursor/finger
- * across all 3D depths (preferring the closest on screen and frontmost to the camera),
+ * across all 3D depths (preferring top/male studs & pins and frontmost visible connectors),
  * falling back to 3D proximity around `worldScenePoint`.
  */
 export function snapFlexEndpoint(
@@ -897,15 +899,27 @@ export function snapFlexEndpoint(
   pointer?: FlexSnapPointer,
 ): FlexEndpointSnap | null {
   if (pointer && pointer.width > 0 && pointer.height > 0) {
-    const maxPx = pointer.maxScreenPx ?? 32;
+    const maxPx = pointer.maxScreenPx ?? 48;
     const maxPxSq = maxPx * maxPx;
     pointer.camera.updateMatrixWorld();
+    const camPos = new Vector3();
+    pointer.camera.getWorldPosition(camPos);
     const tmp = new Vector3();
+    const worldVec = new Vector3();
     let bestScore = Infinity;
     let bestScreen: FlexEndpointSnap | null = null;
 
-    const considerWorldScene = (wx: number, wy: number, wz: number, targetId: string, connectorId: string) => {
-      tmp.set(wx, wy, wz).project(pointer.camera);
+    const considerWorldScene = (
+      wx: number,
+      wy: number,
+      wz: number,
+      targetId: string,
+      connectorId: string,
+      axisScene?: [number, number, number],
+      priorityBonus = 0,
+    ) => {
+      worldVec.set(wx, wy, wz);
+      tmp.copy(worldVec).project(pointer.camera);
       if (tmp.z < -1 || tmp.z > 1) return;
       const sx = (tmp.x * 0.5 + 0.5) * pointer.width;
       const sy = (-tmp.y * 0.5 + 0.5) * pointer.height;
@@ -913,11 +927,17 @@ export function snapFlexEndpoint(
       const dy = sy - pointer.screenY;
       const distSq = dx * dx + dy * dy;
       if (distSq > maxPxSq) return;
-      // Primary: closeness to pointer in pixels; tie-break: closer to camera (smaller NDC z).
-      const score = Math.sqrt(distSq) + (tmp.z + 1) * 4;
+      // Primary: closeness to pointer in pixels; tie-break: closer to camera in world studs + stud/pin preference.
+      const camDist = camPos.distanceTo(worldVec);
+      const score = Math.sqrt(distSq) + camDist * 0.35 - priorityBonus;
       if (score < bestScore) {
         bestScore = score;
-        bestScreen = { worldScene: [wx, wy, wz], targetId, connectorId };
+        bestScreen = {
+          worldScene: [wx, wy, wz],
+          ...(axisScene ? { axisWorldScene: axisScene } : {}),
+          targetId,
+          connectorId,
+        };
       }
     };
 
@@ -927,21 +947,28 @@ export function snapFlexEndpoint(
         if (entry.id === flexId || hiddenIds?.has(entry.id) || entry.connectors.length === 0) continue;
         for (const connector of entry.connectors) {
           const f = connector.frame;
-          considerWorldScene(f[3] / 20, -f[7] / 20 + offsetY, f[11] / 20, entry.id, connector.id);
-          if (connector.length > 4) {
-            const axis = new Vector3(f[1], f[5], f[9]);
-            const axisLen = axis.length();
-            if (axisLen > 1e-4) {
-              axis.divideScalar(axisLen);
-              const lo = connector.centered ? -connector.length * 0.5 : 0;
-              const hi = connector.centered ? connector.length * 0.5 : connector.length;
-              for (const endOffset of [lo, hi]) {
-                if (Math.abs(endOffset) < 1e-3) continue;
-                const px = f[3] + axis.x * endOffset;
-                const py = f[7] + axis.y * endOffset;
-                const pz = f[11] + axis.z * endOffset;
-                considerWorldScene(px / 20, -py / 20 + offsetY, pz / 20, entry.id, connector.id);
-              }
+          const axisLdu = new Vector3(f[1], f[5], f[9]);
+          const axisLen = axisLdu.length();
+          let axisScene: [number, number, number] | undefined;
+          if (axisLen > 1e-4) {
+            axisLdu.divideScalar(axisLen);
+            // In LDraw stud connectors, +Y along connector frame points outward from the stud/pin;
+            // flip Y for Three.js scene space (where +Y is up).
+            axisScene = [axisLdu.x, -axisLdu.y, axisLdu.z];
+          }
+          // Strongly prefer male studs / upward-facing connectors over underside anti-studs.
+          const isMale = connector.gender === "M";
+          const bonus = isMale ? 8 : 0;
+          considerWorldScene(f[3] / 20, -f[7] / 20 + offsetY, f[11] / 20, entry.id, connector.id, axisScene, bonus);
+          if (connector.length > 4 && axisLen > 1e-4) {
+            const lo = connector.centered ? -connector.length * 0.5 : 0;
+            const hi = connector.centered ? connector.length * 0.5 : connector.length;
+            for (const endOffset of [lo, hi]) {
+              if (Math.abs(endOffset) < 1e-3) continue;
+              const px = f[3] + axisLdu.x * endOffset;
+              const py = f[7] + axisLdu.y * endOffset;
+              const pz = f[11] + axisLdu.z * endOffset;
+              considerWorldScene(px / 20, -py / 20 + offsetY, pz / 20, entry.id, connector.id, axisScene, bonus);
             }
           }
         }
@@ -952,12 +979,14 @@ export function snapFlexEndpoint(
       if (brick.id === flexId || hiddenIds?.has(brick.id)) continue;
       const def = BRICK_DEFINITIONS[brick.type];
       const mat = matrix4(brickLDrawMatrix(brick));
+      const upLdu = new Vector3(0, -1, 0).transformDirection(mat);
+      const axisScene: [number, number, number] = [upLdu.x, -upLdu.y, upLdu.z];
       for (let sx = 0; sx < def.studsX; sx++) {
         for (let sz = 0; sz < def.studsZ; sz++) {
           const lx = (sx - (def.studsX - 1) / 2) * 20;
           const lz = (sz - (def.studsZ - 1) / 2) * 20;
           const studLdu = new Vector3(lx, 0, lz).applyMatrix4(mat);
-          considerWorldScene(studLdu.x / 20, -studLdu.y / 20, studLdu.z / 20, brick.id, `stud-${sx}-${sz}`);
+          considerWorldScene(studLdu.x / 20, -studLdu.y / 20, studLdu.z / 20, brick.id, `stud-${sx}-${sz}`, axisScene, 8);
         }
       }
     }

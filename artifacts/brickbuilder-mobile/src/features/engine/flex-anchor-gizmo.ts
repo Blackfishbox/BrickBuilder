@@ -11,12 +11,17 @@ export interface FlexGizmoSnapContext {
   screenY: number;
 }
 
+export interface FlexGizmoSnapResult {
+  position: Vector3;
+  axisWorldScene?: Vector3;
+}
+
 export interface FlexGizmoCallbacks {
   onSelectAnchor(index: number): void;
   onStart(): void;
-  onMoveAnchor(index: number, nextLocalLdu: FlexAnchor): void;
+  onMoveAnchor(index: number, nextLocalLdu: FlexAnchor, endpointTangent?: FlexAnchor | null): void;
   onEnd(): void;
-  resolveSnap?(index: number, worldPoint: Vector3, pointer: FlexGizmoSnapContext): Vector3 | null;
+  resolveSnap?(index: number, worldPoint: Vector3, pointer: FlexGizmoSnapContext): FlexGizmoSnapResult | null;
   onSnapCommit?(): void;
 }
 
@@ -32,6 +37,7 @@ interface ActiveAnchorDrag {
   startClientY: number;
   lastSent: FlexAnchor | null;
   pending: FlexAnchor | null;
+  pendingTangent: FlexAnchor | null | undefined;
   rafId: number | null;
 }
 
@@ -103,15 +109,18 @@ export class FlexAnchorGizmo {
     }
     const next = drag.pending;
     if (!next) return;
+    const tangent = drag.pendingTangent;
     drag.pending = null;
+    drag.pendingTangent = undefined;
     if (drag.lastSent &&
       drag.lastSent[0] === next[0] &&
       drag.lastSent[1] === next[1] &&
-      drag.lastSent[2] === next[2]) {
+      drag.lastSent[2] === next[2] &&
+      tangent === undefined) {
       return;
     }
     drag.lastSent = next;
-    this.callbacks.onMoveAnchor(drag.index, next);
+    this.callbacks.onMoveAnchor(drag.index, next, tangent);
   }
 
   private cancelDrag(): void {
@@ -173,6 +182,7 @@ export class FlexAnchorGizmo {
       startClientY: event.clientY,
       lastSent: [...anchor] as FlexAnchor,
       pending: null,
+      pendingTangent: undefined,
       rafId: null,
     };
     button.setPointerCapture?.(event.pointerId);
@@ -197,7 +207,7 @@ export class FlexAnchorGizmo {
     const hit = new Vector3();
     if (!raycaster.ray.intersectPlane(drag.plane, hit)) return;
     const isEndpoint = drag.index === 0 || drag.index === this.lastAnchors.length - 1;
-    const snappedWorld = isEndpoint && !event.shiftKey
+    const snapResult = isEndpoint && !event.shiftKey
       ? this.callbacks.resolveSnap?.(drag.index, hit, {
         camera: this.lastCamera,
         width: rect.width,
@@ -206,6 +216,7 @@ export class FlexAnchorGizmo {
         screenY: event.clientY - rect.top,
       }) ?? null
       : null;
+    const snappedWorld = snapResult?.position ?? null;
     drag.snapped = snappedWorld !== null;
     const activeButton = this.buttons[drag.index];
     activeButton?.classList.toggle("snapped", drag.snapped);
@@ -214,6 +225,16 @@ export class FlexAnchorGizmo {
     if (targetWorld.y < 0) targetWorld.y = 0;
     targetWorld.y -= drag.offsetY;
     const local = targetWorld.applyMatrix4(drag.inverseWorld);
+    if (isEndpoint) {
+      if (snapResult?.axisWorldScene) {
+        const localDir = snapResult.axisWorldScene.clone().transformDirection(drag.inverseWorld);
+        drag.pendingTangent = [localDir.x, localDir.y, localDir.z];
+      } else {
+        drag.pendingTangent = null;
+      }
+    } else {
+      drag.pendingTangent = undefined;
+    }
     drag.pending = snappedWorld || targetWorld.y === -drag.offsetY
       ? [
         Math.round(local.x * 100) / 100,

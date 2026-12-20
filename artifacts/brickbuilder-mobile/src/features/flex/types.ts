@@ -43,6 +43,10 @@ export interface FlexSpec {
   startCaps?: FlexEndCap[];
   /** Preserved original LDraw end-cap subfiles at the end anchor (last index). */
   endCaps?: FlexEndCap[];
+  /** Optional unit tangent (in local LDU, pointing inward along the hose) locking the start end straight onto a snapped stud/connector. */
+  startTangent?: FlexAnchor;
+  /** Optional unit tangent (in local LDU, pointing inward along the hose) locking the end straight onto a snapped stud/connector. */
+  endTangent?: FlexAnchor;
 }
 
 export interface FlexLengthMetrics {

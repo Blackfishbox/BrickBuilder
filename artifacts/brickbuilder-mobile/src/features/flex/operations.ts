@@ -9,12 +9,39 @@ function roundLdu(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export function moveFlexAnchor(spec: FlexSpec, index: number, position: FlexAnchor): FlexSpec {
+function normalizeTangent(v: FlexAnchor | null | undefined): FlexAnchor | undefined {
+  if (!v) return undefined;
+  const len = Math.hypot(v[0], v[1], v[2]);
+  if (!Number.isFinite(len) || len < 1e-4) return undefined;
+  return [
+    Math.round((v[0] / len) * 10000) / 10000,
+    Math.round((v[1] / len) * 10000) / 10000,
+    Math.round((v[2] / len) * 10000) / 10000,
+  ];
+}
+
+export function moveFlexAnchor(
+  spec: FlexSpec,
+  index: number,
+  position: FlexAnchor,
+  endpointTangent?: FlexAnchor | null,
+): FlexSpec {
   if (index < 0 || index >= spec.anchors.length) return spec;
   const anchors = spec.anchors.map((anchor, idx) =>
     idx === index ? [roundLdu(position[0]), roundLdu(position[1]), roundLdu(position[2])] as FlexAnchor : anchor,
   );
-  return { ...spec, anchors };
+  const next: FlexSpec = { ...spec, anchors };
+  if (endpointTangent !== undefined) {
+    const normalized = normalizeTangent(endpointTangent);
+    if (index === 0) {
+      if (normalized) next.startTangent = normalized;
+      else delete next.startTangent;
+    } else if (index === spec.anchors.length - 1) {
+      if (normalized) next.endTangent = normalized;
+      else delete next.endTangent;
+    }
+  }
+  return next;
 }
 
 export function nudgeFlexAnchor(spec: FlexSpec, index: number, delta: FlexAnchor): FlexSpec {
@@ -98,6 +125,8 @@ export function reverseFlexAnchors(spec: FlexSpec): FlexSpec {
     anchors: [...spec.anchors].reverse(),
     startCaps: spec.endCaps,
     endCaps: spec.startCaps,
+    startTangent: spec.endTangent,
+    endTangent: spec.startTangent,
   };
 }
 

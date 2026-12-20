@@ -391,4 +391,20 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     expect(spec?.startCaps?.map(c => c.reference)).toEqual(["78a.dat"]);
     expect(spec?.endCaps?.map(c => c.reference)).toEqual(["78a.dat"]);
   });
+
+  it("aligns a snapped hose endpoint straight along the stud axis and releases it when dragged away", () => {
+    const base = createDefaultFlexSpec("hose-smooth");
+    // Snap start anchor onto a vertical stud (axis pointing straight up: -Y in LDraw).
+    const snapped = moveFlexAnchor(base, 0, [-80, 0, 0], [0, -1, 0]);
+    expect(snapped.startTangent).toEqual([0, -1, 0]);
+
+    const samples = sampleFlexCurve(snapped, 12);
+    const startDir = samples[1].clone().sub(samples[0]).normalize();
+    // Curve leaves the snapped stud straight vertically upward (-Y in LDraw).
+    expect(startDir.y).toBeLessThan(-0.92);
+
+    // Dragging the endpoint away clears the locked tangent.
+    const free = moveFlexAnchor(snapped, 0, [-90, 0, 0], null);
+    expect(free.startTangent).toBeUndefined();
+  });
 });

@@ -192,7 +192,7 @@ interface BuilderCanvasProps {
   flexEditingActive?: boolean;
   selectedFlexAnchorIndex?: number;
   onSelectFlexAnchor?: (index: number) => void;
-  onMoveFlexAnchor?: (id: string, index: number, position: FlexAnchor) => void;
+  onMoveFlexAnchor?: (id: string, index: number, position: FlexAnchor, endpointTangent?: FlexAnchor | null) => void;
   onFlexEditStart?: () => void;
   onFlexEditEnd?: () => void;
 }
@@ -1499,6 +1499,7 @@ export function BuilderCanvas({
       spec: FlexSpec;
       movedIndex: number;
       movedPosition: FlexAnchor;
+      movedTangent?: FlexAnchor | null;
       dirty: boolean;
     } | null = null;
     const clearFlexDragPreview = () => {
@@ -1536,11 +1537,12 @@ export function BuilderCanvas({
         }
         current.onFlexEditStart?.();
       },
-      onMoveAnchor: (index, position) => {
+      onMoveAnchor: (index, position, endpointTangent) => {
         if (activeFlexPreview) {
-          activeFlexPreview.spec = moveFlexAnchor(activeFlexPreview.spec, index, position);
+          activeFlexPreview.spec = moveFlexAnchor(activeFlexPreview.spec, index, position, endpointTangent);
           activeFlexPreview.movedIndex = index;
           activeFlexPreview.movedPosition = position;
+          activeFlexPreview.movedTangent = endpointTangent;
           activeFlexPreview.dirty = true;
           flexDragPreview.update(
             activeFlexPreview.spec,
@@ -1552,7 +1554,7 @@ export function BuilderCanvas({
           return;
         }
         const id = propsRef.current.selectedId;
-        if (id) propsRef.current.onMoveFlexAnchor?.(id, index, position);
+        if (id) propsRef.current.onMoveFlexAnchor?.(id, index, position, endpointTangent);
       },
       onEnd: () => {
         if (activeFlexPreview) {
@@ -1560,7 +1562,12 @@ export function BuilderCanvas({
           clearFlexDragPreview();
           if (finished.dirty) {
             propsRef.current.onFlexEditStart?.();
-            propsRef.current.onMoveFlexAnchor?.(finished.id, finished.movedIndex, finished.movedPosition);
+            propsRef.current.onMoveFlexAnchor?.(
+              finished.id,
+              finished.movedIndex,
+              finished.movedPosition,
+              finished.movedTangent,
+            );
             propsRef.current.onFlexEditEnd?.();
           }
           return;
@@ -1581,7 +1588,12 @@ export function BuilderCanvas({
           1.25,
           pointer,
         );
-        return snap ? new Vector3(...snap.worldScene) : null;
+        return snap
+          ? {
+            position: new Vector3(...snap.worldScene),
+            axisWorldScene: snap.axisWorldScene ? new Vector3(...snap.axisWorldScene) : undefined,
+          }
+          : null;
       },
       onSnapCommit: () => {
         playSoundEffect("brickPlacement");

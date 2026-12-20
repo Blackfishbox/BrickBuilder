@@ -1494,8 +1494,8 @@ function App() {
                 )}
                 selectedFlexAnchorIndex={selectedFlexAnchorIndex}
                 onSelectFlexAnchor={setSelectedFlexAnchorIndex}
-                onMoveFlexAnchor={(id, index, position) => {
-                  editor.updateFlex(id, spec => moveFlexAnchor(spec, index, position));
+                onMoveFlexAnchor={(id, index, position, endpointTangent) => {
+                  editor.updateFlex(id, spec => moveFlexAnchor(spec, index, position, endpointTangent));
                 }}
                 onFlexEditStart={editor.beginFlexEdit}
                 onFlexEditEnd={editor.endFlexEdit}

@@ -90,12 +90,9 @@ function toVec(anchor: FlexAnchor): Vector3 {
   return new Vector3(anchor[0], anchor[1], anchor[2]);
 }
 
-function catmullRomPoint(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number, tension: number): Vector3 {
-  const s = (1 - clamp(tension, 0, 1)) * 0.5;
+function hermitePoint(p1: Vector3, m1: Vector3, p2: Vector3, m2: Vector3, t: number): Vector3 {
   const t2 = t * t;
   const t3 = t2 * t;
-  const m1 = p2.clone().sub(p0).multiplyScalar(s);
-  const m2 = p3.clone().sub(p1).multiplyScalar(s);
   const h00 = 2 * t3 - 3 * t2 + 1;
   const h10 = t3 - 2 * t2 + t;
   const h01 = -2 * t3 + 3 * t2;
@@ -114,9 +111,16 @@ function polylineLength(points: readonly Vector3[]): number {
   return length;
 }
 
-function sampleRawCurve(anchors: readonly FlexAnchor[], tension: number, subdivisionsPerSegment: number): Vector3[] {
+function sampleRawCurve(
+  anchors: readonly FlexAnchor[],
+  tension: number,
+  subdivisionsPerSegment: number,
+  startTangent?: FlexAnchor,
+  endTangent?: FlexAnchor,
+): Vector3[] {
   const pts = anchors.map(toVec);
   if (pts.length < 2) return pts;
+  const s = (1 - clamp(tension, 0, 1)) * 0.5;
   const result: Vector3[] = [];
   const count = pts.length - 1;
   for (let i = 0; i < count; i++) {
@@ -124,10 +128,21 @@ function sampleRawCurve(anchors: readonly FlexAnchor[], tension: number, subdivi
     const p1 = pts[i];
     const p2 = pts[i + 1];
     const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const segLen = Math.max(10, p2.distanceTo(p1));
+    let m1 = p2.clone().sub(p0).multiplyScalar(s);
+    let m2 = p3.clone().sub(p1).multiplyScalar(s);
+    if (i === 0 && startTangent) {
+      const dir = toVec(startTangent);
+      if (dir.lengthSq() > EPS) m1 = dir.normalize().multiplyScalar(segLen * 0.65);
+    }
+    if (i === count - 1 && endTangent) {
+      const dir = toVec(endTangent);
+      if (dir.lengthSq() > EPS) m2 = dir.normalize().multiplyScalar(-segLen * 0.65);
+    }
     const steps = Math.max(2, subdivisionsPerSegment);
     for (let step = 0; step < steps; step++) {
       if (i > 0 && step === 0) continue;
-      result.push(catmullRomPoint(p0, p1, p2, p3, step / steps, tension));
+      result.push(hermitePoint(p1, m1, p2, m2, step / steps));
     }
   }
   result.push(pts[pts.length - 1].clone());
@@ -208,7 +223,7 @@ export function sampleFlexCurve(spec: FlexSpec, subdivisionsPerSegment?: number)
   const anchors = spec.anchors.length >= 2 ? spec.anchors : [[0, 0, 0], [80, 0, 0]] as FlexAnchor[];
   const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
   const subs = subdivisionsPerSegment ?? (preset.ribbed ? 10 : 8);
-  const raw = sampleRawCurve(anchors, spec.tension, subs);
+  const raw = sampleRawCurve(anchors, spec.tension, subs, spec.startTangent, spec.endTangent);
   return applySagAndTargetLength(raw, spec.sagLdu ?? 0, spec.targetLengthLdu);
 }
 
@@ -279,8 +294,12 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
   ];
   if (rawPoints.length < 2) return lines.join("\n");
 
-  const startTangent = rawPoints[1].clone().sub(rawPoints[0]);
-  const endInwardTangent = rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]);
+  const startTangent = spec.startTangent
+    ? toVec(spec.startTangent)
+    : rawPoints[1].clone().sub(rawPoints[0]);
+  const endInwardTangent = spec.endTangent
+    ? toVec(spec.endTangent)
+    : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]);
   const startInset = spec.startCaps?.length ? Math.max(...spec.startCaps.map(c => c.insetLdu)) : 0;
   const endInset = spec.endCaps?.length ? Math.max(...spec.endCaps.map(c => c.insetLdu)) : 0;
 

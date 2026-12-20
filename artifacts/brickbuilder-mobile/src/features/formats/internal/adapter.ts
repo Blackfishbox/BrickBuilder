@@ -78,6 +78,8 @@ const schema = z.object({
           localMatrix: z.tuple([finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite]),
           insetLdu: z.number().finite().min(0).max(200),
         })).optional(),
+        startTangent: z.tuple([finite, finite, finite]).optional(),
+        endTangent: z.tuple([finite, finite, finite]).optional(),
       }).optional(),
       sourcePath: z.array(z.string()),
       allocation: allocationSchema.optional(),
