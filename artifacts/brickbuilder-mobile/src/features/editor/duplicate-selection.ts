@@ -110,6 +110,38 @@ export function duplicateSelectionDocument(
     z: brick.z + offset.z,
   }));
   const copiedInstances = instances.map(instance => copyImported(instance, offset.x, offset.z));
+  const copiedResources = document.imported ? { ...document.imported.resources } : undefined;
+  if (copiedResources) {
+    copiedInstances.forEach((copy, index) => {
+      const original = instances[index];
+      if (!original.flex) return;
+      const oldPath = `parts/${original.reference.toLowerCase().replace(/^parts\//, "")}`;
+      const existing = copiedResources[oldPath];
+      const nextRef = `flex-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}.dat`;
+      const nextPath = `parts/${nextRef}`;
+      copy.reference = nextRef;
+      copy.flex = {
+        ...original.flex,
+        anchors: original.flex.anchors.map(anchor => [...anchor] as [number, number, number]),
+      };
+      if (existing) {
+        const archivePath = `CustomParts/${nextRef}`;
+        copiedResources[nextPath] = existing.license === "Project-source"
+          ? {
+            ...existing,
+            path: nextPath,
+            sourceUrl: `urn:brickbuilder:io:${encodeURIComponent(archivePath)}`,
+            sourceArchivePath: archivePath,
+            content: existing.content.replace(/^0 Name:\s*.+$/m, `0 Name: ${nextRef}`),
+          }
+          : {
+            ...existing,
+            path: nextPath,
+            content: existing.content.replace(/^0 Name:\s*.+$/m, `0 Name: ${nextRef}`),
+          };
+      }
+    });
+  }
   const newIdByOriginal = new Map<string, string>();
   bricks.forEach((brick, index) => newIdByOriginal.set(brick.id, copiedBricks[index].id));
   instances.forEach((instance, index) => newIdByOriginal.set(instance.id, copiedInstances[index].id));
@@ -124,7 +156,14 @@ export function duplicateSelectionDocument(
       updatedAt: new Date().toISOString(),
       bricks: [...document.bricks, ...copiedBricks],
       ...(document.imported && copiedInstances.length
-        ? { imported: { ...document.imported, edited: true, instances: [...document.imported.instances, ...copiedInstances] } }
+        ? {
+          imported: {
+            ...document.imported,
+            edited: true,
+            resources: copiedResources ?? document.imported.resources,
+            instances: [...document.imported.instances, ...copiedInstances],
+          },
+        }
         : {}),
     },
     ids,

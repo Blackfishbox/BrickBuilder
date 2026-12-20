@@ -67,6 +67,8 @@ import { appearanceCode, rotateSelectionMembersAroundAxis, type PreparedPart } f
 import { resolveColor } from "../formats/colors";
 import type { EdgeMode } from "./edge-mode";
 import { SelectionRotationGizmo, type RotationAngles, type RotationAxis, type RotationHandleLabels } from "./selection-rotation-gizmo";
+import { FlexAnchorGizmo } from "./flex-anchor-gizmo";
+import type { FlexAnchor } from "../flex/types";
 import {
   setWideLineResolution, THICK_EDGE_WIDTH_PX, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
   deriveLineNormals,
@@ -183,6 +185,13 @@ interface BuilderCanvasProps {
   onOpenRotationControls?: (id: string) => void;
   onMove: (id: string, position: Position3, transform?: Affine) => void;
   onMoveGroup?: (ids: readonly string[], delta: Position3) => void;
+  /** Interactive 3D anchor handles for bending the selected flexible part. */
+  flexEditingActive?: boolean;
+  selectedFlexAnchorIndex?: number;
+  onSelectFlexAnchor?: (index: number) => void;
+  onMoveFlexAnchor?: (id: string, index: number, position: FlexAnchor) => void;
+  onFlexEditStart?: () => void;
+  onFlexEditEnd?: () => void;
 }
 
 type SelectionGestureMode = "off" | "rectangle" | "lasso";
@@ -729,6 +738,12 @@ export function BuilderCanvas({
   onOpenRotationControls,
   onMove,
   onMoveGroup,
+  flexEditingActive = false,
+  selectedFlexAnchorIndex = 0,
+  onSelectFlexAnchor,
+  onMoveFlexAnchor,
+  onFlexEditStart,
+  onFlexEditEnd,
 }: BuilderCanvasProps) {
   const { locale, t } = useI18n();
   const rotationHandleLabels = useMemo<RotationHandleLabels>(() => ({
@@ -764,6 +779,7 @@ export function BuilderCanvas({
   const selectionMarqueePathRef = useRef<SVGPathElement>(null);
   const selectionGestureRef = useRef<ActiveSelectionGesture | null>(null);
   const rotationGizmoRef = useRef<SelectionRotationGizmo | null>(null);
+  const flexGizmoRef = useRef<FlexAnchorGizmo | null>(null);
   const rotationPreviewRef = useRef<SelectionRotationPreview | null>(null);
   const sceneRef = useRef<Scene | null>(null);
   const cameraRef = useRef<PerspectiveCamera | null>(null);
@@ -1049,6 +1065,12 @@ export function BuilderCanvas({
     onChangeSelectionRotation,
     onEndSelectionRotation,
     onSetSelectionRotation,
+    flexEditingActive,
+    selectedFlexAnchorIndex,
+    onSelectFlexAnchor,
+    onMoveFlexAnchor,
+    onFlexEditStart,
+    onFlexEditEnd,
   });
   const displayedProjectRef = useRef(projectId);
   useLayoutEffect(() => {
@@ -1220,6 +1242,12 @@ export function BuilderCanvas({
     onChangeSelectionRotation,
     onEndSelectionRotation,
     onSetSelectionRotation,
+    flexEditingActive,
+    selectedFlexAnchorIndex,
+    onSelectFlexAnchor,
+    onMoveFlexAnchor,
+    onFlexEditStart,
+    onFlexEditEnd,
   };
   const beginSelectionRotationPreview = (idsOverride?: readonly string[]) => {
     const current = propsRef.current;
@@ -1460,6 +1488,16 @@ export function BuilderCanvas({
       },
     });
     rotationGizmoRef.current = rotationGizmo;
+    const flexGizmo = new FlexAnchorGizmo(host, {
+      onSelectAnchor: index => propsRef.current.onSelectFlexAnchor?.(index),
+      onStart: () => propsRef.current.onFlexEditStart?.(),
+      onMoveAnchor: (index, position) => {
+        const id = propsRef.current.selectedId;
+        if (id) propsRef.current.onMoveFlexAnchor?.(id, index, position);
+      },
+      onEnd: () => propsRef.current.onFlexEditEnd?.(),
+    });
+    flexGizmoRef.current = flexGizmo;
     let failedRenderer: WebGLRenderer | null = null;
     const recover = (renderer: WebGLRenderer) => {
       if (rendererRef.current !== renderer || failedRenderer === renderer) return;
@@ -1772,11 +1810,25 @@ export function BuilderCanvas({
           camera,
           selectedBounds,
           current.toolMode === "select" && selectionIds.length > 0 && !dragRef.current &&
-            !!current.onChangeSelectionRotation,
+            !!current.onChangeSelectionRotation && !current.flexEditingActive,
           rotationHandleLabelsRef.current,
           rotationGizmoPivot,
           `${current.projectId}\u001e${[...selectionIds].sort().join("\u001f")}`,
           initialRotationAngles,
+        );
+        const flexTarget = current.flexEditingActive && current.toolMode === "select" && !dragRef.current && primaryImported?.flex
+          ? primaryImported
+          : null;
+        flexGizmo.update(
+          camera,
+          host.clientWidth,
+          host.clientHeight,
+          flexTarget?.matrix ?? null,
+          flexTarget?.flex?.anchors ?? null,
+          current.selectedFlexAnchorIndex ?? 0,
+          importedOffsetRef.current,
+          translateRef.current("flex.anchorsLabel"),
+          translateRef.current("flex.anchorPoint"),
         );
         const focus = propsRef.current.instructionFocusIds;
         if (focus?.size && propsRef.current.instructionHighlightEnabled) {
@@ -1855,6 +1907,7 @@ export function BuilderCanvas({
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
       rotationGizmo.dispose(); if (rotationGizmoRef.current === rotationGizmo) rotationGizmoRef.current = null;
+      flexGizmo.dispose(); if (flexGizmoRef.current === flexGizmo) flexGizmoRef.current = null;
       overlay.dispose(); if (overlayRef.current === overlay) overlayRef.current = null;
       resizeObserver.disconnect();
       if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
@@ -2013,7 +2066,7 @@ export function BuilderCanvas({
 
   useEffect(() => {
     invalidatorRef.current?.();
-  }, [selectedRotationAnchor?.[0], selectedRotationAnchor?.[1], selectedRotationAnchor?.[2]]);
+  }, [selectedRotationAnchor?.[0], selectedRotationAnchor?.[1], selectedRotationAnchor?.[2], flexEditingActive, selectedFlexAnchorIndex]);
 
   useEffect(() => { refreshInstructionFocus(); }, [
     instructionFocusIds, instructionHighlightEnabled, instructionFadePreviousParts,
@@ -2969,7 +3022,7 @@ export function BuilderCanvas({
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (rotationGizmoRef.current?.isDragging) return;
+      if (rotationGizmoRef.current?.isDragging || flexGizmoRef.current?.dragging) return;
       // Overlay form controls (especially the range slider) must keep their
       // pointer gestures instead of starting a camera drag on the canvas host.
       if (event.target instanceof Element && event.target.closest("button, input, select, textarea, .canvas-collision-status, [data-canvas-overlay]")) return;

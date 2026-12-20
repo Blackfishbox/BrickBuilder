@@ -8,6 +8,8 @@ import FinePositionControls from '@/features/editor/FinePositionControls';
 import TiltControls from '@/features/editor/TiltControls';
 import DraggablePanel from '@/features/editor/DraggablePanel';
 import SubmodelControls from '@/features/editor/SubmodelControls';
+import FlexControls from '@/features/flex/FlexControls';
+import { moveFlexAnchor } from '@/features/flex/operations';
 import SelectionContextMenu from '@/features/editor/SelectionContextMenu';
 import { modelSubmodels, submodelHiddenPartIds } from '@/features/editor/submodels';
 import GroupSelectionItem, { type GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
@@ -132,10 +134,14 @@ function App() {
   const { locale, setLocale, t } = useI18n();
   const premium = usePremium();
   const submodelAccess = !isAndroidBuild() || premium.active;
+  const flexAccess = !isAndroidBuild() || premium.active;
   const [mobileTourLayout, setMobileTourLayout] = useState(readMobileTourLayout);
   const [premiumOpen, setPremiumOpen] = useState(false);
   const [premiumReturnToExport, setPremiumReturnToExport] = useState(false);
   const [premiumReturnToSubmodels, setPremiumReturnToSubmodels] = useState(false);
+  const [premiumReturnToFlex, setPremiumReturnToFlex] = useState(false);
+  const [flexOpen, setFlexOpen] = useState(false);
+  const [selectedFlexAnchorIndex, setSelectedFlexAnchorIndex] = useState(0);
   const catalog = useCatalog();
   const COLORS = catalogPalette().map(color => ({ name: color.name, value: color.hex, ldrawCode: color.ldrawCode }));
   const editor = useBuilder();
@@ -502,23 +508,59 @@ function App() {
     }
     setAdditionalSelectionIds(nextIds.slice(1));
   };
-  const submodelControls = () => submodelsAvailable && (
-    !submodelAccess ? <div className="fine-position submodel-controls">
-      <button type="button" className="fine-position-toggle submodel-toggle"
-        data-testid="button-submodels" data-premium-locked="true"
-        aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
-        onClick={() => { setPremiumReturnToSubmodels(true); setPremiumOpen(true); }}>
-        <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
-        <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
-      </button>
-    </div> :
-    <SubmodelControls groups={submodelGroups} document={editor.document}
-      hiddenGroupIds={hiddenSubmodelIds} hiddenPartIds={hiddenPartIds}
-      open={submodelsOpen} onOpenChange={setSubmodelsOpen}
-      selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
-      onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
-      onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
-      portalToBody />
+  const selectedFlexInstance = editor.selectedInstance?.flex ? editor.selectedInstance : null;
+  const flexControlsButton = () => (
+    <div className="fine-position submodel-controls">
+      {!flexAccess ? (
+        <button
+          type="button"
+          className="fine-position-toggle submodel-toggle"
+          data-testid="button-flex-tool"
+          data-premium-locked="true"
+          aria-label={t("flex.premiumRequired")}
+          title={t("flex.premiumRequired")}
+          onClick={() => { setPremiumReturnToFlex(true); setPremiumOpen(true); }}
+        >
+          <CONTROL_SYMBOLS.flexTool size={18} aria-hidden="true" />
+          <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={`fine-position-toggle submodel-toggle ${flexOpen ? "active" : ""}`}
+          data-testid="button-flex-tool"
+          aria-label={t("flex.panelTitle")}
+          title={t("flex.panelTitle")}
+          aria-expanded={flexOpen}
+          onClick={() => setFlexOpen(open => !open)}
+        >
+          <CONTROL_SYMBOLS.flexTool size={18} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+  const submodelControls = () => (
+    <>
+      {submodelsAvailable && (
+        !submodelAccess ? <div className="fine-position submodel-controls">
+          <button type="button" className="fine-position-toggle submodel-toggle"
+            data-testid="button-submodels" data-premium-locked="true"
+            aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
+            onClick={() => { setPremiumReturnToSubmodels(true); setPremiumOpen(true); }}>
+            <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
+            <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
+          </button>
+        </div> :
+        <SubmodelControls groups={submodelGroups} document={editor.document}
+          hiddenGroupIds={hiddenSubmodelIds} hiddenPartIds={hiddenPartIds}
+          open={submodelsOpen} onOpenChange={setSubmodelsOpen}
+          selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
+          onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
+          onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
+          portalToBody />
+      )}
+      {flexControlsButton()}
+    </>
   );
   const toggleSelectionTarget = (id: string, checked: boolean) => {
     const nextIds = checked
@@ -1328,7 +1370,7 @@ function App() {
               <Suspense fallback={<div className="canvas-loading">{t("canvas.loading")}</div>}>
               {!instructionsOpen && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
-                showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen}
+                showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen}
                 showCollisionWarnings={showCollisionWarnings}
                 onShowCollisionWarningsChange={setShowCollisionWarnings}
                 showFloatingWarnings={showFloatingWarnings}
@@ -1338,7 +1380,7 @@ function App() {
                 cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
                 emptyDoubleTapZoomEnabled={!gestureHelpOpen && !projectMenu && !languageMenuOpen && !partsOpen && !colorsOpen &&
                   !formatsOpen && !instructionsOpen && !storageOpen && !privacyOpen && !premiumOpen && !confirmNew &&
-                  !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen}
+                  !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen}
                 projectId={editor.document.id}
                 finePositionBasisRef={finePositionBasisRef}
                 hiddenIds={hiddenPartIds}
@@ -1443,6 +1485,14 @@ function App() {
                   if (tourStep === 5) advanceTour();
                 }}
                 onMoveGroup={editor.moveGroup}
+                flexEditingActive={flexAccess && flexOpen && Boolean(selectedFlexInstance)}
+                selectedFlexAnchorIndex={selectedFlexAnchorIndex}
+                onSelectFlexAnchor={setSelectedFlexAnchorIndex}
+                onMoveFlexAnchor={(id, index, position) => {
+                  editor.updateFlex(id, spec => moveFlexAnchor(spec, index, position));
+                }}
+                onFlexEditStart={editor.beginFlexEdit}
+                onFlexEditEnd={editor.endFlexEdit}
               />}
             </Suspense>
             {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
@@ -1829,11 +1879,30 @@ function App() {
       </Suspense>}
       {storageOpen && <StorageManager currentProjectId={editor.document.id} onClose={() => setStorageOpen(false)} onProjectsChanged={editor.refreshProjects} />}
       {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} onOpenPremium={() => setPremiumOpen(true)} />}
+      {flexAccess && <FlexControls
+        open={flexOpen}
+        onClose={() => setFlexOpen(false)}
+        selectedFlexId={selectedFlexInstance?.id ?? null}
+        selectedFlex={selectedFlexInstance?.flex ?? null}
+        selectedAnchorIndex={selectedFlexAnchorIndex}
+        onSelectAnchor={setSelectedFlexAnchorIndex}
+        onCreateFlex={profile => {
+          const id = editor.addFlexPart(profile);
+          if (id) setSelectedFlexAnchorIndex(1);
+        }}
+        onUpdateFlex={editor.updateFlex}
+        onBeginEdit={editor.beginFlexEdit}
+        onEndEdit={editor.endFlexEdit}
+      />}
       {premiumOpen && <PremiumDialog onClose={() => {
         setPremiumOpen(false);
         if (premiumReturnToSubmodels) {
           setPremiumReturnToSubmodels(false);
           if (submodelAccess && submodelsAvailable) setSubmodelsOpen(true);
+        }
+        if (premiumReturnToFlex) {
+          setPremiumReturnToFlex(false);
+          if (flexAccess) setFlexOpen(true);
         }
         if (premiumReturnToExport) {
           setPremiumReturnToExport(false); setFormatsMode('export'); setFormatsOpen(true);

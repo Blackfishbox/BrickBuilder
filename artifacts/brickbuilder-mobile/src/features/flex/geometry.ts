@@ -1,0 +1,299 @@
+import { Vector3 } from "three";
+import { FLEX_MAX_LENGTH_LDU, FLEX_MIN_LENGTH_LDU, FLEX_PRESETS } from "./presets";
+import type { FlexAnchor, FlexLengthMetrics, FlexSpec } from "./types";
+
+const EPS = 1e-6;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function toVec(anchor: FlexAnchor): Vector3 {
+  return new Vector3(anchor[0], anchor[1], anchor[2]);
+}
+
+function catmullRomPoint(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number, tension: number): Vector3 {
+  const s = (1 - clamp(tension, 0, 1)) * 0.5;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const m1 = p2.clone().sub(p0).multiplyScalar(s);
+  const m2 = p3.clone().sub(p1).multiplyScalar(s);
+  const h00 = 2 * t3 - 3 * t2 + 1;
+  const h10 = t3 - 2 * t2 + t;
+  const h01 = -2 * t3 + 3 * t2;
+  const h11 = t3 - t2;
+  return p1.clone().multiplyScalar(h00)
+    .addScaledVector(m1, h10)
+    .addScaledVector(p2, h01)
+    .addScaledVector(m2, h11);
+}
+
+function polylineLength(points: readonly Vector3[]): number {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) {
+    length += points[i].distanceTo(points[i - 1]);
+  }
+  return length;
+}
+
+function sampleRawCurve(anchors: readonly FlexAnchor[], tension: number, subdivisionsPerSegment: number): Vector3[] {
+  const pts = anchors.map(toVec);
+  if (pts.length < 2) return pts;
+  const result: Vector3[] = [];
+  const count = pts.length - 1;
+  for (let i = 0; i < count; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const steps = Math.max(2, subdivisionsPerSegment);
+    for (let step = 0; step < steps; step++) {
+      if (i > 0 && step === 0) continue;
+      result.push(catmullRomPoint(p0, p1, p2, p3, step / steps, tension));
+    }
+  }
+  result.push(pts[pts.length - 1].clone());
+  return result;
+}
+
+function applySagAndTargetLength(points: Vector3[], sagLdu: number, targetLengthLdu?: number): Vector3[] {
+  if (points.length < 2) return points;
+  const n = points.length - 1;
+  const start = points[0];
+  const end = points[n];
+  const chord = end.clone().sub(start);
+  // Choose a sag direction: downward (+Y in LDraw), or +X if the curve is nearly vertical.
+  const horizontalSpan = Math.hypot(chord.x, chord.z);
+  const sagDir = horizontalSpan > 1e-2 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+
+  const withSag = (base: readonly Vector3[], extraSag: number): Vector3[] => {
+    if (Math.abs(extraSag) < 1e-4) return base.map(p => p.clone());
+    return base.map((point, index) => {
+      const u = index / n;
+      const weight = 4 * u * (1 - u);
+      return point.clone().addScaledVector(sagDir, extraSag * weight);
+    });
+  };
+
+  let current = withSag(points, sagLdu);
+  if (targetLengthLdu === undefined || !Number.isFinite(targetLengthLdu)) return current;
+
+  const target = clamp(targetLengthLdu, FLEX_MIN_LENGTH_LDU, FLEX_MAX_LENGTH_LDU);
+  const currentLen = polylineLength(current);
+  if (Math.abs(currentLen - target) <= 0.25) return current;
+
+  if (target > currentLen) {
+    // Increase natural slack/sag via binary search while keeping endpoints fixed.
+    let lo = 0;
+    let hi = Math.max(20, target - currentLen);
+    while (polylineLength(withSag(current, hi)) < target && hi < target * 2) {
+      hi *= 2;
+    }
+    for (let iter = 0; iter < 16; iter++) {
+      const mid = (lo + hi) * 0.5;
+      if (polylineLength(withSag(current, mid)) < target) lo = mid;
+      else hi = mid;
+    }
+    return withSag(current, (lo + hi) * 0.5);
+  }
+
+  // Target is shorter than the current curve: first tighten toward the chord,
+  // and if the chord itself exceeds target, scale uniformly around the midpoint.
+  const chordLen = start.distanceTo(end);
+  if (chordLen <= target) {
+    const blend = (alpha: number): Vector3[] => current.map((point, index) => {
+      const u = index / n;
+      const linear = start.clone().lerp(end, u);
+      return linear.lerp(point, alpha);
+    });
+    let lo = 0;
+    let hi = 1;
+    for (let iter = 0; iter < 16; iter++) {
+      const mid = (lo + hi) * 0.5;
+      if (polylineLength(blend(mid)) < target) lo = mid;
+      else hi = mid;
+    }
+    return blend((lo + hi) * 0.5);
+  }
+
+  const center = start.clone().add(end).multiplyScalar(0.5);
+  const scale = chordLen > EPS ? target / chordLen : 1;
+  return current.map((_, index) => {
+    const u = index / n;
+    const linear = start.clone().lerp(end, u);
+    return center.clone().addScaledVector(linear.sub(center), scale);
+  });
+}
+
+/** Sample the smooth 3D centerline in local LDU coordinates. */
+export function sampleFlexCurve(spec: FlexSpec, subdivisionsPerSegment?: number): Vector3[] {
+  const anchors = spec.anchors.length >= 2 ? spec.anchors : [[0, 0, 0], [80, 0, 0]] as FlexAnchor[];
+  const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
+  const subs = subdivisionsPerSegment ?? (preset.ribbed ? 14 : 10);
+  const raw = sampleRawCurve(anchors, spec.tension, subs);
+  return applySagAndTargetLength(raw, spec.sagLdu ?? 0, spec.targetLengthLdu);
+}
+
+/** Measure the effective centerline length in LDU, studs, and millimeters. */
+export function measureFlexLength(spec: FlexSpec): FlexLengthMetrics {
+  const ldu = polylineLength(sampleFlexCurve(spec));
+  return {
+    ldu,
+    studs: ldu / 20,
+    mm: ldu * 0.4,
+  };
+}
+
+function crossSectionOffsets(profileId: FlexSpec["profile"], ringIndex: number, ringCount: number): [number, number][] {
+  const preset = FLEX_PRESETS[profileId] ?? FLEX_PRESETS["hose-smooth"];
+  const isEndCapZone = ringIndex <= 1 || ringIndex >= ringCount - 2;
+
+  if (preset.crossAxle) {
+    // 12-vertex Technic (+) cross-section.
+    const r = preset.radiusLdu;
+    const w = preset.innerRadiusLdu ?? 2.1;
+    return [
+      [w, w], [r, w], [r, -w], [w, -w],
+      [w, -r], [-w, -r], [-w, -w], [-r, -w],
+      [-r, w], [-w, w], [-w, r], [w, r],
+    ];
+  }
+
+  const sides = preset.sides;
+  let radius = preset.radiusLdu;
+  if (preset.ribbed) {
+    radius = isEndCapZone
+      ? preset.radiusLdu * 0.96
+      : ringIndex % 2 === 0
+        ? preset.radiusLdu
+        : (preset.innerRadiusLdu ?? preset.radiusLdu * 0.72);
+  } else if (preset.id === "rope" && isEndCapZone) {
+    radius = preset.radiusLdu * 1.45;
+  }
+
+  const coords: [number, number][] = [];
+  for (let i = 0; i < sides; i++) {
+    const angle = (i / sides) * Math.PI * 2;
+    coords.push([Math.cos(angle) * radius, Math.sin(angle) * radius]);
+  }
+  return coords;
+}
+
+function fmt(n: number): string {
+  const rounded = Math.abs(n) < 1e-4 ? 0 : Math.round(n * 1000) / 1000;
+  return String(rounded);
+}
+
+/**
+ * Generate a self-contained LDraw .dat mesh in local LDU using twist-free
+ * parallel-transport frames. Uses color 16 so the instance can be recolored
+ * natively across WebGL, software rendering, PDFs, photo and LDraw exports.
+ */
+export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string {
+  const points = sampleFlexCurve(spec);
+  const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
+  const lines: string[] = [
+    `0 BrickBuilder Flexible ${preset.id}`,
+    `0 Name: ${partName}`,
+    "0 Author: BrickBuilder Flex-Tool",
+    "0 !LDRAW_ORG Part",
+    "0 BFC CERTIFY CCW",
+  ];
+  if (points.length < 2) return lines.join("\n");
+
+  // Compute tangents at each sample point.
+  const tangents: Vector3[] = points.map((_, i) => {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    const dir = next.clone().sub(prev);
+    if (dir.lengthSq() < EPS) return new Vector3(1, 0, 0);
+    return dir.normalize();
+  });
+
+  // Initialize a twist-free parallel-transport (Bishop) frame.
+  const normals: Vector3[] = [];
+  const binormals: Vector3[] = [];
+  const t0 = tangents[0];
+  const ref = Math.abs(t0.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+  let n = new Vector3().crossVectors(t0, ref).normalize();
+  let b = new Vector3().crossVectors(t0, n).normalize();
+  normals.push(n);
+  binormals.push(b);
+
+  for (let i = 1; i < points.length; i++) {
+    const prevT = tangents[i - 1];
+    const currT = tangents[i];
+    const axis = new Vector3().crossVectors(prevT, currT);
+    const sinA = axis.length();
+    if (sinA > 1e-6) {
+      axis.divideScalar(sinA);
+      const angle = Math.atan2(sinA, clamp(prevT.dot(currT), -1, 1));
+      n = n.clone().applyAxisAngle(axis, angle).normalize();
+    } else {
+      n = n.clone();
+    }
+    // Re-orthogonalize against currT.
+    n.addScaledVector(currT, -n.dot(currT));
+    if (n.lengthSq() < EPS) {
+      const fallback = Math.abs(currT.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+      n = new Vector3().crossVectors(currT, fallback).normalize();
+    } else {
+      n.normalize();
+    }
+    b = new Vector3().crossVectors(currT, n).normalize();
+    normals.push(n);
+    binormals.push(b);
+  }
+
+  // Build vertex rings.
+  const rings: Vector3[][] = points.map((center, ringIdx) => {
+    const offsets = crossSectionOffsets(spec.profile, ringIdx, points.length);
+    const ni = normals[ringIdx];
+    const bi = binormals[ringIdx];
+    return offsets.map(([u, v]) =>
+      center.clone().addScaledVector(ni, u).addScaledVector(bi, v),
+    );
+  });
+
+  // Side quads.
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i];
+    const r1 = rings[i + 1];
+    const sides = r0.length;
+    for (let s = 0; s < sides; s++) {
+      const next = (s + 1) % sides;
+      const a = r0[s], b0 = r0[next], c = r1[next], d = r1[s];
+      lines.push(
+        `4 16 ${fmt(a.x)} ${fmt(a.y)} ${fmt(a.z)} ${fmt(b0.x)} ${fmt(b0.y)} ${fmt(b0.z)} ${fmt(c.x)} ${fmt(c.y)} ${fmt(c.z)} ${fmt(d.x)} ${fmt(d.y)} ${fmt(d.z)}`,
+      );
+    }
+    // Ribbed rings and end caps get crisp LDraw line edges.
+    if (preset.ribbed && i % 2 === 0 && i > 0 && i < rings.length - 1) {
+      for (let s = 0; s < sides; s++) {
+        const next = (s + 1) % sides;
+        const a = r0[s], b0 = r0[next];
+        lines.push(`2 24 ${fmt(a.x)} ${fmt(a.y)} ${fmt(a.z)} ${fmt(b0.x)} ${fmt(b0.y)} ${fmt(b0.z)}`);
+      }
+    }
+  }
+
+  // End cap triangles and rim edges at start and end.
+  const addCap = (center: Vector3, ring: Vector3[], flip: boolean) => {
+    const sides = ring.length;
+    for (let s = 0; s < sides; s++) {
+      const next = (s + 1) % sides;
+      const p1 = flip ? ring[next] : ring[s];
+      const p2 = flip ? ring[s] : ring[next];
+      lines.push(
+        `3 16 ${fmt(center.x)} ${fmt(center.y)} ${fmt(center.z)} ${fmt(p1.x)} ${fmt(p1.y)} ${fmt(p1.z)} ${fmt(p2.x)} ${fmt(p2.y)} ${fmt(p2.z)}`,
+      );
+      lines.push(
+        `2 24 ${fmt(ring[s].x)} ${fmt(ring[s].y)} ${fmt(ring[s].z)} ${fmt(ring[next].x)} ${fmt(ring[next].y)} ${fmt(ring[next].z)}`,
+      );
+    }
+  };
+  addCap(points[0], rings[0], true);
+  addCap(points[points.length - 1], rings[rings.length - 1], false);
+
+  return lines.join("\n");
+}

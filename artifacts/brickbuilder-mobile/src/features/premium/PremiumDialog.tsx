@@ -100,6 +100,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
           <li>{t("premium.exports")}</li>
           <li>{t("premium.photo")}</li>
           <li>{t("premium.submodels")}</li>
+          <li>{t("premium.flex")}</li>
         </ul>
         {(premium.status === "error" || (!premium.active && (premium.status === "loading" || premium.status === "idle"))) && <p
           role={premium.status === "error" ? "alert" : "status"}

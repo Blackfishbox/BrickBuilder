@@ -27,7 +27,8 @@ import { getColorEvidenceState } from "../catalog/color-evidence-state";
 import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
-import { editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, setSelectionTilt, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { createFlexPart, editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, setSelectionTilt, tiltImported, updateFlexPart, type PreparedPart } from "./ldraw-editing";
+import type { FlexProfileId, FlexSpec } from "../flex/types";
 import { inheritStackingBounds, localPartBounds, stackingBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections, constructionTransform } from "../connections/engine";
@@ -1118,6 +1119,47 @@ export function useBuilder() {
     return copiedIds;
   }, [updateDocument]);
 
+  const flexEditRef = useRef<HistoryState | null>(null);
+  const beginFlexEdit = useCallback(() => {
+    flexEditRef.current ??= historyRef.current;
+  }, []);
+  const endFlexEdit = useCallback(() => {
+    const initial = flexEditRef.current;
+    if (!initial) return;
+    flexEditRef.current = null;
+    if (historyRef.current.document === initial.document) return;
+    const next = commit(initial, historyRef.current.document);
+    historyRef.current = next;
+    documentRef.current = next.document;
+    setHistory(next);
+  }, []);
+  const addFlexPart = useCallback((profile: FlexProfileId) => {
+    let createdId: string | null = null;
+    updateDocument(document => {
+      const created = createFlexPart(document, profile, selectedColor, selectedColorCode);
+      createdId = created.id;
+      return created.document;
+    });
+    if (createdId) {
+      setSelectedId(createdId);
+      setToolMode("select");
+    }
+    return createdId;
+  }, [selectedColor, selectedColorCode, setToolMode, updateDocument]);
+  const updateFlex = useCallback((id: string, updater: (spec: FlexSpec) => FlexSpec) => {
+    const transaction = flexEditRef.current;
+    if (transaction) {
+      const nextDocument = updateFlexPart(historyRef.current.document, id, updater);
+      if (nextDocument === historyRef.current.document) return;
+      const next = { ...transaction, document: nextDocument };
+      historyRef.current = next;
+      documentRef.current = nextDocument;
+      setHistory(next);
+      return;
+    }
+    updateDocument(document => updateFlexPart(document, id, updater));
+  }, [updateDocument]);
+
   const undoChange = useCallback(() => {
     const next = undo(historyRef.current);
     historyRef.current = next;
@@ -1241,6 +1283,10 @@ export function useBuilder() {
     setSelectedTilt,
     deleteSelected,
     duplicateSelected,
+    addFlexPart,
+    updateFlex,
+    beginFlexEdit,
+    endFlexEdit,
     undo: undoChange,
     redo: redoChange,
     save: persist,

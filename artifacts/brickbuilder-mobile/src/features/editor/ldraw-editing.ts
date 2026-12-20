@@ -18,6 +18,9 @@ import { getImportPartFailures } from "../formats/import-failures";
 import { brickBounds, brickTransformMatrix, clampBrickToGround } from "./brick-transform";
 import { affineRotationQuaternion, importedControlAngles } from "./imported-control-angles";
 import { carryPreviousConnections, rememberExistingConnection } from "../connections/engine";
+import { buildFlexLDrawContent } from "../flex/geometry";
+import { createDefaultFlexSpec, FLEX_PRESETS } from "../flex/presets";
+import type { FlexProfileId, FlexSpec } from "../flex/types";
 
 export interface PreparedPart {
   part: LibraryPart;
@@ -911,5 +914,134 @@ export function enrichImportedGeometry(current: ImportedModel, resolved: Importe
       return source?.reference === instance.reference
         ? { ...instance, part: { ...instance.part, ...source.part } } : instance;
     }),
+  };
+}
+
+function flexResourcePath(reference: string): string {
+  const normalized = reference.toLowerCase().replace(/^parts\//, "");
+  return `parts/${normalized}`;
+}
+
+function flexGeometryFile(spec: FlexSpec, reference: string) {
+  const path = flexResourcePath(reference);
+  const archivePath = `CustomParts/${reference.toLowerCase().replace(/^parts\//, "")}`;
+  const content = buildFlexLDrawContent(spec, reference);
+  return {
+    path,
+    sourceUrl: `urn:brickbuilder:io:${encodeURIComponent(archivePath)}`,
+    author: "BrickBuilder Flex-Tool",
+    license: "Project-source" as const,
+    sourceArchivePath: archivePath,
+    content,
+  };
+}
+
+function resolveFlexColorCode(color: string, preferredCode?: string): string {
+  if (preferredCode && resolveColor(preferredCode)) return preferredCode;
+  const normalized = color.trim().toLowerCase();
+  const matched = COLORS.find(entry => entry.hex.toLowerCase() === normalized);
+  if (matched) return matched.ldrawCode;
+  if (/^#[0-9a-f]{6}$/i.test(normalized)) return `0x2${normalized.slice(1).toUpperCase()}`;
+  return "4";
+}
+
+/** Create a new bendable hose, rope, or flex axle as a project-local LDraw part. */
+export function createFlexPart(
+  document: BuilderDocument,
+  profile: FlexProfileId,
+  color: string,
+  colorCode?: string,
+  origin?: Position3,
+): { document: BuilderDocument; id: string } {
+  const spec = createDefaultFlexSpec(profile);
+  const preset = FLEX_PRESETS[profile];
+  const shortId = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const reference = `flex-${shortId}.dat`;
+  const id = `ldraw:${crypto.randomUUID()}`;
+  const code = resolveFlexColorCode(color, colorCode);
+  const resource = flexGeometryFile(spec, reference);
+  const baseModel: ImportedModel = document.imported ?? {
+    version: 1,
+    edited: true,
+    format: "ldr",
+    sourceName: `${document.name || "model"}.ldr`,
+    originalBytes: [],
+    sourceText: "",
+    root: "model.ldr",
+    sections: { "model.ldr": [] },
+    instances: [],
+    issues: [],
+    resources: {},
+    legalDocuments: [],
+  };
+  const resources = { ...baseModel.resources, [resource.path]: resource };
+  const probeModel: ImportedModel = { ...baseModel, resources };
+  const localBox = localPartBounds(probeModel, reference);
+  const x = origin?.x ?? 0;
+  const z = origin?.z ?? 0;
+  const y = origin?.y ?? Math.max(0.4, -localBox.min.y / 20);
+  const matrix: Affine = [1, 0, 0, x * 20, 0, 1, 0, -y * 20, 0, 0, 1, z * 20];
+  const instance: ImportedInstance = {
+    id,
+    reference,
+    colorCode: code,
+    color: resolveColor(code),
+    matrix,
+    sourcePath: ["BrickBuilder"],
+    flex: spec,
+    part: {
+      ldrawId: preset.ldrawFallbackId,
+      name: `Flex ${preset.id}`,
+      status: "resolved",
+    },
+  };
+  return {
+    id,
+    document: {
+      ...document,
+      updatedAt: new Date().toISOString(),
+      imported: {
+        ...baseModel,
+        edited: true,
+        resources,
+        instances: [...baseModel.instances, instance],
+      },
+    },
+  };
+}
+
+/** Update a flexible part's parametric curve and regenerate its project-local mesh. */
+export function updateFlexPart(
+  document: BuilderDocument,
+  id: string,
+  updater: (spec: FlexSpec) => FlexSpec,
+): BuilderDocument {
+  const model = document.imported;
+  if (!model) return document;
+  const target = model.instances.find(instance => instance.id === id);
+  if (!target?.flex) return document;
+  const nextSpec = updater(target.flex);
+  if (nextSpec === target.flex) return document;
+  const preset = FLEX_PRESETS[nextSpec.profile];
+  const resource = flexGeometryFile(nextSpec, target.reference);
+  const resources = { ...model.resources, [resource.path]: resource };
+  const instances = model.instances.map(instance =>
+    instance.id === id
+      ? {
+        ...instance,
+        flex: nextSpec,
+        part: { ...instance.part, ldrawId: preset.ldrawFallbackId, name: `Flex ${preset.id}`, status: "resolved" as const },
+      }
+      : instance,
+  );
+  return {
+    ...document,
+    updatedAt: new Date().toISOString(),
+    imported: {
+      ...model,
+      edited: true,
+      resources,
+      instances,
+    },
   };
 }

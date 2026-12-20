@@ -63,6 +63,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
     buttons: [
       { icon: CONTROL_SYMBOLS.edges, title: "canvas.thickEdges", description: "help.button.edges.description" },
       { icon: CONTROL_SYMBOLS.submodels, title: "submodels.title", description: "help.button.submodels.description" },
+      { icon: CONTROL_SYMBOLS.flexTool, title: "flex.panelTitle", description: "help.button.flex.description" },
       { icon: CONTROL_SYMBOLS.undo, title: "history.undo", description: "help.button.undo.description" },
       { icon: CONTROL_SYMBOLS.redo, title: "history.redo", description: "help.button.redo.description" },
       { icon: CONTROL_SYMBOLS.connections, title: "canvas.showConnections", description: "help.button.connections.description" },

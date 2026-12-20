@@ -1,5 +1,6 @@
 import type { LibraryFile, PackagePayload, PartMappingResult } from "../parts/types";
 import type { Allocation } from "../inventory/types";
+import type { FlexSpec } from "../flex/types";
 
 /** Uploaded geometry is project-local, never a licensed reusable catalog asset. */
 export interface ProjectGeometryFile extends Omit<LibraryFile, "license"> {
@@ -42,6 +43,8 @@ export interface ImportedInstance {
   rotationPivot?: [number, number, number];
   /** Original basis used to edit the user-applied tilt without accumulating drift. */
   tiltBaseMatrix?: Affine;
+  /** Parametric bendable hose/rope/axle definition when created with the Flex tool. */
+  flex?: FlexSpec;
   part: { ldrawId: string; studioId?: string; brickLinkId?: string; name?: string; mapping?: PartMappingResult; status: "resolved" | "missing" };
   color?: ResolvedColor;
 }
