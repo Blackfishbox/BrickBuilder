@@ -18,10 +18,10 @@ import { getImportPartFailures } from "../formats/import-failures";
 import { brickBounds, brickTransformMatrix, clampBrickToGround } from "./brick-transform";
 import { affineRotationQuaternion, importedControlAngles } from "./imported-control-angles";
 import { carryPreviousConnections, rememberExistingConnection } from "../connections/engine";
-import { buildFlexLDrawContent } from "../flex/geometry";
+import { buildFlexLDrawContent, isPerpendicularCap } from "../flex/geometry";
 import { createDefaultFlexSpec, FLEX_PRESETS } from "../flex/presets";
 import { resolveFlexSpecForInstance } from "../flex/detect";
-import type { FlexProfileId, FlexSpec } from "../flex/types";
+import type { FlexEndCap, FlexProfileId, FlexSpec } from "../flex/types";
 
 export interface PreparedPart {
   part: LibraryPart;
@@ -1012,6 +1012,42 @@ export function createFlexPart(
   };
 }
 
+function normalizeLegacyPerpendicularCaps(
+  model: ImportedModel,
+  caps: FlexEndCap[] | undefined,
+  profile: FlexSpec["profile"],
+): FlexEndCap[] | undefined {
+  if (!caps?.length) return caps;
+  let changed = false;
+  const next = caps.map(cap => {
+    if (cap.perpendicular !== undefined || !isPerpendicularCap(cap, profile)) return cap;
+    changed = true;
+    let bottomY = 8;
+    let halfSpan = 8;
+    try {
+      const box = localPartBounds(model, cap.reference);
+      if (!box.isEmpty()) {
+        bottomY = box.max.y;
+        halfSpan = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.5;
+      }
+    } catch {
+      // Keep default 1x1 plate stud dimensions if bounds are unavailable.
+    }
+    const m = [...cap.localMatrix] as FlexEndCap["localMatrix"];
+    m[3] = 0;
+    m[7] = -Math.round(bottomY * 100) / 100;
+    m[11] = 0;
+    return {
+      ...cap,
+      localMatrix: m,
+      insetLdu: Math.max(0, Math.round((halfSpan - 2) * 100) / 100),
+      perpendicular: true,
+      mouthOffsetY: Math.round((1.5 - bottomY) * 100) / 100,
+    };
+  });
+  return changed ? next : caps as FlexEndCap[];
+}
+
 /** Update a flexible part's parametric curve (converting recognized library flex parts on first edit). */
 export function updateFlexPart(
   document: BuilderDocument,
@@ -1022,8 +1058,13 @@ export function updateFlexPart(
   if (!model) return document;
   const target = model.instances.find(instance => instance.id === id);
   if (!target) return document;
-  const baseSpec = target.flex ?? resolveFlexSpecForInstance(model, target);
-  if (!baseSpec) return document;
+  const rawBaseSpec = target.flex ?? resolveFlexSpecForInstance(model, target);
+  if (!rawBaseSpec) return document;
+  const normalizedStartCaps = normalizeLegacyPerpendicularCaps(model, rawBaseSpec.startCaps, rawBaseSpec.profile);
+  const normalizedEndCaps = normalizeLegacyPerpendicularCaps(model, rawBaseSpec.endCaps, rawBaseSpec.profile);
+  const baseSpec: FlexSpec = normalizedStartCaps !== rawBaseSpec.startCaps || normalizedEndCaps !== rawBaseSpec.endCaps
+    ? { ...rawBaseSpec, startCaps: normalizedStartCaps, endCaps: normalizedEndCaps }
+    : rawBaseSpec;
   const nextSpec = updater(baseSpec);
   if (target.flex && nextSpec === target.flex) return document;
   const reference = target.flex

@@ -2,7 +2,7 @@ import { Matrix4, Vector3 } from "three";
 import type { ImportedModel } from "../formats/types";
 import { compilePart } from "../engine/ldraw-geometry";
 import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
-import { sampleFlexCurve } from "../flex/geometry";
+import { isPerpendicularCap, sampleFlexCurve } from "../flex/geometry";
 import type { FlexSpec } from "../flex/types";
 import { affine, describeConnections, transformConnector } from "./description";
 import type { Connector } from "./types";
@@ -12,8 +12,8 @@ const localConnectorCaches = new WeakMap<ImportedModel["resources"], Map<string,
 function flexEndpointConnectors(reference: string, spec: FlexSpec): Connector[] {
   const pts = sampleFlexCurve(spec, 6);
   if (pts.length < 2) return [];
-  const startPerp = Boolean(spec.startCaps?.some(cap => cap.perpendicular));
-  const endPerp = Boolean(spec.endCaps?.some(cap => cap.perpendicular));
+  const startPerp = Boolean(spec.startCaps?.some(cap => isPerpendicularCap(cap, spec.profile)));
+  const endPerp = Boolean(spec.endCaps?.some(cap => isPerpendicularCap(cap, spec.profile)));
   const startDir = startPerp
     ? (spec.startTangent ? new Vector3(...spec.startTangent) : new Vector3(0, -1, 0))
     : (spec.startTangent ? new Vector3(...spec.startTangent) : pts[1].clone().sub(pts[0]));

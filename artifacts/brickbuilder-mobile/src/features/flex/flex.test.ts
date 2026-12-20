@@ -659,5 +659,37 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     expect(Math.abs(colYx)).toBeLessThan(0.01);
     expect(colYy).toBeCloseTo(1, 2);
     expect(Math.abs(colYz)).toBeLessThan(0.01);
+
+    // Also upgrades legacy saved rope specs that lack the explicit `perpendicular` flag.
+    const legacyDoc = {
+      ...snapped,
+      imported: {
+        ...snapped.imported!,
+        instances: snapped.imported!.instances.map(inst => ({
+          ...inst,
+          flex: {
+            ...inst.flex!,
+            startCaps: [{
+              reference: "71149k01.dat",
+              colorCode: "16",
+              localMatrix: [0, 0, -1, 0, 0, 1, 0, -2, 1, 0, 0, 8] as [number, number, number, number, number, number, number, number, number, number, number, number],
+              insetLdu: 14,
+            }],
+          },
+        })),
+      },
+    };
+    const upgraded = updateFlexPart(legacyDoc, "ldraw:string-76384", spec =>
+      moveFlexAnchor(spec, 0, [0, 0, 0], [0, -1, 0]),
+    );
+    const upgradedInst = upgraded.imported!.instances[0];
+    expect(upgradedInst.flex?.startCaps?.[0]?.perpendicular).toBe(true);
+    const upgradedLine = (upgraded.imported!.resources[`parts/${upgradedInst.reference}`]?.content ?? "")
+      .split("\n")
+      .find(line => line.endsWith("71149k01.dat"));
+    const uParts = upgradedLine!.trim().split(/\s+/);
+    expect(Number(uParts[2])).toBeCloseTo(0, 1);
+    expect(Number(uParts[3])).toBeCloseTo(-8, 1);
+    expect(Number(uParts[9])).toBeCloseTo(1, 2);
   });
 });

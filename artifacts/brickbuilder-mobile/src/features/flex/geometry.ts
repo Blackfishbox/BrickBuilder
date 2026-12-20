@@ -256,13 +256,26 @@ function applySagAndTargetLength(points: Vector3[], sagLdu: number, targetLength
   });
 }
 
+/**
+ * Detect whether an end cap's connector axis (+Y of the subfile) is perpendicular
+ * to the flex body (+Z of the anchor frame), including legacy saved specs that
+ * predate the explicit `perpendicular` flag.
+ */
+export function isPerpendicularCap(cap: FlexEndCap, profile?: FlexSpec["profile"]): boolean {
+  if (cap.perpendicular !== undefined) return cap.perpendicular;
+  if (profile && profile !== "rope") return false;
+  const m = cap.localMatrix;
+  const len = Math.hypot(m[1], m[5], m[9]);
+  return len > 1e-6 && Math.abs(m[9] / len) < 0.3;
+}
+
 /** Sample the smooth 3D centerline in local LDU coordinates. */
 export function sampleFlexCurve(spec: FlexSpec, subdivisionsPerSegment?: number): Vector3[] {
   const anchors = spec.anchors.length >= 2 ? spec.anchors : [[0, 0, 0], [80, 0, 0]] as FlexAnchor[];
   const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
   const subs = subdivisionsPerSegment ?? (preset.ribbed ? 10 : 8);
-  const startPerp = Boolean(spec.startCaps?.some(cap => cap.perpendicular));
-  const endPerp = Boolean(spec.endCaps?.some(cap => cap.perpendicular));
+  const startPerp = Boolean(spec.startCaps?.some(cap => isPerpendicularCap(cap, spec.profile)));
+  const endPerp = Boolean(spec.endCaps?.some(cap => isPerpendicularCap(cap, spec.profile)));
   const startCurveTangent = startPerp
     ? perpendicularExitTangent(toVec(anchors[0]), toVec(anchors[1]), spec.startTangent)
     : spec.startTangent;
@@ -340,8 +353,8 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
   ];
   if (rawPoints.length < 2) return lines.join("\n");
 
-  const startPerp = Boolean(spec.startCaps?.some(cap => cap.perpendicular));
-  const endPerp = Boolean(spec.endCaps?.some(cap => cap.perpendicular));
+  const startPerp = Boolean(spec.startCaps?.some(cap => isPerpendicularCap(cap, spec.profile)));
+  const endPerp = Boolean(spec.endCaps?.some(cap => isPerpendicularCap(cap, spec.profile)));
 
   const startInwardHint = spec.anchors.length >= 2
     ? toVec(spec.anchors[1]).sub(toVec(spec.anchors[0]))
