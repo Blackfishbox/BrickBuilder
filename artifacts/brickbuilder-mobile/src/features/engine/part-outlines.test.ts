@@ -150,4 +150,20 @@ describe("actual part silhouettes", () => {
     expect(target.drawImage).toHaveBeenCalledOnce();
     outlines.dispose();
   });
+  it("falls back cleanly when a high-polygon selected part exceeds the priority frame deadline", () => {
+    let time = 0;
+    const target = context(), outlines = new PartOutlines(() => time);
+    outlines.beginFrame();
+    const highPoly = new Float32Array(1200 * 9);
+    for (let i = 0; i < 1200; i++) {
+      highPoly.set([0, 0, 0, 2, 0, 0, 2, 1, 0], i * 9);
+    }
+    const entry: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)),
+      geometry: [{ positions: highPoly, matrix: new Matrix4() }],
+    };
+    time = 25;
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), entry, 200, 200, "#e45e32", true)).toBe(false);
+    outlines.dispose();
+  });
 });
