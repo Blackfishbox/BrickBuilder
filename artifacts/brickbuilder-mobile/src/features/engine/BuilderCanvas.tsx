@@ -1817,14 +1817,15 @@ export function BuilderCanvas({
           `${current.projectId}\u001e${[...selectionIds].sort().join("\u001f")}`,
           initialRotationAngles,
         );
-        const flexTarget = current.flexEditingActive && current.toolMode === "select" && !dragRef.current && primaryImported
+        const flexTarget = current.flexEditingActive && !dragRef.current && primaryImported
           ? primaryImported
           : null;
         const flexTargetSpec = flexTarget ? resolveFlexSpecForInstance(current.imported, flexTarget) : null;
+        const hostRect = flexTargetSpec ? host.getBoundingClientRect() : null;
         flexGizmo.update(
           camera,
-          host.clientWidth,
-          host.clientHeight,
+          hostRect?.width ?? host.clientWidth,
+          hostRect?.height ?? host.clientHeight,
           flexTargetSpec ? flexTarget!.matrix : null,
           flexTargetSpec?.anchors ?? null,
           current.selectedFlexAnchorIndex ?? 0,

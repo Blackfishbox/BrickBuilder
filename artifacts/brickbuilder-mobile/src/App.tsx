@@ -1489,7 +1489,9 @@ function App() {
                   if (tourStep === 5) advanceTour();
                 }}
                 onMoveGroup={editor.moveGroup}
-                flexEditingActive={flexAccess && flexOpen && Boolean(selectedFlexInstance)}
+                flexEditingActive={flexAccess && Boolean(selectedFlexInstance) && (
+                  flexOpen || (editor.toolMode === 'select' && Boolean(selectedFlexInstance?.flex))
+                )}
                 selectedFlexAnchorIndex={selectedFlexAnchorIndex}
                 onSelectFlexAnchor={setSelectedFlexAnchorIndex}
                 onMoveFlexAnchor={(id, index, position) => {
