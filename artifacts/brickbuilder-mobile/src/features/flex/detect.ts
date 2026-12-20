@@ -18,9 +18,9 @@ const FLEX_ID_PATTERNS: readonly { pattern: RegExp; profile: FlexProfileId }[] =
 ];
 
 const FLEX_NAME_PATTERNS: readonly { pattern: RegExp; profile: FlexProfileId }[] = [
-  { pattern: /\b(ribbed|rippen)\b/i, profile: "hose-ribbed" },
+  { pattern: /\b(ribbed|corrugated|rippen)\b/i, profile: "hose-ribbed" },
   { pattern: /\b(pneumatic|pneumatik)\b/i, profile: "hose-pneumatic" },
-  { pattern: /\b(rope|string|cord|cable|whip|lasso|seil|schnur|kabel)\b/i, profile: "rope" },
+  { pattern: /\b(rope|string|cord|cable|whip|peitsche|lasso|seil|schnur|kabel)\b/i, profile: "rope" },
   { pattern: /\b(flex\s*axle|flexible\s*axle|flex-?achse)\b/i, profile: "flex-axle" },
   { pattern: /\b(hose|flexible|flex|tube|schlauch)\b/i, profile: "hose-smooth" },
 ];
@@ -122,10 +122,10 @@ function extractOriginalEndCaps(
 
   const origStartInv = buildAnchorFrame(startVec, axis).invert();
   const origEndInv = buildAnchorFrame(endVec, axis.clone().negate()).invert();
-  const startCaps: FlexEndCap[] = [];
-  const endCaps: FlexEndCap[] = [];
 
-  for (const sub of subfiles) {
+  // First pass: measure every subfile along the hose axis and identify repeated
+  // middle body segments (e.g. ribbed hose rings) so they are never misclassified as end caps.
+  const measured = subfiles.map(sub => {
     const subMat = parentMatrix.clone().multiply(affineToMatrix4(sub.matrix));
     let minT = Infinity;
     let maxT = -Infinity;
@@ -144,13 +144,28 @@ function extractOriginalEndCaps(
         }
       }
     } catch {
-      // Fallback to subfile origin if subfile bounds aren't cached.
       const origin = new Vector3(0, 0, 0).applyMatrix4(subMat);
       const t = origin.sub(startVec).dot(axis);
       minT = t;
       maxT = t;
     }
+    return { sub, subMat, minT, maxT, key: sub.reference.trim().toLowerCase() };
+  });
+
+  const middleBodyRefs = new Set<string>();
+  for (const item of measured) {
+    if (!Number.isFinite(item.minT) || !Number.isFinite(item.maxT)) continue;
+    if (item.minT > span * 0.18 && item.maxT < span * 0.82) {
+      middleBodyRefs.add(item.key);
+    }
+  }
+
+  const startCaps: FlexEndCap[] = [];
+  const endCaps: FlexEndCap[] = [];
+
+  for (const { sub, subMat, minT, maxT, key } of measured) {
     if (!Number.isFinite(minT) || !Number.isFinite(maxT)) continue;
+    if (middleBodyRefs.has(key)) continue;
     const len = maxT - minT;
     if (len > span * 0.42) continue;
 

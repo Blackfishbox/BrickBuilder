@@ -325,4 +325,70 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     const capLines = generated.split("\n").filter(line => line.startsWith("1 ") && line.endsWith("750.dat"));
     expect(capLines).toHaveLength(2);
   });
+
+  it("excludes repeated middle body segments when extracting end caps from any multi-segment flexible part", () => {
+    const base = createEmptyDocument("Ribbed hose 78c08");
+    const ringLines = Array.from({ length: 12 }, (_, idx) =>
+      `1 16 0 0 ${14 + idx * 11} 1 0 0 0 1 0 0 0 1 78.dat`,
+    );
+    const doc = {
+      ...base,
+      imported: {
+        version: 1 as const,
+        edited: false,
+        format: "ldr" as const,
+        sourceName: "ribbed.ldr",
+        originalBytes: [],
+        sourceText: "",
+        root: "ribbed.ldr",
+        sections: { "ribbed.ldr": [] },
+        issues: [],
+        legalDocuments: [],
+        resources: {
+          "parts/78a.dat": {
+            path: "parts/78a.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/78a.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: "0 Ribbed Hose End\n4 16 -5 -5 0 5 -5 0 5 5 14 -5 5 14\n",
+          },
+          "parts/78.dat": {
+            path: "parts/78.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/78.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: "0 Ribbed Hose Segment\n4 16 -5 -5 0 5 -5 0 5 5 11 -5 5 11\n",
+          },
+          "parts/78c08.dat": {
+            path: "parts/78c08.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/78c08.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: [
+              "0 Hose Ribbed 7mm D. 8L",
+              "1 16 0 0 0 1 0 0 0 1 0 0 0 1 78a.dat",
+              ...ringLines,
+              "1 16 0 0 160 -1 0 0 0 1 0 0 0 -1 78a.dat",
+            ].join("\n"),
+          },
+        },
+        instances: [
+          {
+            id: "ldraw:ribbed-78c08",
+            reference: "78c08.dat",
+            colorCode: "0",
+            color: { hex: "#1B2A34", alpha: 255 },
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as [number, number, number, number, number, number, number, number, number, number, number, number],
+            sourcePath: ["ribbed.ldr"],
+            part: { ldrawId: "78c08", name: "Hose Ribbed 7mm D. 8L", status: "resolved" as const },
+          },
+        ],
+      },
+    };
+
+    const spec = resolveFlexSpecForInstance(doc.imported, doc.imported.instances[0]);
+    expect(spec?.profile).toBe("hose-ribbed");
+    expect(spec?.startCaps?.map(c => c.reference)).toEqual(["78a.dat"]);
+    expect(spec?.endCaps?.map(c => c.reference)).toEqual(["78a.dat"]);
+  });
 });
