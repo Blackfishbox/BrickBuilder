@@ -68,8 +68,10 @@ import { resolveColor } from "../formats/colors";
 import type { EdgeMode } from "./edge-mode";
 import { SelectionRotationGizmo, type RotationAngles, type RotationAxis, type RotationHandleLabels } from "./selection-rotation-gizmo";
 import { FlexAnchorGizmo } from "./flex-anchor-gizmo";
+import { FlexDragPreview } from "./flex-drag-preview";
 import { resolveFlexSpecForInstance } from "../flex/detect";
-import type { FlexAnchor } from "../flex/types";
+import { moveFlexAnchor } from "../flex/operations";
+import type { FlexAnchor, FlexSpec } from "../flex/types";
 import {
   setWideLineResolution, THICK_EDGE_WIDTH_PX, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
   deriveLineNormals,
@@ -1489,14 +1491,82 @@ export function BuilderCanvas({
       },
     });
     rotationGizmoRef.current = rotationGizmo;
+    const flexDragPreview = new FlexDragPreview(scene);
+    let activeFlexPreview: {
+      id: string;
+      matrix: Affine;
+      colorHex: string;
+      spec: FlexSpec;
+      movedIndex: number;
+      movedPosition: FlexAnchor;
+      dirty: boolean;
+    } | null = null;
+    const clearFlexDragPreview = () => {
+      if (!activeFlexPreview) return;
+      const prev = activeFlexPreview;
+      activeFlexPreview = null;
+      flexDragPreview.clear();
+      if (importedRootRef.current && !propsRef.current.hiddenIds?.has(prev.id)) {
+        instanceIndex(importedRootRef.current)?.show(prev.id);
+      }
+      invalidate();
+    };
     const flexGizmo = new FlexAnchorGizmo(host, {
       onSelectAnchor: index => propsRef.current.onSelectFlexAnchor?.(index),
-      onStart: () => propsRef.current.onFlexEditStart?.(),
+      onStart: () => {
+        const current = propsRef.current;
+        const id = current.selectedId;
+        const instance = id ? current.imported?.instances.find(item => item.id === id) : undefined;
+        const baseSpec = instance ? resolveFlexSpecForInstance(current.imported, instance) : null;
+        if (id && instance && baseSpec && rendererRef.current instanceof WebGLRenderer) {
+          const colorHex = instance.color?.hex ?? "#888888";
+          activeFlexPreview = {
+            id,
+            matrix: instance.matrix,
+            colorHex,
+            spec: baseSpec,
+            movedIndex: 0,
+            movedPosition: baseSpec.anchors[0],
+            dirty: false,
+          };
+          if (importedRootRef.current) instanceIndex(importedRootRef.current)?.hide(id);
+          flexDragPreview.update(baseSpec, instance.matrix, colorHex, importedOffsetRef.current);
+          invalidate();
+          return;
+        }
+        current.onFlexEditStart?.();
+      },
       onMoveAnchor: (index, position) => {
+        if (activeFlexPreview) {
+          activeFlexPreview.spec = moveFlexAnchor(activeFlexPreview.spec, index, position);
+          activeFlexPreview.movedIndex = index;
+          activeFlexPreview.movedPosition = position;
+          activeFlexPreview.dirty = true;
+          flexDragPreview.update(
+            activeFlexPreview.spec,
+            activeFlexPreview.matrix,
+            activeFlexPreview.colorHex,
+            importedOffsetRef.current,
+          );
+          invalidate();
+          return;
+        }
         const id = propsRef.current.selectedId;
         if (id) propsRef.current.onMoveFlexAnchor?.(id, index, position);
       },
-      onEnd: () => propsRef.current.onFlexEditEnd?.(),
+      onEnd: () => {
+        if (activeFlexPreview) {
+          const finished = activeFlexPreview;
+          clearFlexDragPreview();
+          if (finished.dirty) {
+            propsRef.current.onFlexEditStart?.();
+            propsRef.current.onMoveFlexAnchor?.(finished.id, finished.movedIndex, finished.movedPosition);
+            propsRef.current.onFlexEditEnd?.();
+          }
+          return;
+        }
+        propsRef.current.onFlexEditEnd?.();
+      },
       resolveSnap: (_index, worldPoint, pointer) => {
         const current = propsRef.current;
         const id = current.selectedId;
@@ -1839,7 +1909,9 @@ export function BuilderCanvas({
         const flexTarget = current.flexEditingActive && !dragRef.current && primaryImported
           ? primaryImported
           : null;
-        const flexTargetSpec = flexTarget ? resolveFlexSpecForInstance(current.imported, flexTarget) : null;
+        const flexTargetSpec = activeFlexPreview && flexTarget && activeFlexPreview.id === flexTarget.id
+          ? activeFlexPreview.spec
+          : (flexTarget ? resolveFlexSpecForInstance(current.imported, flexTarget) : null);
         const hostRect = flexTargetSpec ? host.getBoundingClientRect() : null;
         flexGizmo.update(
           camera,
@@ -1929,6 +2001,8 @@ export function BuilderCanvas({
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
       rotationGizmo.dispose(); if (rotationGizmoRef.current === rotationGizmo) rotationGizmoRef.current = null;
+      clearFlexDragPreview();
+      flexDragPreview.dispose();
       flexGizmo.dispose(); if (flexGizmoRef.current === flexGizmo) flexGizmoRef.current = null;
       overlay.dispose(); if (overlayRef.current === overlay) overlayRef.current = null;
       resizeObserver.disconnect();
