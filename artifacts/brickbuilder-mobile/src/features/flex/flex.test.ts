@@ -467,4 +467,37 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     const contacts = activeConnections(snappedDoc.imported!, hose.id);
     expect(contacts.some(c => c.targetId === brick1x1.id)).toBe(true);
   });
+
+  it("routes the hose tube straight out of the end-cap opening instead of through its side wall on 90-degree bends", () => {
+    const spec = moveFlexAnchor(
+      {
+        ...createDefaultFlexSpec("hose-smooth"),
+        anchors: [[0, 0, 0], [80, 0, 0], [160, 0, 0]],
+        startCaps: [{
+          reference: "750.dat",
+          colorCode: "16",
+          localMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+          insetLdu: 18,
+        }],
+      },
+      0,
+      [0, 0, 0],
+      [0, -1, 0],
+    );
+
+    const content = buildFlexLDrawContent(spec, "flex-cap-exit.dat");
+    // First quad ring starts inside the cap opening at y = -14.. -18 directly above (0, 0) with zero sideways offset.
+    const firstQuad = content.split("\n").find(line => line.startsWith("4 16 "));
+    expect(firstQuad).toBeDefined();
+    const nums = firstQuad!.split(/\s+/).slice(2).map(Number);
+    const v0 = { x: nums[0], y: nums[1], z: nums[2] };
+    const v1 = { x: nums[3], y: nums[4], z: nums[5] };
+    const v2 = { x: nums[6], y: nums[7], z: nums[8] };
+    const v3 = { x: nums[9], y: nums[10], z: nums[11] };
+    // Ring 0 sits at y = -14 (4 LDU inside cap mouth), Ring 1 at y = -18 (exact cap mouth), centered over x = 0, z = 0.
+    expect(v0.y).toBeCloseTo(-14, 1);
+    expect(Math.abs(v2.y - (-18))).toBeLessThan(1.5);
+    expect(Math.abs((v0.x + v1.x) * 0.5)).toBeLessThan(6);
+    expect(Math.abs((v2.x + v3.x) * 0.5)).toBeLessThan(6);
+  });
 });

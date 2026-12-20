@@ -2134,7 +2134,15 @@ it("gates Android submodel controls, restores visibility on revocation and keeps
     await rerender();
     expect(container.querySelector('[data-testid="button-submodels"]')?.getAttribute("data-premium-locked")).toBe("true");
     expect(documentRef.body.querySelector(".submodel-panel")).toBeNull();
+    const flexBtn = container.querySelector('[data-testid="button-flex-tool"]');
+    expect(flexBtn?.getAttribute("data-premium-locked")).toBe("true");
+    expect(flexBtn?.querySelector(".submodel-toggle-badge")).not.toBeNull();
+    expect(canvasProps.current.flexEditingActive).toBe(false);
   }
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-flex-tool"]')!.click());
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());
+  expect(documentRef.body.querySelector(".flex-panel")).toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
   expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());

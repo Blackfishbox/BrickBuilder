@@ -294,28 +294,61 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
   ];
   if (rawPoints.length < 2) return lines.join("\n");
 
-  const startTangent = spec.startTangent
+  const startDir = (spec.startTangent
     ? toVec(spec.startTangent)
-    : rawPoints[1].clone().sub(rawPoints[0]);
-  const endInwardTangent = spec.endTangent
+    : rawPoints[1].clone().sub(rawPoints[0]));
+  if (startDir.lengthSq() > EPS) startDir.normalize();
+  const endDir = (spec.endTangent
     ? toVec(spec.endTangent)
-    : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]);
-  // Overlap 4 LDU inside each end cap's mouth so tight bends never expose a visual gap.
-  const startInset = spec.startCaps?.length
-    ? Math.max(0, Math.max(...spec.startCaps.map(c => c.insetLdu)) - 4)
-    : 0;
-  const endInset = spec.endCaps?.length
-    ? Math.max(0, Math.max(...spec.endCaps.map(c => c.insetLdu)) - 4)
-    : 0;
+    : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]));
+  if (endDir.lengthSq() > EPS) endDir.normalize();
+
+  const startCapLen = spec.startCaps?.length ? Math.max(...spec.startCaps.map(c => c.insetLdu)) : 0;
+  const endCapLen = spec.endCaps?.length ? Math.max(...spec.endCaps.map(c => c.insetLdu)) : 0;
 
   if (spec.startCaps?.length) {
-    lines.push(...emitEndCapLines(spec.startCaps, rawPoints[0], startTangent));
+    lines.push(...emitEndCapLines(spec.startCaps, rawPoints[0], startDir));
   }
   if (spec.endCaps?.length) {
-    lines.push(...emitEndCapLines(spec.endCaps, rawPoints[rawPoints.length - 1], endInwardTangent));
+    lines.push(...emitEndCapLines(spec.endCaps, rawPoints[rawPoints.length - 1], endDir));
   }
 
-  const points = trimPolyline(rawPoints, startInset, endInset);
+  // When rigid end caps are present, start/end the flexible tube at each cap's mouth
+  // with a short straight collar inside the cap hole so the hose exits dead-center
+  // out of the cap opening instead of poking through the side wall on tight bends.
+  let points: Vector3[];
+  if (startCapLen > 0.1 || endCapLen > 0.1) {
+    const bodyAnchors = spec.anchors.map(a => [...a] as FlexAnchor);
+    const pStart = rawPoints[0];
+    const pEnd = rawPoints[rawPoints.length - 1];
+    const mouthStart = pStart.clone().addScaledVector(startDir, startCapLen);
+    const mouthEnd = pEnd.clone().addScaledVector(endDir, endCapLen);
+    if (startCapLen > 0.1) {
+      bodyAnchors[0] = [mouthStart.x, mouthStart.y, mouthStart.z];
+    }
+    if (endCapLen > 0.1) {
+      bodyAnchors[bodyAnchors.length - 1] = [mouthEnd.x, mouthEnd.y, mouthEnd.z];
+    }
+    const subs = preset.ribbed ? 10 : 8;
+    const bodyRaw = sampleRawCurve(
+      bodyAnchors,
+      spec.tension,
+      subs,
+      startCapLen > 0.1 ? [startDir.x, startDir.y, startDir.z] : spec.startTangent,
+      endCapLen > 0.1 ? [endDir.x, endDir.y, endDir.z] : spec.endTangent,
+    );
+    const bodyPoints = applySagAndTargetLength(bodyRaw, spec.sagLdu ?? 0, spec.targetLengthLdu);
+    points = [];
+    if (startCapLen > 0.1) {
+      points.push(pStart.clone().addScaledVector(startDir, Math.max(0, startCapLen - 4)));
+    }
+    points.push(...bodyPoints);
+    if (endCapLen > 0.1) {
+      points.push(pEnd.clone().addScaledVector(endDir, Math.max(0, endCapLen - 4)));
+    }
+  } else {
+    points = rawPoints;
+  }
   if (points.length < 2) return lines.join("\n");
 
   // Compute tangents at each sample point.

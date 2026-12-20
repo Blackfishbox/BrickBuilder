@@ -299,6 +299,9 @@ function App() {
     setHiddenSubmodelIds(new Set());
     setIsolatedHiddenPartIds(new Set());
   }, [submodelAccess]);
+  useEffect(() => {
+    if (!flexAccess) setFlexOpen(false);
+  }, [flexAccess]);
   const submodelsAvailable = submodelGroups.length > 0 && !instructionsOpen && editor.toolMode !== 'delete';
   useEffect(() => { if (!submodelsAvailable) setSubmodelsOpen(false); }, [submodelsAvailable]);
   const setSubmodelsHidden = (ids: readonly string[], hidden: boolean) => {
