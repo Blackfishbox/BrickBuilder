@@ -48,11 +48,11 @@ afterEach(() => {
     package: { product: { title: "BrickBuilder Premium (BrickBuilder)", priceString: "€6.49" } } as any,
   };
 });
-async function mount(locale: "en" | "de", onClose = vi.fn()) {
+async function mount(locale: "en" | "de", onClose = vi.fn(), previewMode = false) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem("brickbuilder-language", locale);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  await act(async () => root!.render(<PremiumDialog onClose={onClose} />));
+  await act(async () => root!.render(<PremiumDialog onClose={onClose} previewMode={previewMode} />));
   return onClose;
 }
 it.each(["en", "de"] as const)("uses the store price and offers restoration in %s", async locale => {
@@ -70,6 +70,30 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
   expect(dialog.textContent).toContain(locale === "de" ? "wahlweise ohne BrickBuilder" : "option to omit BrickBuilder");
   expect(dialog.textContent).toContain(locale === "de" ? "Fotorealistische 4K-PNG" : "photorealistic 4K PNG");
   expect(dialog.textContent).toContain(locale === "de" ? "Untermodelle mit Vorschauen" : "Browse submodels with previews");
+});
+it.each(["en", "de"] as const)("shows an Android Premium preview without enabling store actions in %s", async locale => {
+  await mount(locale, vi.fn(), true);
+
+  const dialog = document.querySelector('[data-testid="dialog-premium"]')!;
+  expect(dialog.querySelector('[data-testid="text-premium-preview-only"]')?.textContent).toBe(locale === "de"
+    ? "Nur Vorschau. Kaufen und Wiederherstellen sind deaktiviert."
+    : "Preview only. Purchase and restore actions are disabled.");
+  expect(dialog.querySelector('[data-testid="text-premium-preview-price"]')?.textContent).toBe(locale === "de"
+    ? "Der Google-Play-Preis wird in der Android-App angezeigt."
+    : "Google Play price appears in the Android app.");
+  expect(dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-purchase"]')?.disabled).toBe(true);
+  expect(dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')?.disabled).toBe(true);
+  expect(dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-retry"]')?.disabled).toBe(true);
+
+  await act(async () => {
+    dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-purchase"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-restore"]')!.click();
+    dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-retry"]')!.click();
+  });
+
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(mocks.buy).not.toHaveBeenCalled();
+  expect(mocks.restore).not.toHaveBeenCalled();
 });
 it.each(["en", "de"] as const)("explains recovery when the Premium product listing is unavailable in %s", async locale => {
   mocks.state.package = null;

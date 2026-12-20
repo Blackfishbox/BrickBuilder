@@ -138,6 +138,7 @@ function App() {
   const flexAccess = !isAndroidBuild() || premium.active;
   const [mobileTourLayout, setMobileTourLayout] = useState(readMobileTourLayout);
   const [premiumOpen, setPremiumOpen] = useState(false);
+  const [premiumPreviewMode, setPremiumPreviewMode] = useState(false);
   const [premiumReturnToExport, setPremiumReturnToExport] = useState(false);
   const [premiumReturnToSubmodels, setPremiumReturnToSubmodels] = useState(false);
   const [premiumReturnToFlex, setPremiumReturnToFlex] = useState(false);
@@ -526,7 +527,7 @@ function App() {
         data-premium-locked="true"
         aria-label={t("flex.premiumRequired")}
         title={t("flex.premiumRequired")}
-        onClick={() => { setPremiumReturnToFlex(true); setPremiumOpen(true); }}
+        onClick={() => { setPremiumReturnToFlex(true); setPremiumPreviewMode(false); setPremiumOpen(true); }}
       >
         <CONTROL_SYMBOLS.flexTool size={16} aria-hidden="true" />
         <span className="thick-edges-label">{t("flex.panelTitle")}</span>
@@ -553,7 +554,7 @@ function App() {
       <button type="button" className="fine-position-toggle submodel-toggle"
         data-testid="button-submodels" data-premium-locked="true"
         aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
-        onClick={() => { setPremiumReturnToSubmodels(true); setPremiumOpen(true); }}>
+        onClick={() => { setPremiumReturnToSubmodels(true); setPremiumPreviewMode(false); setPremiumOpen(true); }}>
         <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
         <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
       </button>
@@ -1219,6 +1220,18 @@ function App() {
                     : premium.status === "error" ? "premium.retry" : "premium.buy")}
                 </button>
               )}
+              {import.meta.env.DEV && !isAndroidBuild() && (
+                <button type="button" className="popover-action" onClick={() => {
+                  setPremiumReturnToSubmodels(false);
+                  setPremiumReturnToFlex(false);
+                  setPremiumReturnToExport(false);
+                  setPremiumPreviewMode(true);
+                  setPremiumOpen(true);
+                  setProjectMenu(false);
+                }} data-testid="button-preview-android-premium">
+                  <Star size={20} aria-hidden="true" /> {t("premium.previewOpen")}
+                </button>
+              )}
             <div className="saved-projects" aria-label={t("editor.savedProjects")}>
                 <p>{t("project.device")}</p>
                 {editor.projects.length ? editor.projects.map((project) => (
@@ -1840,7 +1853,7 @@ function App() {
       {formatsOpen && <FormatDialog document={editor.document} viewExporterRef={viewExporterRef}
         initialMode={formatsMode} initialFile={externalImportFile ?? menuImportFile} autoImportInitialFile={!!externalImportFile}
         onUnlockPremium={() => {
-          setPremiumReturnToExport(true); setFormatsOpen(false); setPremiumOpen(true);
+          setPremiumReturnToExport(true); setPremiumPreviewMode(false); setFormatsOpen(false); setPremiumOpen(true);
         }}
         onClose={() => { setFormatsOpen(false); setExternalImportFile(null); setMenuImportFile(null); }} onImport={editor.importProject} />}
       {(gestureHelpOpen || welcomeOpen && !editor.hasSavedProjectsAtStartup && editor.brickCount === 0) && <GestureHelpDialog
@@ -1887,7 +1900,10 @@ function App() {
           }} />
       </Suspense>}
       {storageOpen && <StorageManager currentProjectId={editor.document.id} onClose={() => setStorageOpen(false)} onProjectsChanged={editor.refreshProjects} />}
-      {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} onOpenPremium={() => setPremiumOpen(true)} />}
+      {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} onOpenPremium={() => {
+        setPremiumPreviewMode(false);
+        setPremiumOpen(true);
+      }} />}
       {flexAccess && <FlexControls
         open={flexOpen}
         darkMode={theme === 'dark'}
@@ -1907,6 +1923,7 @@ function App() {
       />}
       {premiumOpen && <PremiumDialog onClose={() => {
         setPremiumOpen(false);
+        setPremiumPreviewMode(false);
         if (premiumReturnToSubmodels) {
           setPremiumReturnToSubmodels(false);
           if (submodelAccess && submodelsAvailable) setSubmodelsOpen(true);
@@ -1918,7 +1935,7 @@ function App() {
         if (premiumReturnToExport) {
           setPremiumReturnToExport(false); setFormatsMode('export'); setFormatsOpen(true);
         }
-      }} />}
+      }} previewMode={premiumPreviewMode} />}
       {selectionContextMenu && <SelectionContextMenu
         point={selectionContextMenu} count={selectionContextMenu.ids.length}
         onClose={() => setSelectionContextMenu(null)}

@@ -26,9 +26,11 @@ vi.mock("@/platform/instruction-pdf-export", () => ({
   exportInstructionPdfFile: (options: unknown) => pdfExport.run(options),
 }));
 vi.mock("@/features/premium/PremiumDialog", () => ({
-  default: ({ onClose }: { onClose(): void }) => <div data-testid="mock-premium-dialog">
+  default: ({ onClose, previewMode = false }: { onClose(): void; previewMode?: boolean }) => (
+    <div data-testid="mock-premium-dialog" data-preview-mode={String(previewMode)}>
     <button type="button" data-testid="close-mock-premium-dialog" onClick={onClose}>Close Premium</button>
-  </div>,
+    </div>
+  ),
 }));
 const soundPreference = vi.hoisted(() => ({ enabled: true, changed: vi.fn() }));
 vi.mock("@/platform/sound-effects", () => ({
@@ -2766,6 +2768,20 @@ it("keeps Premium directly below privacy and accessible after purchase on Androi
   vi.stubEnv("VITE_NATIVE_ANDROID", "false");
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
   expect(container.querySelector('[data-testid="button-open-premium"]')).toBeNull();
+});
+
+it("opens the Android Premium preview from the Replit development PWA menu", async () => {
+  const container = await mount("light", false, "de", { platform: "pwa" });
+  openProjectMenu(container);
+
+  const preview = container.querySelector<HTMLButtonElement>('[data-testid="button-preview-android-premium"]');
+  expect(preview?.textContent).toContain("Android-Premium-Vorschau");
+  expect(container.querySelector('[data-testid="button-open-premium"]')).toBeNull();
+
+  await act(async () => preview!.click());
+
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')?.getAttribute("data-preview-mode")).toBe("true");
+  expect(container.querySelector('[data-testid="button-preview-android-premium"]')).toBeNull();
 });
 
 it("opens Premium from the geometry setting and returns without changing consent", async () => {

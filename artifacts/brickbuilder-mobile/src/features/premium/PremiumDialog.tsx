@@ -28,11 +28,15 @@ async function copyTextToClipboard(value: string) {
   if (!copied) throw new Error("Clipboard access is unavailable");
 }
 
-export default function PremiumDialog({ onClose }: { onClose(): void }) {
+export default function PremiumDialog({ onClose, previewMode = false }: {
+  onClose(): void;
+  previewMode?: boolean;
+}) {
   const { t } = useI18n();
   const premium = usePremium();
-  const premiumActiveRef = useRef(premium.active);
-  premiumActiveRef.current = premium.active;
+  const isPremiumActive = !previewMode && premium.active;
+  const premiumActiveRef = useRef(isPremiumActive);
+  premiumActiveRef.current = isPremiumActive;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pendingMessage, setPendingMessage] = useState(false);
@@ -44,7 +48,9 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
     catch { setFailed(true); }
     finally { setBusy(false); }
   };
-  useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    if (!previewMode) void reload();
+  }, [previewMode]);
   useEffect(() => {
     if (premium.active && pendingMessage) {
       setMessage("");
@@ -53,6 +59,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
     }
   }, [premium.active, pendingMessage]);
   const run = async (restore: boolean) => {
+    if (previewMode) return;
     setBusy(true); setMessage(""); setPendingMessage(false); setFailed(false);
     try {
       if (restore) {
@@ -76,6 +83,7 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
     finally { setBusy(false); }
   };
   const copyUserId = async () => {
+    if (previewMode) return;
     if (!premium.appUserId) return;
     setCopyingUserId(true); setMessage(""); setPendingMessage(false); setFailed(false);
     try {
@@ -102,7 +110,8 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
           <li>{t("premium.submodels")}</li>
           <li>{t("premium.flex")}</li>
         </ul>
-        {(premium.status === "error" || (!premium.active && (premium.status === "loading" || premium.status === "idle"))) && <p
+        {previewMode && <p role="status" data-testid="text-premium-preview-only">{t("premium.previewOnly")}</p>}
+        {!previewMode && (premium.status === "error" || (!premium.active && (premium.status === "loading" || premium.status === "idle"))) && <p
           role={premium.status === "error" ? "alert" : "status"}
           data-testid="premium-status-unverified">
           {t(premium.status === "loading" || premium.status === "idle"
@@ -111,9 +120,9 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
               ? "premium.statusUnverifiedOwned"
               : "premium.statusUnverified")}
         </p>}
-        <p className="text-sm">{t(premium.active ? "premium.dialogPdfLimitOwned" : "premium.dialogPdfLimit")}</p>
+        <p className="text-sm">{t(isPremiumActive ? "premium.dialogPdfLimitOwned" : "premium.dialogPdfLimit")}</p>
         <p className="text-sm">{t("premium.consent")}</p>
-        {premium.active ? <>
+        {isPremiumActive ? <>
           <p role="status">{t("premium.success")}</p>
           <div className="premium-revenuecat-id-row" data-testid="text-premium-revenuecat-id">
             <p className="premium-revenuecat-id-value">
@@ -130,16 +139,20 @@ export default function PremiumDialog({ onClose }: { onClose(): void }) {
             </button>}
           </div>
         </> : <>
-          <p data-testid={premium.package ? undefined : "text-premium-unavailable"}>
-            {premium.package ? t("premium.oneTime", { price: premium.package.product.priceString }) : t("premium.unavailable")}
+          <p data-testid={previewMode ? "text-premium-preview-price" : premium.package ? undefined : "text-premium-unavailable"}>
+            {previewMode
+              ? t("premium.previewPrice")
+              : premium.package
+                ? t("premium.oneTime", { price: premium.package.product.priceString })
+                : t("premium.unavailable")}
           </p>
-          <button type="button" className="popover-action" disabled={busy || !premium.package}
-            onClick={() => void run(false)} data-testid="button-premium-purchase">
+          <button type="button" className="popover-action" disabled={previewMode || busy || !premium.package}
+            onClick={() => { if (!previewMode) void run(false); }} data-testid="button-premium-purchase">
             {t(busy ? "premium.working" : "premium.buy")}
           </button>
-          <button type="button" className="popover-action" disabled={busy} onClick={() => void run(true)}
+          <button type="button" className="popover-action" disabled={previewMode || busy} onClick={() => { if (!previewMode) void run(true); }}
             data-testid="button-premium-restore">{t("premium.restore")}</button>
-          <button type="button" className="popover-action" disabled={busy} onClick={() => void reload()}
+          <button type="button" className="popover-action" disabled={previewMode || busy} onClick={() => { if (!previewMode) void reload(); }}
             data-testid="button-premium-retry">{t("premium.retry")}</button>
         </>}
         {message && <p role={failed ? "alert" : "status"}>{message}</p>}
