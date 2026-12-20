@@ -6,7 +6,6 @@ import { measureFlexLength } from "./geometry";
 import {
   applyFlexPathPreset,
   insertFlexAnchor,
-  nudgeFlexAnchor,
   removeFlexAnchor,
   reverseFlexAnchors,
   setFlexProfile,
@@ -31,8 +30,6 @@ interface FlexControlsProps {
   onBeginEdit(): void;
   onEndEdit(): void;
 }
-
-const ANCHOR_STEP_LDU = 10; // 0.5 studs
 
 export default function FlexControls({
   open,
@@ -89,7 +86,6 @@ export default function FlexControls({
   const safeAnchorIdx = selectedFlex
     ? Math.max(0, Math.min(selectedAnchorIndex, selectedFlex.anchors.length - 1))
     : 0;
-  const activeAnchor = selectedFlex?.anchors[safeAnchorIdx];
 
   const cancelPendingSliderUpdate = () => {
     if (sliderRafRef.current !== null) {
@@ -126,11 +122,6 @@ export default function FlexControls({
       return res.spec;
     });
     onSelectAnchor(nextIdx);
-  };
-
-  const handleNudge = (dx: number, dy: number, dz: number) => {
-    if (!selectedFlexId) return;
-    applyDiscreteUpdate(selectedFlexId, spec => nudgeFlexAnchor(spec, safeAnchorIdx, [dx, dy, dz]));
   };
 
   const handlePathPreset = (preset: FlexPathPreset) => {
@@ -229,25 +220,6 @@ export default function FlexControls({
                   ))}
                 </div>
               </div>
-              {activeAnchor && (
-                <div className="flex-nudge-grid" aria-label={t("flex.anchorNudgeLabel")}>
-                  <div className="flex-nudge-axis">
-                    <span>X</span>
-                    <button type="button" onClick={() => handleNudge(-ANCHOR_STEP_LDU, 0, 0)} aria-label="X −">−</button>
-                    <button type="button" onClick={() => handleNudge(ANCHOR_STEP_LDU, 0, 0)} aria-label="X +">+</button>
-                  </div>
-                  <div className="flex-nudge-axis">
-                    <span>Y</span>
-                    <button type="button" onClick={() => handleNudge(0, ANCHOR_STEP_LDU, 0)} aria-label="Y −">−</button>
-                    <button type="button" onClick={() => handleNudge(0, -ANCHOR_STEP_LDU, 0)} aria-label="Y +">+</button>
-                  </div>
-                  <div className="flex-nudge-axis">
-                    <span>Z</span>
-                    <button type="button" onClick={() => handleNudge(0, 0, -ANCHOR_STEP_LDU)} aria-label="Z −">−</button>
-                    <button type="button" onClick={() => handleNudge(0, 0, ANCHOR_STEP_LDU)} aria-label="Z +">+</button>
-                  </div>
-                </div>
-              )}
             </section>
 
             <section className="flex-section">

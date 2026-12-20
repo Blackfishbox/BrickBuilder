@@ -80,6 +80,7 @@ describe("FlexControls", () => {
     const activeAnchor = document.body.querySelector<HTMLButtonElement>("[data-testid='flex-select-anchor-1']");
     expect(activeAnchor?.getAttribute("aria-pressed")).toBe("true");
     expect(activeAnchor?.textContent?.trim()).toBe("#2");
+    expect(document.body.querySelector(".flex-nudge-grid")).toBeNull();
     view.cleanup();
   });
 });
