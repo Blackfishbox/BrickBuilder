@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Minus, Plus, X } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import DraggablePanel from "@/features/editor/DraggablePanel";
 import { measureFlexLength } from "./geometry";
@@ -183,44 +183,51 @@ export default function FlexControls({
             <section className="flex-section">
               <div className="flex-section-head">
                 <span className="flex-section-label">{t("flex.anchorsLabel")}</span>
-                <span className="flex-section-meta" data-testid="flex-anchor-count">{selectedFlex.anchors.length}/{FLEX_MAX_ANCHORS}</span>
+                <div className="flex-count-stepper">
+                  <button
+                    type="button"
+                    className="flex-icon-action"
+                    onClick={handleRemoveAnchor}
+                    disabled={selectedFlex.anchors.length <= 2}
+                    aria-label={t("flex.removeAnchor")}
+                    title={t("flex.removeAnchor")}
+                    data-testid="button-flex-remove-anchor"
+                  >
+                    <Minus size={14} aria-hidden="true" />
+                  </button>
+                  <span className="flex-count-value" data-testid="flex-anchor-count">
+                    {selectedFlex.anchors.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="flex-icon-action"
+                    onClick={handleInsertAnchor}
+                    disabled={selectedFlex.anchors.length >= FLEX_MAX_ANCHORS}
+                    aria-label={t("flex.addAnchor")}
+                    title={t("flex.addAnchor")}
+                    data-testid="button-flex-add-anchor"
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
               <p className="flex-hint">{t("flex.anchorsHint")}</p>
-              <div className="flex-anchor-chips">
-                {selectedFlex.anchors.map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`flex-anchor-chip ${idx === safeAnchorIdx ? "active" : ""}`}
-                    onClick={() => onSelectAnchor(idx)}
-                    aria-pressed={idx === safeAnchorIdx}
-                    data-testid={`flex-select-anchor-${idx}`}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="flex-icon-action"
-                  onClick={handleInsertAnchor}
-                  disabled={selectedFlex.anchors.length >= FLEX_MAX_ANCHORS}
-                  aria-label={t("flex.addAnchor")}
-                  title={t("flex.addAnchor")}
-                  data-testid="button-flex-add-anchor"
-                >
-                  <Plus size={14} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="flex-icon-action danger"
-                  onClick={handleRemoveAnchor}
-                  disabled={selectedFlex.anchors.length <= 2}
-                  aria-label={t("flex.removeAnchor")}
-                  title={t("flex.removeAnchor")}
-                  data-testid="button-flex-remove-anchor"
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
+              <div className="flex-active-anchor-row">
+                <span className="flex-section-label">{t("flex.activeAnchorLabel")}</span>
+                <div className="flex-anchor-chips">
+                  {selectedFlex.anchors.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`flex-anchor-chip ${idx === safeAnchorIdx ? "active" : ""}`}
+                      onClick={() => onSelectAnchor(idx)}
+                      aria-pressed={idx === safeAnchorIdx}
+                      data-testid={`flex-select-anchor-${idx}`}
+                    >
+                      #{idx + 1}
+                    </button>
+                  ))}
+                </div>
               </div>
               {activeAnchor && (
                 <div className="flex-nudge-grid" aria-label={t("flex.anchorNudgeLabel")}>

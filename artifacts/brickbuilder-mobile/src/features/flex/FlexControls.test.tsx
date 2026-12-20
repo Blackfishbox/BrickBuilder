@@ -74,8 +74,12 @@ describe("FlexControls", () => {
     const sagSlider = document.body.querySelector<HTMLInputElement>("[data-testid='slider-flex-sag']");
     expect(sagSlider?.value).toBe("2");
 
+    const anchorCount = document.body.querySelector("[data-testid='flex-anchor-count']");
+    expect(anchorCount?.textContent?.trim()).toBe("3");
+
     const activeAnchor = document.body.querySelector<HTMLButtonElement>("[data-testid='flex-select-anchor-1']");
     expect(activeAnchor?.getAttribute("aria-pressed")).toBe("true");
+    expect(activeAnchor?.textContent?.trim()).toBe("#2");
     view.cleanup();
   });
 });

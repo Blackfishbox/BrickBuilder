@@ -157,6 +157,27 @@
   gap: 6px;
 }
 
+.flex-count-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flex-count-value {
+  min-width: 24px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--floating-panel-color);
+}
+
+.flex-active-anchor-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .flex-chip,
 .flex-anchor-chip,
 .flex-icon-action {
