@@ -19,6 +19,9 @@ interface ActiveAnchorDrag {
   moved: boolean;
   startClientX: number;
   startClientY: number;
+  lastSent: FlexAnchor | null;
+  pending: FlexAnchor | null;
+  rafId: number | null;
 }
 
 const SNAP_STEP_LDU = 5; // 0.25 studs
@@ -30,7 +33,8 @@ function snapLdu(value: number, free: boolean): number {
 
 /**
  * Interactive 3D anchor-point overlay for bending hoses, ropes, and flex axles
- * directly on the canvas. Mirrors SelectionRotationGizmo's DOM projection model.
+ * directly on the canvas. Coalesces pointer drags per animation frame and
+ * avoids DOM writes when hidden or unchanged.
  */
 export class FlexAnchorGizmo {
   readonly root = document.createElement("div");
@@ -38,12 +42,13 @@ export class FlexAnchorGizmo {
   private readonly polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
   private buttons: HTMLButtonElement[] = [];
   private activeDrag: ActiveAnchorDrag | null = null;
+  private visible = false;
   private lastCamera: PerspectiveCamera | null = null;
-  private lastWidth = 0;
-  private lastHeight = 0;
   private lastMatrix: Affine | null = null;
   private lastOffsetY = 0;
   private lastAnchors: readonly FlexAnchor[] = [];
+  private lastPolyline = "";
+  private lastViewBox = "";
 
   constructor(
     private readonly host: HTMLElement,
@@ -69,7 +74,9 @@ export class FlexAnchorGizmo {
   }
 
   hide(): void {
+    if (!this.visible && !this.activeDrag) return;
     this.cancelDrag();
+    this.visible = false;
     this.root.style.display = "none";
   }
 
@@ -78,13 +85,35 @@ export class FlexAnchorGizmo {
     this.root.remove();
   }
 
+  private flushPendingDrag(drag: ActiveAnchorDrag): void {
+    if (drag.rafId !== null) {
+      window.cancelAnimationFrame(drag.rafId);
+      drag.rafId = null;
+    }
+    const next = drag.pending;
+    if (!next) return;
+    drag.pending = null;
+    if (drag.lastSent &&
+      drag.lastSent[0] === next[0] &&
+      drag.lastSent[1] === next[1] &&
+      drag.lastSent[2] === next[2]) {
+      return;
+    }
+    drag.lastSent = next;
+    this.callbacks.onMoveAnchor(drag.index, next);
+  }
+
   private cancelDrag(): void {
     if (!this.activeDrag) return;
+    if (this.activeDrag.rafId !== null) {
+      window.cancelAnimationFrame(this.activeDrag.rafId);
+    }
     this.activeDrag = null;
     this.callbacks.onEnd();
   }
 
   private ensureButtonCount(count: number, labelPrefix: string): void {
+    if (this.buttons.length === count) return;
     while (this.buttons.length > count) {
       this.buttons.pop()?.remove();
     }
@@ -130,6 +159,9 @@ export class FlexAnchorGizmo {
       moved: false,
       startClientX: event.clientX,
       startClientY: event.clientY,
+      lastSent: [...anchor] as FlexAnchor,
+      pending: null,
+      rafId: null,
     };
     button.setPointerCapture?.(event.pointerId);
     this.callbacks.onStart();
@@ -154,18 +186,23 @@ export class FlexAnchorGizmo {
     if (!raycaster.ray.intersectPlane(drag.plane, hit)) return;
     hit.y -= drag.offsetY;
     const local = hit.applyMatrix4(drag.inverseWorld);
-    const next: FlexAnchor = [
+    drag.pending = [
       snapLdu(local.x, event.shiftKey),
       snapLdu(local.y, event.shiftKey),
       snapLdu(local.z, event.shiftKey),
     ];
-    this.callbacks.onMoveAnchor(drag.index, next);
+    if (drag.rafId === null) {
+      drag.rafId = window.requestAnimationFrame(() => {
+        if (this.activeDrag === drag) this.flushPendingDrag(drag);
+      });
+    }
   }
 
   private onPointerEnd(event: PointerEvent, button: HTMLButtonElement): void {
     const drag = this.activeDrag;
     if (!drag || event.pointerId !== drag.pointerId) return;
     event.stopPropagation();
+    this.flushPendingDrag(drag);
     if (button.hasPointerCapture?.(event.pointerId)) {
       button.releasePointerCapture(event.pointerId);
     }
@@ -189,15 +226,20 @@ export class FlexAnchorGizmo {
       return;
     }
     this.lastCamera = camera;
-    this.lastWidth = width;
-    this.lastHeight = height;
     this.lastMatrix = matrix;
     this.lastOffsetY = offsetY;
     this.lastAnchors = anchors;
 
-    this.root.style.display = "block";
-    this.root.setAttribute("aria-label", groupLabel);
-    this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    if (!this.visible) {
+      this.visible = true;
+      this.root.style.display = "block";
+      this.root.setAttribute("aria-label", groupLabel);
+    }
+    const viewBox = `0 0 ${width} ${height}`;
+    if (viewBox !== this.lastViewBox) {
+      this.lastViewBox = viewBox;
+      this.svg.setAttribute("viewBox", viewBox);
+    }
     this.ensureButtonCount(anchors.length, anchorLabelPrefix);
 
     const wm = worldMatrix(matrix);
@@ -208,18 +250,30 @@ export class FlexAnchorGizmo {
       const world = new Vector3(anchor[0], anchor[1], anchor[2]).applyMatrix4(wm);
       world.y += offsetY;
       const projected = world.project(camera);
-      const sx = (projected.x * 0.5 + 0.5) * width;
-      const sy = (-projected.y * 0.5 + 0.5) * height;
+      const sx = Math.round((projected.x * 0.5 + 0.5) * width * 2) / 2;
+      const sy = Math.round((-projected.y * 0.5 + 0.5) * height * 2) / 2;
       const button = this.buttons[index];
-      const visible = projected.z >= -1 && projected.z <= 1;
-      button.style.display = visible ? "flex" : "none";
-      button.style.left = `${sx}px`;
-      button.style.top = `${sy}px`;
-      button.classList.toggle("selected", index === selectedAnchorIndex);
-      button.setAttribute("aria-pressed", String(index === selectedAnchorIndex));
-      if (visible) polylinePoints.push(`${sx.toFixed(1)},${sy.toFixed(1)}`);
+      const inFront = projected.z >= -1 && projected.z <= 1;
+      const nextDisplay = inFront ? "flex" : "none";
+      if (button.style.display !== nextDisplay) button.style.display = nextDisplay;
+      if (inFront) {
+        const left = `${sx}px`;
+        const top = `${sy}px`;
+        if (button.style.left !== left) button.style.left = left;
+        if (button.style.top !== top) button.style.top = top;
+        polylinePoints.push(`${sx},${sy}`);
+      }
+      const isSelected = index === selectedAnchorIndex;
+      if (button.classList.contains("selected") !== isSelected) {
+        button.classList.toggle("selected", isSelected);
+        button.setAttribute("aria-pressed", String(isSelected));
+      }
     });
 
-    this.polyline.setAttribute("points", polylinePoints.join(" "));
+    const nextPolyline = polylinePoints.join(" ");
+    if (nextPolyline !== this.lastPolyline) {
+      this.lastPolyline = nextPolyline;
+      this.polyline.setAttribute("points", nextPolyline);
+    }
   }
 }

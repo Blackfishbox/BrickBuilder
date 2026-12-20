@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Plus, Trash2, X } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import DraggablePanel from "@/features/editor/DraggablePanel";
@@ -20,6 +20,7 @@ import "./flex-controls.css";
 
 interface FlexControlsProps {
   open: boolean;
+  darkMode?: boolean;
   onClose(): void;
   selectedFlexId: string | null;
   selectedFlex: FlexSpec | null;
@@ -35,6 +36,7 @@ const ANCHOR_STEP_LDU = 10; // 0.5 studs
 
 export default function FlexControls({
   open,
+  darkMode = false,
   onClose,
   selectedFlexId,
   selectedFlex,
@@ -47,6 +49,23 @@ export default function FlexControls({
 }: FlexControlsProps) {
   const { t, locale } = useI18n();
   const [newProfile, setNewProfile] = useState<FlexProfileId>("hose-smooth");
+  const sliderRafRef = useRef<number | null>(null);
+  const pendingSliderRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    if (sliderRafRef.current !== null) window.cancelAnimationFrame(sliderRafRef.current);
+  }, []);
+
+  const scheduleSliderUpdate = (run: () => void) => {
+    pendingSliderRef.current = run;
+    if (sliderRafRef.current !== null) return;
+    sliderRafRef.current = window.requestAnimationFrame(() => {
+      sliderRafRef.current = null;
+      const next = pendingSliderRef.current;
+      pendingSliderRef.current = null;
+      next?.();
+    });
+  };
 
   useEffect(() => {
     if (!selectedFlex) return;
@@ -55,9 +74,12 @@ export default function FlexControls({
     }
   }, [selectedFlex, selectedAnchorIndex, onSelectAnchor]);
 
-  if (!open) return null;
+  const metrics = useMemo(
+    () => (open && selectedFlex ? measureFlexLength(selectedFlex) : null),
+    [open, selectedFlex],
+  );
 
-  const metrics = selectedFlex ? measureFlexLength(selectedFlex) : null;
+  if (!open) return null;
   const fixedLength = selectedFlex?.targetLengthLdu !== undefined;
   const displayStuds = metrics ? metrics.studs.toLocaleString(locale === "de" ? "de-DE" : "en-US", {
     minimumFractionDigits: 1,
@@ -105,7 +127,7 @@ export default function FlexControls({
   return (
     <DraggablePanel
       panelId="flex-controls"
-      className="flex-panel"
+      className={darkMode ? "fine-position-panel flex-panel is-dark" : "fine-position-panel flex-panel"}
       title={t("flex.panelTitle")}
       headingClassName="flex-panel-header"
       handleTestId="flex-panel-drag-handle"
@@ -278,7 +300,7 @@ export default function FlexControls({
                     onChange={event => {
                       const studs = Number(event.target.value);
                       if (Number.isFinite(studs)) {
-                        onUpdateFlex(selectedFlexId, spec => setFlexTargetLength(spec, studs * 20));
+                        scheduleSliderUpdate(() => onUpdateFlex(selectedFlexId, spec => setFlexTargetLength(spec, studs * 20)));
                       }
                     }}
                   />
@@ -317,7 +339,7 @@ export default function FlexControls({
                   onBlur={onEndEdit}
                   onChange={event => {
                     const value = Number(event.target.value) / 100;
-                    onUpdateFlex(selectedFlexId, spec => setFlexTension(spec, value));
+                    scheduleSliderUpdate(() => onUpdateFlex(selectedFlexId, spec => setFlexTension(spec, value)));
                   }}
                 />
                 <span className="flex-slider-value">{Math.round(selectedFlex.tension * 100)}%</span>
@@ -338,7 +360,7 @@ export default function FlexControls({
                   onBlur={onEndEdit}
                   onChange={event => {
                     const studs = Number(event.target.value);
-                    onUpdateFlex(selectedFlexId, spec => setFlexSag(spec, studs * 20));
+                    scheduleSliderUpdate(() => onUpdateFlex(selectedFlexId, spec => setFlexSag(spec, studs * 20)));
                   }}
                 />
                 <span className="flex-slider-value">{((selectedFlex.sagLdu ?? 0) / 20).toFixed(1)}</span>

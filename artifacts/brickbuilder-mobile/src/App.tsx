@@ -9,6 +9,7 @@ import TiltControls from '@/features/editor/TiltControls';
 import DraggablePanel from '@/features/editor/DraggablePanel';
 import SubmodelControls from '@/features/editor/SubmodelControls';
 import FlexControls from '@/features/flex/FlexControls';
+import { resolveFlexSpecForInstance } from '@/features/flex/detect';
 import { moveFlexAnchor } from '@/features/flex/operations';
 import SelectionContextMenu from '@/features/editor/SelectionContextMenu';
 import { modelSubmodels, submodelHiddenPartIds } from '@/features/editor/submodels';
@@ -508,7 +509,11 @@ function App() {
     }
     setAdditionalSelectionIds(nextIds.slice(1));
   };
-  const selectedFlexInstance = editor.selectedInstance?.flex ? editor.selectedInstance : null;
+  const selectedFlexSpec = useMemo(
+    () => resolveFlexSpecForInstance(editor.imported, editor.selectedInstance),
+    [editor.imported, editor.selectedInstance],
+  );
+  const selectedFlexInstance = selectedFlexSpec ? editor.selectedInstance : null;
   const flexControlsButton = () => (
     <div className="fine-position submodel-controls">
       {!flexAccess ? (
@@ -527,7 +532,7 @@ function App() {
       ) : (
         <button
           type="button"
-          className={`fine-position-toggle submodel-toggle ${flexOpen ? "active" : ""}`}
+          className={`fine-position-toggle submodel-toggle ${flexOpen ? "is-open" : ""}`}
           data-testid="button-flex-tool"
           aria-label={t("flex.panelTitle")}
           title={t("flex.panelTitle")}
@@ -1881,9 +1886,10 @@ function App() {
       {privacyOpen && <PrivacyDialog onClose={() => setPrivacyOpen(false)} onOpenPremium={() => setPremiumOpen(true)} />}
       {flexAccess && <FlexControls
         open={flexOpen}
+        darkMode={theme === 'dark'}
         onClose={() => setFlexOpen(false)}
         selectedFlexId={selectedFlexInstance?.id ?? null}
-        selectedFlex={selectedFlexInstance?.flex ?? null}
+        selectedFlex={selectedFlexSpec}
         selectedAnchorIndex={selectedFlexAnchorIndex}
         onSelectAnchor={setSelectedFlexAnchorIndex}
         onCreateFlex={profile => {

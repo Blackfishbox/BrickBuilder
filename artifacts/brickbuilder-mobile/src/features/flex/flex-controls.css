@@ -2,52 +2,62 @@
   position: fixed;
   top: 76px;
   right: 12px;
-  z-index: 42;
+  z-index: 120;
   width: min(312px, calc(100vw - 24px));
-  max-height: calc(100vh - 156px);
+  max-height: calc(100dvh - 156px);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--floating-panel-border, #d8d4c7);
+  padding: 0;
+  border: 1px solid var(--floating-panel-border);
   border-radius: 14px;
-  background: var(--floating-panel-bg, #faf9f5f5);
-  color: hsl(var(--foreground));
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(10px);
+  background: var(--floating-panel-bg);
+  color: var(--floating-panel-color);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .flex-panel-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 40px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--floating-panel-border, #e5e1d5);
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--floating-panel-border);
+  background: var(--floating-panel-bg);
+  color: var(--floating-panel-color);
   font-size: 13px;
   font-weight: 700;
 }
 
-.flex-panel-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.flex-panel-header strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--floating-panel-color);
+}
+
+.flex-panel-header .panel-drag-handle {
+  width: 36px;
+  height: 36px;
+  color: var(--floating-panel-color);
 }
 
 .flex-panel-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: transparent;
-  color: inherit;
+  background: var(--floating-action-bg);
+  color: var(--floating-panel-color);
   cursor: pointer;
 }
 
 .flex-panel-close:hover {
-  background: rgba(128, 128, 128, 0.16);
+  background: var(--floating-action-hover);
 }
 
 .flex-panel-body {
@@ -56,6 +66,8 @@
   gap: 12px;
   padding: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--floating-panel-color);
 }
 
 .flex-section {
@@ -66,7 +78,7 @@
 
 .flex-section + .flex-section {
   padding-top: 10px;
-  border-top: 1px solid var(--floating-panel-border, #e5e1d5);
+  border-top: 1px solid var(--floating-panel-border);
 }
 
 .flex-section-head {
@@ -81,14 +93,14 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  opacity: 0.78;
+  color: var(--floating-toggle-color);
 }
 
 .flex-section-meta {
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  opacity: 0.85;
+  color: var(--floating-panel-color);
 }
 
 .flex-hint,
@@ -96,7 +108,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 1.4;
-  opacity: 0.76;
+  color: var(--floating-toggle-color);
 }
 
 .flex-chip-row,
@@ -112,15 +124,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 4px 9px;
-  border: 1px solid var(--floating-control-border, #cfd5d1);
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--floating-panel-border);
   border-radius: 8px;
-  background: var(--floating-control-bg, #ffffff);
-  color: hsl(var(--foreground));
+  background: var(--floating-action-bg);
+  color: var(--floating-panel-color);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.flex-chip:hover:not(:disabled),
+.flex-anchor-chip:hover:not(:disabled),
+.flex-icon-action:hover:not(:disabled) {
+  background: var(--floating-action-hover);
 }
 
 .flex-chip.compact {
@@ -129,34 +147,29 @@
 }
 
 .flex-anchor-chip {
-  min-width: 30px;
+  min-width: 32px;
   padding: 4px 7px;
   font-variant-numeric: tabular-nums;
 }
 
 .flex-chip.active,
 .flex-anchor-chip.active {
-  border-color: #0ea5e9;
-  background: rgba(14, 165, 233, 0.16);
-  color: #0284c7;
-}
-
-.dark .flex-chip.active,
-.dark .flex-anchor-chip.active {
-  color: #38bdf8;
+  border: 2px solid var(--floating-open-border);
+  background: var(--floating-panel-bg);
+  color: var(--floating-open-color);
 }
 
 .flex-icon-action {
-  width: 30px;
+  width: 32px;
   padding: 0;
 }
 
 .flex-icon-action.danger:not(:disabled) {
-  color: #dc2626;
+  color: var(--floating-open-color);
 }
 
 .flex-icon-action:disabled {
-  opacity: 0.38;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
@@ -165,19 +178,19 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 38px;
   padding: 6px 12px;
   border: 0;
   border-radius: 9px;
-  background: #0ea5e9;
-  color: #ffffff;
+  background: var(--floating-open-border);
+  color: var(--floating-panel-bg);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .flex-primary-action:hover {
-  background: #0284c7;
+  filter: brightness(1.06);
 }
 
 .flex-nudge-grid {
@@ -192,9 +205,10 @@
   justify-content: space-between;
   gap: 3px;
   padding: 3px 5px;
-  border: 1px solid var(--floating-control-border, #cfd5d1);
+  border: 1px solid var(--floating-panel-border);
   border-radius: 8px;
-  background: var(--floating-control-bg, #ffffff);
+  background: var(--floating-toggle-bg);
+  color: var(--floating-panel-color);
   font-size: 11px;
   font-weight: 700;
 }
@@ -204,10 +218,14 @@
   height: 24px;
   border: 0;
   border-radius: 6px;
-  background: rgba(128, 128, 128, 0.14);
-  color: inherit;
+  background: var(--floating-action-bg);
+  color: var(--floating-panel-color);
   font-weight: 700;
   cursor: pointer;
+}
+
+.flex-nudge-axis button:hover {
+  background: var(--floating-action-hover);
 }
 
 .flex-slider-row {
@@ -216,18 +234,25 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
+  color: var(--floating-panel-color);
 }
 
 .flex-slider {
   width: 100%;
-  accent-color: #0ea5e9;
+  accent-color: var(--floating-open-border);
 }
 
 .flex-slider-value {
   text-align: right;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.82;
+  color: var(--floating-toggle-color);
+}
+
+.flex-panel button:focus-visible,
+.flex-panel input:focus-visible {
+  outline: 2px solid var(--floating-open-border);
+  outline-offset: 2px;
 }
 
 /* 3D canvas anchor gizmo */

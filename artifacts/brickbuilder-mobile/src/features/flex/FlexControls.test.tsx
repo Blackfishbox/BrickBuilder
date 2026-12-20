@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +40,7 @@ function renderControls(props: Partial<Parameters<typeof FlexControls>[0]> = {})
       <I18nProvider>
         <FlexControls
           open={props.open ?? true}
+          darkMode={props.darkMode ?? false}
           onClose={props.onClose ?? onClose}
           selectedFlexId={props.selectedFlexId === undefined ? "ldraw:flex-1" : props.selectedFlexId}
           selectedFlex={current}
@@ -88,5 +91,22 @@ describe("FlexControls UI", () => {
       document.querySelector<HTMLButtonElement>("[data-testid='flex-preset-scurve']")!.click();
     });
     expect(getSpec()?.anchors).toHaveLength(4);
+  });
+
+  it("applies the shared dark-mode floating palette when portaled in dark mode", () => {
+    renderControls({ darkMode: true });
+    const panel = document.querySelector("[data-testid='flex-panel']");
+    expect(panel).not.toBeNull();
+    expect(panel?.classList.contains("fine-position-panel")).toBe(true);
+    expect(panel?.classList.contains("flex-panel")).toBe(true);
+    expect(panel?.classList.contains("is-dark")).toBe(true);
+
+    const css = readFileSync(resolve(process.cwd(), "src/features/flex/flex-controls.css"), "utf8");
+    const themeCss = readFileSync(resolve(process.cwd(), "src/floating-menu-theme.css"), "utf8");
+    expect(css).not.toContain("--floating-control-bg");
+    expect(css).toContain("var(--floating-panel-bg)");
+    expect(css).toContain("var(--floating-panel-color)");
+    expect(css).toContain("var(--floating-action-bg)");
+    expect(themeCss).toContain(".flex-panel.is-dark");
   });
 });

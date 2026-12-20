@@ -129,7 +129,7 @@ function applySagAndTargetLength(points: Vector3[], sagLdu: number, targetLength
 export function sampleFlexCurve(spec: FlexSpec, subdivisionsPerSegment?: number): Vector3[] {
   const anchors = spec.anchors.length >= 2 ? spec.anchors : [[0, 0, 0], [80, 0, 0]] as FlexAnchor[];
   const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
-  const subs = subdivisionsPerSegment ?? (preset.ribbed ? 14 : 10);
+  const subs = subdivisionsPerSegment ?? (preset.ribbed ? 10 : 8);
   const raw = sampleRawCurve(anchors, spec.tension, subs);
   return applySagAndTargetLength(raw, spec.sagLdu ?? 0, spec.targetLengthLdu);
 }

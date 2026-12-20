@@ -20,6 +20,7 @@ import { affineRotationQuaternion, importedControlAngles } from "./imported-cont
 import { carryPreviousConnections, rememberExistingConnection } from "../connections/engine";
 import { buildFlexLDrawContent } from "../flex/geometry";
 import { createDefaultFlexSpec, FLEX_PRESETS } from "../flex/presets";
+import { resolveFlexSpecForInstance } from "../flex/detect";
 import type { FlexProfileId, FlexSpec } from "../flex/types";
 
 export interface PreparedPart {
@@ -1010,7 +1011,7 @@ export function createFlexPart(
   };
 }
 
-/** Update a flexible part's parametric curve and regenerate its project-local mesh. */
+/** Update a flexible part's parametric curve (converting recognized library flex parts on first edit). */
 export function updateFlexPart(
   document: BuilderDocument,
   id: string,
@@ -1019,18 +1020,26 @@ export function updateFlexPart(
   const model = document.imported;
   if (!model) return document;
   const target = model.instances.find(instance => instance.id === id);
-  if (!target?.flex) return document;
-  const nextSpec = updater(target.flex);
-  if (nextSpec === target.flex) return document;
+  if (!target) return document;
+  const baseSpec = target.flex ?? resolveFlexSpecForInstance(model, target);
+  if (!baseSpec) return document;
+  const nextSpec = updater(baseSpec);
+  if (target.flex && nextSpec === target.flex) return document;
   const preset = FLEX_PRESETS[nextSpec.profile];
-  const resource = flexGeometryFile(nextSpec, target.reference);
+  const reference = target.flex
+    ? target.reference
+    : `flex-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}.dat`;
+  const resource = flexGeometryFile(nextSpec, reference);
   const resources = { ...model.resources, [resource.path]: resource };
   const instances = model.instances.map(instance =>
     instance.id === id
       ? {
         ...instance,
+        reference,
         flex: nextSpec,
-        part: { ...instance.part, ldrawId: preset.ldrawFallbackId, name: `Flex ${preset.id}`, status: "resolved" as const },
+        part: target.flex
+          ? { ...instance.part, ldrawId: preset.ldrawFallbackId, name: `Flex ${preset.id}`, status: "resolved" as const }
+          : { ...instance.part, status: "resolved" as const },
       }
       : instance,
   );

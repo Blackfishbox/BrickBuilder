@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "@/features/editor/model";
 import { createFlexPart, updateFlexPart } from "@/features/editor/ldraw-editing";
 import { duplicateSelectionDocument } from "@/features/editor/duplicate-selection";
-import { compilePart } from "@/features/engine/ldraw-geometry";
+import { compilePart, hasCompiledPart, reuseGeometryCache } from "@/features/engine/ldraw-geometry";
 import { importInternal } from "@/features/formats/internal/adapter";
+import { resolveFlexSpecForInstance } from "./detect";
 import { buildFlexLDrawContent, measureFlexLength, sampleFlexCurve } from "./geometry";
 import {
   applyFlexPathPreset,
@@ -129,5 +130,83 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     const afterCopy = editedCopy.imported!.instances.find(i => i.id === copyId)!;
     expect(afterOrig.flex?.anchors[1]).toEqual([0, -50, 20]);
     expect(afterCopy.flex?.anchors[1]).toEqual([0, -90, 0]);
+  });
+
+  it("detects existing flexible library parts such as 73590c01a and converts them on first edit", () => {
+    const base = createEmptyDocument("Hose 73590c01a");
+    const doc = {
+      ...base,
+      imported: {
+        version: 1 as const,
+        edited: false,
+        format: "ldr" as const,
+        sourceName: "hose.ldr",
+        originalBytes: [],
+        sourceText: "",
+        root: "hose.ldr",
+        sections: { "hose.ldr": [] },
+        issues: [],
+        legalDocuments: [],
+        resources: {
+          "parts/73590c01a.dat": {
+            path: "parts/73590c01a.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/73590c01a.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: [
+              "0 Hose Flexible 8.5L with Tabless Ends",
+              "4 16 -85 -4 -4 85 -4 -4 85 4 4 -85 4 4",
+            ].join("\n"),
+          },
+          "parts/3001.dat": {
+            path: "parts/3001.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/3001.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: "0 Brick 2 x 4\n4 16 -40 0 -20 40 0 -20 40 24 20 -40 24 20",
+          },
+        },
+        instances: [
+          {
+            id: "ldraw:hose-1",
+            reference: "73590c01a.dat",
+            colorCode: "4",
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as [number, number, number, number, number, number, number, number, number, number, number, number],
+            sourcePath: ["hose.ldr"],
+            part: { ldrawId: "73590c01a", name: "Hose Flexible 8.5L with Tabless Ends", status: "resolved" as const },
+          },
+          {
+            id: "ldraw:brick-1",
+            reference: "3001.dat",
+            colorCode: "1",
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 60] as [number, number, number, number, number, number, number, number, number, number, number, number],
+            sourcePath: ["hose.ldr"],
+            part: { ldrawId: "3001", name: "Brick 2 x 4", status: "resolved" as const },
+          },
+        ],
+      },
+    };
+
+    const inferred = resolveFlexSpecForInstance(doc.imported, doc.imported.instances[0]);
+    expect(inferred).not.toBeNull();
+    expect(inferred?.profile).toBe("hose-smooth");
+    expect(inferred?.anchors[0][0]).toBeCloseTo(-85, 1);
+    expect(inferred?.anchors[2][0]).toBeCloseTo(85, 1);
+
+    // Pre-compile the unrelated brick before converting/updating the flex hose.
+    compilePart(doc.imported, "3001.dat", "1");
+    expect(hasCompiledPart(doc.imported, "3001.dat")).toBe(true);
+
+    const bent = updateFlexPart(doc, "ldraw:hose-1", spec => moveFlexAnchor(spec, 1, [0, -30, 0]));
+    const bentHose = bent.imported!.instances.find(i => i.id === "ldraw:hose-1")!;
+    expect(bentHose.flex?.anchors[1]).toEqual([0, -30, 0]);
+    expect(bentHose.part.ldrawId).toBe("73590c01a");
+
+    // Further flex updates keep the unrelated 3001.dat compiled in cache.
+    reuseGeometryCache(doc.imported, bent.imported!);
+    expect(hasCompiledPart(bent.imported!, "3001.dat")).toBe(true);
+    const bentAgain = updateFlexPart(bent, "ldraw:hose-1", spec => moveFlexAnchor(spec, 1, [0, -45, 0]));
+    reuseGeometryCache(bent.imported!, bentAgain.imported!);
+    expect(hasCompiledPart(bentAgain.imported!, "3001.dat")).toBe(true);
   });
 });

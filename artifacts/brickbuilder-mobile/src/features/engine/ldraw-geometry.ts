@@ -138,9 +138,26 @@ export function reuseGeometryCache(previous: ImportedModel | undefined, next: Im
     cache.set(next, compiled);
     return;
   }
-  if (compiled && Object.entries(previous.resources).every(([path, file]) =>
-    next.resources[path]?.content === file.content && next.resources[path]?.license === file.license)) {
+  if (!compiled) return;
+  const changedPaths: string[] = [];
+  for (const [path, file] of Object.entries(previous.resources)) {
+    if (next.resources[path]?.content !== file.content || next.resources[path]?.license !== file.license) {
+      changedPaths.push(path);
+    }
+  }
+  if (changedPaths.length === 0) {
     cache.set(next, new Map(compiled));
+    return;
+  }
+  // Self-contained generated flex meshes never act as subfiles for other parts;
+  // preserve every other compiled part in the cache so editing a hose stays fast.
+  if (changedPaths.every(path => /^parts\/flex-[a-z0-9_-]+\.dat$/i.test(path))) {
+    const partial = new Map(compiled);
+    for (const path of changedPaths) {
+      partial.delete(normalizeReference(path.replace(/^parts\//i, "")));
+      partial.delete(normalizeReference(path));
+    }
+    cache.set(next, partial);
   }
 }
 export function hasCompiledPart(model: ImportedModel, reference: string): boolean {

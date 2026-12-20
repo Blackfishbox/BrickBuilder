@@ -68,6 +68,7 @@ import { resolveColor } from "../formats/colors";
 import type { EdgeMode } from "./edge-mode";
 import { SelectionRotationGizmo, type RotationAngles, type RotationAxis, type RotationHandleLabels } from "./selection-rotation-gizmo";
 import { FlexAnchorGizmo } from "./flex-anchor-gizmo";
+import { resolveFlexSpecForInstance } from "../flex/detect";
 import type { FlexAnchor } from "../flex/types";
 import {
   setWideLineResolution, THICK_EDGE_WIDTH_PX, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
@@ -1816,15 +1817,16 @@ export function BuilderCanvas({
           `${current.projectId}\u001e${[...selectionIds].sort().join("\u001f")}`,
           initialRotationAngles,
         );
-        const flexTarget = current.flexEditingActive && current.toolMode === "select" && !dragRef.current && primaryImported?.flex
+        const flexTarget = current.flexEditingActive && current.toolMode === "select" && !dragRef.current && primaryImported
           ? primaryImported
           : null;
+        const flexTargetSpec = flexTarget ? resolveFlexSpecForInstance(current.imported, flexTarget) : null;
         flexGizmo.update(
           camera,
           host.clientWidth,
           host.clientHeight,
-          flexTarget?.matrix ?? null,
-          flexTarget?.flex?.anchors ?? null,
+          flexTargetSpec ? flexTarget!.matrix : null,
+          flexTargetSpec?.anchors ?? null,
           current.selectedFlexAnchorIndex ?? 0,
           importedOffsetRef.current,
           translateRef.current("flex.anchorsLabel"),
