@@ -4,7 +4,7 @@ import { createEmptyDocument } from "@/features/editor/model";
 import { createFlexPart, updateFlexPart } from "@/features/editor/ldraw-editing";
 import { duplicateSelectionDocument } from "@/features/editor/duplicate-selection";
 import { compilePart, hasCompiledPart, reuseGeometryCache } from "@/features/engine/ldraw-geometry";
-import { snapFlexEndpoint } from "@/features/connections/engine";
+import { activeConnections, snapFlexEndpoint } from "@/features/connections/engine";
 import { importInternal } from "@/features/formats/internal/adapter";
 import { resolveFlexSpecForInstance } from "./detect";
 import { buildFlexLDrawContent, measureFlexLength, sampleFlexCurve } from "./geometry";
@@ -406,5 +406,65 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     // Dragging the endpoint away clears the locked tangent.
     const free = moveFlexAnchor(snapped, 0, [-90, 0, 0], null);
     expect(free.startTangent).toBeUndefined();
+  });
+
+  it("snaps a hose end upward out of a 3005 1x1 brick stud and registers an active connection", () => {
+    const base = createEmptyDocument("Hose on 1x1");
+    const created = createFlexPart(base, "hose-smooth", "#C91A09");
+    const withHose = created.document;
+    const hose = withHose.imported!.instances[0];
+    const brick1x1 = {
+      id: "ldraw:brick-3005",
+      reference: "3005.dat",
+      colorCode: "0",
+      color: { hex: "#1B2A34", alpha: 255 },
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as [number, number, number, number, number, number, number, number, number, number, number, number],
+      sourcePath: ["model.ldr"],
+      part: { ldrawId: "3005", name: "Brick 1 x 1", status: "resolved" as const },
+    };
+    const doc = {
+      ...withHose,
+      imported: {
+        ...withHose.imported!,
+        instances: [...withHose.imported!.instances, brick1x1],
+      },
+    };
+
+    const camera = new PerspectiveCamera(45, 1, 0.1, 200);
+    camera.position.set(0, 6, 8);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const studScreen = new Vector3(0, 0, 0).project(camera);
+    const snap = snapFlexEndpoint(
+      doc.imported,
+      [],
+      hose.id,
+      new Vector3(0, 0, 0),
+      0,
+      undefined,
+      1.25,
+      {
+        camera,
+        width: 400,
+        height: 400,
+        screenX: (studScreen.x * 0.5 + 0.5) * 400,
+        screenY: (-studScreen.y * 0.5 + 0.5) * 400,
+      },
+    );
+
+    expect(snap).not.toBeNull();
+    expect(snap!.targetId).toBe(brick1x1.id);
+    // Outward axis of upright 3005 stud in Three.js scene space MUST point straight UP (+Y), never down.
+    expect(snap!.axisWorldScene?.[1]).toBeGreaterThan(0.95);
+
+    // Move hose start anchor onto the exact stud world position in hose-local LDU with outward tangent (0, -1, 0) = UP.
+    const studLocalX = snap!.worldScene[0] * 20 - hose.matrix[3];
+    const studLocalY = -snap!.worldScene[1] * 20 - hose.matrix[7];
+    const studLocalZ = snap!.worldScene[2] * 20 - hose.matrix[11];
+    const snappedDoc = updateFlexPart(doc, hose.id, spec =>
+      moveFlexAnchor(spec, 0, [studLocalX, studLocalY, studLocalZ], [0, -1, 0]),
+    );
+    const contacts = activeConnections(snappedDoc.imported!, hose.id);
+    expect(contacts.some(c => c.targetId === brick1x1.id)).toBe(true);
   });
 });

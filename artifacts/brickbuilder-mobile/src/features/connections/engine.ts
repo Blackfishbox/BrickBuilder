@@ -952,9 +952,10 @@ export function snapFlexEndpoint(
           let axisScene: [number, number, number] | undefined;
           if (axisLen > 1e-4) {
             axisLdu.divideScalar(axisLen);
-            // In LDraw stud connectors, +Y along connector frame points outward from the stud/pin;
-            // flip Y for Three.js scene space (where +Y is up).
-            axisScene = [axisLdu.x, -axisLdu.y, axisLdu.z];
+            // In LDraw SNAP_CYL, a non-centered stud/pin extends from y = 0 to y = -length
+            // (along -Y of connector.frame). So outward in LDraw is -axisLdu;
+            // converting LDraw -> Three.js scene (flip Y) yields (-x, +y, -z).
+            axisScene = [-axisLdu.x, axisLdu.y, -axisLdu.z];
           }
           // Strongly prefer male studs / upward-facing connectors over underside anti-studs.
           const isMale = connector.gender === "M";

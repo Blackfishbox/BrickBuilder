@@ -1,11 +1,69 @@
-import { Matrix4 } from "three";
+import { Matrix4, Vector3 } from "three";
 import type { ImportedModel } from "../formats/types";
 import { compilePart } from "../engine/ldraw-geometry";
 import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
+import { sampleFlexCurve } from "../flex/geometry";
+import type { FlexSpec } from "../flex/types";
 import { affine, describeConnections, transformConnector } from "./description";
 import type { Connector } from "./types";
 
 const localConnectorCaches = new WeakMap<ImportedModel["resources"], Map<string, Connector[]>>();
+
+function flexEndpointConnectors(reference: string, spec: FlexSpec): Connector[] {
+  const pts = sampleFlexCurve(spec, 6);
+  if (pts.length < 2) return [];
+  const startDir = spec.startTangent
+    ? new Vector3(...spec.startTangent)
+    : pts[1].clone().sub(pts[0]);
+  const endDir = spec.endTangent
+    ? new Vector3(...spec.endTangent)
+    : pts[pts.length - 2].clone().sub(pts[pts.length - 1]);
+
+  const endpoints: Array<{ id: string; origin: Vector3; inward: Vector3 }> = [
+    { id: "start", origin: pts[0], inward: startDir },
+    { id: "end", origin: pts[pts.length - 1], inward: endDir },
+  ];
+
+  const connectors: Connector[] = [];
+  for (const ep of endpoints) {
+    // In LDraw SNAP_CYL, a connector extends from y = 0 to y = -length along -Y of its frame.
+    // Setting +Y = -inward makes the socket extend along +inward (into the hose end cap)
+    // and mate flush with a stud whose -Y also points along +inward.
+    const yAxis = ep.inward.lengthSq() > 1e-6
+      ? ep.inward.clone().normalize().negate()
+      : new Vector3(0, 1, 0);
+    const ref = Math.abs(yAxis.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1);
+    const zAxis = new Vector3().crossVectors(ref, yAxis).normalize();
+    const xAxis = new Vector3().crossVectors(yAxis, zAxis).normalize();
+    const frame = affine(new Matrix4().makeBasis(xAxis, yAxis, zAxis).setPosition(ep.origin));
+
+    // Support both standard 6-LDU stud sockets and 4-LDU bar/pin sockets on flexible hose ends.
+    for (const [suffix, radius, length] of [["stud", 6, 4], ["bar", 4, 8]] as const) {
+      connectors.push({
+        id: `${reference}:flex-${ep.id}-${suffix}`,
+        clearId: `flex-${ep.id}-${suffix}`,
+        family: "cylinder",
+        gender: "F",
+        group: "",
+        frame,
+        scale: "none",
+        mirror: "cor",
+        centered: false,
+        slide: false,
+        caps: "none",
+        sections: [{ shape: "R", radius, length }],
+        length,
+        sequence: [],
+        radius,
+        bounding: "",
+        match: "",
+        placement: "",
+        evidence: { path: reference, line: 1, sha256: "" },
+      });
+    }
+  }
+  return connectors;
+}
 
 /** Source descriptions stay in LDraw coordinates. Apply only a conversion
  * actually performed on this model's geometry, before the occurrence matrix.
@@ -18,6 +76,10 @@ export function localConnections(model: ImportedModel | undefined, reference: st
   localConnectorCaches.set(model.resources, cache);
   const cached = cache.get(reference); if (cached) return cached;
   let connectors = describeConnections(reference, model).connectors;
+  const flexInstance = model.instances.find(inst => inst.reference === reference && inst.flex);
+  if (flexInstance?.flex) {
+    connectors = [...connectors, ...flexEndpointConnectors(reference, flexInstance.flex)];
+  }
   if (model.format === "io" && connectors.length) {
     let offset: ReturnType<typeof studioGeometryOriginOffset>;
     try { offset = studioGeometryOriginOffset(compilePart(model, reference, "16")); }

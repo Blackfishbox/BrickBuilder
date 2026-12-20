@@ -300,8 +300,13 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
   const endInwardTangent = spec.endTangent
     ? toVec(spec.endTangent)
     : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]);
-  const startInset = spec.startCaps?.length ? Math.max(...spec.startCaps.map(c => c.insetLdu)) : 0;
-  const endInset = spec.endCaps?.length ? Math.max(...spec.endCaps.map(c => c.insetLdu)) : 0;
+  // Overlap 4 LDU inside each end cap's mouth so tight bends never expose a visual gap.
+  const startInset = spec.startCaps?.length
+    ? Math.max(0, Math.max(...spec.startCaps.map(c => c.insetLdu)) - 4)
+    : 0;
+  const endInset = spec.endCaps?.length
+    ? Math.max(0, Math.max(...spec.endCaps.map(c => c.insetLdu)) - 4)
+    : 0;
 
   if (spec.startCaps?.length) {
     lines.push(...emitEndCapLines(spec.startCaps, rawPoints[0], startTangent));
