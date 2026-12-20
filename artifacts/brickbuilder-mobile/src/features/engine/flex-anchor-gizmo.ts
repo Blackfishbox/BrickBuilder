@@ -196,9 +196,11 @@ export class FlexAnchorGizmo {
     const activeButton = this.buttons[drag.index];
     activeButton?.classList.toggle("snapped", drag.snapped);
     const targetWorld = (snappedWorld ?? hit).clone();
+    // Never allow dragging a flex handle underneath the 3D construction ground plane (y = 0).
+    if (targetWorld.y < 0) targetWorld.y = 0;
     targetWorld.y -= drag.offsetY;
     const local = targetWorld.applyMatrix4(drag.inverseWorld);
-    drag.pending = snappedWorld
+    drag.pending = snappedWorld || targetWorld.y === -drag.offsetY
       ? [
         Math.round(local.x * 100) / 100,
         Math.round(local.y * 100) / 100,

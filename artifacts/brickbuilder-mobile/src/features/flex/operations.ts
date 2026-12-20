@@ -104,37 +104,49 @@ export function applyFlexPathPreset(spec: FlexSpec, preset: FlexPathPreset): Fle
   const dy = end[1] - start[1];
   const dz = end[2] - start[2];
   const span = Math.hypot(dx, dy, dz) || 120;
+  const count = preset === "s-curve"
+    ? Math.max(4, spec.anchors.length)
+    : Math.max(3, spec.anchors.length);
 
   if (preset === "straight") {
-    const mid: FlexAnchor = [
-      roundLdu(start[0] + dx * 0.5),
-      roundLdu(start[1] + dy * 0.5),
-      roundLdu(start[2] + dz * 0.5),
-    ];
-    return { ...spec, anchors: [start, mid, end], sagLdu: 0 };
+    const anchors: FlexAnchor[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      anchors.push([
+        roundLdu(start[0] + dx * t),
+        roundLdu(start[1] + dy * t),
+        roundLdu(start[2] + dz * t),
+      ]);
+    }
+    return { ...spec, anchors, sagLdu: 0 };
   }
   if (preset === "arch") {
     const rise = Math.max(24, span * 0.28);
-    const mid: FlexAnchor = [
-      roundLdu(start[0] + dx * 0.5),
-      roundLdu(start[1] + dy * 0.5 - rise),
-      roundLdu(start[2] + dz * 0.5),
-    ];
-    return { ...spec, anchors: [start, mid, end], sagLdu: 0 };
+    const anchors: FlexAnchor[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const lift = 4 * t * (1 - t) * rise;
+      anchors.push([
+        roundLdu(start[0] + dx * t),
+        roundLdu(start[1] + dy * t - lift),
+        roundLdu(start[2] + dz * t),
+      ]);
+    }
+    return { ...spec, anchors, sagLdu: 0 };
   }
-  // s-curve: 4 anchors with alternating lateral offsets
+  // s-curve: smooth lateral S-wave preserving at least 4 (or current) anchors
   const lateral = Math.max(20, span * 0.2);
   const perpX = Math.hypot(dx, dz) > 1e-3 ? -dz / Math.hypot(dx, dz) : 0;
   const perpZ = Math.hypot(dx, dz) > 1e-3 ? dx / Math.hypot(dx, dz) : 1;
-  const p1: FlexAnchor = [
-    roundLdu(start[0] + dx / 3 + perpX * lateral),
-    roundLdu(start[1] + dy / 3),
-    roundLdu(start[2] + dz / 3 + perpZ * lateral),
-  ];
-  const p2: FlexAnchor = [
-    roundLdu(start[0] + (dx * 2) / 3 - perpX * lateral),
-    roundLdu(start[1] + (dy * 2) / 3),
-    roundLdu(start[2] + (dz * 2) / 3 - perpZ * lateral),
-  ];
-  return { ...spec, anchors: [start, p1, p2, end], sagLdu: 0 };
+  const anchors: FlexAnchor[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const wave = Math.sin(t * Math.PI * 2) * lateral;
+    anchors.push([
+      roundLdu(start[0] + dx * t + perpX * wave),
+      roundLdu(start[1] + dy * t),
+      roundLdu(start[2] + dz * t + perpZ * wave),
+    ]);
+  }
+  return { ...spec, anchors, sagLdu: 0 };
 }

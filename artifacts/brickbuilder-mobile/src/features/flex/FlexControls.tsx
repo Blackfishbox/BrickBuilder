@@ -91,10 +91,24 @@ export default function FlexControls({
     : 0;
   const activeAnchor = selectedFlex?.anchors[safeAnchorIdx];
 
+  const cancelPendingSliderUpdate = () => {
+    if (sliderRafRef.current !== null) {
+      window.cancelAnimationFrame(sliderRafRef.current);
+      sliderRafRef.current = null;
+    }
+    pendingSliderRef.current = null;
+  };
+
+  const applyDiscreteUpdate = (id: string, updater: (spec: FlexSpec) => FlexSpec) => {
+    cancelPendingSliderUpdate();
+    onEndEdit();
+    onUpdateFlex(id, updater);
+  };
+
   const handleInsertAnchor = () => {
     if (!selectedFlexId || !selectedFlex) return;
     let nextIdx = safeAnchorIdx;
-    onUpdateFlex(selectedFlexId, spec => {
+    applyDiscreteUpdate(selectedFlexId, spec => {
       const segment = safeAnchorIdx < spec.anchors.length - 1 ? safeAnchorIdx : undefined;
       const res = insertFlexAnchor(spec, segment);
       nextIdx = res.insertedIndex;
@@ -106,7 +120,7 @@ export default function FlexControls({
   const handleRemoveAnchor = () => {
     if (!selectedFlexId || !selectedFlex || selectedFlex.anchors.length <= 2) return;
     let nextIdx = safeAnchorIdx;
-    onUpdateFlex(selectedFlexId, spec => {
+    applyDiscreteUpdate(selectedFlexId, spec => {
       const res = removeFlexAnchor(spec, safeAnchorIdx);
       nextIdx = res.nextSelected;
       return res.spec;
@@ -116,12 +130,12 @@ export default function FlexControls({
 
   const handleNudge = (dx: number, dy: number, dz: number) => {
     if (!selectedFlexId) return;
-    onUpdateFlex(selectedFlexId, spec => nudgeFlexAnchor(spec, safeAnchorIdx, [dx, dy, dz]));
+    applyDiscreteUpdate(selectedFlexId, spec => nudgeFlexAnchor(spec, safeAnchorIdx, [dx, dy, dz]));
   };
 
   const handlePathPreset = (preset: FlexPathPreset) => {
     if (!selectedFlexId) return;
-    onUpdateFlex(selectedFlexId, spec => applyFlexPathPreset(spec, preset));
+    applyDiscreteUpdate(selectedFlexId, spec => applyFlexPathPreset(spec, preset));
   };
 
   return (
@@ -169,7 +183,7 @@ export default function FlexControls({
             <section className="flex-section">
               <div className="flex-section-head">
                 <span className="flex-section-label">{t("flex.anchorsLabel")}</span>
-                <span className="flex-section-meta">{selectedFlex.anchors.length}/{FLEX_MAX_ANCHORS}</span>
+                <span className="flex-section-meta" data-testid="flex-anchor-count">{selectedFlex.anchors.length}/{FLEX_MAX_ANCHORS}</span>
               </div>
               <p className="flex-hint">{t("flex.anchorsHint")}</p>
               <div className="flex-anchor-chips">
@@ -269,6 +283,7 @@ export default function FlexControls({
                     data-testid="slider-flex-length"
                     onPointerDown={onBeginEdit}
                     onPointerUp={onEndEdit}
+                    onPointerCancel={onEndEdit}
                     onBlur={onEndEdit}
                     onChange={event => {
                       const studs = Number(event.target.value);
@@ -309,6 +324,7 @@ export default function FlexControls({
                   data-testid="slider-flex-tension"
                   onPointerDown={onBeginEdit}
                   onPointerUp={onEndEdit}
+                  onPointerCancel={onEndEdit}
                   onBlur={onEndEdit}
                   onChange={event => {
                     const value = Number(event.target.value) / 100;
@@ -330,6 +346,7 @@ export default function FlexControls({
                   data-testid="slider-flex-sag"
                   onPointerDown={onBeginEdit}
                   onPointerUp={onEndEdit}
+                  onPointerCancel={onEndEdit}
                   onBlur={onEndEdit}
                   onChange={event => {
                     const studs = Number(event.target.value);

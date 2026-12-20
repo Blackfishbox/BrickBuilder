@@ -230,4 +230,14 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     // Out of reach returns null.
     expect(snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", new Vector3(20, 0, 20), 0)).toBeNull();
   });
+
+  it("preserves custom anchor count when applying straight, arch, and s-curve presets", () => {
+    let spec = createDefaultFlexSpec("hose-smooth");
+    spec = insertFlexAnchor(spec, 0).spec;
+    spec = insertFlexAnchor(spec, 1).spec;
+    expect(spec.anchors).toHaveLength(5);
+    expect(applyFlexPathPreset(spec, "straight").anchors).toHaveLength(5);
+    expect(applyFlexPathPreset(spec, "arch").anchors).toHaveLength(5);
+    expect(applyFlexPathPreset(spec, "s-curve").anchors).toHaveLength(5);
+  });
 });
