@@ -12,14 +12,14 @@ export function isSeasonalLogoDate(date: Date): boolean {
 
 export function getAppLogoUrl(date: Date = new Date()): string {
   const asset = isSeasonalLogoDate(date)
-    ? "icons/brickbuilder-seasonal.svg"
+    ? "favicon-seasonal.svg"
     : "favicon.svg";
   return `${import.meta.env.BASE_URL}${asset}`;
 }
 
 export function getCurrentAppLogoUrl(): string {
   return seasonal
-    ? `${import.meta.env.BASE_URL}icons/brickbuilder-seasonal.svg`
+    ? `${import.meta.env.BASE_URL}favicon-seasonal.svg`
     : `${import.meta.env.BASE_URL}favicon.svg`;
 }
 
@@ -46,8 +46,8 @@ export function startSeasonalBranding(): () => void {
     document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute(
       "href",
       seasonal
-        ? `${import.meta.env.BASE_URL}icons/brickbuilder-seasonal-192.png`
-        : `${import.meta.env.BASE_URL}icons/brickbuilder-192.png`,
+        ? `${import.meta.env.BASE_URL}app-icons/brickbuilder-seasonal-192.png`
+        : `${import.meta.env.BASE_URL}app-icons/brickbuilder-192.png`,
     );
 
     window.clearTimeout(timer);

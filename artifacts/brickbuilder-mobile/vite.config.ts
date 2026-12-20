@@ -43,11 +43,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: [
         'favicon.svg',
-        'icons/brickbuilder-seasonal-192.png',
-        'icons/brickbuilder-seasonal-512.png',
-        'icons/brickbuilder-seasonal.svg',
-        'icons/brickbuilder-192.png',
-        'icons/brickbuilder-512.png',
+        'favicon-seasonal.svg',
+        'app-icons/brickbuilder-seasonal-192.png',
+        'app-icons/brickbuilder-seasonal-512.png',
+        'app-icons/brickbuilder-192.png',
+        'app-icons/brickbuilder-512.png',
         'audio/brick-placement.wav',
         'audio/model-loaded.wav',
         'audio/inventory-spread.wav',
@@ -65,13 +65,13 @@ export default defineConfig({
         theme_color: '#214a42',
         icons: [
           {
-            src: 'icons/brickbuilder-192.png',
+            src: 'app-icons/brickbuilder-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: 'icons/brickbuilder-512.png',
+            src: 'app-icons/brickbuilder-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
@@ -90,6 +90,8 @@ export default defineConfig({
         }))],
         navigateFallback: `${basePath}index.html`,
         globPatterns: ['**/*.{js,css,html,svg,webmanifest,woff2}', '**/photo-oak-*.jpg', 'licenses/connections/**'],
+        // Avoid precaching /icons/** because default Apache alias.conf hijacks /icons/.
+        globIgnores: ['icons/**'],
         // Includes the pinned, compressed offline connection hierarchy chunk.
         // No upstream requests or automatic dataset updates are performed.
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,

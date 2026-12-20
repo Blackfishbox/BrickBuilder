@@ -12,8 +12,10 @@ it.each([
 ])("selects the seasonal logo correctly for %s", (date, expected) => {
   expect(isSeasonalLogoDate(date)).toBe(expected);
   expect(getAppLogoUrl(date)).toBe(
-    `${import.meta.env.BASE_URL}${expected ? "icons/brickbuilder-seasonal.svg" : "favicon.svg"}`,
+    `${import.meta.env.BASE_URL}${expected ? "favicon-seasonal.svg" : "favicon.svg"}`,
   );
+  // Apache's default alias.conf hijacks /icons/; keep web/PWA logo URLs outside /icons/.
+  expect(getAppLogoUrl(date)).not.toContain("/icons/");
 });
 
 it("switches between the original and seasonal Android launcher aliases", () => {
