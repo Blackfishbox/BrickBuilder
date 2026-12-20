@@ -863,3 +863,98 @@ export function magneticConstructionTransform(
     : constructionTransform(model, id, target, snapToWholeStudFloor));
   return { transform, latch: transform.contacts.length ? { model, id, anchor: { ...desired }, transform } : undefined };
 }
+
+export interface FlexEndpointSnap {
+  worldScene: [number, number, number];
+  targetId: string;
+  connectorId: string;
+}
+
+/**
+ * Magnetically snap a flexible part's endpoint (in Three.js scene stud coordinates)
+ * to the nearest connector on any other visible part or native brick.
+ */
+export function snapFlexEndpoint(
+  model: ImportedModel | undefined,
+  bricks: readonly Brick[],
+  flexId: string,
+  worldScenePoint: Vector3,
+  offsetY: number,
+  hiddenIds?: ReadonlySet<string>,
+  reachStuds = 1.25,
+): FlexEndpointSnap | null {
+  const reachLdu = reachStuds * 20;
+  const queryLdu = new Vector3(
+    worldScenePoint.x * 20,
+    -(worldScenePoint.y - offsetY) * 20,
+    worldScenePoint.z * 20,
+  );
+  let bestDistSq = reachLdu * reachLdu;
+  let best: FlexEndpointSnap | null = null;
+
+  if (model) {
+    const idx = indexFor(model);
+    const searchBox = new Box3(
+      queryLdu.clone().addScalar(-reachLdu),
+      queryLdu.clone().addScalar(reachLdu),
+    );
+    const candidates = new Set<Entry>(idx.wide);
+    buckets(searchBox, key => {
+      for (const entry of idx.cells.get(key) ?? []) candidates.add(entry);
+    });
+    for (const entry of candidates) {
+      if (entry.id === flexId || hiddenIds?.has(entry.id)) continue;
+      if (!entry.box.intersectsBox(searchBox)) continue;
+      for (const connector of entry.connectors) {
+        const f = connector.frame;
+        const origin = new Vector3(f[3], f[7], f[11]);
+        let candidatePoint = origin;
+        if (connector.length > 4) {
+          const axis = new Vector3(f[1], f[5], f[9]);
+          const axisLen = axis.length();
+          if (axisLen > 1e-4) {
+            axis.divideScalar(axisLen);
+            const lo = connector.centered ? -connector.length * 0.5 : 0;
+            const hi = connector.centered ? connector.length * 0.5 : connector.length;
+            const proj = Math.max(lo, Math.min(hi, queryLdu.clone().sub(origin).dot(axis)));
+            candidatePoint = origin.clone().addScaledVector(axis, proj);
+          }
+        }
+        const distSq = queryLdu.distanceToSquared(candidatePoint);
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = {
+            worldScene: [candidatePoint.x / 20, -candidatePoint.y / 20 + offsetY, candidatePoint.z / 20],
+            targetId: entry.id,
+            connectorId: connector.id,
+          };
+        }
+      }
+    }
+  }
+
+  for (const brick of bricks) {
+    if (brick.id === flexId || hiddenIds?.has(brick.id)) continue;
+    const def = BRICK_DEFINITIONS[brick.type];
+    const m = brickLDrawMatrix(brick);
+    const mat = matrix4(m);
+    for (let sx = 0; sx < def.studsX; sx++) {
+      for (let sz = 0; sz < def.studsZ; sz++) {
+        const lx = (sx - (def.studsX - 1) / 2) * 20;
+        const lz = (sz - (def.studsZ - 1) / 2) * 20;
+        const studLdu = new Vector3(lx, 0, lz).applyMatrix4(mat);
+        const distSq = queryLdu.distanceToSquared(studLdu);
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = {
+            worldScene: [studLdu.x / 20, -studLdu.y / 20, studLdu.z / 20],
+            targetId: brick.id,
+            connectorId: `stud-${sx}-${sz}`,
+          };
+        }
+      }
+    }
+  }
+
+  return best;
+}

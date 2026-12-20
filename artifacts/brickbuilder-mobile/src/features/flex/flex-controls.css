@@ -9,61 +9,85 @@
   position: relative;
 }
 
+/* Match SubmodelControls and TiltControls floating-panel geometry and palette. */
 .flex-panel {
-  position: fixed;
-  top: 76px;
-  right: 12px;
-  z-index: 120;
-  width: min(312px, calc(100vw - 24px));
-  max-height: calc(100dvh - 156px);
   display: flex;
   flex-direction: column;
-  padding: 0;
+  gap: 8px;
+  padding: 10px;
   border: 1px solid var(--floating-panel-border);
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--floating-panel-bg);
   color: var(--floating-panel-color);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
-  overflow: hidden;
+  font-size: 12px;
+  box-shadow: 0 4px 14px #27393024;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
-.flex-panel-header {
+.flex-panel.draggable-panel-portal:not(.is-positioned) {
+  position: fixed;
+  top: auto;
+  right: auto;
+  left: 50%;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(330px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: min(70dvh, 520px);
+  z-index: 120;
+}
+
+.flex-panel.is-positioned {
+  width: min(330px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+}
+
+@media (orientation: landscape) {
+  .flex-panel.draggable-panel-portal:not(.is-positioned) {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: min(520px, calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+}
+
+.flex-panel-header.draggable-panel-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px 40px;
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--floating-panel-border);
-  background: var(--floating-panel-bg);
+  flex: 0 0 auto;
+  gap: 8px;
+  padding: 0;
   color: var(--floating-panel-color);
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .flex-panel-header strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
   color: var(--floating-panel-color);
 }
 
 .flex-panel-header .panel-drag-handle {
-  width: 36px;
-  height: 36px;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border-color: var(--floating-panel-border);
+  background: var(--floating-action-bg);
   color: var(--floating-panel-color);
 }
 
 .flex-panel-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 8px;
   background: var(--floating-action-bg);
   color: var(--floating-panel-color);
+  touch-action: manipulation;
   cursor: pointer;
 }
 
@@ -74,21 +98,25 @@
 .flex-panel-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
   color: var(--floating-panel-color);
 }
 
 .flex-section {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .flex-section + .flex-section {
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--floating-panel-border);
 }
 
@@ -100,7 +128,7 @@
 }
 
 .flex-section-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -117,7 +145,7 @@
 .flex-hint,
 .flex-empty-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: 10px;
   line-height: 1.4;
   color: var(--floating-toggle-color);
 }
@@ -135,14 +163,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
+  min-height: 36px;
   padding: 4px 10px;
-  border: 1px solid var(--floating-panel-border);
+  border: 1px solid transparent;
   border-radius: 8px;
   background: var(--floating-action-bg);
   color: var(--floating-panel-color);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  touch-action: manipulation;
   cursor: pointer;
 }
 
@@ -153,12 +182,13 @@
 }
 
 .flex-chip.compact {
+  min-height: 32px;
   padding: 3px 8px;
   font-size: 11px;
 }
 
 .flex-anchor-chip {
-  min-width: 32px;
+  min-width: 36px;
   padding: 4px 7px;
   font-variant-numeric: tabular-nums;
 }
@@ -171,7 +201,7 @@
 }
 
 .flex-icon-action {
-  width: 32px;
+  width: 36px;
   padding: 0;
 }
 
@@ -180,8 +210,8 @@
 }
 
 .flex-icon-action:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
+  opacity: 0.45;
+  cursor: default;
 }
 
 .flex-primary-action {
@@ -189,19 +219,20 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 40px;
   padding: 6px 12px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--floating-open-border);
-  color: var(--floating-panel-bg);
-  font-size: 13px;
+  border: 2px solid var(--floating-open-border);
+  border-radius: 8px;
+  background: var(--floating-panel-bg);
+  color: var(--floating-open-color);
+  font-size: 12px;
   font-weight: 700;
+  touch-action: manipulation;
   cursor: pointer;
 }
 
 .flex-primary-action:hover {
-  filter: brightness(1.06);
+  background: var(--floating-action-hover);
 }
 
 .flex-nudge-grid {
@@ -216,7 +247,6 @@
   justify-content: space-between;
   gap: 3px;
   padding: 3px 5px;
-  border: 1px solid var(--floating-panel-border);
   border-radius: 8px;
   background: var(--floating-toggle-bg);
   color: var(--floating-panel-color);
@@ -225,13 +255,14 @@
 }
 
 .flex-nudge-axis button {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 28px;
   border: 0;
   border-radius: 6px;
   background: var(--floating-action-bg);
   color: var(--floating-panel-color);
   font-weight: 700;
+  touch-action: manipulation;
   cursor: pointer;
 }
 
@@ -241,21 +272,26 @@
 
 .flex-slider-row {
   display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) 36px;
+  grid-template-columns: 68px minmax(0, 1fr) 36px;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  min-height: 36px;
+  font-size: 11px;
+  font-weight: 700;
   color: var(--floating-panel-color);
 }
 
 .flex-slider {
   width: 100%;
+  margin: 0;
   accent-color: var(--floating-open-border);
+  cursor: pointer;
 }
 
 .flex-slider-value {
   text-align: right;
   font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--floating-toggle-color);
 }
@@ -314,6 +350,12 @@
 .flex-anchor-handle.endpoint {
   background: #0ea5e9;
   color: #ffffff;
+}
+
+.flex-anchor-handle.snapped {
+  background: #16a34a;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.72), 0 3px 10px rgba(0, 0, 0, 0.5);
 }
 
 .flex-anchor-handle.selected {

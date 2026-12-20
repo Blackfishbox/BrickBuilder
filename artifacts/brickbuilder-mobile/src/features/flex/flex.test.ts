@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { Vector3 } from "three";
 import { createEmptyDocument } from "@/features/editor/model";
 import { createFlexPart, updateFlexPart } from "@/features/editor/ldraw-editing";
 import { duplicateSelectionDocument } from "@/features/editor/duplicate-selection";
 import { compilePart, hasCompiledPart, reuseGeometryCache } from "@/features/engine/ldraw-geometry";
+import { snapFlexEndpoint } from "@/features/connections/engine";
 import { importInternal } from "@/features/formats/internal/adapter";
 import { resolveFlexSpecForInstance } from "./detect";
 import { buildFlexLDrawContent, measureFlexLength, sampleFlexCurve } from "./geometry";
@@ -208,5 +210,24 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     const bentAgain = updateFlexPart(bent, "ldraw:hose-1", spec => moveFlexAnchor(spec, 1, [0, -45, 0]));
     reuseGeometryCache(bent.imported!, bentAgain.imported!);
     expect(hasCompiledPart(bentAgain.imported!, "3001.dat")).toBe(true);
+  });
+
+  it("magnetically snaps flex endpoints to nearby brick studs and ignores hidden or self targets", () => {
+    const bricks = [
+      { id: "b1", type: "brick-2x2" as const, color: "#B40000", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    // Brick 2x2 centered at (5, 0, 0) has studs at (4.5, 1.2, ±0.5) and (5.5, 1.2, ±0.5).
+    const nearStud = new Vector3(4.3, 1.15, 0.4);
+    const snap = snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", nearStud, 0);
+    expect(snap).not.toBeNull();
+    expect(snap?.targetId).toBe("b1");
+    expect(snap?.worldScene[0]).toBeCloseTo(4.5, 2);
+    expect(snap?.worldScene[1]).toBeCloseTo(1.2, 2);
+    expect(snap?.worldScene[2]).toBeCloseTo(0.5, 2);
+
+    // Hidden bricks do not attract the endpoint.
+    expect(snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", nearStud, 0, new Set(["b1"]))).toBeNull();
+    // Out of reach returns null.
+    expect(snapFlexEndpoint(undefined, bricks, "ldraw:flex-1", new Vector3(20, 0, 20), 0)).toBeNull();
   });
 });

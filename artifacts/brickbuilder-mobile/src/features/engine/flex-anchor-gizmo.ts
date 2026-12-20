@@ -8,6 +8,8 @@ export interface FlexGizmoCallbacks {
   onStart(): void;
   onMoveAnchor(index: number, nextLocalLdu: FlexAnchor): void;
   onEnd(): void;
+  resolveSnap?(index: number, worldPoint: Vector3): Vector3 | null;
+  onSnapCommit?(): void;
 }
 
 interface ActiveAnchorDrag {
@@ -17,6 +19,7 @@ interface ActiveAnchorDrag {
   inverseWorld: Matrix4;
   offsetY: number;
   moved: boolean;
+  snapped: boolean;
   startClientX: number;
   startClientY: number;
   lastSent: FlexAnchor | null;
@@ -157,6 +160,7 @@ export class FlexAnchorGizmo {
       inverseWorld: wm.clone().invert(),
       offsetY: this.lastOffsetY,
       moved: false,
+      snapped: false,
       startClientX: event.clientX,
       startClientY: event.clientY,
       lastSent: [...anchor] as FlexAnchor,
@@ -184,13 +188,27 @@ export class FlexAnchorGizmo {
     raycaster.setFromCamera(ndc, this.lastCamera);
     const hit = new Vector3();
     if (!raycaster.ray.intersectPlane(drag.plane, hit)) return;
-    hit.y -= drag.offsetY;
-    const local = hit.applyMatrix4(drag.inverseWorld);
-    drag.pending = [
-      snapLdu(local.x, event.shiftKey),
-      snapLdu(local.y, event.shiftKey),
-      snapLdu(local.z, event.shiftKey),
-    ];
+    const isEndpoint = drag.index === 0 || drag.index === this.lastAnchors.length - 1;
+    const snappedWorld = isEndpoint && !event.shiftKey
+      ? this.callbacks.resolveSnap?.(drag.index, hit) ?? null
+      : null;
+    drag.snapped = snappedWorld !== null;
+    const activeButton = this.buttons[drag.index];
+    activeButton?.classList.toggle("snapped", drag.snapped);
+    const targetWorld = (snappedWorld ?? hit).clone();
+    targetWorld.y -= drag.offsetY;
+    const local = targetWorld.applyMatrix4(drag.inverseWorld);
+    drag.pending = snappedWorld
+      ? [
+        Math.round(local.x * 100) / 100,
+        Math.round(local.y * 100) / 100,
+        Math.round(local.z * 100) / 100,
+      ]
+      : [
+        snapLdu(local.x, event.shiftKey),
+        snapLdu(local.y, event.shiftKey),
+        snapLdu(local.z, event.shiftKey),
+      ];
     if (drag.rafId === null) {
       drag.rafId = window.requestAnimationFrame(() => {
         if (this.activeDrag === drag) this.flushPendingDrag(drag);
@@ -202,12 +220,15 @@ export class FlexAnchorGizmo {
     const drag = this.activeDrag;
     if (!drag || event.pointerId !== drag.pointerId) return;
     event.stopPropagation();
+    const wasSnapped = drag.snapped;
     this.flushPendingDrag(drag);
+    button.classList.remove("snapped");
     if (button.hasPointerCapture?.(event.pointerId)) {
       button.releasePointerCapture(event.pointerId);
     }
     this.activeDrag = null;
     this.callbacks.onEnd();
+    if (wasSnapped) this.callbacks.onSnapCommit?.();
   }
 
   update(

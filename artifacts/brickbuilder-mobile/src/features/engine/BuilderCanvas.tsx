@@ -47,7 +47,7 @@ import { createSoftwareScene, updateSoftwareScene, previewSoftware, previewSoftw
 import { InstanceIndex, instanceIndex } from "./instance-index";
 import {
   activeConnections, magneticConstructionTransform, hasUsableConnections, hasPreviousConnectionNear,
-  rememberExistingConnection, restoreExistingConnection, settledDragPosition,
+  rememberExistingConnection, restoreExistingConnection, settledDragPosition, snapFlexEndpoint,
 } from "../connections/engine";
 import type { MagneticLatch } from "../connections/engine";
 import { placementSnapModel, PLACEMENT_SNAP_ID } from "./placement-snapping";
@@ -1497,6 +1497,23 @@ export function BuilderCanvas({
         if (id) propsRef.current.onMoveFlexAnchor?.(id, index, position);
       },
       onEnd: () => propsRef.current.onFlexEditEnd?.(),
+      resolveSnap: (_index, worldPoint) => {
+        const current = propsRef.current;
+        const id = current.selectedId;
+        if (!id) return null;
+        const snap = snapFlexEndpoint(
+          current.imported,
+          current.bricks,
+          id,
+          worldPoint,
+          importedOffsetRef.current,
+          current.hiddenIds,
+        );
+        return snap ? new Vector3(...snap.worldScene) : null;
+      },
+      onSnapCommit: () => {
+        playSoundEffect("brickPlacement");
+      },
     });
     flexGizmoRef.current = flexGizmo;
     let failedRenderer: WebGLRenderer | null = null;
