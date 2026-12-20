@@ -68,11 +68,9 @@ describe("FlexControls", () => {
     const lengthSlider = document.body.querySelector<HTMLInputElement>("[data-testid='slider-flex-length']");
     expect(lengthSlider?.value).toBe("12");
 
-    const tensionSlider = document.body.querySelector<HTMLInputElement>("[data-testid='slider-flex-tension']");
-    expect(tensionSlider?.value).toBe("65");
-
-    const sagSlider = document.body.querySelector<HTMLInputElement>("[data-testid='slider-flex-sag']");
-    expect(sagSlider?.value).toBe("2");
+    expect(document.body.querySelector("[data-testid='slider-flex-tension']")).toBeNull();
+    expect(document.body.querySelector("[data-testid='slider-flex-sag']")).toBeNull();
+    expect(document.body.querySelector("[data-testid='flex-preset-straight']")).toBeNull();
 
     const anchorCount = document.body.querySelector("[data-testid='flex-anchor-count']");
     expect(anchorCount?.textContent?.trim()).toBe("3");

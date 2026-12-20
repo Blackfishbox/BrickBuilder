@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Minus, Plus, X } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import DraggablePanel from "@/features/editor/DraggablePanel";
 import { measureFlexLength } from "./geometry";
 import {
-  applyFlexPathPreset,
   insertFlexAnchor,
   removeFlexAnchor,
-  reverseFlexAnchors,
-  setFlexSag,
   setFlexTargetLength,
-  setFlexTension,
 } from "./operations";
 import { FLEX_MAX_ANCHORS, FLEX_PRESETS, FLEX_PROFILE_LIST, FLEX_QUICK_LENGTHS_STUDS } from "./presets";
-import type { FlexPathPreset, FlexProfileId, FlexSpec } from "./types";
+import type { FlexProfileId, FlexSpec } from "./types";
 import "./flex-controls.css";
 
 interface FlexControlsProps {
@@ -121,11 +117,6 @@ export default function FlexControls({
       return res.spec;
     });
     onSelectAnchor(nextIdx);
-  };
-
-  const handlePathPreset = (preset: FlexPathPreset) => {
-    if (!selectedFlexId) return;
-    applyDiscreteUpdate(selectedFlexId, spec => applyFlexPathPreset(spec, preset));
   };
 
   return (
@@ -250,69 +241,6 @@ export default function FlexControls({
                   </div>
                 </>
               )}
-            </section>
-
-            <section className="flex-section">
-              <span className="flex-section-label">{t("flex.pathLabel")}</span>
-              <label className="flex-slider-row">
-                <span>{t("flex.tensionLabel")}</span>
-                <input
-                  type="range"
-                  className="flex-slider"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round(selectedFlex.tension * 100)}
-                  aria-label={t("flex.tensionLabel")}
-                  data-testid="slider-flex-tension"
-                  onPointerDown={onBeginEdit}
-                  onPointerUp={onEndEdit}
-                  onPointerCancel={onEndEdit}
-                  onBlur={onEndEdit}
-                  onChange={event => {
-                    const value = Number(event.target.value) / 100;
-                    scheduleSliderUpdate(() => onUpdateFlex(selectedFlexId, spec => setFlexTension(spec, value)));
-                  }}
-                />
-                <span className="flex-slider-value">{Math.round(selectedFlex.tension * 100)}%</span>
-              </label>
-              <label className="flex-slider-row">
-                <span>{t("flex.sagLabel")}</span>
-                <input
-                  type="range"
-                  className="flex-slider"
-                  min={-6}
-                  max={10}
-                  step={0.5}
-                  value={Math.round(((selectedFlex.sagLdu ?? 0) / 20) * 2) / 2}
-                  aria-label={t("flex.sagLabel")}
-                  data-testid="slider-flex-sag"
-                  onPointerDown={onBeginEdit}
-                  onPointerUp={onEndEdit}
-                  onPointerCancel={onEndEdit}
-                  onBlur={onEndEdit}
-                  onChange={event => {
-                    const studs = Number(event.target.value);
-                    scheduleSliderUpdate(() => onUpdateFlex(selectedFlexId, spec => setFlexSag(spec, studs * 20)));
-                  }}
-                />
-                <span className="flex-slider-value">{((selectedFlex.sagLdu ?? 0) / 20).toFixed(1)}</span>
-              </label>
-              <div className="flex-chip-row">
-                <button type="button" className="flex-chip compact" onClick={() => handlePathPreset("straight")} data-testid="flex-preset-straight">{t("flex.presetStraight")}</button>
-                <button type="button" className="flex-chip compact" onClick={() => handlePathPreset("arch")} data-testid="flex-preset-arch">{t("flex.presetArch")}</button>
-                <button type="button" className="flex-chip compact" onClick={() => handlePathPreset("s-curve")} data-testid="flex-preset-scurve">{t("flex.presetSCurve")}</button>
-                <button
-                  type="button"
-                  className="flex-chip compact"
-                  onClick={() => onUpdateFlex(selectedFlexId, reverseFlexAnchors)}
-                  aria-label={t("flex.reversePath")}
-                  title={t("flex.reversePath")}
-                  data-testid="flex-preset-reverse"
-                >
-                  <ArrowLeftRight size={13} aria-hidden="true" />
-                </button>
-              </div>
             </section>
           </>
         ) : (
