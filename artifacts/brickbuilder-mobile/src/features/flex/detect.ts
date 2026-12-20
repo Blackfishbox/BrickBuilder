@@ -1,7 +1,7 @@
 import { Box3, Matrix4, Vector3 } from "three";
 import { localPartBounds } from "@/features/engine/stacking";
 import type { ImportedInstance, ImportedModel } from "@/features/formats/types";
-import { affineToMatrix4, buildAnchorFrame, matrix4ToAffine } from "./geometry";
+import { affineToMatrix4, buildAnchorFrame, buildPerpendicularAnchorFrame, matrix4ToAffine } from "./geometry";
 import { FLEX_PRESETS } from "./presets";
 import type { FlexAffine, FlexAnchor, FlexEndCap, FlexProfileId, FlexSpec } from "./types";
 
@@ -95,7 +95,7 @@ function extractOriginalEndCaps(
   reference: string,
   start: FlexAnchor,
   end: FlexAnchor,
-): { startCaps?: FlexEndCap[]; endCaps?: FlexEndCap[] } {
+): { startCaps?: FlexEndCap[]; endCaps?: FlexEndCap[]; startAnchor?: FlexAnchor; endAnchor?: FlexAnchor } {
   let currentRef = reference;
   let parentMatrix = new Matrix4();
   let subfiles: ParsedSubfile[] = [];
@@ -128,6 +128,7 @@ function extractOriginalEndCaps(
     const subMat = parentMatrix.clone().multiply(affineToMatrix4(sub.matrix));
     let minT = Infinity;
     let maxT = -Infinity;
+    const corners: Vector3[] = [];
     try {
       const box = localPartBounds(model, sub.reference);
       if (!box.isEmpty()) {
@@ -135,7 +136,8 @@ function extractOriginalEndCaps(
           for (const by of [box.min.y, box.max.y]) {
             for (const bz of [box.min.z, box.max.z]) {
               const p = new Vector3(bx, by, bz).applyMatrix4(subMat);
-              const t = p.sub(startVec).dot(axis);
+              corners.push(p);
+              const t = p.clone().sub(startVec).dot(axis);
               if (t < minT) minT = t;
               if (t > maxT) maxT = t;
             }
@@ -144,50 +146,130 @@ function extractOriginalEndCaps(
       }
     } catch {
       const origin = new Vector3(0, 0, 0).applyMatrix4(subMat);
-      const t = origin.sub(startVec).dot(axis);
+      corners.push(origin);
+      const t = origin.clone().sub(startVec).dot(axis);
       minT = t;
       maxT = t;
     }
-    return { sub, subMat, minT, maxT, key: sub.reference.trim().toLowerCase() };
+    return { sub, subMat, minT, maxT, corners, key: sub.reference.trim().toLowerCase() };
   });
 
   const middleBodyRefs = new Set<string>();
+  const middlePoints: Vector3[] = [];
   for (const item of measured) {
     if (!Number.isFinite(item.minT) || !Number.isFinite(item.maxT)) continue;
     if (item.minT > span * 0.18 && item.maxT < span * 0.82) {
       middleBodyRefs.add(item.key);
+      if (item.corners.length > 0) {
+        const box = new Box3().setFromPoints(item.corners);
+        middlePoints.push(box.getCenter(new Vector3()));
+      }
     }
   }
+  const middleCenter = middlePoints.length > 0
+    ? middlePoints.reduce((acc, p) => acc.add(p), new Vector3()).divideScalar(middlePoints.length)
+    : null;
 
   const startCaps: FlexEndCap[] = [];
   const endCaps: FlexEndCap[] = [];
+  let startAnchor: FlexAnchor | undefined;
+  let endAnchor: FlexAnchor | undefined;
+  const round = (v: number) => Math.round(v * 100) / 100;
 
-  for (const { sub, subMat, minT, maxT, key } of measured) {
+  for (const { sub, subMat, minT, maxT, corners, key } of measured) {
     if (!Number.isFinite(minT) || !Number.isFinite(maxT)) continue;
     if (middleBodyRefs.has(key)) continue;
     const len = maxT - minT;
     if (len > span * 0.42) continue;
 
+    const subY = new Vector3(subMat.elements[4], subMat.elements[5], subMat.elements[6]);
+    const hasSubY = subY.lengthSq() > 1e-6;
+    if (hasSubY) subY.normalize();
+    const isPerpendicular = hasSubY && Math.abs(subY.dot(axis)) < 0.3;
+
     if (minT <= span * 0.12 && maxT <= span * 0.42) {
-      startCaps.push({
-        reference: sub.reference,
-        colorCode: sub.colorCode,
-        localMatrix: matrix4ToAffine(origStartInv.clone().multiply(subMat)),
-        insetLdu: Math.max(0, Math.round((maxT - 2) * 100) / 100),
-      });
+      if (isPerpendicular && corners.length > 0) {
+        const capBox = new Box3().setFromPoints(corners);
+        const capCenter = capBox.getCenter(new Vector3());
+        let maxY = -Infinity;
+        let maxInward = -Infinity;
+        for (const c of corners) {
+          const yProj = c.dot(subY);
+          if (yProj > maxY) maxY = yProj;
+        }
+        const socketCenter = capCenter.clone().addScaledVector(subY, maxY - capCenter.dot(subY));
+        for (const c of corners) {
+          const inward = c.clone().sub(socketCenter).dot(axis);
+          if (inward > maxInward) maxInward = inward;
+        }
+        const upDir = subY.clone().negate();
+        const perpFrame = buildPerpendicularAnchorFrame(socketCenter, axis, upDir);
+        const mouthY = middleCenter
+          ? middleCenter.clone().sub(socketCenter).dot(subY)
+          : capCenter.clone().sub(socketCenter).dot(subY);
+        startAnchor ??= [round(socketCenter.x), round(socketCenter.y), round(socketCenter.z)];
+        startCaps.push({
+          reference: sub.reference,
+          colorCode: sub.colorCode,
+          localMatrix: matrix4ToAffine(perpFrame.clone().invert().multiply(subMat)),
+          insetLdu: Math.max(0, round(maxInward - 2)),
+          perpendicular: true,
+          mouthOffsetY: round(mouthY),
+        });
+      } else {
+        startCaps.push({
+          reference: sub.reference,
+          colorCode: sub.colorCode,
+          localMatrix: matrix4ToAffine(origStartInv.clone().multiply(subMat)),
+          insetLdu: Math.max(0, round(maxT - 2)),
+        });
+      }
     } else if (maxT >= span * 0.88 && minT >= span * 0.58) {
-      endCaps.push({
-        reference: sub.reference,
-        colorCode: sub.colorCode,
-        localMatrix: matrix4ToAffine(origEndInv.clone().multiply(subMat)),
-        insetLdu: Math.max(0, Math.round((span - minT - 2) * 100) / 100),
-      });
+      if (isPerpendicular && corners.length > 0) {
+        const capBox = new Box3().setFromPoints(corners);
+        const capCenter = capBox.getCenter(new Vector3());
+        let maxY = -Infinity;
+        let maxInward = -Infinity;
+        const inwardAxis = axis.clone().negate();
+        for (const c of corners) {
+          const yProj = c.dot(subY);
+          if (yProj > maxY) maxY = yProj;
+        }
+        const socketCenter = capCenter.clone().addScaledVector(subY, maxY - capCenter.dot(subY));
+        for (const c of corners) {
+          const inward = c.clone().sub(socketCenter).dot(inwardAxis);
+          if (inward > maxInward) maxInward = inward;
+        }
+        const upDir = subY.clone().negate();
+        const perpFrame = buildPerpendicularAnchorFrame(socketCenter, inwardAxis, upDir);
+        const mouthY = middleCenter
+          ? middleCenter.clone().sub(socketCenter).dot(subY)
+          : capCenter.clone().sub(socketCenter).dot(subY);
+        endAnchor ??= [round(socketCenter.x), round(socketCenter.y), round(socketCenter.z)];
+        endCaps.push({
+          reference: sub.reference,
+          colorCode: sub.colorCode,
+          localMatrix: matrix4ToAffine(perpFrame.clone().invert().multiply(subMat)),
+          insetLdu: Math.max(0, round(maxInward - 2)),
+          perpendicular: true,
+          mouthOffsetY: round(mouthY),
+        });
+      } else {
+        endCaps.push({
+          reference: sub.reference,
+          colorCode: sub.colorCode,
+          localMatrix: matrix4ToAffine(origEndInv.clone().multiply(subMat)),
+          insetLdu: Math.max(0, round(span - minT - 2)),
+        });
+      }
     }
   }
 
   return {
     ...(startCaps.length ? { startCaps } : {}),
     ...(endCaps.length ? { endCaps } : {}),
+    ...(startAnchor ? { startAnchor } : {}),
+    ...(endAnchor ? { endAnchor } : {}),
   };
 }
 
@@ -251,13 +333,16 @@ export function resolveFlexSpecForInstance(
   }
 
   const caps = model ? extractOriginalEndCaps(model, instance.reference, start, end) : {};
+  const resolvedStart = caps.startAnchor ?? start;
+  const resolvedEnd = caps.endAnchor ?? end;
   const spec: FlexSpec = {
     version: 1,
     profile,
-    anchors: [start, mid, end],
+    anchors: [resolvedStart, mid, resolvedEnd],
     tension: preset.defaultTension,
     sagLdu: 0,
-    ...caps,
+    ...(caps.startCaps ? { startCaps: caps.startCaps } : {}),
+    ...(caps.endCaps ? { endCaps: caps.endCaps } : {}),
   };
   inferredFlexCache.set(instance, { resources: model?.resources, spec });
   return spec;

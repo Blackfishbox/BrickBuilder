@@ -12,12 +12,14 @@ const localConnectorCaches = new WeakMap<ImportedModel["resources"], Map<string,
 function flexEndpointConnectors(reference: string, spec: FlexSpec): Connector[] {
   const pts = sampleFlexCurve(spec, 6);
   if (pts.length < 2) return [];
-  const startDir = spec.startTangent
-    ? new Vector3(...spec.startTangent)
-    : pts[1].clone().sub(pts[0]);
-  const endDir = spec.endTangent
-    ? new Vector3(...spec.endTangent)
-    : pts[pts.length - 2].clone().sub(pts[pts.length - 1]);
+  const startPerp = Boolean(spec.startCaps?.some(cap => cap.perpendicular));
+  const endPerp = Boolean(spec.endCaps?.some(cap => cap.perpendicular));
+  const startDir = startPerp
+    ? (spec.startTangent ? new Vector3(...spec.startTangent) : new Vector3(0, -1, 0))
+    : (spec.startTangent ? new Vector3(...spec.startTangent) : pts[1].clone().sub(pts[0]));
+  const endDir = endPerp
+    ? (spec.endTangent ? new Vector3(...spec.endTangent) : new Vector3(0, -1, 0))
+    : (spec.endTangent ? new Vector3(...spec.endTangent) : pts[pts.length - 2].clone().sub(pts[pts.length - 1]));
 
   const endpoints: Array<{ id: string; origin: Vector3; inward: Vector3 }> = [
     { id: "start", origin: pts[0], inward: startDir },

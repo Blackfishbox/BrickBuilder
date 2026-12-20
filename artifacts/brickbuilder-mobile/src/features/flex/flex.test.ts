@@ -568,4 +568,96 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     expect(instance.part.ldrawId).toBe("73590a");
     expect(instance.part.name).toBe("Hose Flexible 8.5L without Tabs");
   });
+
+  it("keeps perpendicular string end studs (76384 / 71149k01) upright on a stud instead of rotating them sideways", () => {
+    const base = createEmptyDocument("String 76384");
+    const doc = {
+      ...base,
+      imported: {
+        version: 1 as const,
+        format: "ldr" as const,
+        sourceName: "string.ldr",
+        originalBytes: [],
+        sourceText: "",
+        root: "string.ldr",
+        sections: { "string.ldr": [] },
+        issues: [],
+        legalDocuments: [],
+        resources: {
+          "parts/71149k01.dat": {
+            path: "parts/71149k01.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/71149k01.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: [
+              "0 ~String End Stud",
+              "4 16 -8 -4 -8 8 -4 -8 8 8 -8 -8 8 -8",
+              "4 16 -8 -4 8 -8 8 8 8 8 8 8 -4 8",
+            ].join("\n"),
+          },
+          "parts/71149k02.dat": {
+            path: "parts/71149k02.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/71149k02.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: "0 ~String Segment\n4 16 -3 0 -1.5 3 0 -1.5 3 3 -1.5 -3 3 -1.5\n",
+          },
+          "parts/76384.dat": {
+            path: "parts/76384.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/76384.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: [
+              "0 String Braided 11L with End Studs",
+              "1 16 -100 0 0 1 0 0 0 1 0 0 0 1 71149k01.dat",
+              "1 16 -60 1.5 0 1 0 0 0 1 0 0 0 1 71149k02.dat",
+              "1 16 0 1.5 0 1 0 0 0 1 0 0 0 1 71149k02.dat",
+              "1 16 60 1.5 0 1 0 0 0 1 0 0 0 1 71149k02.dat",
+              "1 16 100 0 0 1 0 0 0 1 0 0 0 1 71149k01.dat",
+            ].join("\n"),
+          },
+        },
+        instances: [{
+          id: "ldraw:string-76384",
+          reference: "76384.dat",
+          colorCode: "4",
+          color: { hex: "#C91A09", alpha: 255 },
+          matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as [number, number, number, number, number, number, number, number, number, number, number, number],
+          sourcePath: ["BrickBuilder"],
+          part: { ldrawId: "76384", name: "String Braided 11L with End Studs", status: "resolved" as const },
+        }],
+      },
+    };
+
+    const inferred = resolveFlexSpecForInstance(doc.imported, doc.imported.instances[0]);
+    expect(inferred?.profile).toBe("rope");
+    expect(inferred?.startCaps?.[0]?.perpendicular).toBe(true);
+    expect(inferred?.endCaps?.[0]?.perpendicular).toBe(true);
+    expect(inferred?.anchors[0]).toEqual([-100, 8, 0]);
+    expect(inferred?.anchors[2]).toEqual([100, 8, 0]);
+
+    // Snap the start end stud onto a vertical brick stud at (0, 0, 0) with upward axis [0, -1, 0].
+    const snapped = updateFlexPart(doc, "ldraw:string-76384", spec =>
+      moveFlexAnchor(moveFlexAnchor(spec, 1, [40, -35, 30]), 0, [0, 0, 0], [0, -1, 0]),
+    );
+    const updatedInst = snapped.imported!.instances[0];
+    const generated = snapped.imported!.resources[`parts/${updatedInst.reference}`]?.content ?? "";
+    const capLines = generated.split("\n").filter(line => line.endsWith("71149k01.dat"));
+    expect(capLines.length).toBe(2);
+    // Start cap line: 1 <color> x y z a b c d e f g h i 71149k01.dat
+    // Matrix column Y is (b, e, h) = indices 6, 9, 12. It must stay vertical (0, 1, 0) — upright on the stud!
+    const parts = capLines[0].trim().split(/\s+/);
+    const x = Number(parts[2]);
+    const y = Number(parts[3]);
+    const z = Number(parts[4]);
+    const colYx = Number(parts[6]);
+    const colYy = Number(parts[9]);
+    const colYz = Number(parts[12]);
+    expect(x).toBeCloseTo(0, 1);
+    expect(y).toBeCloseTo(-8, 1);
+    expect(z).toBeCloseTo(0, 1);
+    expect(Math.abs(colYx)).toBeLessThan(0.01);
+    expect(colYy).toBeCloseTo(1, 2);
+    expect(Math.abs(colYz)).toBeLessThan(0.01);
+  });
 });

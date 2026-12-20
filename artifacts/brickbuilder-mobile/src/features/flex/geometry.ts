@@ -19,6 +19,35 @@ export function buildAnchorFrame(origin: Vector3, inwardTangent: Vector3): Matri
   );
 }
 
+/**
+ * Right-handed orthonormal anchor frame for perpendicular end caps (such as string end studs)
+ * whose connector socket faces along +Y (opposite `upDir`) while the flex body exits
+ * horizontally along +Z (perpendicular to `upDir`).
+ */
+export function buildPerpendicularAnchorFrame(
+  origin: Vector3,
+  inwardHint: Vector3,
+  upDir: Vector3,
+): Matrix4 {
+  const up = upDir.lengthSq() > 1e-8 ? upDir.clone().normalize() : new Vector3(0, -1, 0);
+  const y = up.clone().negate();
+  const projected = inwardHint.clone().addScaledVector(up, -inwardHint.dot(up));
+  let z: Vector3;
+  if (projected.lengthSq() > 1e-8) {
+    z = projected.normalize();
+  } else {
+    const fallback = Math.abs(up.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 0, 1);
+    z = fallback.addScaledVector(up, -fallback.dot(up)).normalize();
+  }
+  const x = new Vector3().crossVectors(y, z).normalize();
+  return new Matrix4().set(
+    x.x, y.x, z.x, origin.x,
+    x.y, y.y, z.y, origin.y,
+    x.z, y.z, z.z, origin.z,
+    0, 0, 0, 1,
+  );
+}
+
 export function affineToMatrix4(m: FlexAffine): Matrix4 {
   return new Matrix4().set(
     m[0], m[1], m[2], m[3],
@@ -70,14 +99,23 @@ function trimPolyline(points: Vector3[], startInset: number, endInset: number): 
   return trimmed;
 }
 
-function emitEndCapLines(caps: readonly FlexEndCap[], origin: Vector3, inwardTangent: Vector3): string[] {
-  const frame = buildAnchorFrame(origin, inwardTangent);
+function emitEndCapLinesWithFrame(caps: readonly FlexEndCap[], frame: Matrix4): string[] {
   return caps.map(cap => {
     const world = frame.clone().multiply(affineToMatrix4(cap.localMatrix));
     const m = matrix4ToAffine(world);
     // LDraw type 1: 1 <color> x y z a b c d e f g h i <file>
     return `1 ${cap.colorCode} ${fmt(m[3])} ${fmt(m[7])} ${fmt(m[11])} ${fmt(m[0])} ${fmt(m[1])} ${fmt(m[2])} ${fmt(m[4])} ${fmt(m[5])} ${fmt(m[6])} ${fmt(m[8])} ${fmt(m[9])} ${fmt(m[10])} ${cap.reference}`;
   });
+}
+
+function perpendicularExitTangent(
+  origin: Vector3,
+  neighbor: Vector3,
+  upHint?: FlexAnchor,
+): FlexAnchor {
+  const up = upHint ? toVec(upHint) : new Vector3(0, -1, 0);
+  const frame = buildPerpendicularAnchorFrame(origin, neighbor.clone().sub(origin), up);
+  return [frame.elements[8], frame.elements[9], frame.elements[10]];
 }
 
 const EPS = 1e-6;
@@ -223,7 +261,15 @@ export function sampleFlexCurve(spec: FlexSpec, subdivisionsPerSegment?: number)
   const anchors = spec.anchors.length >= 2 ? spec.anchors : [[0, 0, 0], [80, 0, 0]] as FlexAnchor[];
   const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
   const subs = subdivisionsPerSegment ?? (preset.ribbed ? 10 : 8);
-  const raw = sampleRawCurve(anchors, spec.tension, subs, spec.startTangent, spec.endTangent);
+  const startPerp = Boolean(spec.startCaps?.some(cap => cap.perpendicular));
+  const endPerp = Boolean(spec.endCaps?.some(cap => cap.perpendicular));
+  const startCurveTangent = startPerp
+    ? perpendicularExitTangent(toVec(anchors[0]), toVec(anchors[1]), spec.startTangent)
+    : spec.startTangent;
+  const endCurveTangent = endPerp
+    ? perpendicularExitTangent(toVec(anchors[anchors.length - 1]), toVec(anchors[anchors.length - 2]), spec.endTangent)
+    : spec.endTangent;
+  const raw = sampleRawCurve(anchors, spec.tension, subs, startCurveTangent, endCurveTangent);
   return applySagAndTargetLength(raw, spec.sagLdu ?? 0, spec.targetLengthLdu);
 }
 
@@ -294,39 +340,76 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
   ];
   if (rawPoints.length < 2) return lines.join("\n");
 
-  const startDir = (spec.startTangent
-    ? toVec(spec.startTangent)
-    : rawPoints[1].clone().sub(rawPoints[0]));
-  if (startDir.lengthSq() > EPS) startDir.normalize();
-  const endDir = (spec.endTangent
-    ? toVec(spec.endTangent)
-    : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]));
-  if (endDir.lengthSq() > EPS) endDir.normalize();
+  const startPerp = Boolean(spec.startCaps?.some(cap => cap.perpendicular));
+  const endPerp = Boolean(spec.endCaps?.some(cap => cap.perpendicular));
+
+  const startInwardHint = spec.anchors.length >= 2
+    ? toVec(spec.anchors[1]).sub(toVec(spec.anchors[0]))
+    : rawPoints[1].clone().sub(rawPoints[0]);
+  const endInwardHint = spec.anchors.length >= 2
+    ? toVec(spec.anchors[spec.anchors.length - 2]).sub(toVec(spec.anchors[spec.anchors.length - 1]))
+    : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]);
+
+  let startFrame: Matrix4;
+  let startDir: Vector3;
+  let startFrameY: Vector3;
+  if (startPerp) {
+    const up = spec.startTangent ? toVec(spec.startTangent) : new Vector3(0, -1, 0);
+    startFrame = buildPerpendicularAnchorFrame(rawPoints[0], startInwardHint, up);
+    startFrameY = new Vector3(startFrame.elements[4], startFrame.elements[5], startFrame.elements[6]);
+    startDir = new Vector3(startFrame.elements[8], startFrame.elements[9], startFrame.elements[10]);
+  } else {
+    startDir = (spec.startTangent
+      ? toVec(spec.startTangent)
+      : rawPoints[1].clone().sub(rawPoints[0]));
+    if (startDir.lengthSq() > EPS) startDir.normalize();
+    startFrame = buildAnchorFrame(rawPoints[0], startDir);
+    startFrameY = new Vector3(startFrame.elements[4], startFrame.elements[5], startFrame.elements[6]);
+  }
+
+  let endFrame: Matrix4;
+  let endDir: Vector3;
+  let endFrameY: Vector3;
+  if (endPerp) {
+    const up = spec.endTangent ? toVec(spec.endTangent) : new Vector3(0, -1, 0);
+    endFrame = buildPerpendicularAnchorFrame(rawPoints[rawPoints.length - 1], endInwardHint, up);
+    endFrameY = new Vector3(endFrame.elements[4], endFrame.elements[5], endFrame.elements[6]);
+    endDir = new Vector3(endFrame.elements[8], endFrame.elements[9], endFrame.elements[10]);
+  } else {
+    endDir = (spec.endTangent
+      ? toVec(spec.endTangent)
+      : rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]));
+    if (endDir.lengthSq() > EPS) endDir.normalize();
+    endFrame = buildAnchorFrame(rawPoints[rawPoints.length - 1], endDir);
+    endFrameY = new Vector3(endFrame.elements[4], endFrame.elements[5], endFrame.elements[6]);
+  }
 
   const startCapLen = spec.startCaps?.length ? Math.max(...spec.startCaps.map(c => c.insetLdu)) : 0;
   const endCapLen = spec.endCaps?.length ? Math.max(...spec.endCaps.map(c => c.insetLdu)) : 0;
+  const startMouthOffsetY = spec.startCaps?.find(c => c.mouthOffsetY !== undefined)?.mouthOffsetY ?? 0;
+  const endMouthOffsetY = spec.endCaps?.find(c => c.mouthOffsetY !== undefined)?.mouthOffsetY ?? 0;
 
   if (spec.startCaps?.length) {
-    lines.push(...emitEndCapLines(spec.startCaps, rawPoints[0], startDir));
+    lines.push(...emitEndCapLinesWithFrame(spec.startCaps, startFrame));
   }
   if (spec.endCaps?.length) {
-    lines.push(...emitEndCapLines(spec.endCaps, rawPoints[rawPoints.length - 1], endDir));
+    lines.push(...emitEndCapLinesWithFrame(spec.endCaps, endFrame));
   }
 
   // When rigid end caps are present, start/end the flexible tube at each cap's mouth
   // with a short straight collar inside the cap hole so the hose exits dead-center
   // out of the cap opening instead of poking through the side wall on tight bends.
   let points: Vector3[];
-  if (startCapLen > 0.1 || endCapLen > 0.1) {
+  if (startCapLen > 0.1 || endCapLen > 0.1 || Math.abs(startMouthOffsetY) > 0.1 || Math.abs(endMouthOffsetY) > 0.1) {
     const bodyAnchors = spec.anchors.map(a => [...a] as FlexAnchor);
-    const pStart = rawPoints[0];
-    const pEnd = rawPoints[rawPoints.length - 1];
+    const pStart = rawPoints[0].clone().addScaledVector(startFrameY, startMouthOffsetY);
+    const pEnd = rawPoints[rawPoints.length - 1].clone().addScaledVector(endFrameY, endMouthOffsetY);
     const mouthStart = pStart.clone().addScaledVector(startDir, startCapLen);
     const mouthEnd = pEnd.clone().addScaledVector(endDir, endCapLen);
-    if (startCapLen > 0.1) {
+    if (startCapLen > 0.1 || Math.abs(startMouthOffsetY) > 0.1) {
       bodyAnchors[0] = [mouthStart.x, mouthStart.y, mouthStart.z];
     }
-    if (endCapLen > 0.1) {
+    if (endCapLen > 0.1 || Math.abs(endMouthOffsetY) > 0.1) {
       bodyAnchors[bodyAnchors.length - 1] = [mouthEnd.x, mouthEnd.y, mouthEnd.z];
     }
     const subs = preset.ribbed ? 10 : 8;
@@ -334,8 +417,8 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
       bodyAnchors,
       spec.tension,
       subs,
-      startCapLen > 0.1 ? [startDir.x, startDir.y, startDir.z] : spec.startTangent,
-      endCapLen > 0.1 ? [endDir.x, endDir.y, endDir.z] : spec.endTangent,
+      startCapLen > 0.1 || startPerp ? [startDir.x, startDir.y, startDir.z] : spec.startTangent,
+      endCapLen > 0.1 || endPerp ? [endDir.x, endDir.y, endDir.z] : spec.endTangent,
     );
     const bodyPoints = applySagAndTargetLength(bodyRaw, spec.sagLdu ?? 0, spec.targetLengthLdu);
     points = [];

@@ -25,6 +25,10 @@ export interface FlexEndCap {
   localMatrix: FlexAffine;
   /** Inward extent in LDU from the anchor point so the flexible body joins cleanly inside the cap. */
   insetLdu: number;
+  /** True when the cap's connector axis (+Y) is perpendicular to the flex body (e.g. string end studs like 71149k01.dat). */
+  perpendicular?: boolean;
+  /** Optional offset in LDU along the anchor frame's +Y axis where the flex body exits a perpendicular cap. */
+  mouthOffsetY?: number;
 }
 
 /** Parametric description of a bendable hose, rope, or flex axle in local LDU. */
