@@ -1490,7 +1490,7 @@ function App() {
                 }}
                 onMoveGroup={editor.moveGroup}
                 flexEditingActive={flexAccess && Boolean(selectedFlexInstance) && (
-                  flexOpen || (editor.toolMode === 'select' && Boolean(selectedFlexInstance?.flex))
+                  flexOpen || editor.toolMode === 'select'
                 )}
                 selectedFlexAnchorIndex={selectedFlexAnchorIndex}
                 onSelectFlexAnchor={setSelectedFlexAnchorIndex}

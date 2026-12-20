@@ -1,8 +1,9 @@
-import { Box3 } from "three";
+import { Box3, Matrix4, Vector3 } from "three";
 import { localPartBounds } from "@/features/engine/stacking";
 import type { ImportedInstance, ImportedModel } from "@/features/formats/types";
+import { affineToMatrix4, buildAnchorFrame, matrix4ToAffine } from "./geometry";
 import { FLEX_PRESETS } from "./presets";
-import type { FlexAnchor, FlexProfileId, FlexSpec } from "./types";
+import type { FlexAffine, FlexAnchor, FlexEndCap, FlexProfileId, FlexSpec } from "./types";
 
 const FLEX_ID_PATTERNS: readonly { pattern: RegExp; profile: FlexProfileId }[] = [
   { pattern: /^78c\d+/i, profile: "hose-ribbed" },
@@ -47,6 +48,133 @@ export function detectFlexProfile(instance: ImportedInstance): FlexProfileId | n
     }
   }
   return null;
+}
+
+interface ParsedSubfile {
+  colorCode: string;
+  matrix: FlexAffine;
+  reference: string;
+}
+
+function findResourceContent(model: ImportedModel, reference: string): string | null {
+  const normalized = reference.trim().replace(/\\/g, "/").toLowerCase();
+  const candidates = [normalized, `parts/${normalized}`, `p/${normalized}`];
+  for (const key of candidates) {
+    if (Object.hasOwn(model.resources, key)) return model.resources[key].content;
+  }
+  for (const [key, res] of Object.entries(model.resources)) {
+    const lower = key.toLowerCase();
+    if (lower === normalized || lower.endsWith(`/${normalized}`)) return res.content;
+  }
+  return null;
+}
+
+function parseSubfiles(content: string): ParsedSubfile[] {
+  const result: ParsedSubfile[] = [];
+  for (const rawLine of content.split(/\r?\n/)) {
+    const parts = rawLine.trim().split(/\s+/);
+    if (parts.length < 15 || parts[0] !== "1") continue;
+    const nums = parts.slice(2, 14).map(Number);
+    if (nums.some(n => !Number.isFinite(n))) continue;
+    const [x, y, z, a, b, c, d, e, f, g, h, i] = nums;
+    const reference = parts.slice(14).join(" ");
+    result.push({
+      colorCode: parts[1],
+      matrix: [a, b, c, x, d, e, f, y, g, h, i, z],
+      reference,
+    });
+  }
+  return result;
+}
+
+/**
+ * Extract original LDraw end-cap subfiles (such as the tabless ends on 73590c01a)
+ * relative to the start and end anchor frames so they stay visually identical when bent.
+ */
+function extractOriginalEndCaps(
+  model: ImportedModel,
+  reference: string,
+  start: FlexAnchor,
+  end: FlexAnchor,
+): { startCaps?: FlexEndCap[]; endCaps?: FlexEndCap[] } {
+  let currentRef = reference;
+  let parentMatrix = new Matrix4();
+  let subfiles: ParsedSubfile[] = [];
+  for (let depth = 0; depth < 3; depth++) {
+    const content = findResourceContent(model, currentRef);
+    if (!content) return {};
+    subfiles = parseSubfiles(content);
+    if (subfiles.length === 1) {
+      parentMatrix = parentMatrix.clone().multiply(affineToMatrix4(subfiles[0].matrix));
+      currentRef = subfiles[0].reference;
+      continue;
+    }
+    break;
+  }
+  if (subfiles.length < 2) return {};
+
+  const startVec = new Vector3(...start);
+  const endVec = new Vector3(...end);
+  const axis = endVec.clone().sub(startVec);
+  const span = axis.length();
+  if (span < 10) return {};
+  axis.divideScalar(span);
+
+  const origStartInv = buildAnchorFrame(startVec, axis).invert();
+  const origEndInv = buildAnchorFrame(endVec, axis.clone().negate()).invert();
+  const startCaps: FlexEndCap[] = [];
+  const endCaps: FlexEndCap[] = [];
+
+  for (const sub of subfiles) {
+    const subMat = parentMatrix.clone().multiply(affineToMatrix4(sub.matrix));
+    let minT = Infinity;
+    let maxT = -Infinity;
+    try {
+      const box = localPartBounds(model, sub.reference);
+      if (!box.isEmpty()) {
+        for (const bx of [box.min.x, box.max.x]) {
+          for (const by of [box.min.y, box.max.y]) {
+            for (const bz of [box.min.z, box.max.z]) {
+              const p = new Vector3(bx, by, bz).applyMatrix4(subMat);
+              const t = p.sub(startVec).dot(axis);
+              if (t < minT) minT = t;
+              if (t > maxT) maxT = t;
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback to subfile origin if subfile bounds aren't cached.
+      const origin = new Vector3(0, 0, 0).applyMatrix4(subMat);
+      const t = origin.sub(startVec).dot(axis);
+      minT = t;
+      maxT = t;
+    }
+    if (!Number.isFinite(minT) || !Number.isFinite(maxT)) continue;
+    const len = maxT - minT;
+    if (len > span * 0.42) continue;
+
+    if (minT <= span * 0.12 && maxT <= span * 0.42) {
+      startCaps.push({
+        reference: sub.reference,
+        colorCode: sub.colorCode,
+        localMatrix: matrix4ToAffine(origStartInv.clone().multiply(subMat)),
+        insetLdu: Math.max(0, Math.round((maxT - 2) * 100) / 100),
+      });
+    } else if (maxT >= span * 0.88 && minT >= span * 0.58) {
+      endCaps.push({
+        reference: sub.reference,
+        colorCode: sub.colorCode,
+        localMatrix: matrix4ToAffine(origEndInv.clone().multiply(subMat)),
+        insetLdu: Math.max(0, Math.round((span - minT - 2) * 100) / 100),
+      });
+    }
+  }
+
+  return {
+    ...(startCaps.length ? { startCaps } : {}),
+    ...(endCaps.length ? { endCaps } : {}),
+  };
 }
 
 const inferredFlexCache = new WeakMap<
@@ -108,12 +236,14 @@ export function resolveFlexSpecForInstance(
     }
   }
 
+  const caps = model ? extractOriginalEndCaps(model, instance.reference, start, end) : {};
   const spec: FlexSpec = {
     version: 1,
     profile,
     anchors: [start, mid, end],
     tension: preset.defaultTension,
     sagLdu: 0,
+    ...caps,
   };
   inferredFlexCache.set(instance, { resources: model?.resources, spec });
   return spec;

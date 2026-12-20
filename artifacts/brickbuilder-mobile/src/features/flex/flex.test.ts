@@ -262,4 +262,67 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     expect(applyFlexPathPreset(spec, "arch").anchors).toHaveLength(5);
     expect(applyFlexPathPreset(spec, "s-curve").anchors).toHaveLength(5);
   });
+
+  it("preserves original LDraw end-cap subfiles when bending composite flexible parts like 73590c01a", () => {
+    const base = createEmptyDocument("Composite 73590c01a");
+    const doc = {
+      ...base,
+      imported: {
+        version: 1 as const,
+        edited: false,
+        format: "ldr" as const,
+        sourceName: "hose.ldr",
+        originalBytes: [],
+        sourceText: "",
+        root: "hose.ldr",
+        sections: { "hose.ldr": [] },
+        issues: [],
+        legalDocuments: [],
+        resources: {
+          "parts/750.dat": {
+            path: "parts/750.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/750.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: "0 Hose End\n4 16 -6 -6 0 6 -6 0 6 6 16 -6 6 16\n",
+          },
+          "parts/73590c01a.dat": {
+            path: "parts/73590c01a.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/73590c01a.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: [
+              "0 Hose Flexible 8.5L with Tabless Ends",
+              "1 16 0 0 0 1 0 0 0 1 0 0 0 1 750.dat",
+              "1 16 0 0 170 -1 0 0 0 1 0 0 0 -1 750.dat",
+              "4 16 -4 -4 16 4 -4 16 4 4 154 -4 4 154",
+            ].join("\n"),
+          },
+        },
+        instances: [
+          {
+            id: "ldraw:composite-73590",
+            reference: "73590c01a.dat",
+            colorCode: "4",
+            color: { hex: "#B40000", alpha: 255 },
+            matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as [number, number, number, number, number, number, number, number, number, number, number, number],
+            sourcePath: ["hose.ldr"],
+            part: { ldrawId: "73590c01a", name: "Hose Flexible 8.5L with Tabless Ends", status: "resolved" as const },
+          },
+        ],
+      },
+    };
+
+    const spec = resolveFlexSpecForInstance(doc.imported, doc.imported.instances[0]);
+    expect(spec?.startCaps).toHaveLength(1);
+    expect(spec?.endCaps).toHaveLength(1);
+    expect(spec?.startCaps?.[0].reference).toBe("750.dat");
+    expect(spec?.endCaps?.[0].reference).toBe("750.dat");
+
+    const bent = updateFlexPart(doc, "ldraw:composite-73590", s => moveFlexAnchor(s, 1, [0, -35, 85]));
+    const updated = bent.imported!.instances[0];
+    const generated = bent.imported!.resources[`parts/${updated.reference}`]?.content ?? "";
+    const capLines = generated.split("\n").filter(line => line.startsWith("1 ") && line.endsWith("750.dat"));
+    expect(capLines).toHaveLength(2);
+  });
 });

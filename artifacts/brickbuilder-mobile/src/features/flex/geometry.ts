@@ -1,6 +1,84 @@
-import { Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 import { FLEX_MAX_LENGTH_LDU, FLEX_MIN_LENGTH_LDU, FLEX_PRESETS } from "./presets";
-import type { FlexAnchor, FlexLengthMetrics, FlexSpec } from "./types";
+import type { FlexAffine, FlexAnchor, FlexEndCap, FlexLengthMetrics, FlexSpec } from "./types";
+
+/**
+ * Right-handed orthonormal anchor frame in LDU with +Z pointing inward along the hose tangent.
+ * Shared between original end-cap extraction (detect.ts) and live LDraw emission (geometry.ts).
+ */
+export function buildAnchorFrame(origin: Vector3, inwardTangent: Vector3): Matrix4 {
+  const z = inwardTangent.lengthSq() > 1e-8 ? inwardTangent.clone().normalize() : new Vector3(1, 0, 0);
+  const ref = Math.abs(z.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+  const x = new Vector3().crossVectors(ref, z).normalize();
+  const y = new Vector3().crossVectors(z, x).normalize();
+  return new Matrix4().set(
+    x.x, y.x, z.x, origin.x,
+    x.y, y.y, z.y, origin.y,
+    x.z, y.z, z.z, origin.z,
+    0, 0, 0, 1,
+  );
+}
+
+export function affineToMatrix4(m: FlexAffine): Matrix4 {
+  return new Matrix4().set(
+    m[0], m[1], m[2], m[3],
+    m[4], m[5], m[6], m[7],
+    m[8], m[9], m[10], m[11],
+    0, 0, 0, 1,
+  );
+}
+
+export function matrix4ToAffine(mat: Matrix4): FlexAffine {
+  const e = mat.elements;
+  return [
+    e[0], e[4], e[8], e[12],
+    e[1], e[5], e[9], e[13],
+    e[2], e[6], e[10], e[14],
+  ];
+}
+
+function trimPolyline(points: Vector3[], startInset: number, endInset: number): Vector3[] {
+  if (points.length < 2 || (startInset <= 0.1 && endInset <= 0.1)) return points;
+  const cumulative: number[] = [0];
+  for (let i = 1; i < points.length; i++) {
+    cumulative.push(cumulative[i - 1] + points[i].distanceTo(points[i - 1]));
+  }
+  const total = cumulative[cumulative.length - 1];
+  if (total <= startInset + endInset + 4) return points;
+
+  const sampleAt = (dist: number): Vector3 => {
+    const clamped = Math.max(0, Math.min(total, dist));
+    for (let i = 1; i < cumulative.length; i++) {
+      if (cumulative[i] >= clamped - 1e-6) {
+        const seg = cumulative[i] - cumulative[i - 1];
+        const t = seg > 1e-6 ? (clamped - cumulative[i - 1]) / seg : 0;
+        return points[i - 1].clone().lerp(points[i], t);
+      }
+    }
+    return points[points.length - 1].clone();
+  };
+
+  const lo = Math.max(0, startInset);
+  const hi = Math.min(total, total - endInset);
+  const trimmed: Vector3[] = [sampleAt(lo)];
+  for (let i = 1; i < points.length - 1; i++) {
+    if (cumulative[i] > lo + 0.5 && cumulative[i] < hi - 0.5) {
+      trimmed.push(points[i].clone());
+    }
+  }
+  trimmed.push(sampleAt(hi));
+  return trimmed;
+}
+
+function emitEndCapLines(caps: readonly FlexEndCap[], origin: Vector3, inwardTangent: Vector3): string[] {
+  const frame = buildAnchorFrame(origin, inwardTangent);
+  return caps.map(cap => {
+    const world = frame.clone().multiply(affineToMatrix4(cap.localMatrix));
+    const m = matrix4ToAffine(world);
+    // LDraw type 1: 1 <color> x y z a b c d e f g h i <file>
+    return `1 ${cap.colorCode} ${fmt(m[3])} ${fmt(m[7])} ${fmt(m[11])} ${fmt(m[0])} ${fmt(m[1])} ${fmt(m[2])} ${fmt(m[4])} ${fmt(m[5])} ${fmt(m[6])} ${fmt(m[8])} ${fmt(m[9])} ${fmt(m[10])} ${cap.reference}`;
+  });
+}
 
 const EPS = 1e-6;
 
@@ -190,7 +268,7 @@ function fmt(n: number): string {
  * natively across WebGL, software rendering, PDFs, photo and LDraw exports.
  */
 export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string {
-  const points = sampleFlexCurve(spec);
+  const rawPoints = sampleFlexCurve(spec);
   const preset = FLEX_PRESETS[spec.profile] ?? FLEX_PRESETS["hose-smooth"];
   const lines: string[] = [
     `0 BrickBuilder Flexible ${preset.id}`,
@@ -199,6 +277,21 @@ export function buildFlexLDrawContent(spec: FlexSpec, partName: string): string 
     "0 !LDRAW_ORG Part",
     "0 BFC CERTIFY CCW",
   ];
+  if (rawPoints.length < 2) return lines.join("\n");
+
+  const startTangent = rawPoints[1].clone().sub(rawPoints[0]);
+  const endInwardTangent = rawPoints[rawPoints.length - 2].clone().sub(rawPoints[rawPoints.length - 1]);
+  const startInset = spec.startCaps?.length ? Math.max(...spec.startCaps.map(c => c.insetLdu)) : 0;
+  const endInset = spec.endCaps?.length ? Math.max(...spec.endCaps.map(c => c.insetLdu)) : 0;
+
+  if (spec.startCaps?.length) {
+    lines.push(...emitEndCapLines(spec.startCaps, rawPoints[0], startTangent));
+  }
+  if (spec.endCaps?.length) {
+    lines.push(...emitEndCapLines(spec.endCaps, rawPoints[rawPoints.length - 1], endInwardTangent));
+  }
+
+  const points = trimPolyline(rawPoints, startInset, endInset);
   if (points.length < 2) return lines.join("\n");
 
   // Compute tangents at each sample point.

@@ -93,7 +93,12 @@ export function setFlexTargetLength(spec: FlexSpec, targetLengthLdu: number | un
 }
 
 export function reverseFlexAnchors(spec: FlexSpec): FlexSpec {
-  return { ...spec, anchors: [...spec.anchors].reverse() };
+  return {
+    ...spec,
+    anchors: [...spec.anchors].reverse(),
+    startCaps: spec.endCaps,
+    endCaps: spec.startCaps,
+  };
 }
 
 export function applyFlexPathPreset(spec: FlexSpec, preset: FlexPathPreset): FlexSpec {

@@ -11,6 +11,22 @@ export type FlexAnchor = [number, number, number];
 
 export type FlexPathPreset = "straight" | "arch" | "s-curve";
 
+export type FlexAffine = [
+  number, number, number, number,
+  number, number, number, number,
+  number, number, number, number,
+];
+
+/** Preserved original LDraw subfile end cap attached to a flexible part's start or end anchor. */
+export interface FlexEndCap {
+  reference: string;
+  colorCode: string;
+  /** Row-major 3x4 transform relative to the anchor's tangent frame (+Z pointing inward along the hose). */
+  localMatrix: FlexAffine;
+  /** Inward extent in LDU from the anchor point so the flexible body joins cleanly inside the cap. */
+  insetLdu: number;
+}
+
 /** Parametric description of a bendable hose, rope, or flex axle in local LDU. */
 export interface FlexSpec {
   version: 1;
@@ -23,6 +39,10 @@ export interface FlexSpec {
   targetLengthLdu?: number;
   /** Optional downward sag in LDU (+Y in LDraw points downward). */
   sagLdu?: number;
+  /** Preserved original LDraw end-cap subfiles at the start anchor (index 0). */
+  startCaps?: FlexEndCap[];
+  /** Preserved original LDraw end-cap subfiles at the end anchor (last index). */
+  endCaps?: FlexEndCap[];
 }
 
 export interface FlexLengthMetrics {

@@ -66,6 +66,18 @@ const schema = z.object({
         tension: z.number().finite().min(0).max(1),
         targetLengthLdu: z.number().finite().min(40).max(800).optional(),
         sagLdu: z.number().finite().min(-160).max(240).optional(),
+        startCaps: z.array(z.object({
+          reference: z.string(),
+          colorCode: z.string(),
+          localMatrix: z.tuple([finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite]),
+          insetLdu: z.number().finite().min(0).max(200),
+        })).optional(),
+        endCaps: z.array(z.object({
+          reference: z.string(),
+          colorCode: z.string(),
+          localMatrix: z.tuple([finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite]),
+          insetLdu: z.number().finite().min(0).max(200),
+        })).optional(),
       }).optional(),
       sourcePath: z.array(z.string()),
       allocation: allocationSchema.optional(),
