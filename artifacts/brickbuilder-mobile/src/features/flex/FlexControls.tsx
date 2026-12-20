@@ -146,33 +146,6 @@ export default function FlexControls({
       }
     >
       <div className="flex-panel-body">
-        <section className="flex-section">
-          <span className="flex-section-label">{t("flex.createSection")}</span>
-          <div className="flex-chip-row" role="radiogroup" aria-label={t("flex.profileLabel")}>
-            {FLEX_PROFILE_LIST.map(preset => (
-              <button
-                key={preset.id}
-                type="button"
-                className={`flex-chip ${newProfile === preset.id ? "active" : ""}`}
-                onClick={() => setNewProfile(preset.id)}
-                aria-pressed={newProfile === preset.id}
-                data-testid={`flex-create-profile-${preset.id}`}
-              >
-                {t(preset.labelKey)}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="flex-primary-action"
-            onClick={() => onCreateFlex(newProfile)}
-            data-testid="button-create-flex-part"
-          >
-            <Plus size={15} aria-hidden="true" />
-            <span>{t("flex.addPart")}</span>
-          </button>
-        </section>
-
         {selectedFlex && selectedFlexId ? (
           <>
             <section className="flex-section">
@@ -383,7 +356,35 @@ export default function FlexControls({
             </section>
           </>
         ) : (
-          <p className="flex-empty-hint" data-testid="flex-empty-hint">{t("flex.selectHint")}</p>
+          <>
+            <section className="flex-section" data-testid="flex-create-section">
+              <span className="flex-section-label">{t("flex.createSection")}</span>
+              <div className="flex-chip-row" role="radiogroup" aria-label={t("flex.profileLabel")}>
+                {FLEX_PROFILE_LIST.map(preset => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`flex-chip ${newProfile === preset.id ? "active" : ""}`}
+                    onClick={() => setNewProfile(preset.id)}
+                    aria-pressed={newProfile === preset.id}
+                    data-testid={`flex-create-profile-${preset.id}`}
+                  >
+                    {t(preset.labelKey)}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="flex-primary-action"
+                onClick={() => onCreateFlex(newProfile)}
+                data-testid="button-create-flex-part"
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>{t("flex.addPart")}</span>
+              </button>
+            </section>
+            <p className="flex-empty-hint" data-testid="flex-empty-hint">{t("flex.selectHint")}</p>
+          </>
         )}
       </div>
     </DraggablePanel>
