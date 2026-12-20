@@ -77,9 +77,8 @@ describe("FlexControls", () => {
     const anchorCount = document.body.querySelector("[data-testid='flex-anchor-count']");
     expect(anchorCount?.textContent?.trim()).toBe("3");
 
-    const activeAnchor = document.body.querySelector<HTMLButtonElement>("[data-testid='flex-select-anchor-1']");
-    expect(activeAnchor?.getAttribute("aria-pressed")).toBe("true");
-    expect(activeAnchor?.textContent?.trim()).toBe("#2");
+    expect(document.body.querySelector(".flex-active-anchor-row")).toBeNull();
+    expect(document.body.querySelector("[data-testid='flex-select-anchor-1']")).toBeNull();
     expect(document.body.querySelector(".flex-nudge-grid")).toBeNull();
     view.cleanup();
   });

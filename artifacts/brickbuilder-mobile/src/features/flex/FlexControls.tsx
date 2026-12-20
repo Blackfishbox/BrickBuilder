@@ -203,23 +203,6 @@ export default function FlexControls({
                 </div>
               </div>
               <p className="flex-hint">{t("flex.anchorsHint")}</p>
-              <div className="flex-active-anchor-row">
-                <span className="flex-section-label">{t("flex.activeAnchorLabel")}</span>
-                <div className="flex-anchor-chips">
-                  {selectedFlex.anchors.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`flex-anchor-chip ${idx === safeAnchorIdx ? "active" : ""}`}
-                      onClick={() => onSelectAnchor(idx)}
-                      aria-pressed={idx === safeAnchorIdx}
-                      data-testid={`flex-select-anchor-${idx}`}
-                    >
-                      #{idx + 1}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </section>
 
             <section className="flex-section">
