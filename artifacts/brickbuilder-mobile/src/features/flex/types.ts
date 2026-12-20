@@ -68,4 +68,6 @@ export interface FlexPresetDefinition {
   defaultSagLdu: number;
   defaultTension: number;
   ldrawFallbackId: string;
+  brickLinkId?: string;
+  ldrawPartName: string;
 }

@@ -28,6 +28,7 @@ import { updateInstructions } from "../instructions/model";
 import { instructionPlanSchema, type InstructionPlan } from "../instructions/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
 import { createFlexPart, editImported, moveImported, placePreparedPart, placePreparedPartBatch, placeInventoryPart, placeInventoryBatch, prepareLibraryPart, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, setSelectionTilt, tiltImported, updateFlexPart, type PreparedPart } from "./ldraw-editing";
+import { FLEX_PRESETS } from "../flex/presets";
 import type { FlexProfileId, FlexSpec } from "../flex/types";
 import { inheritStackingBounds, localPartBounds, stackingBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
@@ -1133,9 +1134,58 @@ export function useBuilder() {
     documentRef.current = next.document;
     setHistory(next);
   }, []);
-  const addFlexPart = useCallback((profile: FlexProfileId) => {
+  const addFlexPart = useCallback(async (profile: FlexProfileId): Promise<string | null> => {
+    const preset = FLEX_PRESETS[profile];
+    const projectId = documentRef.current.id;
+    let prepared: PreparedPart | null = null;
+    try {
+      prepared = await prepareLibraryPart({
+        id: `flex:${profile}:${preset.ldrawFallbackId}`,
+        packageId: "catalog",
+        ldrawId: preset.ldrawFallbackId,
+        brickLinkId: preset.brickLinkId,
+        name: preset.ldrawPartName,
+        category: "Hose",
+        keywords: [],
+        file: `parts/${preset.ldrawFallbackId}.dat`,
+      });
+    } catch {
+      prepared = null;
+    }
+    if (documentRef.current.id !== projectId) return null;
+
     let createdId: string | null = null;
     updateDocument(document => {
+      if (document.id !== projectId) return document;
+      if (prepared) {
+        const placed = placePreparedPart(document, prepared, { x: 0, y: 0, z: 0 }, selectedColor, selectedColorCode);
+        const imported = placed.imported;
+        const inserted = imported?.instances.at(-1);
+        if (!imported || !inserted) return placed;
+        createdId = inserted.id;
+        inheritStackingBounds(document.imported, imported);
+        const bounds = stackingBounds(imported).get(inserted.id);
+        if (!bounds) return placed;
+        const offset = findFreeFloorOffset(document, bounds);
+        if (offset.x === 0 && offset.z === 0) return placed;
+        return {
+          ...placed,
+          imported: {
+            ...imported,
+            instances: imported.instances.map(instance => instance.id === inserted.id
+              ? {
+                ...instance,
+                matrix: [
+                  instance.matrix[0], instance.matrix[1], instance.matrix[2], instance.matrix[3] + offset.x * 20,
+                  instance.matrix[4], instance.matrix[5], instance.matrix[6], instance.matrix[7],
+                  instance.matrix[8], instance.matrix[9], instance.matrix[10], instance.matrix[11] + offset.z * 20,
+                ],
+              }
+              : instance),
+          },
+        };
+      }
+
       const created = createFlexPart(document, profile, selectedColor, selectedColorCode);
       createdId = created.id;
       const imported = created.document.imported;

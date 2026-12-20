@@ -13,7 +13,9 @@ export const FLEX_PRESETS: Record<FlexProfileId, FlexPresetDefinition> = {
     defaultLengthLdu: 160,
     defaultSagLdu: 0,
     defaultTension: 0.15,
-    ldrawFallbackId: "75c08",
+    ldrawFallbackId: "76260",
+    brickLinkId: "75c08",
+    ldrawPartName: "Technic Flex-System Hose 8L (160LDU)",
   },
   "hose-ribbed": {
     id: "hose-ribbed",
@@ -25,7 +27,9 @@ export const FLEX_PRESETS: Record<FlexProfileId, FlexPresetDefinition> = {
     defaultLengthLdu: 160,
     defaultSagLdu: 0,
     defaultTension: 0.15,
-    ldrawFallbackId: "78c08",
+    ldrawFallbackId: "71951",
+    brickLinkId: "78c08",
+    ldrawPartName: "Technic Ribbed Hose 8L",
   },
   "hose-pneumatic": {
     id: "hose-pneumatic",
@@ -37,7 +41,9 @@ export const FLEX_PRESETS: Record<FlexProfileId, FlexPresetDefinition> = {
     defaultLengthLdu: 200,
     defaultSagLdu: 6,
     defaultTension: 0.1,
-    ldrawFallbackId: "5102c10",
+    ldrawFallbackId: "21767-f1",
+    brickLinkId: "21767",
+    ldrawPartName: "Technic Pneumatic Tube 10L",
   },
   rope: {
     id: "rope",
@@ -47,7 +53,9 @@ export const FLEX_PRESETS: Record<FlexProfileId, FlexPresetDefinition> = {
     defaultLengthLdu: 200,
     defaultSagLdu: 22,
     defaultTension: 0.05,
-    ldrawFallbackId: "63143",
+    ldrawFallbackId: "76384",
+    brickLinkId: "x127c10pb01",
+    ldrawPartName: "String Braided 11L with End Studs",
   },
   "flex-axle": {
     id: "flex-axle",
@@ -60,6 +68,8 @@ export const FLEX_PRESETS: Record<FlexProfileId, FlexPresetDefinition> = {
     defaultSagLdu: 0,
     defaultTension: 0.2,
     ldrawFallbackId: "32200",
+    brickLinkId: "32200",
+    ldrawPartName: "Technic Axle Flexible 12",
   },
 };
 

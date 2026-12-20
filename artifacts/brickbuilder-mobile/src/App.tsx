@@ -1896,10 +1896,10 @@ function App() {
         selectedFlex={selectedFlexSpec}
         selectedAnchorIndex={selectedFlexAnchorIndex}
         onSelectAnchor={setSelectedFlexAnchorIndex}
-        onCreateFlex={profile => {
-          const id = editor.addFlexPart(profile);
-          if (id) setSelectedFlexAnchorIndex(1);
+        onCreateFlex={async profile => {
           setFlexOpen(false);
+          const id = await editor.addFlexPart(profile);
+          if (id) setSelectedFlexAnchorIndex(1);
         }}
         onUpdateFlex={editor.updateFlex}
         onBeginEdit={editor.beginFlexEdit}

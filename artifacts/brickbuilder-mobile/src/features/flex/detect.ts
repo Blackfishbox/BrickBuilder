@@ -6,13 +6,12 @@ import { FLEX_PRESETS } from "./presets";
 import type { FlexAffine, FlexAnchor, FlexEndCap, FlexProfileId, FlexSpec } from "./types";
 
 const FLEX_ID_PATTERNS: readonly { pattern: RegExp; profile: FlexProfileId }[] = [
-  { pattern: /^78c\d+/i, profile: "hose-ribbed" },
+  { pattern: /^78c\d+|^71819$|^71917$|^71923$|^7194[4-9]$|^7195[12]$|^71986$|^72039$|^72504$|^72706$|^72853$|^57719$|^43675$|^33763$|^23397$|^22900$|^22678$/i, profile: "hose-ribbed" },
   { pattern: /^73590/i, profile: "hose-smooth" },
   { pattern: /^75c\d+/i, profile: "hose-smooth" },
-  { pattern: /^76\d{2,}/i, profile: "hose-smooth" },
-  { pattern: /^5102c?\d*/i, profile: "hose-pneumatic" },
-  { pattern: /^21825|^21826|^21827|^21828|^21829|^21830|^21831/i, profile: "hose-pneumatic" },
-  { pattern: /^6314[123]|^x77|^x127|^14226|^56823|^60676|^bb0?\d*string/i, profile: "rope" },
+  { pattern: /^7625[024]$|^7626[03]$|^7627[0679]$|^7628[01239]$|^76307$|^76324$|^76348$|^76389$/i, profile: "hose-smooth" },
+  { pattern: /^5102c?\d*|^2176[167]|^21825|^21826|^21827|^21828|^21829|^21830|^21831|^2183[3579]/i, profile: "hose-pneumatic" },
+  { pattern: /^6314[123]|^76384$|^75924$|^76065$|^71149$|^14225$|^x77|^x127|^14226|^56823|^60676|^bb0?\d*string/i, profile: "rope" },
   { pattern: /^32200|^32199|^32235|^32580|^32201|^32202/i, profile: "flex-axle" },
   { pattern: /^27965|^2630|^55668|^57539/i, profile: "hose-smooth" },
 ];

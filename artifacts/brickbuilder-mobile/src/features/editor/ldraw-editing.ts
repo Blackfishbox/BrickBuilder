@@ -980,7 +980,7 @@ export function createFlexPart(
   const localBox = localPartBounds(probeModel, reference);
   const x = origin?.x ?? 0;
   const z = origin?.z ?? 0;
-  const y = origin?.y ?? Math.max(0.4, -localBox.min.y / 20);
+  const y = origin?.y ?? Math.max(0, localBox.max.y / 20);
   const matrix: Affine = [1, 0, 0, x * 20, 0, 1, 0, -y * 20, 0, 0, 1, z * 20];
   const instance: ImportedInstance = {
     id,
@@ -992,7 +992,8 @@ export function createFlexPart(
     flex: spec,
     part: {
       ldrawId: preset.ldrawFallbackId,
-      name: `Flex ${preset.id}`,
+      ...(preset.brickLinkId ? { brickLinkId: preset.brickLinkId } : {}),
+      name: preset.ldrawPartName,
       status: "resolved",
     },
   };
@@ -1025,7 +1026,6 @@ export function updateFlexPart(
   if (!baseSpec) return document;
   const nextSpec = updater(baseSpec);
   if (target.flex && nextSpec === target.flex) return document;
-  const preset = FLEX_PRESETS[nextSpec.profile];
   const reference = target.flex
     ? target.reference
     : `flex-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}.dat`;
@@ -1037,9 +1037,7 @@ export function updateFlexPart(
         ...instance,
         reference,
         flex: nextSpec,
-        part: target.flex
-          ? { ...instance.part, ldrawId: preset.ldrawFallbackId, name: `Flex ${preset.id}`, status: "resolved" as const }
-          : { ...instance.part, status: "resolved" as const },
+        part: { ...instance.part, status: "resolved" as const },
       }
       : instance,
   );

@@ -6,7 +6,7 @@ import { duplicateSelectionDocument } from "@/features/editor/duplicate-selectio
 import { compilePart, hasCompiledPart, reuseGeometryCache } from "@/features/engine/ldraw-geometry";
 import { activeConnections, snapFlexEndpoint } from "@/features/connections/engine";
 import { importInternal } from "@/features/formats/internal/adapter";
-import { resolveFlexSpecForInstance } from "./detect";
+import { detectFlexProfile, resolveFlexSpecForInstance } from "./detect";
 import { buildFlexLDrawContent, measureFlexLength, sampleFlexCurve } from "./geometry";
 import {
   applyFlexPathPreset,
@@ -499,5 +499,73 @@ describe("Flex-Tool geometry, length control, and document persistence", () => {
     expect(Math.abs(v2.y - (-18))).toBeLessThan(1.5);
     expect(Math.abs((v0.x + v1.x) * 0.5)).toBeLessThan(6);
     expect(Math.abs((v2.x + v3.x) * 0.5)).toBeLessThan(6);
+  });
+
+  it("maps every flex preset to its real LDraw ID and does not misclassify non-flex 76xxx parts", () => {
+    for (const preset of FLEX_PROFILE_LIST) {
+      const profile = detectFlexProfile({
+        id: `ldraw:preset-${preset.id}`,
+        reference: `${preset.ldrawFallbackId}.dat`,
+        colorCode: "4",
+        color: { hex: "#C91A09", alpha: 255 },
+        matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+        sourcePath: ["BrickBuilder"],
+        part: { ldrawId: preset.ldrawFallbackId, name: preset.ldrawPartName, status: "resolved" },
+      });
+      expect(profile).toBe(preset.id);
+    }
+
+    // 76382 is a Minifig Torso and must not be classified as a flexible hose.
+    const torso = detectFlexProfile({
+      id: "ldraw:torso-76382",
+      reference: "76382.dat",
+      colorCode: "4",
+      color: { hex: "#C91A09", alpha: 255 },
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+      sourcePath: ["BrickBuilder"],
+      part: { ldrawId: "76382", name: "Minifig Torso with Arms and Hands", status: "resolved" },
+    });
+    expect(torso).toBeNull();
+  });
+
+  it("preserves the original part identity across repeated flex edits", () => {
+    const base = createEmptyDocument("Preserve Identity");
+    const doc = {
+      ...base,
+      imported: {
+        version: 1 as const,
+        format: "ldr" as const,
+        sourceName: "test.ldr",
+        originalBytes: [],
+        sourceText: "",
+        root: "test.ldr",
+        sections: { "test.ldr": [] },
+        issues: [],
+        legalDocuments: [],
+        resources: {
+          "parts/73590a.dat": {
+            path: "parts/73590a.dat",
+            sourceUrl: "https://library.ldraw.org/library/official/parts/73590a.dat",
+            author: "LDraw",
+            license: "CC-BY-4.0" as const,
+            content: "0 Hose Flexible 8.5L without Tabs\n4 16 -70 -4 -4 -70 4 -4 70 4 -4 70 -4 -4\n4 16 -70 -4 4 70 -4 4 70 4 4 -70 4 4\n",
+          },
+        },
+        instances: [{
+          id: "ldraw:hose-73590a",
+          reference: "73590a.dat",
+          colorCode: "4",
+          color: { hex: "#C91A09", alpha: 255 },
+          matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as [number, number, number, number, number, number, number, number, number, number, number, number],
+          sourcePath: ["BrickBuilder"],
+          part: { ldrawId: "73590a", name: "Hose Flexible 8.5L without Tabs", status: "resolved" as const },
+        }],
+      },
+    };
+    const edit1 = updateFlexPart(doc, "ldraw:hose-73590a", spec => moveFlexAnchor(spec, 1, [0, -25, 0]));
+    const edit2 = updateFlexPart(edit1, "ldraw:hose-73590a", spec => moveFlexAnchor(spec, 1, [0, -45, 10]));
+    const instance = edit2.imported!.instances[0];
+    expect(instance.part.ldrawId).toBe("73590a");
+    expect(instance.part.name).toBe("Hose Flexible 8.5L without Tabs");
   });
 });
