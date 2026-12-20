@@ -171,6 +171,20 @@ fi
 COMMIT=$(printf '%s\n\n%s\n' "$COMMIT_SUBJECT" "$COMMIT_BODY" \
   | git commit-tree "$TREE" "${PARENT_ARGUMENTS[@]}")
 
+if command -v gh >/dev/null 2>&1; then
+  REPO_SLUG="${REPOSITORY#https://github.com/}"
+  REPO_SLUG="${REPO_SLUG#https://github.replit.internal/}"
+  REPO_SLUG="${REPO_SLUG%.git}"
+  if [[ "$REPO_SLUG" == */* ]]; then
+    ACTIVE_RUNS=$(timeout 25s gh api "repos/$REPO_SLUG/actions/runs?branch=$BACKUP_BRANCH&per_page=30" \
+      --jq '.workflow_runs[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested") | .id' 2>/dev/null || true)
+    for RUN_ID in $ACTIVE_RUNS; do
+      echo "GitHub backup: cancelling active workflow run $RUN_ID on $BACKUP_BRANCH..."
+      timeout 25s gh api -X POST "repos/$REPO_SLUG/actions/runs/$RUN_ID/cancel" >/dev/null 2>&1 || true
+    done
+  fi
+fi
+
 # A normal fast-forward push rejects concurrent remote changes.
 timeout 90s git -c credential.interactive=never push \
   "$REPOSITORY" "$COMMIT:$BRANCH_REF"
