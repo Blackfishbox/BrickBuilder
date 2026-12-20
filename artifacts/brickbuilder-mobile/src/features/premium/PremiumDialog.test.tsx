@@ -64,12 +64,31 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
   expect(dialog.textContent).not.toContain("BrickBuilder Premium (BrickBuilder)");
   expect(dialog.querySelector('[data-testid="button-premium-restore"]')).not.toBeNull();
   expect(dialog.textContent).toContain(locale === "de" ? "Kein Abonnement" : "No subscription");
-  expect(dialog.textContent).toContain(locale === "de" ? "10 Inhaltsseiten" : "10 content pages");
   expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
-  expect(dialog.textContent).toContain(locale === "de" ? "Premium hebt diese Grenze auf" : "Premium removes this limit");
-  expect(dialog.textContent).toContain(locale === "de" ? "wahlweise ohne BrickBuilder" : "option to omit BrickBuilder");
-  expect(dialog.textContent).toContain(locale === "de" ? "Fotorealistische 4K-PNG" : "photorealistic 4K PNG");
-  expect(dialog.textContent).toContain(locale === "de" ? "Untermodelle mit Vorschauen" : "Browse submodels with previews");
+  const benefits = [...dialog.querySelectorAll(".premium-benefit-list li")];
+  expect(benefits).toHaveLength(5);
+  expect(benefits.every(item => item.querySelector(".premium-benefit-check"))).toBe(true);
+  expect(benefits[0].textContent).toContain("*");
+  expect(benefits[0].getAttribute("aria-describedby")).toBe("premium-parts-footnote");
+  const footnote = dialog.querySelector<HTMLElement>("#premium-parts-footnote")!;
+  expect(benefits.at(-1)?.parentElement?.nextElementSibling).toBe(footnote);
+  expect(footnote.textContent).toContain(locale === "de"
+    ? "Das Nachladen erfordert die Zustimmung unter Datenschutz und -einstellungen."
+    : "Downloading parts requires consent under Privacy & settings.");
+  expect(dialog.textContent).not.toMatch(/10 content pages|10 Inhaltsseiten|Privacy & settings\\. Your models|Deine Modelle bleiben/i);
+  expect(dialog.textContent).toContain(locale === "de" ? "Anleitungs-PDFs ohne Seitenlimit" : "Unlimited instruction PDFs");
+  expect(dialog.textContent).toContain(locale === "de" ? "Untermodelle ansehen" : "Preview, select, hide, or isolate submodels");
+  const price = dialog.querySelector<HTMLElement>('[data-testid="text-premium-price"]')!;
+  expect(price.textContent).toContain("€6.49");
+  expect(price.classList.contains("premium-price")).toBe(true);
+  const purchase = dialog.querySelector<HTMLButtonElement>('[data-testid="button-premium-purchase"]')!;
+  expect(purchase.classList.contains("flex-primary-action")).toBe(true);
+  expect(purchase.querySelector(".lucide-star")?.getAttribute("fill")).toBe("currentColor");
+  expect(dialog.querySelector('[data-testid="button-premium-restore"]')?.classList.contains("flex-chip")).toBe(true);
+  expect(dialog.querySelector('[data-testid="button-premium-retry"]')?.classList.contains("flex-chip")).toBe(true);
+  expect(editorCss).toMatch(/\.premium-purchase-area\s*\{\s*margin-top:\s*20px/s);
+  expect(editorCss).toMatch(/\.premium-purchase-button\s*\{[^}]*min-height:\s*48px/s);
+  expect(editorCss).toMatch(/\.dark \.premium-dialog \.premium-purchase-button\s*\{/);
 });
 it.each(["en", "de"] as const)("shows an Android Premium preview without enabling store actions in %s", async locale => {
   await mount(locale, vi.fn(), true);
@@ -146,7 +165,7 @@ it("wraps long RevenueCat IDs inside the dialog without allowing horizontal over
   expect(idRow.querySelector('[data-testid="button-copy-premium-user-id"]')).not.toBeNull();
   expect(editorCss).toMatch(/\.premium-dialog\s*\{[^}]*overflow-x:\s*hidden/s);
   expect(editorCss).toMatch(/\.premium-revenuecat-id-value\s*\{[^}]*overflow-wrap:\s*anywhere/s);
-  expect(editorCss).toMatch(/\.premium-revenuecat-id-row[^}]*\.popover-action\s*\{[^}]*max-width:\s*100%/s);
+  expect(editorCss).toMatch(/\.premium-revenuecat-id-row[^}]*\.premium-dialog-action\s*\{[^}]*max-width:\s*100%/s);
 });
 
 it.each(["en", "de"] as const)("shows updated verified ownership in the open dialog in %s", async locale => {
@@ -260,7 +279,7 @@ it("keeps the Premium heading and close control outside the scroll area", async 
   expect(scrollArea.contains(header)).toBe(false);
   expect(dialog.contains(closeButton)).toBe(true);
   expect([...dialog.querySelectorAll("button")].some(button =>
-    button.classList.contains("popover-action") &&
+    button.classList.contains("premium-dialog-action") &&
     /^(Close|Schließen)$/.test(button.textContent?.trim() ?? ""))).toBe(false);
 
   await act(async () => closeButton.click());

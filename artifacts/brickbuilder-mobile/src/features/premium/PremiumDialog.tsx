@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Copy } from "lucide-react";
+import { Check, Copy, Star } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import { purchasePremium, refreshPremium, restorePremium } from "./store";
 import { usePremium } from "./usePremium";
@@ -103,57 +103,75 @@ export default function PremiumDialog({ onClose, previewMode = false }: {
       </DialogHeader>
       <div className="gesture-guide-scroll-area premium-dialog-scroll-area" data-testid="premium-dialog-scroll">
         <p id="premium-description">{t("premium.description")}</p>
-        <ul className="list-disc pl-5 space-y-2">
-          <li>{t("premium.parts")}</li>
-          <li>{t("premium.exports")}</li>
-          <li>{t("premium.photo")}</li>
-          <li>{t("premium.submodels")}</li>
-          <li>{t("premium.flex")}</li>
+        <ul className="premium-benefit-list">
+          <li aria-describedby="premium-parts-footnote">
+            <Check aria-hidden="true" className="premium-benefit-check" size={18} />
+            <span>{t("premium.parts")}<sup aria-hidden="true">*</sup></span>
+          </li>
+          <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.exports")}</span></li>
+          <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.photo")}</span></li>
+          <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.submodels")}</span></li>
+          <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.flex")}</span></li>
         </ul>
-        {previewMode && <p role="status" data-testid="text-premium-preview-only">{t("premium.previewOnly")}</p>}
-        {!previewMode && (premium.status === "error" || (!premium.active && (premium.status === "loading" || premium.status === "idle"))) && <p
-          role={premium.status === "error" ? "alert" : "status"}
-          data-testid="premium-status-unverified">
-          {t(premium.status === "loading" || premium.status === "idle"
-            ? "premium.statusChecking"
-            : premium.active
-              ? "premium.statusUnverifiedOwned"
-              : "premium.statusUnverified")}
-        </p>}
-        <p className="text-sm">{t(isPremiumActive ? "premium.dialogPdfLimitOwned" : "premium.dialogPdfLimit")}</p>
-        <p className="text-sm">{t("premium.consent")}</p>
+        <p id="premium-parts-footnote" className="premium-benefit-footnote">
+          <span aria-hidden="true">*</span>{t("premium.partsFootnote")}
+        </p>
         {isPremiumActive ? <>
+          {premium.status === "error" && <p role="alert" data-testid="premium-status-unverified">
+            {t("premium.statusUnverifiedOwned")}
+          </p>}
           <p role="status">{t("premium.success")}</p>
           <div className="premium-revenuecat-id-row" data-testid="text-premium-revenuecat-id">
             <p className="premium-revenuecat-id-value">
               {t("premium.revenueCatUserId", { id: premium.appUserId ?? t("premium.userIdUnavailable") })}
             </p>
-            {premium.appUserId && <button type="button" className="popover-action" disabled={copyingUserId}
+            {premium.appUserId && <button type="button" className="premium-dialog-action flex-chip" disabled={copyingUserId}
               onClick={() => void copyUserId()} data-testid="button-copy-premium-user-id">
               <Copy size={18} aria-hidden="true" />
               {t(copyingUserId ? "premium.working" : "premium.copyUserId")}
             </button>}
-            {premium.status === "error" && <button type="button" className="popover-action" disabled={busy}
+            {premium.status === "error" && <button type="button" className="premium-dialog-action flex-chip" disabled={busy}
               onClick={() => void reload()} data-testid="button-premium-retry">
               {t(busy ? "premium.working" : "premium.retry")}
             </button>}
           </div>
         </> : <>
-          <p data-testid={previewMode ? "text-premium-preview-price" : premium.package ? undefined : "text-premium-unavailable"}>
-            {previewMode
-              ? t("premium.previewPrice")
-              : premium.package
-                ? t("premium.oneTime", { price: premium.package.product.priceString })
-                : t("premium.unavailable")}
-          </p>
-          <button type="button" className="popover-action" disabled={previewMode || busy || !premium.package}
-            onClick={() => { if (!previewMode) void run(false); }} data-testid="button-premium-purchase">
-            {t(busy ? "premium.working" : "premium.buy")}
-          </button>
-          <button type="button" className="popover-action" disabled={previewMode || busy} onClick={() => { if (!previewMode) void run(true); }}
-            data-testid="button-premium-restore">{t("premium.restore")}</button>
-          <button type="button" className="popover-action" disabled={previewMode || busy} onClick={() => { if (!previewMode) void reload(); }}
-            data-testid="button-premium-retry">{t("premium.retry")}</button>
+          <div className="premium-purchase-area">
+            {previewMode && <p role="status" className="premium-preview-note" data-testid="text-premium-preview-only">{t("premium.previewOnly")}</p>}
+            {!previewMode && (premium.status === "error" || (!premium.active && (premium.status === "loading" || premium.status === "idle"))) && <p
+              role={premium.status === "error" ? "alert" : "status"}
+              data-testid="premium-status-unverified">
+              {t(premium.status === "loading" || premium.status === "idle"
+                ? "premium.statusChecking"
+                : premium.active
+                  ? "premium.statusUnverifiedOwned"
+                  : "premium.statusUnverified")}
+            </p>}
+            <p className="premium-price"
+              data-testid={previewMode ? "text-premium-preview-price" : premium.package ? "text-premium-price" : "text-premium-unavailable"}>
+              {previewMode
+                ? t("premium.previewPrice")
+                : premium.package
+                  ? t("premium.oneTime", { price: premium.package.product.priceString })
+                  : t("premium.unavailable")}
+            </p>
+            <div className="premium-dialog-actions">
+              <button type="button" className="premium-dialog-action flex-primary-action premium-purchase-button"
+                disabled={previewMode || busy || !premium.package}
+                onClick={() => { if (!previewMode) void run(false); }} data-testid="button-premium-purchase">
+                <Star aria-hidden="true" className="premium-purchase-star" size={18} fill="currentColor" />
+                {t(busy ? "premium.working" : "premium.buy")}
+              </button>
+              <button type="button" className="premium-dialog-action flex-chip" disabled={previewMode || busy}
+                onClick={() => { if (!previewMode) void run(true); }} data-testid="button-premium-restore">
+                {t("premium.restore")}
+              </button>
+              <button type="button" className="premium-dialog-action flex-chip" disabled={previewMode || busy}
+                onClick={() => { if (!previewMode) void reload(); }} data-testid="button-premium-retry">
+                {t("premium.retry")}
+              </button>
+            </div>
+          </div>
         </>}
         {message && <p role={failed ? "alert" : "status"}>{message}</p>}
       </div>
