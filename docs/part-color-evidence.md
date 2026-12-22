@@ -28,7 +28,7 @@ The app's color picker includes the source, date, terms and limitations offline.
 
 The source files were refreshed from the public 2026-12-18 downloads. The source
 hashes, byte sizes, schemas and row counts are pinned in
-[`color-evidence-manifest.json`](../artifacts/brickbuilder-mobile/src/features/catalog/color-evidence-manifest.json).
+[`color-evidence-manifest.json`](../artifacts/brickbuilder/src/features/catalog/color-evidence-manifest.json).
 The compact gzip-in-`.bin` snapshot is **817,616 bytes**, SHA-256
 `62e44e2bf52a6e14c9ed2d4d170511b90cb6518fdc504646ad0ebb2e9098d141`.
 Its payload schema **2** contains explicitly named `ldParts`, `ldColors`,
@@ -160,7 +160,7 @@ color. The eight mapped IDs without observations are `5787`, `7246`, `7435`,
 `7523`, `7526`, `7880`, `7894`, `8435`. The 32 unmapped IDs remain explicitly listed;
 in particular `3023` does not borrow evidence from `3023a`.
 See the generated, exact per-ID report
-[`part-color-coverage.json`](../artifacts/brickbuilder-mobile/docs/part-color-coverage.json).
+[`part-color-coverage.json`](../artifacts/brickbuilder/docs/part-color-coverage.json).
 It retains the element-only baseline, combined results, separate incremental
 source coverage, and an actual CSV row witness for every newly covered
 part/color/source, including inventory ID, owner, version, quantity and spare
@@ -183,7 +183,7 @@ python3 scripts/build-color-evidence.py \
   --version 2026-12-18.1 --snapshot-date 2026-12-18 \
   --terms-reviewed 2026-12-18 --approve
 python3 -m unittest scripts/test_color_evidence.py
-pnpm --filter @workspace/brickbuilder-mobile exec vitest run src/features/catalog
+pnpm --filter @workspace/brickbuilder exec vitest run src/features/catalog
 python3 -m unittest discover -s scripts/android -p 'test_*.py'
 ```
 

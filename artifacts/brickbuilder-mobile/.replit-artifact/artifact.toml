@@ -12,12 +12,12 @@ paths = [ "/" ]
 localPort = 23048
 
 [services.development]
-run = "pnpm --filter @workspace/brickbuilder-mobile run dev"
+run = "pnpm --filter @workspace/brickbuilder run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/brickbuilder-mobile", "run", "build" ]
+build = [ "pnpm", "--filter", "@workspace/brickbuilder", "run", "build" ]
 serve = "static"
-publicDir = "artifacts/brickbuilder-mobile/dist/public"
+publicDir = "artifacts/brickbuilder/dist/public"
 
 [[services.production.rewrites]]
 from = "/*"

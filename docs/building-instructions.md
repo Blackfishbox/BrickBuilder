@@ -163,8 +163,8 @@ Generate synthetic IO/MPD files, hashes, expected counts and a manual checklist:
 
 ```sh
 pnpm --filter @workspace/scripts exec tsx \
-  --tsconfig ../artifacts/brickbuilder-mobile/tsconfig.json \
-  ../artifacts/brickbuilder-mobile/scripts/export-instruction-evidence.mjs
+  --tsconfig ../artifacts/brickbuilder/tsconfig.json \
+  ../artifacts/brickbuilder/scripts/export-instruction-evidence.mjs
 ```
 
 Optional trailing arguments are paths to private IOs (relative to `scripts/`,

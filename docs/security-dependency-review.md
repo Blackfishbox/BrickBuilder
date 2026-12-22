@@ -125,7 +125,7 @@ does not use the live fallback.
 | --- | --- | --- |
 | deepmerge 4.3.1, [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4), moderate OSV / low npm | PWA → Workbox → Rollup node-resolve; merges built-in resolver defaults, not request JSON | Latest release is affected; no published fix reported |
 | glob 11.1.0, [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), moderate | PWA → Workbox; build-time `globSync` over local output, with repository-authored patterns, no AbortSignal budget | Reported fix 14.0.2 is outside the parent's supported major |
-| minimatch 10.2.6, [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), moderate | Workbox → glob; patterns fixed in `artifacts/brickbuilder-mobile/vite.config.ts` | Reported fix 11.0.1 requires a major jump |
+| minimatch 10.2.6, [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), moderate | Workbox → glob; patterns fixed in `artifacts/brickbuilder/vite.config.ts` | Reported fix 11.0.1 requires a major jump |
 | minimatch 5.1.9, same advisory, moderate | Workbox → off-main-thread plugin → ejs → jake → filelist; tooling, no application input path | Scanner lists all versions before 11.0.1; no compatible 5.x fix reported |
 
 The latest PWA plugin (2.0.0) and Workbox (7.4.1) were checked. No patched
@@ -166,7 +166,7 @@ Successful checks:
 pnpm install --frozen-lockfile
 pnpm --filter @workspace/api-spec run codegen
 pnpm --filter @workspace/api-server run test
-pnpm --filter @workspace/brickbuilder-mobile run test
+pnpm --filter @workspace/brickbuilder run test
 pnpm run typecheck
 PORT=4173 BASE_PATH=/ pnpm run build
 pnpm audit --json

@@ -4,7 +4,7 @@ import test from "node:test";
 import { renderAndroidViewport } from "./viewport.mjs";
 
 test("only the generated Android viewport changes; the PWA source keeps cover", async () => {
-  const source = await readFile(new URL("../../artifacts/brickbuilder-mobile/index.html", import.meta.url), "utf8");
+  const source = await readFile(new URL("../../artifacts/brickbuilder/index.html", import.meta.url), "utf8");
   const result = renderAndroidViewport(source);
   assert.match(result, /name="viewport"[^>]*viewport-fit=contain/);
   assert.doesNotMatch(result, /viewport-fit=cover/);

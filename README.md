@@ -22,11 +22,11 @@ Import support is bounded, not a claim of general BrickLink Studio compatibility
 Imported parts can be selected individually, moved, rotated, recolored and
 deleted with undo/redo and local persistence. The parts picker contains only the
 LDraw library; existing legacy procedural bricks remain supported in saved projects.
-See the [editing guide](artifacts/brickbuilder-mobile/docs/editing.md) for workflows
+See the [editing guide](artifacts/brickbuilder/docs/editing.md) for workflows
 and the explicit limitations of edited MPD/IO export.
-See the [application documentation](artifacts/brickbuilder-mobile/README.md)
+See the [application documentation](artifacts/brickbuilder/README.md)
 for supported formats, verification history and limitations.
-The [complete catalog guide](artifacts/brickbuilder-mobile/docs/complete-catalog.md)
+The [complete catalog guide](artifacts/brickbuilder/docs/complete-catalog.md)
 documents all published source rows, directional mappings, coverage and offline use.
 
 ## Features
@@ -55,10 +55,10 @@ Install that pnpm version, for example with `npm install --global pnpm@10.26.1`,
 then run:
 
 ```sh
-git clone --branch main https://github.com/Blackfishbox/BrickBuilder-Mobile.git
-cd BrickBuilder-Mobile
+git clone --branch main https://github.com/Blackfishbox/BrickBuilder.git
+cd BrickBuilder
 pnpm install --frozen-lockfile
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run dev
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run dev
 ```
 
 Open <http://localhost:4173/>. Both `PORT` and `BASE_PATH` are required by the
@@ -69,14 +69,14 @@ The commands use POSIX shell environment-variable syntax.
 
 ```sh
 pnpm run typecheck:libs
-pnpm --filter @workspace/brickbuilder-mobile run typecheck
-pnpm --filter @workspace/brickbuilder-mobile run test
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run build
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run serve
+pnpm --filter @workspace/brickbuilder run typecheck
+pnpm --filter @workspace/brickbuilder run test
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run build
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run serve
 ```
 
 The static deployment directory is
-`artifacts/brickbuilder-mobile/dist/public/`, not the repository root.
+`artifacts/brickbuilder/dist/public/`, not the repository root.
 Production preview is for local verification, not an internet-facing production server.
 
 **[Setup and hosting guide](docs/setup-and-hosting.md)** covers clean installs,
@@ -85,10 +85,10 @@ optional API services and troubleshooting.
 
 ## Documentation
 
-- [Application overview and format support](artifacts/brickbuilder-mobile/README.md)
-- [Editing guide](artifacts/brickbuilder-mobile/docs/editing.md)
-- [Catalog, part IDs and colors](artifacts/brickbuilder-mobile/docs/complete-catalog.md)
-- [Large-model performance](artifacts/brickbuilder-mobile/docs/performance.md)
+- [Application overview and format support](artifacts/brickbuilder/README.md)
+- [Editing guide](artifacts/brickbuilder/docs/editing.md)
+- [Catalog, part IDs and colors](artifacts/brickbuilder/docs/complete-catalog.md)
+- [Large-model performance](artifacts/brickbuilder/docs/performance.md)
 - [Studio IO import and archive limits](docs/io-import.md)
 - [Setup and hosting](docs/setup-and-hosting.md)
 - [Automated server installation](docs/self-host-installer.md)
@@ -96,9 +96,9 @@ optional API services and troubleshooting.
 
 ## Repository map
 
-- `artifacts/brickbuilder-mobile/` — React, TypeScript, Vite, Three.js, Dexie and PWA.
-- `artifacts/brickbuilder-mobile/docs/` — architecture, import evidence and licensing.
-- [Large-model performance](artifacts/brickbuilder-mobile/docs/performance.md) — rendering budgets, reference measurements and device-testing limits.
+- `artifacts/brickbuilder/` — React, TypeScript, Vite, Three.js, Dexie and PWA.
+- `artifacts/brickbuilder/docs/` — architecture, import evidence and licensing.
+- [Large-model performance](artifacts/brickbuilder/docs/performance.md) — rendering budgets, reference measurements and device-testing limits.
 - `artifacts/api-server/` — same-origin LDraw and pinned catalog resolver; no database or external API key required.
 - `lib/` — workspace libraries, API contracts and optional database support.
 - `scripts/` — maintenance and sanitized GitHub backup utilities.
@@ -117,9 +117,9 @@ of commits. Tests needing private uploads skip explicitly when those files are
 absent; independent synthetic regressions run normally.
 
 LDraw resources are separately licensed from application code. See
-[parts licensing](artifacts/brickbuilder-mobile/docs/parts-licensing.md),
-[import geometry licensing](artifacts/brickbuilder-mobile/docs/import-geometry-licensing.md)
-and [BrickLink mapping evidence](artifacts/brickbuilder-mobile/docs/bricklink-mapping-licensing.md).
+[parts licensing](artifacts/brickbuilder/docs/parts-licensing.md),
+[import geometry licensing](artifacts/brickbuilder/docs/import-geometry-licensing.md)
+and [BrickLink mapping evidence](artifacts/brickbuilder/docs/bricklink-mapping-licensing.md).
 No endorsement by LEGO, BrickLink or LDraw is claimed.
 
 Export the current model as a BrickLink Wanted List XML file from the file
@@ -288,13 +288,13 @@ install workspace dependencies.
 From a clean checkout (all subsequent repository commands run at its root):
 
 ```sh
-git clone --branch main https://github.com/Blackfishbox/BrickBuilder-Mobile.git
-cd BrickBuilder-Mobile
+git clone --branch main https://github.com/Blackfishbox/BrickBuilder.git
+cd BrickBuilder
 pnpm install --frozen-lockfile
 pnpm run typecheck:libs
-pnpm --filter @workspace/brickbuilder-mobile run typecheck
-pnpm --filter @workspace/brickbuilder-mobile run test
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run build
+pnpm --filter @workspace/brickbuilder run typecheck
+pnpm --filter @workspace/brickbuilder run test
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run build
 ```
 
 Python 3 and curl are needed to prepare data, not to serve the static PWA.
@@ -305,21 +305,21 @@ Do not run `scripts/post-merge.sh` for ordinary hosting.
 ### Supply the catalog before deploying
 
 The exact reviewed `catalog.bin` is versioned at
-`artifacts/brickbuilder-mobile/snapshots/catalog-<SHA-256>.bin`. Prepare it
+`artifacts/brickbuilder/snapshots/catalog-<SHA-256>.bin`. Prepare it
 locally before a static deploy:
 
 ```sh
 node scripts/android/prepare-catalog.mjs
-mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c
+mkdir -p artifacts/brickbuilder/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c
 cp generated-artifacts/android-inputs/catalog.bin \
-  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin
+  artifacts/brickbuilder/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin
 ```
 
 The preparation verifies the pinned hash and size. The original raw CSV inputs
 remain outside Git; re-downloading them can produce a different candidate.
 Creating a replacement snapshot requires deliberate review and updating both
 pinned descriptors. If you are preparing a new snapshot, follow the
-[catalog reproduction procedure](artifacts/brickbuilder-mobile/docs/complete-catalog.md#reproduce-an-explicitly-reviewed-update).
+[catalog reproduction procedure](artifacts/brickbuilder/docs/complete-catalog.md#reproduce-an-explicitly-reviewed-update).
 No background synchronization or paid service is required.
 
 Perform the copy **after each frontend build**, since Vite cleans its output.
@@ -368,7 +368,7 @@ the backend port as a self-hosted catalog test.
 
 ### Serve HTTPS and route requests
 
-Copy the contents of `artifacts/brickbuilder-mobile/dist/public/` into a
+Copy the contents of `artifacts/brickbuilder/dist/public/` into a
 dedicated web root, such as `/srv/brickbuilder/public/`; deploy only built
 assets, including `parts/`, `licenses/`, worker files and the catalog path.
 Never publish the repository root, `node_modules`, `attached_assets/`,

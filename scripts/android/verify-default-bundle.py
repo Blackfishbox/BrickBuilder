@@ -37,7 +37,7 @@ def verify_bundle(bundle, app):
 
 
 if __name__ == "__main__":
-    app = pathlib.Path(__file__).resolve().parents[2] / "artifacts/brickbuilder-mobile"
+    app = pathlib.Path(__file__).resolve().parents[2] / "artifacts/brickbuilder"
     count, digest = verify_bundle(pathlib.Path(sys.argv[1]), app)
     print(
         f"Release AAB contains {count} selectable offline entries and verified "

@@ -34,8 +34,8 @@ NodeSource repository or global replacement of your host's Node is required.
 ## Obtain the code
 
 ```sh
-git clone --branch main https://github.com/Blackfishbox/BrickBuilder-Mobile.git
-cd BrickBuilder-Mobile
+git clone --branch main https://github.com/Blackfishbox/BrickBuilder.git
+cd BrickBuilder
 bash scripts/setup-self-host.sh --help
 bash scripts/setup-self-host.sh --plan --domain bricks.example.org
 ```

@@ -24,7 +24,7 @@ contains its dependency closure and original legal documents.
 
 Exact IDs, exclusions, per-file hashes, license coverage and the pinned source
 archive hashes are in
-[`ldraw-2026-11-offline-parts.json`](../artifacts/brickbuilder-mobile/docs/ldraw-2026-11-offline-parts.json).
+[`ldraw-2026-11-offline-parts.json`](../artifacts/brickbuilder/docs/ldraw-2026-11-offline-parts.json).
 
 ## Why not install the entire catalog by default?
 
@@ -57,7 +57,7 @@ checks 383 unique IDs, compiles every root, saves/reopens representative
 placements and tests update/rollback protection. Native release checks verify
 that every package declared by the manifest is copied with the expected bytes
 and SHA-256. See
-`artifacts/brickbuilder-mobile/docs/default-parts-coverage.json` for exact
+`artifacts/brickbuilder/docs/default-parts-coverage.json` for exact
 category counts and IDs.
 
 The color-evidence snapshot is versioned separately. Its coverage report was

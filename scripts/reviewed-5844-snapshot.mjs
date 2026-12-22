@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const app = resolve(root, "artifacts/brickbuilder-mobile");
+const app = resolve(root, "artifacts/brickbuilder");
 const manifest = JSON.parse(await readFile(resolve(app, "src/features/formats/geometry-manifest.json"), "utf8"));
 const output = resolve(app, "public", manifest.url);
 const snapshot = JSON.parse(gunzipSync(await readFile(output)));

@@ -1,6 +1,6 @@
 # App privacy policies and optional geometry downloads
 
-The in-app policy at `artifacts/brickbuilder-mobile/public/privacy.html` covers
+The in-app policy at `artifacts/brickbuilder/public/privacy.html` covers
 both the PWA and Android, with platform-specific behavior clearly distinguished.
 It is accessible from the project menu, bundled for offline access, and contains
 no remote fonts or external images. The Android release embeds a separately
@@ -48,7 +48,7 @@ occurs exclusively in Germany. Update Play Data safety for the actual
 network-enabled release, including IP addresses/technical data.
 
 Replace the HTML served at the existing `/brickbuilder-datenschutz` URL with
-`artifacts/brickbuilder-mobile/public/privacy.html`; updating a Git branch does
+`artifacts/brickbuilder/public/privacy.html`; updating a Git branch does
 not update the copy already installed on the Ubuntu server. The repository
 template contains placeholders for the controller's name and postal address.
 Preserve the completed values when updating the hosted copy; for a URL-only

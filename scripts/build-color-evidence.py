@@ -20,7 +20,7 @@ FILES = {
     "inventory_parts": ["inventory_id", "part_num", "color_id", "quantity", "is_spare", "img_url"],
 }
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "artifacts/brickbuilder-mobile"
+APP = ROOT / "artifacts/brickbuilder"
 
 
 def digest(raw):

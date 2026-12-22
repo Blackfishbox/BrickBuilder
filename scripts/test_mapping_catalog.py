@@ -16,7 +16,7 @@ class CatalogBuildTests(unittest.TestCase):
         source = Path("generated-artifacts/catalog-sources")
         if not (source / "parts.csv.gz").exists():
             self.skipTest("Explicit complete source downloads not available")
-        app = Path("artifacts/brickbuilder-mobile")
+        app = Path("artifacts/brickbuilder")
         pinned = json.loads((app / "src/features/catalog/manifest.json").read_text())
         api = json.loads(Path("artifacts/api-server/src/lib/catalog-manifest.json").read_text())
         self.assertEqual(api, pinned)

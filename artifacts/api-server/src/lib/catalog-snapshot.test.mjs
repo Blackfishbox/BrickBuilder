@@ -9,7 +9,7 @@ import { readVerifiedCatalog } from "./catalog-snapshot.ts";
 
 test("reads and integrity-checks the pinned catalog directly from the development checkout", async () => {
   const path = resolve(process.cwd(),
-    `../brickbuilder-mobile/snapshots/catalog-${manifest.sha256}.bin`);
+    `../brickbuilder/snapshots/catalog-${manifest.sha256}.bin`);
   const bytes = await readVerifiedCatalog(path, manifest);
   assert.equal(bytes.length, 2_180_813);
   assert.equal(createHash("sha256").update(bytes).digest("hex"), manifest.sha256);

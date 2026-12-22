@@ -10,7 +10,7 @@ The full mapping catalog needs an initial download, then uses IndexedDB offline.
 For hardware/disk estimates and a complete independent-host example, see the
 [root README self-hosting instructions](../README.md#self-hosting-requirements-and-sizing).
 The API serves only the pinned public object at the exact path in
-`artifacts/brickbuilder-mobile/src/features/catalog/manifest.json`. In
+`artifacts/brickbuilder/src/features/catalog/manifest.json`. In
 development, the API reads the matching verified file from this checkout so the
 Replit preview does not depend on cloud project discovery. Managed production
 uses the existing App Storage identity. Independent hosts can serve the approved
@@ -18,15 +18,15 @@ bytes statically at that path; no Rebrickable API key or paid catalog
 subscription is needed.
 
 For independent static hosting, first reproduce/obtain the approved snapshot
-as described in the [catalog guide](../artifacts/brickbuilder-mobile/docs/complete-catalog.md).
+as described in the [catalog guide](../artifacts/brickbuilder/docs/complete-catalog.md).
 After a frontend build, prepare the pinned snapshot and copy it under the
 **frontend base path**, for example:
 
 ```sh
 node scripts/android/prepare-catalog.mjs
-mkdir -p artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c
+mkdir -p artifacts/brickbuilder/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c
 cp generated-artifacts/android-inputs/catalog.bin \
-  artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin
+  artifacts/brickbuilder/dist/public/api/catalog/snapshot/292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c/catalog.bin
 ```
 
 Use the descriptor's actual digest when updating, serve `application/octet-stream`,
@@ -126,8 +126,8 @@ They work without `attached_assets/`, local agent files or Replit credentials.
 ## Install from a clean checkout
 
 ```sh
-git clone https://github.com/Blackfishbox/BrickBuilder-Mobile.git
-cd BrickBuilder-Mobile
+git clone https://github.com/Blackfishbox/BrickBuilder.git
+cd BrickBuilder
 pnpm install --frozen-lockfile
 ```
 
@@ -159,7 +159,7 @@ Replit's managed frontend workflow supplies its own `PORT` and `BASE_PATH`.
 ## Develop, test and build
 
 ```sh
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run dev
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run dev
 ```
 
 Open <http://localhost:4173/>. Stop with Ctrl+C. The development server has
@@ -167,14 +167,14 @@ the service worker disabled; it is not an offline/PWA acceptance environment.
 
 ```sh
 pnpm run typecheck:libs
-pnpm --filter @workspace/brickbuilder-mobile run typecheck
-pnpm --filter @workspace/brickbuilder-mobile run test
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run build
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run serve
+pnpm --filter @workspace/brickbuilder run typecheck
+pnpm --filter @workspace/brickbuilder run test
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run build
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run serve
 ```
 
 Open <http://localhost:4173/> for the built app. Stop preview with Ctrl+C.
-The output is **`artifacts/brickbuilder-mobile/dist/public/`** and includes
+The output is **`artifacts/brickbuilder/dist/public/`** and includes
 `index.html`, hashed assets, icons, parts snapshots, the web manifest and
 generated service-worker files. No Node process is needed to serve these files
 on a static host. Do not upload source, `node_modules`, uploads or environment files.
@@ -195,7 +195,7 @@ above when installing or hosting only BrickBuilder.
 
 1. Run the production build with `BASE_PATH=/`.
 2. Configure your static host's publish directory to
-   `artifacts/brickbuilder-mobile/dist/public`.
+   `artifacts/brickbuilder/dist/public`.
 3. Serve its contents at `https://your-domain.example/`.
 4. Return `index.html` for application navigation URLs that are not real files
    (SPA fallback). Serve actual assets normally and return real errors for
@@ -234,8 +234,8 @@ if decoding leaves those original bytes intact.
 For a public path such as `/brickbuilder/`, rebuild with that exact path:
 
 ```sh
-PORT=4173 BASE_PATH=/brickbuilder/ pnpm --filter @workspace/brickbuilder-mobile run build
-PORT=4173 BASE_PATH=/brickbuilder/ pnpm --filter @workspace/brickbuilder-mobile run serve
+PORT=4173 BASE_PATH=/brickbuilder/ pnpm --filter @workspace/brickbuilder run build
+PORT=4173 BASE_PATH=/brickbuilder/ pnpm --filter @workspace/brickbuilder run serve
 ```
 
 Preview at <http://localhost:4173/brickbuilder/>. Mount the **contents** of
@@ -248,7 +248,7 @@ and `/brickbuilder/icons/`. Cache-control exceptions must also use the prefix.
 The build's Vite base, manifest start URL/scope, generated service worker and
 parts URLs follow the configured base path. Do not move a root build to a
 subdirectory without rebuilding. A repository-style static host may use a path
-like `/BrickBuilder-Mobile/`; use that exact case if it is your chosen host's
+like `/BrickBuilder/`; use that exact case if it is your chosen host's
 path. These are examples, not a statement that a site has been deployed.
 
 ## HTTPS, PWA and update caching
@@ -489,7 +489,7 @@ pnpm --filter @workspace/api-server test
 ```
 
 No full library archive is committed. Measured reference coverage is documented
-in [missing-geometry verification](../artifacts/brickbuilder-mobile/docs/missing-geometry-verification.md).
+in [missing-geometry verification](../artifacts/brickbuilder/docs/missing-geometry-verification.md).
 
 ## Troubleshooting
 

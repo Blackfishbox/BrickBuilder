@@ -22,7 +22,7 @@ test("prepares the pinned repository snapshot without any server download", asyn
     const output = resolve(temporary, "nested/catalog.bin");
     await prepareCatalog(root, output);
     const manifest = JSON.parse(await readFile(resolve(root,
-      "artifacts/brickbuilder-mobile/src/features/catalog/manifest.json"), "utf8"));
+      "artifacts/brickbuilder/src/features/catalog/manifest.json"), "utf8"));
     assert.equal((await readFile(output)).length, manifest.bytes);
     verifyCatalog(await readFile(output), manifest);
   } finally {

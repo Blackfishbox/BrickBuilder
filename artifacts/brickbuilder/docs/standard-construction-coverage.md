@@ -81,7 +81,7 @@ claim that every tile has an underside socket at every grid location.
 Start the existing API workflow to restore the already approved archive, then:
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
+pnpm --filter @workspace/brickbuilder exec vitest run \
   src/features/connections/catalog-standards.test.ts
 ```
 

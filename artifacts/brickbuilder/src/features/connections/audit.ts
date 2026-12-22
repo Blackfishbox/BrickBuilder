@@ -1,5 +1,5 @@
 /** Explicit offline audit command (not imported by the application).
- * pnpm --filter @workspace/scripts exec tsx ../artifacts/brickbuilder-mobile/src/features/connections/audit.ts
+ * pnpm --filter @workspace/scripts exec tsx ../artifacts/brickbuilder/src/features/connections/audit.ts
  */
 import { writeFileSync } from "node:fs";
 import { hierarchyRecords, shadowRecords } from "./dataset";

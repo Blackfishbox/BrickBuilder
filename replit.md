@@ -6,12 +6,12 @@ A local-first 3D brick editor and installable PWA with a German interface.
 
 - See `README.md` and `docs/setup-and-hosting.md` for clean-checkout installation
   and static hosting.
-- `PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run dev`
+- `PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run dev`
   starts the standalone frontend.
-- `pnpm --filter @workspace/brickbuilder-mobile run typecheck`
-- `pnpm --filter @workspace/brickbuilder-mobile run test`
-- `PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run build`
-  writes `artifacts/brickbuilder-mobile/dist/public`.
+- `pnpm --filter @workspace/brickbuilder run typecheck`
+- `pnpm --filter @workspace/brickbuilder run test`
+- `PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run build`
+  writes `artifacts/brickbuilder/dist/public`.
 - `pnpm run typecheck` / `pnpm run build` cover the whole workspace.
 - The optional API uses its own `PORT` and mounts routes under `/api`.
   Imports use its optional same-origin LDraw resolver; editing and cached models
@@ -25,7 +25,7 @@ A local-first 3D brick editor and installable PWA with a German interface.
 
 - pnpm workspaces, Node.js 24, TypeScript, React, Vite, Three.js.
 - Dexie/IndexedDB stores local projects and downloaded parts.
-- `artifacts/brickbuilder-mobile/docs/` documents architecture, import limits,
+- `artifacts/brickbuilder/docs/` documents architecture, import limits,
   evidence and separate LDraw licensing.
 - `artifacts/api-server/` is the optional Express service.
 - `lib/` contains API contracts, generated clients and optional Drizzle support.

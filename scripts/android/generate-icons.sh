@@ -2,9 +2,9 @@
 # Rebuild transparent legacy and adaptive launcher resources from the shared icon.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SOURCE="${1:-$ROOT/artifacts/brickbuilder-mobile/public/icons/brickbuilder-512.png}"
+SOURCE="${1:-$ROOT/artifacts/brickbuilder/public/icons/brickbuilder-512.png}"
 ICON_NAME="${2:-ic_launcher}"
-RES="$ROOT/artifacts/brickbuilder-mobile/android/app/src/main/res"
+RES="$ROOT/artifacts/brickbuilder/android/app/src/main/res"
 command -v magick >/dev/null || { echo "ImageMagick 7 (magick) is required." >&2; exit 1; }
 [[ "$ICON_NAME" =~ ^[a-z][a-z0-9_]*$ ]] || { echo "Icon resource name must be lowercase and contain only letters, digits and underscores." >&2; exit 1; }
 [[ -f "$SOURCE" ]] || { echo "Icon source does not exist: $SOURCE" >&2; exit 1; }

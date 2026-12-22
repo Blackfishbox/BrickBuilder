@@ -59,7 +59,7 @@ if (!(await all(`${base}/packages/${pkg.id}/products`)).some(p => p.id === produ
 const keys = await all(`${base}/apps/${app.id}/public_api_keys`);
 const key = keys.find(k => k.key.startsWith("goog_"))?.key;
 if (!key) throw new Error("No Google Play public SDK key was returned.");
-const output = new URL("../../artifacts/brickbuilder-mobile/src/features/premium/revenuecat-config.json", import.meta.url);
+const output = new URL("../../artifacts/brickbuilder/src/features/premium/revenuecat-config.json", import.meta.url);
 await mkdir(fileURLToPath(new URL(".", output)), { recursive: true });
 await writeFile(output, JSON.stringify({
   androidPublicApiKey: key, entitlement: entitlement.lookup_key, product: product.store_identifier,

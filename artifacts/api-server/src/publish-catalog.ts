@@ -6,7 +6,7 @@ import { approvedSnapshot } from "./lib/ldraw-snapshot";
 import { ldrawStorage } from "./lib/ldraw-storage";
 import { logger } from "./lib/logger";
 
-const root = new URL("../../brickbuilder-mobile/snapshots/", import.meta.url);
+const root = new URL("../../brickbuilder/snapshots/", import.meta.url);
 const bytes = await readFile(new URL(`catalog-${manifest.sha256}.bin`, root));
 if (bytes.length !== manifest.bytes || createHash("sha256").update(bytes).digest("hex") !== manifest.sha256) throw new Error("Unapproved catalog bytes");
 const bucket = ldrawStorage.bucket(approvedSnapshot.bucket);

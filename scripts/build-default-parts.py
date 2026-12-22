@@ -12,7 +12,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP = ROOT / "artifacts/brickbuilder-mobile"
+APP = ROOT / "artifacts/brickbuilder"
 VERSION = "2026-11-17"
 OFFICIAL = "https://library.ldraw.org/library/official/"
 UNOFFICIAL = "https://library.ldraw.org/library/unofficial/"

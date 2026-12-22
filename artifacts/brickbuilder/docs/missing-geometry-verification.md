@@ -60,9 +60,9 @@ not tested by this development-workflow pass.
 
 ```sh
 pnpm --filter @workspace/api-server test
-pnpm --filter @workspace/brickbuilder-mobile test
+pnpm --filter @workspace/brickbuilder test
 pnpm run typecheck
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile build
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder build
 ```
 
 The editor can be hosted statically without a resolver; use the optional setup in

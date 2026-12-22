@@ -66,11 +66,11 @@ Thumbs.db
 *.[pP][dD][fF]
 *.[iI][oO]
 *.[sS][vV][gG]
-!/artifacts/brickbuilder-mobile/public/favicon.svg
-!/artifacts/brickbuilder-mobile/public/favicon-seasonal.svg
-!/artifacts/brickbuilder-mobile/public/icons/brickbuilder.svg
-!/artifacts/brickbuilder-mobile/public/icons/brickbuilder-seasonal.svg
-!/artifacts/brickbuilder-mobile/test-fixtures/svg-compatibility.svg
+!/artifacts/brickbuilder/public/favicon.svg
+!/artifacts/brickbuilder/public/favicon-seasonal.svg
+!/artifacts/brickbuilder/public/icons/brickbuilder.svg
+!/artifacts/brickbuilder/public/icons/brickbuilder-seasonal.svg
+!/artifacts/brickbuilder/test-fixtures/svg-compatibility.svg
 
 # Local environment files; sanitized examples may be versioned
 .env

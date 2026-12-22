@@ -17,7 +17,7 @@ nested modal guards and the native exit-window state machine:
 
 ```sh
 python3 -m unittest scripts/android/test_back_navigation.py
-pnpm --filter @workspace/brickbuilder-mobile exec vitest run src/platform/android-back.test.tsx src/App.dialog-readability.test.tsx src/features/instructions/preview.test.tsx
+pnpm --filter @workspace/brickbuilder exec vitest run src/platform/android-back.test.tsx src/App.dialog-readability.test.tsx src/features/instructions/preview.test.tsx
 ```
 
 These checks do not replace device verification of both gesture Back and
@@ -146,7 +146,7 @@ starting 2026-08-31. Recheck the official policy immediately before submission.
 ## Obtain the reviewed offline catalog
 
 The hash and byte count are pinned in
-`artifacts/brickbuilder-mobile/src/features/catalog/manifest.json`:
+`artifacts/brickbuilder/src/features/catalog/manifest.json`:
 
 ```text
 SHA-256 292a3881646da6ce0d715dd70ba6c37be93ef7663ba1e77796b2d6ccd31f506c
@@ -154,7 +154,7 @@ Bytes   2180813
 ```
 
 The reviewed, licensed snapshot is versioned under
-`artifacts/brickbuilder-mobile/snapshots/catalog-<SHA-256>.bin`. Prepare the
+`artifacts/brickbuilder/snapshots/catalog-<SHA-256>.bin`. Prepare the
 build input without downloading from a server:
 
 ```sh
@@ -182,8 +182,8 @@ From the repository root, with the Android SDK/JDK available:
 ```sh
 pnpm install --frozen-lockfile
 export ANDROID_CATALOG_PATH="$PWD/generated-artifacts/android-inputs/catalog.bin"
-pnpm --filter @workspace/brickbuilder-mobile android:prepare
-cd artifacts/brickbuilder-mobile/android
+pnpm --filter @workspace/brickbuilder android:prepare
+cd artifacts/brickbuilder/android
 bash gradlew assembleDebug bundleRelease lintRelease
 ```
 
@@ -229,7 +229,7 @@ cannot publish.
    secret editor. Do not base64-encode it and do not commit/upload the JSON as
    a source file, chat attachment or build artifact.
    Direct link:
-   https://github.com/Blackfishbox/BrickBuilder-Mobile/settings/secrets/actions/new
+   https://github.com/Blackfishbox/BrickBuilder/settings/secrets/actions/new
 5. Keep the existing repository signing and privacy secrets configured:
    - `ANDROID_UPLOAD_KEY_BASE64`
    - `ANDROID_UPLOAD_STORE_PASSWORD`

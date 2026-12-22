@@ -21,7 +21,7 @@ original resource-specific legal texts when distributing source or builds.
 ## LDraw
 
 The reviewed identity-alias metadata in
-`artifacts/brickbuilder-mobile/src/features/parts/ldraw-aliases.json` is derived
+`artifacts/brickbuilder/src/features/parts/ldraw-aliases.json` is derived
 from explicit official LDraw `~Moved to` records. Per-file authors, licenses,
 source URLs and hashes are retained. Target BrickLink mapping evidence keeps
 its separate source and license; the alias metadata does not relicense it.
@@ -43,9 +43,9 @@ Retain authors, copyright/license notices, source links, original history and
 the supplied legal texts; identify adaptations. No endorsement or trademark
 license is implied. Detailed authors, sources, integrity evidence and scope:
 
-- [Parts packages](artifacts/brickbuilder-mobile/docs/parts-licensing.md)
-- [Import geometry](artifacts/brickbuilder-mobile/docs/import-geometry-licensing.md)
-- [Mapping evidence](artifacts/brickbuilder-mobile/docs/bricklink-mapping-licensing.md)
+- [Parts packages](artifacts/brickbuilder/docs/parts-licensing.md)
+- [Import geometry](artifacts/brickbuilder/docs/import-geometry-licensing.md)
+- [Mapping evidence](artifacts/brickbuilder/docs/bricklink-mapping-licensing.md)
 - [LDraw contributor agreement](https://library.ldraw.org/documentation/licenses-and-legal/ldraworg-contributor-agreement)
 - [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
@@ -66,9 +66,9 @@ is not automatically relicensed merely by consuming this separate dataset.
 The compressed data modules retain original texts and source hashes.
 Full upstream license, attribution, modification/coverage reports and associated
 LDraw reference-graph notices ship in
-[`public/licenses/connections/`](artifacts/brickbuilder-mobile/public/licenses/connections/).
+[`public/licenses/connections/`](artifacts/brickbuilder/public/licenses/connections/).
 The graph's LDraw records retain their own CC BY/CC0 terms.
-See [connection-data provenance](artifacts/brickbuilder-mobile/docs/connections.md).
+See [connection-data provenance](artifacts/brickbuilder/docs/connections.md).
 
 ## Rebrickable catalog
 
@@ -80,7 +80,7 @@ and 5.3), **not an invented MIT or CC BY license**. Preserve attribution, source
 manifests and integrity hashes, and recheck terms for your distribution.
 No MOC content, catalog images or proprietary Studio resources are supplied.
 The terms prohibit use of Rebrickable content for AI-model training.
-See the [catalog source and review record](artifacts/brickbuilder-mobile/docs/complete-catalog.md).
+See the [catalog source and review record](artifacts/brickbuilder/docs/complete-catalog.md).
 
 ## Software dependencies
 

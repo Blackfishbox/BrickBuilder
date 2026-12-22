@@ -122,7 +122,7 @@ git -c safe.directory="$SOURCE" -C "$SOURCE" rev-parse --is-inside-work-tree >/d
 git -c safe.directory="$SOURCE" -C "$SOURCE" diff --quiet HEAD -- || die "Commit/stash tracked modifications before deployment"
 git -c safe.directory="$SOURCE" -C "$SOURCE" ls-files --error-unmatch scripts/setup-self-host.sh >/dev/null || die "Use a committed installer checkout"
 if [[ -z "$CATALOG" && -z "$CATALOG_URL" ]]; then
-  SHA=$(sed -n 's/.*"sha256": "\([a-f0-9]\{64\}\)".*/\1/p' "$SOURCE/artifacts/brickbuilder-mobile/src/features/catalog/manifest.json" | head -1)
+  SHA=$(sed -n 's/.*"sha256": "\([a-f0-9]\{64\}\)".*/\1/p' "$SOURCE/artifacts/brickbuilder/src/features/catalog/manifest.json" | head -1)
   CATALOG="$INSTALL_ROOT/current/public/api/catalog/snapshot/$SHA/catalog.bin"
   # Accept an installed legacy snapshot as input when upgrading to the .bin route.
   [[ -f "$CATALOG" ]] || CATALOG="$INSTALL_ROOT/current/public/api/catalog/snapshot/$SHA"
@@ -222,11 +222,11 @@ from urllib.parse import urlsplit
 u = urlsplit(sys.argv[1])
 if u.scheme != "https" or not u.hostname or u.username or u.password: sys.exit("Use a public HTTPS data URL without credentials")
 PY
-  BYTES=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["bytes"])' "$SOURCE/artifacts/brickbuilder-mobile/src/features/catalog/manifest.json")
+  BYTES=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["bytes"])' "$SOURCE/artifacts/brickbuilder/src/features/catalog/manifest.json")
   fetch --max-filesize "$BYTES" "$CATALOG_URL" -o "$TEMP/catalog.bin"
   CATALOG="$TEMP/catalog.bin"
 fi
-SHA=$(python3 "$SOURCE/scripts/self-host/verify-data.py" catalog "$SOURCE/artifacts/brickbuilder-mobile/src/features/catalog/manifest.json" "$CATALOG")
+SHA=$(python3 "$SOURCE/scripts/self-host/verify-data.py" catalog "$SOURCE/artifacts/brickbuilder/src/features/catalog/manifest.json" "$CATALOG")
 for user in brickbuilder brickbuilder-build; do
   if ! id "$user" >/dev/null 2>&1; then useradd --system --user-group --create-home --home-dir "/var/lib/$user" --shell /usr/sbin/nologin "$user"; fi
   [[ "$(id -u "$user")" != 0 ]] || die "Unsafe service/build user"
@@ -263,20 +263,20 @@ fi
 log "Building a clean source release as an unprivileged build user"
 as_builder pnpm install --frozen-lockfile
 as_builder pnpm run typecheck:libs
-as_builder pnpm --filter @workspace/brickbuilder-mobile typecheck
+as_builder pnpm --filter @workspace/brickbuilder typecheck
 as_builder pnpm --filter @workspace/api-server typecheck
-install -D -m 644 "$RELEASE/LICENSE" "$RELEASE/artifacts/brickbuilder-mobile/public/licenses/first-party/LICENSE.txt"
-install -D -m 644 "$RELEASE/THIRD_PARTY_NOTICES.md" "$RELEASE/artifacts/brickbuilder-mobile/public/licenses/first-party/THIRD_PARTY_NOTICES.txt"
+install -D -m 644 "$RELEASE/LICENSE" "$RELEASE/artifacts/brickbuilder/public/licenses/first-party/LICENSE.txt"
+install -D -m 644 "$RELEASE/THIRD_PARTY_NOTICES.md" "$RELEASE/artifacts/brickbuilder/public/licenses/first-party/THIRD_PARTY_NOTICES.txt"
 as_builder mkdir -p generated-artifacts
 as_builder bash -c 'pnpm licenses list --prod --json > generated-artifacts/dependency-licenses.json'
 as_builder python3 scripts/self-host/dependency-notices.py generated-artifacts/dependency-licenses.json "$RELEASE" \
-  artifacts/brickbuilder-mobile/public/licenses/software-dependencies.txt
-as_builder env PORT=4173 BASE_PATH=/ NODE_ENV=production pnpm --filter @workspace/brickbuilder-mobile build
+  artifacts/brickbuilder/public/licenses/software-dependencies.txt
+as_builder env PORT=4173 BASE_PATH=/ NODE_ENV=production pnpm --filter @workspace/brickbuilder build
 as_builder pnpm --filter @workspace/api-server build
-ln -s artifacts/brickbuilder-mobile/dist/public "$RELEASE/public"
+ln -s artifacts/brickbuilder/dist/public "$RELEASE/public"
 mkdir -p "$RELEASE/public/api/catalog/snapshot/$SHA"
 cp "$CATALOG" "$RELEASE/public/api/catalog/snapshot/$SHA/catalog.bin"
-python3 "$SOURCE/scripts/self-host/verify-data.py" catalog "$RELEASE/artifacts/brickbuilder-mobile/src/features/catalog/manifest.json" "$RELEASE/public/api/catalog/snapshot/$SHA/catalog.bin" >/dev/null
+python3 "$SOURCE/scripts/self-host/verify-data.py" catalog "$RELEASE/artifacts/brickbuilder/src/features/catalog/manifest.json" "$RELEASE/public/api/catalog/snapshot/$SHA/catalog.bin" >/dev/null
 # Runtime users cannot change source, assets, configuration, or library data.
 chown -R root:root "$RELEASE" "$ARCHIVE"
 chmod -R a+rX,go-w "$RELEASE" "$ARCHIVE"
@@ -308,7 +308,7 @@ curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 
 systemctl is-active --quiet brickbuilder-api
 systemctl reload nginx
 fetch --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/catalog/snapshot/$SHA/catalog.bin" -o "$TEMP/served-catalog.bin"
-python3 "$SOURCE/scripts/self-host/verify-data.py" catalog "$RELEASE/artifacts/brickbuilder-mobile/src/features/catalog/manifest.json" "$TEMP/served-catalog.bin" >/dev/null
+python3 "$SOURCE/scripts/self-host/verify-data.py" catalog "$RELEASE/artifacts/brickbuilder/src/features/catalog/manifest.json" "$TEMP/served-catalog.bin" >/dev/null
 fetch --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/index.html" -o "$TEMP/served-index.html"
 cmp "$TEMP/served-index.html" "$RELEASE/public/index.html" || die "HTTPS is serving a different application"
 fetch --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/ldraw/file?path=parts%2F3004.dat" -o "$TEMP/part.dat"

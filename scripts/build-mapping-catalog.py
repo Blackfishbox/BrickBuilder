@@ -72,12 +72,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     manifest = build(args.directory, args.version, args.download, args.terms_reviewed)
     if args.approve:
-        for target in ["artifacts/brickbuilder-mobile/src/features/catalog/manifest.json",
+        for target in ["artifacts/brickbuilder/src/features/catalog/manifest.json",
                        "artifacts/api-server/src/lib/catalog-manifest.json"]:
             path = Path(target)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(manifest, indent=2) + "\n")
-        snapshot_dir = Path("artifacts/brickbuilder-mobile/snapshots")
+        snapshot_dir = Path("artifacts/brickbuilder/snapshots")
         snapshot_dir.mkdir(parents=True, exist_ok=True)
         (snapshot_dir / f"catalog-{manifest['sha256']}.bin").write_bytes(
             (args.directory / "catalog.bin").read_bytes()

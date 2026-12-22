@@ -334,7 +334,7 @@ test("skips only unannotated release-pipeline changes, not app changes", () => {
     if (args[0] === "diff-tree" && args[5] === "b".repeat(40)) {
       return ".github/workflows/android-google-play.yml\n";
     }
-    return "artifacts/brickbuilder-mobile/src/App.tsx\n";
+    return "artifacts/brickbuilder/src/App.tsx\n";
   };
   assert.equal(releaseNotesSince("a".repeat(40), git),
     "• Die Teileauswahl ist auf kleinen Displays besser erreichbar.");
@@ -359,13 +359,13 @@ test("skips only unannotated release-pipeline changes, not app changes", () => {
         "scripts/android/promote-google-play.test.mjs",
       ].join("\n") + "\n";
     }
-    return "artifacts/brickbuilder-mobile/src/App.tsx\n";
+    return "artifacts/brickbuilder/src/App.tsx\n";
   }), "• Die Auswahl bleibt übersichtlich.");
 
   const appCommit = "d".repeat(40);
   assert.throws(() => releaseNotesSince("a".repeat(40), (...args) => {
     if (args[0] === "log") return `${appCommit}\0Change mobile behavior\0`;
-    return "artifacts/brickbuilder-mobile/src/App.tsx\n";
+    return "artifacts/brickbuilder/src/App.tsx\n";
   }), /must contain exactly one/);
 });
 
@@ -379,14 +379,14 @@ test("skips unannotated internal memory updates but still requires app change no
   const git = (...args) => {
     if (args[0] === "log") return messages.map(([sha, message]) => `${sha}\0${message}\0`).join("");
     if (args[0] === "diff-tree" && args[5] === metadataCommit) return ".agents/memory/privacy-scope.md\n";
-    return "artifacts/brickbuilder-mobile/src/features/privacy/PrivacyDialog.tsx\n";
+    return "artifacts/brickbuilder/src/features/privacy/PrivacyDialog.tsx\n";
   };
   assert.equal(releaseNotesSince("a".repeat(40), git),
     "• Android-Datenschutzeinstellungen zeigen mehr von der Erklärung.");
 
   const brokenAppHistory = (...args) => {
     if (args[0] === "log") return `${appCommit}\0Compact Android privacy dialog\0`;
-    return "artifacts/brickbuilder-mobile/src/features/privacy/PrivacyDialog.tsx\n";
+    return "artifacts/brickbuilder/src/features/privacy/PrivacyDialog.tsx\n";
   };
   assert.throws(() => releaseNotesSince("a".repeat(40), brokenAppHistory), /must contain exactly one/);
 });

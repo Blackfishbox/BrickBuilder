@@ -69,14 +69,14 @@ triangle completeness is checked by path commands rather than DOM element count.
 Run all frontend tests and TypeScript checks:
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile test
-pnpm --filter @workspace/brickbuilder-mobile run typecheck
+pnpm --filter @workspace/brickbuilder test
+pnpm --filter @workspace/brickbuilder run typecheck
 ```
 
 ## External SVG compatibility check
 
 The small, public fixture
-[`svg-compatibility.svg`](../artifacts/brickbuilder-mobile/test-fixtures/svg-compatibility.svg)
+[`svg-compatibility.svg`](../artifacts/brickbuilder/test-fixtures/svg-compatibility.svg)
 is actual `renderSvgView` output, not hand-authored substitute markup. The
 ordinary `svg-view-export.test.ts` suite regenerates it from
 `test-fixtures/svg-compatibility.ts`, checks byte-for-byte determinism (ignoring
@@ -91,7 +91,7 @@ From the repository root, with `inkscape`, `chromium`, `rsvg-convert`,
 ImageMagick's `identify` and `convert`, and the normal pnpm dependencies on PATH:
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile run check:svg-compatibility
+pnpm --filter @workspace/brickbuilder run check:svg-compatibility
 ```
 
 Inkscape and librsvg are included in the workspace's Nix packages. Chromium and
@@ -109,7 +109,7 @@ renderer. It opens the same generated file independently in:
 
 ImageMagick **only decodes the resulting PNGs**; it never renders the SVG.
 The executable commands and flags are in
-`artifacts/brickbuilder-mobile/scripts/check-svg-compatibility.ts`. Output is
+`artifacts/brickbuilder/scripts/check-svg-compatibility.ts`. Output is
 written to ignored `generated-artifacts/svg-compatibility/`: `reference.svg`,
 three PNGs, and `report.json` with actual tool versions, SHA-256, and every
 expected/observed RGBA sample. All outputs are local; nothing is uploaded.

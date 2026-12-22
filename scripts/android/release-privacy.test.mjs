@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { renderReleasePrivacy } from "./release-privacy.mjs";
 
 const template = await readFile(new URL("./privacy.html", import.meta.url), "utf8");
-const pwaPolicy = await readFile(new URL("../../artifacts/brickbuilder-mobile/public/privacy.html", import.meta.url), "utf8");
+const pwaPolicy = await readFile(new URL("../../artifacts/brickbuilder/public/privacy.html", import.meta.url), "utf8");
 const websitePolicy = await readFile(new URL("../../landing-page/privacy.html", import.meta.url), "utf8");
 const fixture = {
   PRIVACY_CONTROLLER_NAME: 'Example & <script>"Name"</script>',

@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/brickbuilder-mobile",
+  "name": "@workspace/brickbuilder",
   "version": "0.0.0",
   "private": true,
   "type": "module",

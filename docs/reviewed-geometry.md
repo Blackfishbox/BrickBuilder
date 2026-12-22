@@ -6,8 +6,8 @@ The bundled import geometry now includes a bounded, deliberately selected
 Parts Tracker snapshot, not only the originally reported 5844. Exact added
 part numbers, names, triangle counts, per-file authors/licenses/source URLs,
 hashes, rejected roots and deferred roots are listed in the
-[machine-readable review](../artifacts/brickbuilder-mobile/src/features/formats/unofficial-review.json).
-The [bundle manifest](../artifacts/brickbuilder-mobile/src/features/formats/geometry-manifest.json)
+[machine-readable review](../artifacts/brickbuilder/src/features/formats/unofficial-review.json).
+The [bundle manifest](../artifacts/brickbuilder/src/features/formats/geometry-manifest.json)
 is authoritative for shipped counts and the transport hash.
 
 The 2026-11-14 expansion adds **2,154 roots**, bringing the bundled baseline to

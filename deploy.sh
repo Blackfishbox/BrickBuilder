@@ -11,10 +11,10 @@ echo "=== Abhängigkeiten installieren ==="
 pnpm install --frozen-lockfile
 
 echo "=== Mobile-App bauen ==="
-BASE_PATH=/ PORT=4173 pnpm --filter @workspace/brickbuilder-mobile run build
+BASE_PATH=/ PORT=4173 pnpm --filter @workspace/brickbuilder run build
 
 echo "=== Teilekatalog vorbereiten ==="
-MANIFEST=artifacts/brickbuilder-mobile/src/features/catalog/manifest.json
+MANIFEST=artifacts/brickbuilder/src/features/catalog/manifest.json
 # Read the approved digest every deployment so catalog updates never leave a
 # stale hard-coded snapshot path in this script.
 read -r HASH EXPECTED_BYTES < <(node -e '
@@ -26,7 +26,7 @@ read -r HASH EXPECTED_BYTES < <(node -e '
 [[ "$EXPECTED_BYTES" =~ ^[1-9][0-9]*$ ]] || { echo "Ungültige Teilekatalog-Größe im Manifest." >&2; exit 1; }
 
 node scripts/android/prepare-catalog.mjs
-DEST="artifacts/brickbuilder-mobile/dist/public/api/catalog/snapshot/$HASH"
+DEST="artifacts/brickbuilder/dist/public/api/catalog/snapshot/$HASH"
 
 mkdir -p "$DEST"
 cp generated-artifacts/android-inputs/catalog.bin "$DEST/catalog.bin"
@@ -37,7 +37,7 @@ echo "=== Dateien deployen ==="
 sudo rsync -a \
   --exclude='/datenschutz.html' \
   --exclude='/.well-known/' \
-  artifacts/brickbuilder-mobile/dist/public/ \
+  artifacts/brickbuilder/dist/public/ \
   /var/www/brickbuilder/
 
 echo "=== Datenschutzerklärung aktualisieren ==="

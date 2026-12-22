@@ -56,7 +56,7 @@ build outputs remain outside Git.
 ## Focused checks
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
+pnpm --filter @workspace/brickbuilder exec vitest run \
   src/features/catalog src/features/inventory
 python3 -m unittest discover -s scripts/android -p 'test_*.py'
 python3 -m unittest scripts/test_self_host.py

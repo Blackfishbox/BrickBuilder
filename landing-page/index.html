@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#102b23">
+  <meta name="theme-color" content="#070d20">
+  <link rel="icon" href="images/brickbuilder-logo.webp" type="image/webp">
   <meta name="description" content="BrickBuilder: Build, edit, and save brick models in 3D on Android.">
   <title>BrickBuilder — 3D Building Studio</title>
   <style>
@@ -23,11 +24,61 @@
     .language-toggle{min-height:38px;padding:0 10px;border:1px solid #aebfb0;border-radius:9px;background:transparent;color:#f7f3e7;font-weight:700;cursor:pointer}
     @media(max-width:620px){.language-toggle{margin-right:8px}}
   </style>
+  <style>
+    .screenshot-section{padding:82px 0;background:#102b23;color:#f7f3e7}
+    .screenshot-section .section-heading .eyebrow{color:#e8be63}
+    .screenshot-section .section-heading>p:last-child{color:#c3d1c7}
+    .screenshot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin:0;padding:0;list-style:none}
+    .screenshot-grid li{min-width:0}
+    .screenshot-card{height:100%;overflow:hidden;margin:0;border:1px solid #ffffff24;border-radius:18px;background:#172321;box-shadow:0 18px 42px #06120e55}
+    .screenshot-card img{display:block;width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;background:#0c1420}
+    .screenshot-card figcaption{padding:17px 18px 20px}
+    .screenshot-number{color:#67d8e6;font-size:11px;font-weight:800;letter-spacing:.13em}
+    .screenshot-card h3{margin:6px 0 5px;color:#fbf8eb;font-size:18px;line-height:1.25}
+    .screenshot-card p{margin:0;color:#c3d1c7;font-size:14px;line-height:1.5}
+    @media(max-width:900px){.screenshot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}}
+    @media(max-width:620px){.screenshot-section{padding:60px 0}.screenshot-grid{grid-template-columns:minmax(0,1fr);max-width:440px;margin:auto;gap:18px}.screenshot-card figcaption{padding:15px 16px 18px}.screenshot-card h3{font-size:17px}}
+  </style>
+  <style>
+    :root{color-scheme:dark;--night:#070d20;--navy:#0b1530;--panel:#111e3a;--panel2:#162646;--ink:#f5f7ff;--muted:#b8c3d9;--line:#2b3d61;--cyan:#16c9ec;--blue:#1675f8;--purple:#a32bea;--pink:#e332ce;--orange:#ff9b19}
+    body{background:var(--night);color:var(--ink)}
+    .top,.footer{background:#050a19;color:#f5f7ff}
+    .nav-link,.footer{color:#c5cee2}
+    .brand-logo{display:block;width:42px;height:42px;object-fit:contain}
+    .language-toggle{border-color:#3a4a70;color:#f5f7ff}
+    .hero{background:radial-gradient(ellipse at 78% 22%,#482267 0,transparent 34%),radial-gradient(ellipse at 8% 92%,#063c69 0,transparent 40%),linear-gradient(145deg,#070d20,#0d1833);color:#f8faff}
+    .eyebrow,.section-heading .eyebrow,.screenshot-section .section-heading .eyebrow{color:var(--cyan)}
+    .hero-copy,.hero-note,.section-heading p,.feature p,.showcase p,.caption,.fineprint{color:var(--muted)}
+    .button{background:linear-gradient(110deg,var(--cyan),var(--blue));color:#061023;box-shadow:0 4px 0 #0b55b4}
+    .button:hover{box-shadow:0 6px 0 #0b55b4}
+    .button.secondary{background:#111d37;color:#f5f7ff;border-color:#43547a}
+    .floating-bricks span{background:linear-gradient(135deg,var(--cyan),var(--blue));box-shadow:inset 0 -7px #0758bc,0 8px 16px #06120e45}
+    .floating-bricks span:nth-child(2){background:linear-gradient(135deg,#d04cff,var(--purple));box-shadow:inset 0 -7px #6720b8,0 8px 16px #06120e45}
+    .floating-bricks span:nth-child(3){background:linear-gradient(135deg,#ffc044,var(--orange));box-shadow:inset 0 -7px #bf6700,0 8px 16px #06120e45}
+    .section,.screenshot-section{background:var(--night);color:var(--ink)}
+    .section-heading h2,.showcase h2,.install h2{color:var(--ink)}
+    .feature{background:var(--panel);border-color:var(--line);box-shadow:0 10px 30px #03091666}
+    .feature-icon{background:#122c51;color:var(--cyan)}
+    .showcase{background:#0b1530}
+    .tick{background:#102d50;color:var(--cyan)}
+    .screen-card,.screenshot-card{background:var(--panel);border-color:var(--line);box-shadow:0 18px 42px #02081588}
+    .screenshot-card img{background:#081126}
+    .screenshot-card h3{color:var(--ink)}
+    .screenshot-card p{color:var(--muted)}
+    .screenshot-number{color:var(--cyan)}
+    .promo{background:radial-gradient(ellipse at 80% 20%,#322050 0,transparent 38%),linear-gradient(145deg,#081127,#0e1b38);color:#f5f7ff}
+    .promo p{color:var(--muted)}
+    .promo-art{border-color:#3b4e75}
+    .install{background:#070d20}
+    .install-card{background:linear-gradient(135deg,#101d39,#0b1530);border-color:var(--line)}
+    .footer a{color:var(--cyan)}
+    @media(max-width:620px){.hero{background:radial-gradient(ellipse at 50% 12%,#482267 0,transparent 40%),linear-gradient(145deg,#070d20,#0d1833)}}
+  </style>
 </head>
 <body>
   <header class="top">
     <div class="wrap nav">
-      <a class="brand" href="#start" aria-label="BrickBuilder"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>BrickBuilder <span style="color:#e6bd62">Mobile</span></span></a>
+      <a class="brand" href="#start" aria-label="BrickBuilder"><img class="brand-logo" src="images/brickbuilder-logo.webp" alt="" width="42" height="42"><span>BrickBuilder</span></a>
       <nav class="nav-right" aria-label="Main navigation"><button class="language-toggle" id="language-toggle" type="button" aria-label="Switch language to German">Deutsch</button><a class="nav-link" href="#funktionen" data-copy="nav.features">Funktionen</a><a class="nav-link" href="#offline" data-copy="nav.offline">Offline & lokal</a><a class="button" href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de" target="_blank" rel="noopener noreferrer" data-copy="nav.play">Bei Google Play ansehen ↗</a></nav>
     </div>
   </header>
@@ -56,6 +107,41 @@
           <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v5h14v-5"/></svg></div><h3 data-copy="feature.3.title">Import models and parts lists</h3><p data-copy="feature.3.copy">Import LDR, MPD, and IO models, plus BrickLink parts lists. Build from a list within its available quantities.</p></article>
           <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 3h11l5 5v13H4z"/><path d="M8 13h8M8 17h8M14 3v6h6"/></svg></div><h3 data-copy="feature.4.title">Create instructions</h3><p data-copy="feature.4.copy">View and edit imported building steps, see rotations in 3D, and export instructions as a PDF.</p></article>
         </div>
+      </div>
+    </section>
+    <section class="screenshot-section" id="screenshots" aria-labelledby="screenshots-title">
+      <div class="wrap">
+        <div class="section-heading screenshot-heading">
+          <p class="eyebrow" data-copy="gallery.eyebrow">Inside BrickBuilder</p>
+          <h2 id="screenshots-title" data-copy="gallery.title">A closer look at building in 3D</h2>
+          <p data-copy="gallery.description">Explore the tools for building, checking connections, finding parts, and sharing your models.</p>
+        </div>
+        <ul class="screenshot-grid" aria-label="BrickBuilder product screenshots">
+          <li><figure class="screenshot-card">
+            <img src="images/brickbuilder-showcase-en-01.webp" data-en-src="images/brickbuilder-showcase-en-01.webp" data-de-src="images/brickbuilder-showcase-de-01.webp" alt="A 3D car model with orange selection outlines and building tools." width="900" height="1600" decoding="async">
+            <figcaption><span class="screenshot-number" data-copy="gallery.1.number">01 / 06</span><h3 data-copy="gallery.1.title">Build in 3D</h3><p data-copy="gallery.1.description">Create and edit detailed brick models in an interactive workspace.</p></figcaption>
+          </figure></li>
+          <li><figure class="screenshot-card">
+            <img src="images/brickbuilder-showcase-en-02.webp" data-en-src="images/brickbuilder-showcase-en-02.webp" data-de-src="images/brickbuilder-showcase-de-02.webp" alt="A colorful brick model displayed in the 3D preview workspace." width="900" height="1600" decoding="async">
+            <figcaption><span class="screenshot-number" data-copy="gallery.2.number">02 / 06</span><h3 data-copy="gallery.2.title">Preview models in 3D</h3><p data-copy="gallery.2.description">Explore your build from every angle before you continue.</p></figcaption>
+          </figure></li>
+          <li><figure class="screenshot-card">
+            <img src="images/brickbuilder-showcase-en-03.webp" data-en-src="images/brickbuilder-showcase-en-03.webp" data-de-src="images/brickbuilder-showcase-de-03.webp" alt="Parts aligned with connection guides and verified connection markers." width="900" height="1600" decoding="async">
+            <figcaption><span class="screenshot-number" data-copy="gallery.3.number">03 / 06</span><h3 data-copy="gallery.3.title">Place parts with precision</h3><p data-copy="gallery.3.description">Use connection guides and check verified connections.</p></figcaption>
+          </figure></li>
+          <li><figure class="screenshot-card">
+            <img src="images/brickbuilder-showcase-en-04.webp" data-en-src="images/brickbuilder-showcase-en-04.webp" data-de-src="images/brickbuilder-showcase-de-04.webp" alt="A bright workspace theme with connection guides and building controls." width="900" height="1600" decoding="async">
+            <figcaption><span class="screenshot-number" data-copy="gallery.4.number">04 / 06</span><h3 data-copy="gallery.4.title">Make the workspace yours</h3><p data-copy="gallery.4.description">Choose a bright interface that feels comfortable for building.</p></figcaption>
+          </figure></li>
+          <li><figure class="screenshot-card">
+            <img src="images/brickbuilder-showcase-en-05.webp" data-en-src="images/brickbuilder-showcase-en-05.webp" data-de-src="images/brickbuilder-showcase-de-05.webp" alt="The parts selection panel with categories, a search, and installed brick results." width="900" height="1600" decoding="async">
+            <figcaption><span class="screenshot-number" data-copy="gallery.5.number">05 / 06</span><h3 data-copy="gallery.5.title">Find the part you need</h3><p data-copy="gallery.5.description">Browse categories and search your installed parts.</p></figcaption>
+          </figure></li>
+          <li><figure class="screenshot-card">
+            <img src="images/brickbuilder-showcase-en-06.webp" data-en-src="images/brickbuilder-showcase-en-06.webp" data-de-src="images/brickbuilder-showcase-de-06.webp" alt="The export panel with BrickLink, project, LDraw, Studio, and image formats." width="900" height="1600" decoding="async">
+            <figcaption><span class="screenshot-number" data-copy="gallery.6.number">06 / 06</span><h3 data-copy="gallery.6.title">Import and export models</h3><p data-copy="gallery.6.description">Work with Studio, LDraw, BrickLink XML, and more.</p></figcaption>
+          </figure></li>
+        </ul>
       </div>
     </section>
     <section class="showcase" id="offline">
@@ -105,6 +191,28 @@
           "tick.2": "Save projects locally; autosave and recovery help protect your progress.",
           "tick.3": "Use installed part packages and the app offline after the initial load.",
           "tick.4": "View mode helps prevent accidental changes.",
+          "gallery.eyebrow": "Inside BrickBuilder",
+          "gallery.title": "A closer look at building in 3D",
+          "gallery.description": "Explore the tools for building, checking connections, finding parts, and sharing your models.",
+          "gallery.aria": "BrickBuilder product screenshots",
+          "gallery.1.number": "01 / 06", "gallery.1.title": "Build in 3D",
+          "gallery.1.description": "Create and edit detailed brick models in an interactive workspace.",
+          "gallery.1.alt": "A 3D car model with orange selection outlines and building tools.",
+          "gallery.2.number": "02 / 06", "gallery.2.title": "Preview models in 3D",
+          "gallery.2.description": "Explore your build from every angle before you continue.",
+          "gallery.2.alt": "A colorful brick model displayed in the 3D preview workspace.",
+          "gallery.3.number": "03 / 06", "gallery.3.title": "Place parts with precision",
+          "gallery.3.description": "Use connection guides and check verified connections.",
+          "gallery.3.alt": "Parts aligned with connection guides and verified connection markers.",
+          "gallery.4.number": "04 / 06", "gallery.4.title": "Make the workspace yours",
+          "gallery.4.description": "Choose a bright interface that feels comfortable for building.",
+          "gallery.4.alt": "A bright workspace theme with connection guides and building controls.",
+          "gallery.5.number": "05 / 06", "gallery.5.title": "Find the part you need",
+          "gallery.5.description": "Browse categories and search your installed parts.",
+          "gallery.5.alt": "The parts selection panel with categories, a search, and installed brick results.",
+          "gallery.6.number": "06 / 06", "gallery.6.title": "Import and export models",
+          "gallery.6.description": "Work with Studio, LDraw, BrickLink XML, and more.",
+          "gallery.6.alt": "The export panel with BrickLink, project, LDraw, Studio, and image formats.",
           "image.hero": "Android screenshot: a 3D model in BrickBuilder with selection and building tools",
           "image.showcase": "BrickBuilder on Android: a 3D model with a touch-friendly toolbar",
           "image.showcaseCaption": "Android screenshot of the mobile building workspace.",
@@ -141,6 +249,28 @@
           "tick.2": "Projekte lokal speichern; Autosave und Wiederherstellung unterstützen den Baufortschritt.",
           "tick.3": "Installierte Teilepakete und die App nach dem Laden auch offline verwenden.",
           "tick.4": "Ansichtsmodus schützt vor unbeabsichtigten Änderungen.",
+          "gallery.eyebrow": "BrickBuilder im Einsatz",
+          "gallery.title": "Ein genauerer Blick auf das Bauen in 3D",
+          "gallery.description": "Entdecke die Werkzeuge zum Bauen, Prüfen von Verbindungen, Suchen von Teilen und Teilen deiner Modelle.",
+          "gallery.aria": "Screenshots der BrickBuilder-App",
+          "gallery.1.number": "01 / 06", "gallery.1.title": "In 3D bauen",
+          "gallery.1.description": "Erstelle und bearbeite detaillierte Klemmbausteinmodelle direkt in der interaktiven Bauansicht.",
+          "gallery.1.alt": "3D-Automodell mit orange markierten Teilen und Bauwerkzeugen.",
+          "gallery.2.number": "02 / 06", "gallery.2.title": "Modelle in 3D ansehen",
+          "gallery.2.description": "Erkunde dein Modell aus jedem Blickwinkel, bevor du weiterbaust.",
+          "gallery.2.alt": "Farbiges Klemmbausteinmodell in der 3D-Vorschau.",
+          "gallery.3.number": "03 / 06", "gallery.3.title": "Teile präzise platzieren",
+          "gallery.3.description": "Nutze Verbindungshilfen und prüfe bestätigte Verbindungen.",
+          "gallery.3.alt": "Teile mit Verbindungshilfen und Markierungen bestätigter Verbindungen.",
+          "gallery.4.number": "04 / 06", "gallery.4.title": "Gestalte deine Arbeitsfläche",
+          "gallery.4.description": "Wähle eine helle Oberfläche, die sich angenehm zum Bauen eignet.",
+          "gallery.4.alt": "Helles Oberflächendesign mit Verbindungshilfen und Bauwerkzeugen.",
+          "gallery.5.number": "05 / 06", "gallery.5.title": "Finde das passende Teil",
+          "gallery.5.description": "Durchsuche Kategorien und suche in deinen installierten Teilen.",
+          "gallery.5.alt": "Teileauswahl mit Kategorien, Suche und Ergebnissen installierter Bausteine.",
+          "gallery.6.number": "06 / 06", "gallery.6.title": "Modelle importieren und exportieren",
+          "gallery.6.description": "Arbeite mit Studio, LDraw, BrickLink-XML und weiteren Formaten.",
+          "gallery.6.alt": "Exportansicht mit BrickLink-, Projekt-, LDraw-, Studio- und Bildformaten.",
           "image.hero": "Android-Screenshot: ein 3D-Modell in BrickBuilder mit Auswahl- und Bauwerkzeugen",
           "image.showcase": "BrickBuilder auf Android: 3D-Modell mit touchbedienbarer Werkzeugleiste",
           "image.showcaseCaption": "Android-Screenshot aus der mobilen Bauansicht.",
@@ -183,27 +313,47 @@
           }
         });
         const images = {
-          "image.hero": ".phone img", "image.showcase": ".screen-card img", "image.promo": ".promo-art img"
+          "image.hero": ".phone img", "image.showcase": ".screen-card img", "image.promo": ".promo-art img",
+          "gallery.1.alt": ".screenshot-grid li:nth-child(1) img",
+          "gallery.2.alt": ".screenshot-grid li:nth-child(2) img",
+          "gallery.3.alt": ".screenshot-grid li:nth-child(3) img",
+          "gallery.4.alt": ".screenshot-grid li:nth-child(4) img",
+          "gallery.5.alt": ".screenshot-grid li:nth-child(5) img",
+          "gallery.6.alt": ".screenshot-grid li:nth-child(6) img"
         };
         Object.entries(images).forEach(([key, selector]) => {
           const element = document.querySelector(selector);
           if (element) element.alt = values[key];
         });
+        document.querySelectorAll(".screenshot-grid img").forEach(element => {
+          const source = element.dataset[`${language}Src`];
+          if (source) element.src = source;
+        });
+        const heroImage = document.querySelector(".phone img");
+        if (heroImage) heroImage.src = `images/brickbuilder-showcase-${language}-01.webp`;
+        const showcaseImage = document.querySelector(".screen-card img");
+        if (showcaseImage) showcaseImage.src = `images/brickbuilder-showcase-${language}-03.webp`;
+        const promoImage = document.querySelector(".promo-art img");
+        if (promoImage) promoImage.src = `images/brickbuilder-play-store-${language}.webp`;
+        const gallery = document.querySelector(".screenshot-grid");
+        if (gallery) gallery.setAttribute("aria-label", values["gallery.aria"]);
         const button = document.getElementById("language-toggle");
         button.textContent = language === "en" ? "Deutsch" : "English";
         button.setAttribute("aria-label", language === "en" ? "Switch language to German" : "Sprache auf Englisch umstellen");
         document.querySelector(".nav-right").setAttribute("aria-label", language === "en" ? "Main navigation" : "Hauptnavigation");
         document.querySelector(".hero-visual").setAttribute("aria-label", language === "en" ? "BrickBuilder app screenshot" : "Screenshot der mobilen BrickBuilder-App");
       };
-      let language = "en";
+      const preferredLanguage = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages[0]
+        : navigator.language;
+      let language = typeof preferredLanguage === "string" && /^de(?:-|$)/i.test(preferredLanguage)
+        ? "de"
+        : "en";
       try {
         const stored = localStorage.getItem(storageKey);
         if (stored === "de" || stored === "en") language = stored;
       } catch {}
       setLanguage(language);
-      document.querySelectorAll(".phone img, .screen-card img").forEach(image => {
-        image.src = "images/brickbuilder-mobile-screen.png";
-      });
       document.getElementById("language-toggle").addEventListener("click", () => {
         language = language === "en" ? "de" : "en";
         setLanguage(language);

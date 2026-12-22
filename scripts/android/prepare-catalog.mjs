@@ -12,7 +12,7 @@ export function verifyCatalog(bytes, manifest) {
 }
 
 export async function prepareCatalog(root, output) {
-  const app = resolve(root, "artifacts/brickbuilder-mobile");
+  const app = resolve(root, "artifacts/brickbuilder");
   const manifest = JSON.parse(await readFile(resolve(app, "src/features/catalog/manifest.json"), "utf8"));
   if (!/^[a-f0-9]{64}$/.test(manifest.sha256)) throw new Error("Invalid catalog digest.");
   const bytes = verifyCatalog(

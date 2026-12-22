@@ -54,7 +54,7 @@ operator's pinned archive API with the optional integration test:
 
 ```sh
 BRICKBUILDER_REPRO_API=https://brickbuilder.blackfishbox.de/api \
-  pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
+  pnpm --filter @workspace/brickbuilder exec vitest run \
   src/features/formats/catalog-source-repro.test.ts
 ```
 

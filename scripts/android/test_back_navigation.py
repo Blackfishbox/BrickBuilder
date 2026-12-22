@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-JAVA = ROOT / "artifacts/brickbuilder-mobile/android/app/src/main/java/brickbuilder/blackfishbox/de"
+JAVA = ROOT / "artifacts/brickbuilder/android/app/src/main/java/brickbuilder/blackfishbox/de"
 
 
 class BackNavigationTest(unittest.TestCase):

@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP = ROOT / "artifacts/brickbuilder-mobile"
+APP = ROOT / "artifacts/brickbuilder"
 VERSION = "2026-11-29"
 SOURCE_SHA256 = "5aa29ab0e89f8956922eb3ccee8bdc98b99c1b51f2766ca3419315b9ad210241"
 UPDATE_ZIP_SHA256 = "e2a6e9dd675f8eba5909e183c7a0abcdbbf0f83c173ab4eac60d7b3c871e53e0"

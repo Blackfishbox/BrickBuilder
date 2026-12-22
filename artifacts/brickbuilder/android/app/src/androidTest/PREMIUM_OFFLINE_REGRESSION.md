@@ -10,7 +10,7 @@ The phases are deliberately separate: stopping the app process is required
 between the online cache-priming test and the offline assertion. The test also
 compares the app's geometry-consent preference across each restart.
 
-Run commands from `artifacts/brickbuilder-mobile/android` with the test device
+Run commands from `artifacts/brickbuilder/android` with the test device
 connected. Substitute the matching method name after `#`.
 
 ## Owned Premium

@@ -22,8 +22,8 @@ device or `/dev/kvm`.
 From the repository root:
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile exec tsx scripts/large-svg-fixture.ts
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
+pnpm --filter @workspace/brickbuilder exec tsx scripts/large-svg-fixture.ts
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder exec vitest run \
   src/platform/export-file.test.ts src/features/formats/view-export-dialog.test.tsx
 ```
 
@@ -31,7 +31,7 @@ The generator writes `generated-artifacts/android-svg-share/reference.svg`
 and `reference.json` containing its byte length, source triangle count and SHA-256.
 No downloaded parts, PNG render, budget changes or private model are involved.
 The mesh and fixed camera are defined in
-`artifacts/brickbuilder-mobile/test-fixtures/large-svg-model.ts`.
+`artifacts/brickbuilder/test-fixtures/large-svg-model.ts`.
 The reference file alone is **not** an editor-importable model or proof of
 native sharing.
 

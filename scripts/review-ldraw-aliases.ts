@@ -44,7 +44,7 @@ const safe = aliases.filter(alias => {
   }
   return true;
 });
-const output = resolve(import.meta.dirname, "../artifacts/brickbuilder-mobile/src/features/parts/ldraw-aliases.json");
+const output = resolve(import.meta.dirname, "../artifacts/brickbuilder/src/features/parts/ldraw-aliases.json");
 writeFileSync(output, JSON.stringify({
   version: "2026-11-14", archiveSha256: manifest.sha256,
   sourceUrl: "https://library.ldraw.org/library/updates/complete.zip",

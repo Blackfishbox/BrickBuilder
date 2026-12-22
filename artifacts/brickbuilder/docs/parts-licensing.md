@@ -47,7 +47,7 @@ The UI shows authors, source/license links and change identification per package
 
 ## Update procedure
 
-`node artifacts/brickbuilder-mobile/scripts/build-parts-packages.mjs`
+`node artifacts/brickbuilder/scripts/build-parts-packages.mjs`
 downloads official sources only and aborts on unknown license headers or
 missing dependencies. It does **not** run automatically during app builds.
 Before a new snapshot, adjust the version date, review licensing/credits and

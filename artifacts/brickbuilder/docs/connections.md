@@ -46,7 +46,7 @@ git -C generated-artifacts/ldcad-shadow checkout 9b1131fb1991f8c0bfc072325e4e12f
 python3 scripts/build-connection-snapshot.py \
   --shadow generated-artifacts/ldcad-shadow \
   --ldraw-archive generated-artifacts/complete.zip
-cd artifacts/brickbuilder-mobile
+cd artifacts/brickbuilder
 node scripts/audit-connections.mjs
 ```
 

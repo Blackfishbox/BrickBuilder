@@ -32,7 +32,7 @@ is created. Search metadata and this report add a small separate amount.
 
 Exact IDs, per-package counts and expanded payload sizes for the original
 357-part expansion:
-[`default-parts-coverage.json`](../artifacts/brickbuilder-mobile/docs/default-parts-coverage.json).
+[`default-parts-coverage.json`](../artifacts/brickbuilder/docs/default-parts-coverage.json).
 
 ## Official 2026-11 additions
 
@@ -60,7 +60,7 @@ pieces.
 
 Exact included IDs, exclusions, source archive hashes, per-package file hashes
 and storage sizes are recorded in
-[`ldraw-2026-11-offline-parts.json`](../artifacts/brickbuilder-mobile/docs/ldraw-2026-11-offline-parts.json).
+[`ldraw-2026-11-offline-parts.json`](../artifacts/brickbuilder/docs/ldraw-2026-11-offline-parts.json).
 The new packages add 361,398 compressed bytes and 2,243,303 expanded UTF-8
 bytes, including metadata and legal documents. The pre-existing 369 entries
 and their geometry remain unchanged. The color-coverage report was recalculated
@@ -165,7 +165,7 @@ selection, placement, save/reopen, low storage and app upgrades on target phones
 
 ### Verified signed Android build
 
-The [successful Android build](https://github.com/Blackfishbox/BrickBuilder-Mobile/actions/runs/43933802833)
+The [successful Android build](https://github.com/Blackfishbox/BrickBuilder/actions/runs/43933802833)
 produced signed version code **22**, version name **0.1.0**, from the current
 Android release history with its native-inset and document-picker fixes intact.
 Both Android 15/API 35 and Android 16/API 36 native checks passed.

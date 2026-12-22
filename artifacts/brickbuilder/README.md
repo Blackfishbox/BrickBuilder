@@ -33,9 +33,9 @@ with offline worker processing, directional evidence and explicit unknowns.
 ## Verification and limits
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile run typecheck
-pnpm --filter @workspace/brickbuilder-mobile run test
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run build
+pnpm --filter @workspace/brickbuilder run typecheck
+pnpm --filter @workspace/brickbuilder run test
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run build
 ```
 
 Tests cover grid/snapping, rotations, history, IndexedDB, parts installation,
@@ -167,7 +167,7 @@ limits, mapping rules, safe replacement and offline behavior.
 ```sh
 # Replit supplies PORT and BASE_PATH through the managed workflow.
 # For a local checkout:
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile run dev
-pnpm --filter @workspace/brickbuilder-mobile run typecheck
-pnpm --filter @workspace/brickbuilder-mobile run test
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder run dev
+pnpm --filter @workspace/brickbuilder run typecheck
+pnpm --filter @workspace/brickbuilder run test
 ```

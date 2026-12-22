@@ -11,7 +11,7 @@ function loadApprovedSnapshot(): Promise<Buffer> {
   if (process.env.NODE_ENV === "development") {
     // The approved fixture is part of this checkout. Preview must not require
     // the Replit-only Storage sidecar or cloud project discovery.
-    const path = resolve(process.cwd(), "../brickbuilder-mobile/snapshots/catalog-" + manifest.sha256 + ".bin");
+    const path = resolve(process.cwd(), "../brickbuilder/snapshots/catalog-" + manifest.sha256 + ".bin");
     return readVerifiedCatalog(path, manifest);
   }
   return ldrawStorage.bucket(approvedSnapshot.bucket).file(manifest.object).download()

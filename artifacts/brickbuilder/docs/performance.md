@@ -198,9 +198,9 @@ not claims that every 10,000-part model has the same complexity.
 ## Reproduce
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile test
-pnpm --filter @workspace/brickbuilder-mobile typecheck
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile build
+pnpm --filter @workspace/brickbuilder test
+pnpm --filter @workspace/brickbuilder typecheck
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder build
 ```
 
 Tests cover typed geometry
@@ -224,7 +224,7 @@ The 4,000- and 10,000-instance cases represent 804,000 and 2,010,000 source
 triangles. They do not represent arbitrary geometry diversity.
 
 ```sh
-pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
+pnpm --filter @workspace/brickbuilder exec vitest run \
   src/features/engine/incremental.test.ts \
   -t 'measures .* instances' --reporter=verbose --silent=false
 ```

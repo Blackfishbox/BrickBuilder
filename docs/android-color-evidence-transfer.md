@@ -10,7 +10,7 @@ The Android transfer started at
 `4f530ec95a21d8624e36cc4f237c716bf3c47c1f`, the verified
 `android/google-play` remote tip. It did not merge `main` into Android.
 The resulting Android source is
-[`062f0b6615b0e0c5f05fd6097a5374d2a561eae1`](https://github.com/Blackfishbox/BrickBuilder-Mobile/commit/062f0b6615b0e0c5f05fd6097a5374d2a561eae1).
+[`062f0b6615b0e0c5f05fd6097a5374d2a561eae1`](https://github.com/Blackfishbox/BrickBuilder/commit/062f0b6615b0e0c5f05fd6097a5374d2a561eae1).
 
 Only the two already merged shared changes were cherry-picked:
 
@@ -46,15 +46,15 @@ python3 -m unittest scripts/test_color_evidence.py
 python3 -m unittest discover -s scripts/android -p 'test_*.py'
 node --test scripts/android/*.test.mjs
 pnpm run typecheck:libs
-pnpm --filter @workspace/brickbuilder-mobile typecheck
-pnpm --filter @workspace/brickbuilder-mobile exec vitest run \
+pnpm --filter @workspace/brickbuilder typecheck
+pnpm --filter @workspace/brickbuilder exec vitest run \
   src/platform src/features/privacy src/features/parts src/features/catalog \
   src/features/editor/catalog-construction.test.tsx \
   src/features/inventory/builder-inventory.test.tsx \
   src/features/engine/camera-gesture.test.ts \
   src/features/connections/standard-plates.test.ts
 # With ANDROID_CATALOG_PATH pointing to the existing reviewed catalog.bin:
-pnpm --filter @workspace/brickbuilder-mobile android:prepare
+pnpm --filter @workspace/brickbuilder android:prepare
 ```
 
 Results: 211 Vitest tests passed, two existing tests skipped; type checks
@@ -73,7 +73,7 @@ mixed selections and fixed inventory colors. The frozen-data tests explicitly
 distinguish known `3023a` from unknown `3023`, without borrowing variant data.
 
 The signed build and both native-inset jobs **passed**. Results are available in the
-[Android release run](https://github.com/Blackfishbox/BrickBuilder-Mobile/actions/runs/43991280346).
+[Android release run](https://github.com/Blackfishbox/BrickBuilder/actions/runs/43991280346).
 Its final AAB verifier checks the evidence bytes inside the actual package,
 not merely the pre-sync directory. It confirmed the exact evidence SHA-256
 above, all 312 selectable entries and the absence of a PWA service worker.

@@ -130,9 +130,9 @@ python scripts/build-mapping-catalog.py --download \
 python scripts/build-mapping-catalog.py \
   --version YYYY-MM-DD.N --terms-reviewed YYYY-MM-DD --approve
 python scripts/test_mapping_catalog.py
-pnpm --filter @workspace/brickbuilder-mobile test
-pnpm --filter @workspace/brickbuilder-mobile typecheck
-PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder-mobile build
+pnpm --filter @workspace/brickbuilder test
+pnpm --filter @workspace/brickbuilder typecheck
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder build
 ```
 
 The first command writes only under ignored `generated-artifacts/`; it does not

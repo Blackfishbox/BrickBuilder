@@ -8,7 +8,7 @@ import { renderAndroidViewport } from "./viewport.mjs";
 import { verifyDefaultParts } from "./verify-default-parts.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const app = resolve(root, "artifacts/brickbuilder-mobile");
+const app = resolve(root, "artifacts/brickbuilder");
 const manifest = JSON.parse(await readFile(resolve(app, "src/features/catalog/manifest.json"), "utf8"));
 if (!manifest.url.endsWith(".bin")) throw new Error("Catalog asset must end in .bin; Capacitor serves index.html for extensionless HTML5 routes.");
 const source = process.env.ANDROID_CATALOG_PATH;

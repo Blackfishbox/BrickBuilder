@@ -17,7 +17,14 @@ case "${COMMIT_SUBJECT,,}" in
     ;;
 esac
 
-node - "$COMMIT_BODY" <<'NODE'
+if grep -Fxq "No-Android-Release: true" <<< "$COMMIT_BODY"; then
+  if grep -Eq '^Release-Notes-(DE|EN)(-Complete)?:' <<< "$COMMIT_BODY"; then
+    echo "GitHub backup stopped: no-release commits must not include release-note trailers." >&2
+    exit 2
+  fi
+  echo "GitHub backup: Android build only; production release is explicitly skipped."
+else
+  node - "$COMMIT_BODY" <<'NODE'
 const body = process.argv[2] ?? "";
 for (const language of ["DE", "EN"]) {
   const trailer = new RegExp(`^Release-Notes-${language}(?:-Complete)?:\\s*(.*?)\\s*$`, "gm");
@@ -37,6 +44,7 @@ for (const language of ["DE", "EN"]) {
   }
 }
 NODE
+fi
 
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
@@ -76,9 +84,9 @@ const excludedDirectories = new Set([
   "dist", "build", "coverage", ".next", ".expo", ".turbo",
 ]);
 const excludedFiles = new Set([
-  "artifacts/brickbuilder-mobile/docs/io-reference-analysis.md",
-  "artifacts/brickbuilder-mobile/docs/legacy-io-reference.md",
-  "artifacts/brickbuilder-mobile/scripts/build-import-snapshot.mjs",
+  "artifacts/brickbuilder/docs/io-reference-analysis.md",
+  "artifacts/brickbuilder/docs/legacy-io-reference.md",
+  "artifacts/brickbuilder/scripts/build-import-snapshot.mjs",
   "docs/instruction-export-evidence.md",
 ]);
 const credentialPatterns = [
