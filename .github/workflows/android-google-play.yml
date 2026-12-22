@@ -283,7 +283,7 @@ jobs:
   production:
     name: Publish production release
     needs: android
-    if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'No-Android-Release: true')) }}
+    if: "${{ github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'No-Android-Release: true') }}"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production

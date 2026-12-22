@@ -137,3 +137,4 @@ overrides:
   terser: ^5.51.3
   uuid: ^11.1.1
   workbox-build>glob: ^14.0.6
+  plist@<5.0.1: 5.0.1
