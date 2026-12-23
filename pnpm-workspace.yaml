@@ -18,22 +18,22 @@ catalog:
   '@replit/vite-plugin-dev-banner': ^0.1.2
   '@replit/vite-plugin-runtime-error-modal': ^0.0.6
   '@tailwindcss/vite': ^4.3.5
-  '@tanstack/react-query': ^5.108.7
+  '@tanstack/react-query': ^5.108.9
   '@types/node': ^26.6.12
   '@types/react': ^19.3.4
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.3.1
+  '@vitejs/plugin-react': ^6.4.0
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
   drizzle-orm: ^0.45.4
   framer-motion: ^15.0.3
-  lucide-react: ^1.93.0
+  lucide-react: ^1.95.0
   react: 19.3.1
   react-dom: 19.3.1
   tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5
   tsx: ^4.23.16
-  vite: ^8.4.4
+  vite: ^8.4.5
   wouter: ^3.13.0
   zod: ^4.6.7
 
@@ -107,6 +107,7 @@ overrides:
   lightningcss>lightningcss-linux-x64-musl: '-'
   lightningcss>lightningcss-win32-arm64-msvc: '-'
   lightningcss>lightningcss-win32-x64-msvc: '-'
+  plist@<5.0.1: 5.0.1
   proxy-addr@^2: ^2.0.8
   rollup>@rollup/rollup-android-arm-eabi: '-'
   rollup>@rollup/rollup-android-arm64: '-'
@@ -137,4 +138,3 @@ overrides:
   terser: ^5.51.3
   uuid: ^11.1.1
   workbox-build>glob: ^14.0.6
-  plist@<5.0.1: 5.0.1
