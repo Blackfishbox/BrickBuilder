@@ -71,6 +71,28 @@ export function recolorSelectionDocument(
   };
 }
 
+export function deleteSelectionDocument(
+  document: BuilderDocument,
+  selectedIds: readonly string[],
+): BuilderDocument {
+  const ids = new Set(selectedIds);
+  if (!ids.size) return document;
+  const bricks = document.bricks.filter(brick => !ids.has(brick.id));
+  const importedInstances = document.imported?.instances.filter(instance => !ids.has(instance.id));
+  const importedChanged = importedInstances !== undefined &&
+    importedInstances.length !== document.imported!.instances.length;
+  if (bricks.length === document.bricks.length && !importedChanged) return document;
+
+  return {
+    ...document,
+    updatedAt: new Date().toISOString(),
+    bricks,
+    ...(document.imported && importedChanged
+      ? { imported: { ...document.imported, edited: true, instances: importedInstances! } }
+      : {}),
+  };
+}
+
 interface AnalysisResponse extends ModelAnalysis {
   requestId: number;
 }
@@ -1101,13 +1123,7 @@ export function useBuilder() {
   const deleteSelected = useCallback((ids: readonly string[] = selectedId ? [selectedId] : []) => {
     const requested = new Set(ids);
     if (!requested.size) return;
-    updateDocument(document => {
-      return { ...document, updatedAt: new Date().toISOString(),
-        bricks: document.bricks.filter(brick => !requested.has(brick.id)),
-        ...(document.imported ? { imported: { ...document.imported, edited: true,
-          instances: document.imported.instances.filter(instance => !requested.has(instance.id)) } } : {}),
-      };
-    });
+    updateDocument(document => deleteSelectionDocument(document, [...requested]));
     setSelectedId(current => current && requested.has(current) ? null : current);
   }, [selectedId, updateDocument]);
   const duplicateSelected = useCallback((ids: readonly string[]) => {

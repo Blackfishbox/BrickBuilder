@@ -16,12 +16,15 @@ import { brickBounds } from "./brick-transform";
 import { stackingBounds } from "../engine/stacking";
 import { localPartBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
-import { activeConnections } from "../connections/engine";
+import { activeConnections, activeNativeBrickConnections } from "../connections/engine";
+import { connectedPartComponent } from "../connections/connected-move";
+import { affine } from "../connections/description";
 import { installPackage, searchLocalParts } from "../parts/library";
 import type { LibraryPart } from "../parts/types";
 import { playSoundEffect, preloadSoundEffect } from "@/platform/sound-effects";
 import { importedControlAngles } from "./imported-control-angles";
 import { cameraAlignedNudge, cameraGroundBasis } from "../engine/camera-views";
+import { Matrix4 } from "three";
 
 vi.mock("../catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
@@ -815,6 +818,65 @@ it("rotates local and imported selections with undo, redo, floor clamping, and s
     .toEqual(editor.selectedInstance);
 });
 
+it("updates repeated pin ownership and connected selection when the native receiver turns", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<Harness />));
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 2780.dat",
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 2780.dat",
+  ].join("\n");
+  const imported: ImportedModel = {
+    version: 1,
+    format: "ldr",
+    sourceName: "rotating-pin-receiver.ldr",
+    sourceText,
+    originalBytes: [...new TextEncoder().encode(sourceText)],
+    ...parseLDraw(sourceText),
+    resources: {},
+    legalDocuments: [],
+  };
+  const firstPose = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(10, 4, 0);
+  const turnedPose = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 10);
+  imported.instances.forEach((instance, index) => {
+    instance.matrix = affine(index === 0 ? firstPose : turnedPose);
+    instance.part.status = "missing";
+  });
+  const [firstPin, turnedPin] = imported.instances;
+  const receiver = {
+    id: "native-pin-receiver", type: "brick-1x2" as const, color: "#ffffff",
+    x: 0, y: 0, z: 0, rotation: 0,
+  };
+  await act(async () => editor.importProject({
+    ...createEmptyDocument("Rotating pin receiver"),
+    imported,
+    bricks: [receiver],
+  }));
+
+  expect(activeNativeBrickConnections(editor.imported!, firstPin.id, editor.bricks))
+    .toEqual([receiver.id]);
+  expect(activeNativeBrickConnections(editor.imported!, turnedPin.id, editor.bricks)).toEqual([]);
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [receiver.id]))
+    .toEqual(new Set([receiver.id, firstPin.id]));
+
+  await act(async () => editor.select(receiver.id));
+  await act(async () => editor.rotateSelected());
+
+  expect(editor.bricks[0].rotation).toBe(90);
+  expect(activeNativeBrickConnections(editor.imported!, firstPin.id, editor.bricks)).toEqual([]);
+  expect(activeNativeBrickConnections(editor.imported!, turnedPin.id, editor.bricks))
+    .toEqual([receiver.id]);
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [receiver.id]))
+    .toEqual(new Set([receiver.id, turnedPin.id]));
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [firstPin.id])).toEqual(new Set([firstPin.id]));
+});
+
 it("applies one Y rotation to a selected local and imported group", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
@@ -905,6 +967,94 @@ it("records a dragged 3D axis rotation as one undoable group edit", async () => 
   expect(editor.bricks).toEqual(sourceDocument.bricks);
   await act(async () => editor.redo());
   expect(editor.bricks).toEqual(rotated);
+});
+
+it("keeps pin ownership correct when a connected group drag starts a new history branch", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<Harness />));
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 2780.dat",
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 2780.dat",
+  ].join("\n");
+  const parsed = parseLDraw(sourceText);
+  const pinTransform = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
+  const imported: ImportedModel = {
+    version: 1,
+    format: "ldr",
+    sourceName: "repeated-pin-drag.ldr",
+    sourceText,
+    originalBytes: [...new TextEncoder().encode(sourceText)],
+    ...parsed,
+    resources: {},
+    legalDocuments: [],
+  };
+  imported.instances.forEach((instance, index) => {
+    const matrix = pinTransform.clone();
+    matrix.elements[12] += index * 400;
+    instance.matrix = affine(matrix);
+    instance.part.status = "missing";
+  });
+  const [firstPin, secondPin] = imported.instances;
+  const receiver: Brick = {
+    id: "native-pin-receiver", type: "brick-1x2", color: "#ffffff",
+    x: 0, y: 0, z: 0, rotation: 0,
+  };
+  await act(async () => editor.importProject({
+    ...createEmptyDocument("Pin drag history branch"),
+    imported,
+    bricks: [receiver],
+  }));
+
+  // BuilderCanvas commits the connected selection through this callback on pointer-up.
+  const connectedGroup = [receiver.id, firstPin.id];
+  await act(async () => editor.moveGroup(connectedGroup, { x: 5, y: 0, z: 0 }));
+  expect(editor.bricks[0].x).toBe(5);
+  expect(editor.imported!.instances[0].matrix[3]).toBe(100);
+  expect(activeNativeBrickConnections(editor.imported!, firstPin.id, editor.bricks))
+    .toEqual([receiver.id]);
+  expect(activeNativeBrickConnections(editor.imported!, secondPin.id, editor.bricks)).toEqual([]);
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [firstPin.id]))
+    .toEqual(new Set([firstPin.id, receiver.id]));
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [secondPin.id]))
+    .toEqual(new Set([secondPin.id]));
+  expect(editor.canUndo).toBe(true);
+
+  await act(async () => editor.undo());
+  expect(editor.bricks[0].x).toBe(0);
+  expect(editor.imported!.instances[0].matrix[3]).toBe(0);
+  expect(editor.canRedo).toBe(true);
+
+  await act(async () => editor.moveGroup(connectedGroup, { x: 15, y: 0, z: 0 }));
+  expect(editor.bricks[0].x).toBe(15);
+  expect(editor.imported!.instances[0].matrix[3]).toBe(300);
+  expect(editor.canRedo).toBe(false);
+  const currentOwners = [firstPin, secondPin].filter(pin =>
+    activeNativeBrickConnections(editor.imported!, pin.id, editor.bricks).includes(receiver.id));
+  expect(currentOwners).toHaveLength(1);
+  const [currentOwner] = currentOwners;
+  const inactivePin = currentOwner.id === firstPin.id ? secondPin : firstPin;
+  expect(activeNativeBrickConnections(editor.imported!, currentOwner.id, editor.bricks))
+    .toEqual([receiver.id]);
+  expect(activeNativeBrickConnections(editor.imported!, inactivePin.id, editor.bricks)).toEqual([]);
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [currentOwner.id]))
+    .toEqual(new Set([currentOwner.id, receiver.id]));
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [firstPin.id]))
+    .toEqual(currentOwner.id === firstPin.id
+      ? new Set([firstPin.id, receiver.id])
+      : new Set([firstPin.id]));
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [secondPin.id]))
+    .toEqual(currentOwner.id === secondPin.id
+      ? new Set([secondPin.id, receiver.id])
+      : new Set([secondPin.id]));
+  expect(connectedPartComponent(editor.imported!, editor.bricks, [receiver.id]))
+    .toEqual(new Set([receiver.id, currentOwner.id]));
 });
 
 it("moves a mixed selected group together as one saveable undo step", async () => {

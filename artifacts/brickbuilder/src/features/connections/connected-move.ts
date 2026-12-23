@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import type { Brick } from "../editor/model";
+import type { Brick, Position3 } from "../editor/model";
 import { brickConstructionBounds } from "../engine/construction-floor";
 import type { ImportedModel } from "../formats/types";
 import { activeConnections, activeNativeBrickConnections } from "./engine";
@@ -117,4 +117,18 @@ export function connectedPartComponent(
     }
   }
   return result;
+}
+
+/** Returns the connected component for a native brick at a temporary drag position. */
+export function connectedPartComponentAtPosition(
+  imported: ImportedModel | undefined,
+  bricks: readonly Brick[],
+  roots: Iterable<string>,
+  brickId: string,
+  position: Position3,
+): Set<string> {
+  const previewBricks = bricks.map(brick => brick.id === brickId
+    ? { ...brick, ...position }
+    : brick);
+  return connectedPartComponent(imported, previewBricks, roots);
 }

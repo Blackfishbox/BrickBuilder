@@ -49,6 +49,7 @@ import {
   activeConnections, magneticConstructionTransform, hasUsableConnections, hasPreviousConnectionNear,
   rememberExistingConnection, restoreExistingConnection, settledDragPosition, snapFlexEndpoint,
 } from "../connections/engine";
+import { connectedPartComponentAtPosition } from "../connections/connected-move";
 import type { MagneticLatch } from "../connections/engine";
 import { placementSnapModel, PLACEMENT_SNAP_ID } from "./placement-snapping";
 import { ConnectionOverlay } from "../connections/overlay";
@@ -289,6 +290,9 @@ interface DragCandidate {
   supportId?: string;
   supportFace?: "top" | "bottom";
   members: DragMember[];
+  startingSelection?: string[];
+  selectionPreviewIds?: string[];
+  selectionPreviewed?: boolean;
 }
 
 interface BrickHit {
@@ -2833,10 +2837,13 @@ export function BuilderCanvas({
       return undefined;
     };
 
-    const rollback = () => {
+    const rollback = (committed = false) => {
       pendingPreviewRef.current = null;
       const drag = dragRef.current;
       if (drag) {
+        if (!committed && drag.selectionPreviewed) {
+          propsRef.current.onSelectParts?.(drag.startingSelection ?? [], "replace");
+        }
         for (const member of drag.members) {
           if (member.matrix) {
             if (importedRootRef.current) instanceIndex(importedRootRef.current)?.restore(member.id);
@@ -2992,6 +2999,24 @@ export function BuilderCanvas({
       }
       drag.needsSnap = false;
     };
+    const updateNativeDragSelection = (drag: DragCandidate) => {
+      if (drag.members.length !== 1 || drag.matrix || !drag.destination) return;
+      const current = propsRef.current;
+      if (!current.onSelectParts) return;
+      const ids = [...connectedPartComponentAtPosition(
+        current.imported,
+        current.bricks,
+        [drag.id],
+        drag.id,
+        drag.destination,
+      )];
+      const previousIds = drag.selectionPreviewIds ?? drag.startingSelection ?? [];
+      const previous = new Set(previousIds);
+      if (ids.length === previous.size && ids.every(id => previous.has(id))) return;
+      drag.selectionPreviewIds = ids;
+      drag.selectionPreviewed = true;
+      current.onSelectParts(ids, "replace");
+    };
     const queuePreview = (drag: DragCandidate) => {
       pendingPreviewRef.current = () => {
         if (dragRef.current !== drag || !drag.destination) return;
@@ -3037,6 +3062,7 @@ export function BuilderCanvas({
             previewBrickRef.current = { ...brick, ...position };
             applyBrickPreview(previewBrickRef.current);
             refreshConstructionAreaRef.current?.(brickConstructionBounds(previewBrickRef.current));
+            updateNativeDragSelection(drag);
           }
         }
         if (grouped) {
@@ -3224,6 +3250,7 @@ export function BuilderCanvas({
               planeStart: projectToPlane(point, origin.y),
               grabOffset: { x: origin.x - hit.point.x, z: origin.z - hit.point.z },
               members,
+              startingSelection: [...requestedIds],
             };
           }
           if (selectionMember || !current.multiSelectOnTap) {
@@ -3555,6 +3582,7 @@ export function BuilderCanvas({
         if (drag?.pointerId === event.pointerId && drag.moved) {
           resolveDrag(drag);
           if (drag.destination) {
+            updateNativeDragSelection(drag);
             const delta = {
               x: drag.destination.x - drag.origin.x,
               y: drag.destination.y - drag.origin.y,
@@ -3567,7 +3595,7 @@ export function BuilderCanvas({
                 !!drag.connection?.matrix.some((value, i) => value !== drag.matrix?.[i]);
             const transform = drag.connection?.matrix;
             const groupIds = drag.members.map(member => member.id);
-            rollback();
+            rollback(true);
             if (changed) {
               if (groupIds.length > 1 && current.onMoveGroup) current.onMoveGroup(groupIds, delta);
               else current.onMove(drag.id, destination, transform);

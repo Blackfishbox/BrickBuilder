@@ -1422,6 +1422,76 @@ it("outlines every selected local part in the compatibility renderer", () => {
 });
 
 describe("frame-coalesced drag transactions", () => {
+  it("updates a native pin's connected selection at each live bore and restores it on cancel", async () => {
+    const fixture = connectionFixture([
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+    ].join("\n"));
+    const pinMatrix = (x: number) =>
+      affine(new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0));
+    fixture.instances.forEach((instance, index) => {
+      instance.id = `live-drag-pin-${index}`;
+      instance.matrix = pinMatrix(index * 100);
+    });
+    const nativePin: Brick = {
+      id: "live-drag-native-pin", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const startingSelection = [nativePin.id];
+    let selectedIds = [...startingSelection];
+    const onSelectParts = vi.fn((ids: readonly string[]) => { selectedIds = [...ids]; });
+    const onMove = vi.fn();
+    const props = {
+      projectId: "live-pin-bore-selection-drag",
+      bricks: [nativePin],
+      imported: fixture,
+      selectedId: nativePin.id,
+      selectedIds,
+      selectedType: "brick-1x2" as const,
+      selectedColor: nativePin.color,
+      toolMode: "select" as const,
+      onMove,
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined());
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+    const project = (point: Vector3) => {
+      const projected = point.project(observed.camera!);
+      return { x: (projected.x + 1) * 300, y: (1 - projected.y) * 300 };
+    };
+    const start = project(new Vector3(0.4, 1.11, 0.9));
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(start.x / 300 - 1, 1 - start.y / 300), observed.camera!);
+    const planeStart = ray.ray.intersectPlane(
+      new Plane(new Vector3(0, 1, 0), 0),
+      new Vector3(),
+    )!;
+    pointer("pointerdown", start.x, start.y);
+
+    for (const [index, x] of [5, 10].entries()) {
+      const target = project(planeStart.clone().add(new Vector3(x, 0, 0)));
+      pointer("pointermove", target.x, target.y);
+      flushFrame();
+      expect(selectedIds).toEqual([nativePin.id, fixture.instances[index + 1].id]);
+    }
+
+    const cancelPoint = project(planeStart.clone().add(new Vector3(10, 0, 0)));
+    pointer("pointercancel", cancelPoint.x, cancelPoint.y);
+
+    expect(selectedIds).toEqual(startingSelection);
+    expect(onSelectParts).toHaveBeenLastCalledWith(startingSelection, "replace");
+    expect(onMove).not.toHaveBeenCalled();
+    expect(nativePin.x).toBe(0);
+  });
+
   it("settles a local brick onto a lower support and then the floor before committing", () => {
     observed.webglEnabled = true;
     const brick: Brick = { id: "moving", type: "brick-2x4", color: "#B40000",

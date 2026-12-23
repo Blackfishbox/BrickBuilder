@@ -469,6 +469,7 @@
         try {
           const stored = localStorage.getItem(storageKey);
           if (stored === "de" || stored === "en") language = stored;
+          else if (stored !== null) language = "en";
         } catch {}
       }
       setLanguage(language);

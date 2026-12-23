@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Matrix4 } from "three";
 import { createEmptyDocument, type Brick } from "../editor/model";
 import { builderDatabase, createImportedProject, loadCurrentProject, loadProject, saveProject } from "@/storage/database";
-import { activeNativeBrickConnections } from "../connections/engine";
+import { activeNativeBrickConnections, constructionTransform } from "../connections/engine";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { affine } from "../connections/description";
 import type { ImportedModel } from "./types";
@@ -168,6 +168,167 @@ describe("geometry, formats and storage", () => {
         ownership.get(instance.id)?.includes(nativeId),
       )).toHaveLength(1);
     }
+  });
+  it("keeps legacy axle IDs and exclusive receiver ownership after browser storage reload", async () => {
+    const axleMatrix = new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(-10, 20, 0);
+    const separateAxleMatrix = axleMatrix.clone();
+    separateAxleMatrix.elements[12] += 100;
+    const fixture = connectionFixture(Array.from({ length: 3 }, () => partLine("3705")).join("\n"));
+    delete fixture.resources["parts/3705.dat"];
+    const [sourceFirst, sourceDuplicate, sourceSeparate] = fixture.instances;
+    const withoutSourceOccurrence = (instance: typeof sourceFirst, id: string, matrix: Matrix4) => {
+      const { sourceOccurrence: _sourceOccurrence, ...legacyAxle } = instance;
+      return {
+        ...legacyAxle,
+        id,
+        matrix: affine(matrix),
+        part: { ...instance.part, status: "missing" as const },
+      };
+    };
+    const legacyAxles = [
+      withoutSourceOccurrence(sourceFirst, "legacy-axle-a", axleMatrix),
+      withoutSourceOccurrence(sourceDuplicate, "legacy-axle-b", axleMatrix),
+      withoutSourceOccurrence(sourceSeparate, "legacy-axle-separate", separateAxleMatrix),
+    ];
+    const imported: ImportedModel = {
+      ...fixture,
+      // Reorder the duplicate and separate axle ahead of its stable owner.
+      instances: [legacyAxles[1], legacyAxles[2], legacyAxles[0]],
+    };
+    const bricks: Brick[] = [
+      { id: "first-native-axle-receiver", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "second-native-axle-receiver", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    const project = { ...createEmptyDocument("Legacy axle ownership"), imported, bricks };
+    const expectedIds = imported.instances.map(instance => instance.id);
+
+    await saveProject(project);
+    builderDatabase.close();
+    await builderDatabase.open();
+    const reopened = await loadProject(project.id);
+    expect(reopened?.imported).toBeDefined();
+    const reopenedModel = reopened!.imported!;
+    expect(reopenedModel.instances.map(instance => instance.id)).toEqual(expectedIds);
+    expect(reopenedModel.instances.every(instance => instance.sourceOccurrence === undefined)).toBe(true);
+
+    const ownership = new Map(reopenedModel.instances.map(instance => [
+      instance.id,
+      activeNativeBrickConnections(reopenedModel, instance.id, reopened!.bricks),
+    ]));
+    expect(ownership.get("legacy-axle-a")).toEqual(["first-native-axle-receiver"]);
+    expect(ownership.get("legacy-axle-b")).toEqual([]);
+    expect(ownership.get("legacy-axle-separate")).toEqual(["second-native-axle-receiver"]);
+    for (const nativeId of ["first-native-axle-receiver", "second-native-axle-receiver"]) {
+      expect(reopenedModel.instances.filter(instance =>
+        ownership.get(instance.id)?.includes(nativeId),
+      )).toHaveLength(1);
+    }
+  });
+  it("keeps a persisted legacy axle owner when a receiver and second axle arrive later", async () => {
+    const axleMatrix = new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(-10, 20, 0);
+    const fixture = connectionFixture([partLine("3705"), partLine("3705")].join("\n"));
+    delete fixture.resources["parts/3705.dat"];
+    const [sourceFirst, sourceSecond] = fixture.instances;
+    const { sourceOccurrence: _sourceOccurrence, ...legacySource } = sourceFirst;
+    const legacyAxle = {
+      ...legacySource,
+      id: "persisted-legacy-axle",
+      matrix: affine(axleMatrix),
+      part: { ...sourceFirst.part, status: "missing" as const },
+    };
+    const imported: ImportedModel = { ...fixture, instances: [legacyAxle] };
+    const project = {
+      ...createEmptyDocument("Late axle receiver"),
+      imported,
+      bricks: [
+        { id: "first-native-receiver", type: "brick-1x2" as const, color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      ],
+    };
+
+    await saveProject(project);
+    builderDatabase.close();
+    await builderDatabase.open();
+    const reopened = await loadProject(project.id);
+    expect(reopened?.imported).toBeDefined();
+    const reopenedModel = reopened!.imported!;
+    const reopenedLegacyAxle = reopenedModel.instances[0];
+    expect(reopenedLegacyAxle.sourceOccurrence).toBeUndefined();
+    expect(activeNativeBrickConnections(reopenedModel, reopenedLegacyAxle.id, reopened!.bricks))
+      .toEqual(["first-native-receiver"]);
+
+    const laterAxleMatrix = axleMatrix.clone();
+    laterAxleMatrix.elements[12] += 100;
+    const laterAxle = {
+      ...sourceSecond,
+      id: "later-imported-axle",
+      matrix: affine(laterAxleMatrix),
+      part: { ...sourceSecond.part, status: "missing" as const },
+    };
+    reopened!.bricks.push({
+      id: "later-native-receiver", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0,
+    });
+    reopenedModel.instances.push(laterAxle);
+
+    expect(activeNativeBrickConnections(reopenedModel, reopenedLegacyAxle.id, reopened!.bricks))
+      .toEqual(["first-native-receiver"]);
+    expect(activeNativeBrickConnections(reopenedModel, laterAxle.id, reopened!.bricks))
+      .toEqual(["later-native-receiver"]);
+    for (const receiverId of ["first-native-receiver", "later-native-receiver"]) {
+      expect(reopenedModel.instances.filter(instance =>
+        activeNativeBrickConnections(reopenedModel, instance.id, reopened!.bricks).includes(receiverId),
+      )).toHaveLength(1);
+    }
+  });
+  it("keeps legacy plate IDs and exclusive stud ownership after browser storage reload", async () => {
+    const fixture = connectionFixture([
+      partLine("3001", 0, -24),
+      partLine("3023b"),
+    ].join("\n"));
+    const sourcePlate = fixture.instances[1];
+    const snapped = constructionTransform(fixture, sourcePlate.id, { x: 0, y: 1.2, z: 0 });
+    expect(snapped.contacts.length).toBeGreaterThan(0);
+    const nearbyMatrix = [...snapped.matrix] as typeof snapped.matrix;
+    nearbyMatrix[3] += 20;
+    const legacyPlate = (id: string, matrix: typeof snapped.matrix) => {
+      const { sourceOccurrence: _sourceOccurrence, ...legacy } = sourcePlate;
+      return { ...legacy, id, matrix };
+    };
+    const legacyPlates = [
+      legacyPlate("legacy-plate-a", snapped.matrix),
+      legacyPlate("legacy-plate-b", snapped.matrix),
+      legacyPlate("legacy-plate-nearby", nearbyMatrix),
+    ];
+    const imported: ImportedModel = {
+      ...fixture,
+      // Persist a duplicate contact before its stable ID owner.
+      instances: [legacyPlates[1], legacyPlates[2], legacyPlates[0]],
+    };
+    const bricks: Brick[] = [
+      { id: "native-plate-base", type: "brick-2x4", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+    ];
+    const project = { ...createEmptyDocument("Legacy plate ownership"), imported, bricks };
+    const expectedIds = imported.instances.map(instance => instance.id);
+    const expectedOwnership = new Map([
+      ["legacy-plate-a", ["native-plate-base"]],
+      ["legacy-plate-b", []],
+      ["legacy-plate-nearby", ["native-plate-base"]],
+    ]);
+    const ownershipFor = (model: ImportedModel, modelBricks: Brick[]) => new Map(model.instances.map(instance => [
+      instance.id,
+      activeNativeBrickConnections(model, instance.id, modelBricks),
+    ]));
+
+    expect(ownershipFor(imported, bricks)).toEqual(expectedOwnership);
+    await saveProject(project);
+    builderDatabase.close();
+    await builderDatabase.open();
+    const reopened = await loadProject(project.id);
+    expect(reopened?.imported).toBeDefined();
+    const reopenedModel = reopened!.imported!;
+    expect(reopenedModel.instances.map(instance => instance.id)).toEqual(expectedIds);
+    expect(reopenedModel.instances.every(instance => instance.sourceOccurrence === undefined)).toBe(true);
+
+    expect(ownershipFor(reopenedModel, reopened!.bricks)).toEqual(expectedOwnership);
   });
   it("retains missing references/colors without replacements or data loss; no download is required to reopen JSON", async () => {
     const doc = await importLDraw(encode(ref.replace("4 10", "987654 10").replace("3001.dat", "unknown.dat")), "unknown.ldr");

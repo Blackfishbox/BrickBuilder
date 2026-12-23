@@ -4,8 +4,9 @@ import { createEmptyDocument } from "../editor/model";
 import { commit, createHistory, redo, undo } from "../editor/history";
 import { brickLDrawMatrix } from "../editor/brick-transform";
 import { editImported } from "../editor/ldraw-editing";
+import { deleteSelectionDocument } from "../editor/useBuilder";
 import { activeNativeBrickConnections, constructionTransform } from "./engine";
-import { connectedPartComponent } from "./connected-move";
+import { connectedPartComponent, connectedPartComponentAtPosition } from "./connected-move";
 import { connectionFixture, partLine } from "./fixtures";
 import type { ImportedModel } from "../formats/types";
 import { exportInternal, importInternal } from "../formats/internal/adapter";
@@ -240,6 +241,40 @@ describe("selecting mixed imported and native assemblies", () => {
     expect(connectedPartComponent(model, bricks, ["native-nearby"])).toEqual(
       new Set(["native-nearby", importedId]),
     );
+  });
+
+  it("follows a native pin through multiple imported bores at temporary drag positions", () => {
+    const fixture = connectionFixture([
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+    ].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const [firstSourcePin, secondSourcePin, thirdSourcePin] = fixture.instances;
+    const pinMatrix = (x: number) =>
+      affine(new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0));
+    const pins = [
+      { ...firstSourcePin, id: "drag-pin-first", matrix: pinMatrix(0) },
+      { ...secondSourcePin, id: "drag-pin-second", matrix: pinMatrix(100) },
+      { ...thirdSourcePin, id: "drag-pin-third", matrix: pinMatrix(200) },
+    ];
+    const model: ImportedModel = { ...fixture, instances: pins };
+    const nativePin: Brick = {
+      id: "dragging-native-pin", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const bricks = [nativePin];
+    const selectionAt = (x: number) => connectedPartComponentAtPosition(
+      model, bricks, [nativePin.id], nativePin.id, { x, y: nativePin.y, z: nativePin.z },
+    );
+
+    expect(selectionAt(0)).toEqual(new Set([nativePin.id, pins[0].id]));
+    expect(selectionAt(5)).toEqual(new Set([nativePin.id, pins[1].id]));
+    expect(selectionAt(10)).toEqual(new Set([nativePin.id, pins[2].id]));
+    expect(selectionAt(100)).toEqual(new Set([nativePin.id]));
+    expect(nativePin.x).toBe(0);
+    expect(connectedPartComponent(model, bricks, [nativePin.id]))
+      .toEqual(new Set([nativePin.id, pins[0].id]));
   });
 
   it("updates mixed selection when a native brick rotates and changes aligned studs", () => {
@@ -574,6 +609,40 @@ describe("selecting mixed imported and native assemblies", () => {
       expect(connectedPartComponent(model, bricks, [firstPlate.id])).toEqual(expectedOwner);
       expect(connectedPartComponent(model, bricks, [secondPlate.id])).toEqual(new Set([secondPlate.id]));
     }
+  });
+
+  it("reassigns a native stud after its legacy plate owner is removed", () => {
+    const fixture = connectionFixture([
+      partLine("3001", 0, -24),
+      partLine("3023b"),
+    ].join("\n"));
+    const importedPlate = fixture.instances[1];
+    const snapped = constructionTransform(fixture, importedPlate.id, { x: 0, y: 1.2, z: 0 });
+    const withoutSourceOccurrence = (id: string) => {
+      const { sourceOccurrence: _sourceOccurrence, ...legacyPlate } = importedPlate;
+      return { ...legacyPlate, id, matrix: snapped.matrix };
+    };
+    const owner = withoutSourceOccurrence("legacy-plate-owner");
+    const remaining = withoutSourceOccurrence("legacy-plate-remaining");
+    const model: ImportedModel = {
+      ...fixture,
+      instances: [owner, remaining],
+    };
+    const bricks: Brick[] = [
+      { id: "native-base", type: "brick-2x4", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 },
+    ];
+
+    expect(owner.sourceOccurrence).toBeUndefined();
+    expect(remaining.sourceOccurrence).toBeUndefined();
+    expect(activeNativeBrickConnections(model, owner.id, bricks)).toContain("native-base");
+    expect(activeNativeBrickConnections(model, remaining.id, bricks)).not.toContain("native-base");
+
+    model.instances.splice(model.instances.findIndex(instance => instance.id === owner.id), 1);
+
+    expect(activeNativeBrickConnections(model, owner.id, bricks)).toEqual([]);
+    expect(activeNativeBrickConnections(model, remaining.id, bricks)).toEqual(["native-base"]);
+    expect(connectedPartComponent(model, bricks, [remaining.id]))
+      .toEqual(new Set([remaining.id, "native-base"]));
   });
 
   it.each([90, 180, 270])(
@@ -924,6 +993,33 @@ describe("selecting mixed imported and native assemblies", () => {
       .toEqual(new Set(["native-pin", importedId]));
   });
 
+  it("transfers exclusive pin-bore ownership when the native receiver turns", () => {
+    const fixture = connectionFixture([partLine("2780"), partLine("2780")].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const [sourceFirstPin, sourceTurnedPin] = fixture.instances;
+    const firstPose = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(10, 4, 0);
+    const turnedPose = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 10);
+    const firstPin = { ...sourceFirstPin, id: "first-imported-pin", matrix: affine(firstPose) };
+    const turnedPin = { ...sourceTurnedPin, id: "turned-imported-pin", matrix: affine(turnedPose) };
+    const model: ImportedModel = { ...fixture, instances: [firstPin, turnedPin] };
+    const receiver: Brick = {
+      id: "native-receiver", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+
+    expect(activeNativeBrickConnections(model, firstPin.id, [receiver])).toEqual([receiver.id]);
+    expect(activeNativeBrickConnections(model, turnedPin.id, [receiver])).toEqual([]);
+    expect(connectedPartComponent(model, [receiver], [receiver.id]))
+      .toEqual(new Set([receiver.id, firstPin.id]));
+
+    const turnedReceiver = { ...receiver, rotation: 90 };
+    expect(activeNativeBrickConnections(model, firstPin.id, [turnedReceiver])).toEqual([]);
+    expect(activeNativeBrickConnections(model, turnedPin.id, [turnedReceiver])).toEqual([receiver.id]);
+    expect(connectedPartComponent(model, [turnedReceiver], [turnedReceiver.id]))
+      .toEqual(new Set([receiver.id, turnedPin.id]));
+    expect(connectedPartComponent(model, [turnedReceiver], [firstPin.id])).toEqual(new Set([firstPin.id]));
+  });
+
   it("assigns a pin bore to only one of several arriving native bricks", () => {
     const model = connectionFixture(partLine("2780"));
     const importedId = model.instances[0].id;
@@ -1199,6 +1295,49 @@ describe("selecting mixed imported and native assemblies", () => {
     expect(activeNativeBrickConnections(model, separateAxle.id, bricks)).toContain("second-native-receiver");
   });
 
+  it("keeps a legacy axle owner when another native receiver arrives later", () => {
+    const fixture = connectionFixture([partLine("3705"), partLine("3705")].join("\n"));
+    delete fixture.resources["parts/3705.dat"];
+    const [sourceFirst, sourceSecond] = fixture.instances;
+    const firstAxleMatrix = new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(-10, 20, 0);
+    const secondAxleMatrix = firstAxleMatrix.clone();
+    secondAxleMatrix.elements[12] += 100;
+    const legacyAxle = {
+      ...sourceFirst,
+      id: "legacy-imported-axle",
+      matrix: affine(firstAxleMatrix),
+      part: { ...sourceFirst.part, status: "missing" as const },
+    };
+    const laterAxle = {
+      ...sourceSecond,
+      id: "later-imported-axle",
+      sourceOccurrence: [1],
+      matrix: affine(secondAxleMatrix),
+      part: { ...sourceSecond.part, status: "missing" as const },
+    };
+    const model: ImportedModel = { ...fixture, instances: [legacyAxle] };
+    const bricks: Brick[] = [
+      { id: "first-native-receiver", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+    ];
+
+    expect(activeNativeBrickConnections(model, legacyAxle.id, bricks)).toEqual(["first-native-receiver"]);
+
+    bricks.push({
+      id: "later-native-receiver", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0,
+    });
+    expect(activeNativeBrickConnections(model, legacyAxle.id, bricks)).toEqual(["first-native-receiver"]);
+
+    model.instances.push(laterAxle);
+    expect(activeNativeBrickConnections(model, legacyAxle.id, bricks)).toEqual(["first-native-receiver"]);
+    expect(activeNativeBrickConnections(model, laterAxle.id, bricks)).toEqual(["later-native-receiver"]);
+    expect(model.instances.filter(instance =>
+      activeNativeBrickConnections(model, instance.id, bricks).includes("first-native-receiver"),
+    )).toHaveLength(1);
+    expect(model.instances.filter(instance =>
+      activeNativeBrickConnections(model, instance.id, bricks).includes("later-native-receiver"),
+    )).toHaveLength(1);
+  });
+
   it("releases a native axle receiver when its imported owner is removed", () => {
     const fixture = connectionFixture([
       partLine("3705"),
@@ -1284,6 +1423,22 @@ describe("selecting mixed imported and native assemblies", () => {
     const redone = redo(undone);
     expect(redone.document).toBe(deleted);
     expectOwner(redone.document, nextAxle.id, firstAxle.id);
+
+    const restoredAgain = undo(redone);
+    expect(restoredAgain.document).toBe(original);
+    expectOwner(restoredAgain.document, firstAxle.id, nextAxle.id);
+
+    const separateEdit = {
+      ...restoredAgain.document,
+      bricks: [{ ...receiver, color: "#ff0000" }],
+    };
+    const branched = commit(restoredAgain, separateEdit);
+    expect(branched.future).toEqual([]);
+    expect(branched.document).toBe(separateEdit);
+    expect(redo(branched)).toBe(branched);
+    expect(branched.document.imported?.instances).toContain(firstAxle);
+    expect(branched.document.imported?.instances).toContain(nextAxle);
+    expectOwner(branched.document, firstAxle.id, nextAxle.id);
   });
 
   it("transfers a native axle receiver when its imported owner moves away", () => {
@@ -1547,6 +1702,86 @@ describe("selecting mixed imported and native assemblies", () => {
     }
   });
 
+  it("lets legacy pins use separate bores on one native brick exclusively", () => {
+    const fixture = connectionFixture([
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+    ].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+
+    const [sourceFirstPin, sourceDuplicatePin, sourceSecondBorePin] = fixture.instances;
+    const legacyPins = [sourceFirstPin, sourceDuplicatePin, sourceSecondBorePin].map((instance, index) => {
+      const { sourceOccurrence: _sourceOccurrence, ...legacyPin } = instance;
+      return { ...legacyPin, id: ["legacy-pin-a", "legacy-pin-b", "legacy-pin-c"][index] };
+    });
+    const nativeBrick: Brick = {
+      id: "native-multi-bore",
+      type: "brick-2x4",
+      color: "#ffffff",
+      x: 0,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    const bores = describeConnections("3001.dat").connectors
+      .map(connector => transformConnector(connector, brickLDrawMatrix(nativeBrick)))
+      .filter((connector): connector is NonNullable<typeof connector> =>
+        !!connector && connector.gender === "F" &&
+        connector.sections.some(section => section.shape === "R"));
+    expect(bores.length).toBeGreaterThan(1);
+    const primaryBore = bores[0];
+    const primaryPosition = new Vector3().setFromMatrixPosition(matrix4(primaryBore.frame));
+    const separateBore = bores.find(bore =>
+      new Vector3().setFromMatrixPosition(matrix4(bore.frame)).distanceTo(primaryPosition) > 40);
+    expect(separateBore).toBeDefined();
+    if (!separateBore) throw new Error("Expected a second separated native pin bore");
+
+    const pinConnector = describeConnections("2780.dat").connectors.find(connector =>
+      connector.gender === "M" &&
+      connector.family === "cylinder" &&
+      connector.length > 20 &&
+      connector.sections.some(section => section.shape === "R"));
+    expect(pinConnector).toBeDefined();
+    if (!pinConnector) throw new Error("Expected a male legacy pin connector");
+
+    const placePinAtBore = (pinIndex: number, boreIndex: number) => {
+      // Offset the long pin connector into the native bore's usable profile.
+      const targetFrame = matrix4(bores[boreIndex].frame)
+        .multiply(new Matrix4().makeTranslation(0, 10, 0));
+      const sourceFrame = matrix4(pinConnector.frame);
+      legacyPins[pinIndex].matrix = affine(targetFrame.multiply(sourceFrame.invert()));
+    };
+    placePinAtBore(0, 0);
+    placePinAtBore(1, 0);
+    placePinAtBore(2, bores.indexOf(separateBore));
+    const model: ImportedModel = { ...fixture, instances: legacyPins };
+
+    const owners = new Map(legacyPins.map(pin => [
+      pin.id,
+      activeNativeBrickConnections(model, pin.id, [nativeBrick]),
+    ]));
+    expect(owners.get("legacy-pin-a")).toEqual(["native-multi-bore"]);
+    expect(owners.get("legacy-pin-b")).toEqual([]);
+    expect(owners.get("legacy-pin-c")).toEqual(["native-multi-bore"]);
+
+    const pinBoreAssignments = new Map([
+      [primaryBore.id, ["legacy-pin-a", "legacy-pin-b"]],
+      [separateBore.id, ["legacy-pin-c"]],
+    ]);
+    for (const [boreId, candidates] of pinBoreAssignments) {
+      const boreOwners = candidates.filter(pinId => owners.get(pinId)?.includes(nativeBrick.id));
+      expect(boreOwners.length, `owners of native bore ${boreId}`).toBeLessThanOrEqual(1);
+      expect(boreOwners).toHaveLength(1);
+    }
+    expect(connectedPartComponent(model, [nativeBrick], ["legacy-pin-a"]))
+      .toEqual(new Set(["legacy-pin-a", "legacy-pin-c", nativeBrick.id]));
+    expect(connectedPartComponent(model, [nativeBrick], ["legacy-pin-b"]))
+      .toEqual(new Set(["legacy-pin-b"]));
+    expect(connectedPartComponent(model, [nativeBrick], ["legacy-pin-c"]))
+      .toEqual(new Set(["legacy-pin-a", "legacy-pin-c", nativeBrick.id]));
+  });
+
   it("keeps pin-bore ownership stable when native bricks are reordered", () => {
     const pinMatrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
     const fixture = connectionFixture([partLine("2780"), partLine("2780")].join("\n"));
@@ -1701,9 +1936,9 @@ describe("selecting mixed imported and native assemblies", () => {
       reference("outer.ldr", 0),
       reference("outer.ldr", 1000),
       "0 FILE outer.ldr",
-      reference("pins.ldr", 0),
-      reference("pins.ldr", 400),
-      "0 FILE pins.ldr",
+      reference("brickbuilder-1.ldr", 0),
+      reference("brickbuilder-1.ldr", 400),
+      "0 FILE brickbuilder-1.ldr",
       sourceLine(pinMatrix),
       sourceLine(pinMatrix),
       sourceLine(nearbyPinMatrix),
@@ -1782,7 +2017,16 @@ describe("selecting mixed imported and native assemblies", () => {
       bricks,
       imported: model,
     };
-    const reopenedJson = importInternal(exportInternal(mpdDocument)).imported!;
+    const reorderedJsonModel: ImportedModel = {
+      ...model,
+      instances: [...model.instances].reverse(),
+    };
+    const reopenedJson = importInternal(exportInternal({
+      ...mpdDocument,
+      imported: reorderedJsonModel,
+    })).imported!;
+    expect(reopenedJson.instances.map(occurrenceKey))
+      .toEqual(reorderedJsonModel.instances.map(occurrenceKey));
     expect(ownershipAndSelection(reopenedJson)).toEqual(before);
 
     const mpdText = new TextDecoder().decode(exportMPD(mpdDocument));
@@ -1821,12 +2065,15 @@ describe("selecting mixed imported and native assemblies", () => {
     };
     const instructionText = new TextDecoder().decode(exportInstructionMPD(instructionDocument));
     expect(instructionText.match(/^0 FILE brickbuilder-/gm)?.length ?? 0).toBeGreaterThan(1);
+    const parsedInstructions = parseLDraw(instructionText);
+    expect(parsedInstructions.sections).toHaveProperty("brickbuilder-1.ldr");
+    expect(parsedInstructions.root).not.toBe("brickbuilder-1.ldr");
     const reopenedInstructions: ImportedModel = {
       ...model,
       sourceName: "nested-pin-instructions.mpd",
       sourceText: instructionText,
       originalBytes: [...new TextEncoder().encode(instructionText)],
-      ...parseLDraw(instructionText),
+      ...parsedInstructions,
     };
     const sourceOccurrenceByPosition = (candidate: ImportedModel) => {
       const counts = new Map<number, number>();
@@ -1837,41 +2084,341 @@ describe("selecting mixed imported and native assemblies", () => {
         return [instance.id, `x:${x}:${ordinal}`];
       }));
     };
+    const sourceOccurrenceLabels = new Map(model.instances.map(instance => [
+      instance.sourceOccurrence!.join("/"),
+      sourceOccurrenceByPosition(model).get(instance.id)!,
+    ]));
     const stableOwnershipAndSelection = (candidate: ImportedModel) => {
       const occurrenceLabels = sourceOccurrenceByPosition(candidate);
       // Generated instruction sections change numeric LDraw line-index paths.
-      // World position plus source-order ordinal keeps each source occurrence identifiable.
+      // World position plus source-order ordinal maps back to each source occurrence.
       const stableSelectionSignature = (pin: ImportedModel["instances"][number]) =>
         [...connectedPartComponent(candidate, bricks, [pin.id])].map(id => {
           const imported = occurrenceLabels.get(id);
           return imported ? `part:${imported}` : `brick:${id}`;
         }).sort();
-      return groupOffsets.flatMap(offset => {
-        const at = (x: number, ordinal = 0) => candidate.instances
-          .filter(instance => Math.round(instance.matrix[3]) === x)[ordinal];
-        const pins = [at(offset), at(offset, 1), at(offset + 1), at(offset + 100)];
-        expect(pins.every(Boolean)).toBe(true);
-        const expectedOwners = [
-          [`native-pin-${offset}`],
-          [],
-          [],
-          [`native-pin-${offset + 100}`],
-        ];
-        return pins.map((pin, index) => {
-          const owner = activeNativeBrickConnections(candidate, pin.id, bricks);
-          expect(owner).toEqual(expectedOwners[index]);
+      const instancesByLabel = new Map(candidate.instances.map(instance => [
+        occurrenceLabels.get(instance.id)!,
+        instance,
+      ]));
+      return [...sourceOccurrenceLabels].sort(([a], [b]) => a.localeCompare(b)).map(
+        ([sourceOccurrence, label]) => {
+          const pin = instancesByLabel.get(label);
+          expect(pin).toBeDefined();
           return {
-            occurrence: occurrenceLabels.get(pin.id),
-            owner,
-            selection: stableSelectionSignature(pin),
+            sourceOccurrence,
+            owner: activeNativeBrickConnections(candidate, pin!.id, bricks),
+            selection: stableSelectionSignature(pin!),
           };
-        });
-      });
+        },
+      );
     };
     expect(stableOwnershipAndSelection(reopenedInstructions)).toEqual(stableOwnershipAndSelection(model));
+
+    const reorderedInstructionDocument = {
+      ...instructionDocument,
+      instructions: {
+        ...instructionDocument.instructions,
+        steps: [...instructionDocument.instructions.steps].reverse(),
+      },
+    };
+    const reorderedInstructionText = new TextDecoder().decode(
+      exportInstructionMPD(reorderedInstructionDocument),
+    );
+    expect(reorderedInstructionText.indexOf('0 !BRICKBUILDER TITLE "Group 4"'))
+      .toBeLessThan(reorderedInstructionText.indexOf('0 !BRICKBUILDER TITLE "Group 1"'));
+    const reopenedReorderedInstructions: ImportedModel = {
+      ...model,
+      sourceName: "nested-pin-instructions-reordered.mpd",
+      sourceText: reorderedInstructionText,
+      originalBytes: [...new TextEncoder().encode(reorderedInstructionText)],
+      ...parseLDraw(reorderedInstructionText),
+    };
+    expect(stableOwnershipAndSelection(reopenedReorderedInstructions))
+      .toEqual(stableOwnershipAndSelection(model));
   });
 
-  it("preserves pin ownership after deleting one pin from a repeated nested MPD occurrence", () => {
+  it("keeps nested pin ownership when another submodel invocation is added", () => {
+    const pinMatrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
+    const matrix = affine(pinMatrix);
+    const pinLine =
+      `1 4 ${matrix[3]} ${matrix[7]} ${matrix[11]} ${matrix[0]} ${matrix[1]} ${matrix[2]} ${matrix[4]} ${matrix[5]} ${matrix[6]} ${matrix[8]} ${matrix[9]} ${matrix[10]} 2780.dat`;
+    const reference = (name: string) => `1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
+    const sourceText = (invocations: number) => [
+      "0 FILE main.ldr",
+      ...Array.from({ length: invocations }, () => reference("outer.ldr")),
+      "0 FILE outer.ldr",
+      reference("pins.ldr"),
+      "0 FILE pins.ldr",
+      pinLine,
+    ].join("\n");
+    const fixture = connectionFixture(partLine("2780"));
+    delete fixture.resources["parts/2780.dat"];
+    const parseModel = (text: string): ImportedModel => {
+      const parsed = parseLDraw(text);
+      return {
+        ...fixture,
+        format: "mpd",
+        sourceName: "added-nested-pin-invocation.mpd",
+        sourceText: text,
+        originalBytes: [...new TextEncoder().encode(text)],
+        ...parsed,
+        instances: parsed.instances.map(instance => ({
+          ...instance,
+          part: { ...instance.part, status: "missing" as const },
+        })),
+      };
+    };
+    const original = parseModel(sourceText(1));
+    const originalPin = original.instances[0];
+    const nativePin: Brick = {
+      id: "native-pin", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    expect(activeNativeBrickConnections(original, originalPin.id, [nativePin]))
+      .toEqual([nativePin.id]);
+    expect(connectedPartComponent(original, [nativePin], [originalPin.id]))
+      .toEqual(new Set([originalPin.id, nativePin.id]));
+
+    const withAddedInvocation = parseModel(sourceText(2));
+    const existingPin = withAddedInvocation.instances.find(instance =>
+      instance.sourceOccurrence?.[0] === originalPin.sourceOccurrence?.[0])!;
+    const addedPin = withAddedInvocation.instances.find(instance =>
+      instance.id !== existingPin.id)!;
+    existingPin.id = originalPin.id;
+    addedPin.id = "added-nested-pin";
+
+    expect(originalPin.sourceOccurrence).toEqual([0, 0, 0]);
+    expect(existingPin.sourceOccurrence).toEqual([0, 0, 0]);
+    expect(addedPin.sourceOccurrence).toEqual([1, 0, 0]);
+    expect(activeNativeBrickConnections(withAddedInvocation, existingPin.id, [nativePin]))
+      .toEqual([nativePin.id]);
+    expect(activeNativeBrickConnections(withAddedInvocation, addedPin.id, [nativePin])).toEqual([]);
+    expect(connectedPartComponent(withAddedInvocation, [nativePin], [existingPin.id]))
+      .toEqual(new Set([existingPin.id, nativePin.id]));
+    expect(connectedPartComponent(withAddedInvocation, [nativePin], [addedPin.id]))
+      .toEqual(new Set([addedPin.id]));
+    expect(connectedPartComponent(withAddedInvocation, [nativePin], [nativePin.id]))
+      .toEqual(new Set([nativePin.id, existingPin.id]));
+  });
+
+  it("keeps nested stud ownership when another submodel invocation is added", () => {
+    const placementFixture = connectionFixture([
+      partLine("3004", 0, -24),
+      partLine("3024"),
+    ].join("\n"));
+    const sourcePlate = placementFixture.instances[1];
+    const snapped = constructionTransform(placementFixture, sourcePlate.id, { x: 0, y: 1.2, z: 0 });
+    expect(snapped.contacts.length).toBeGreaterThan(0);
+    const nativeBase: Brick = {
+      id: "native-stud-base", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const matrix = snapped.matrix;
+    const plateLine =
+      `1 4 ${matrix[3]} ${matrix[7]} ${matrix[11]} ${matrix[0]} ${matrix[1]} ${matrix[2]} ${matrix[4]} ${matrix[5]} ${matrix[6]} ${matrix[8]} ${matrix[9]} ${matrix[10]} 3024.dat`;
+    const reference = (name: string) => `1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
+    const sourceText = (invocations: number) => [
+      "0 FILE main.ldr",
+      ...Array.from({ length: invocations }, () => reference("outer.ldr")),
+      "0 FILE outer.ldr",
+      reference("plates.ldr"),
+      "0 FILE plates.ldr",
+      plateLine,
+    ].join("\n");
+    const fixture = connectionFixture(partLine("3024"));
+    delete fixture.resources["parts/3024.dat"];
+    const parseModel = (text: string): ImportedModel => {
+      const parsed = parseLDraw(text);
+      return {
+        ...fixture,
+        format: "mpd",
+        sourceName: "added-nested-stud-invocation.mpd",
+        sourceText: text,
+        originalBytes: [...new TextEncoder().encode(text)],
+        ...parsed,
+        instances: parsed.instances.map(instance => ({
+          ...instance,
+          part: { ...instance.part, status: "missing" as const },
+        })),
+      };
+    };
+
+    const original = parseModel(sourceText(1));
+    const originalPlate = original.instances[0];
+    expect(activeNativeBrickConnections(original, originalPlate.id, [nativeBase]))
+      .toEqual([nativeBase.id]);
+    expect(connectedPartComponent(original, [nativeBase], [originalPlate.id]))
+      .toEqual(new Set([originalPlate.id, nativeBase.id]));
+
+    const withAddedInvocation = parseModel(sourceText(2));
+    const existingPlate = withAddedInvocation.instances.find(instance =>
+      instance.sourceOccurrence?.[0] === originalPlate.sourceOccurrence?.[0])!;
+    const addedPlate = withAddedInvocation.instances.find(instance =>
+      instance.id !== existingPlate.id)!;
+    existingPlate.id = originalPlate.id;
+    addedPlate.id = "added-nested-stud-plate";
+
+    expect(originalPlate.sourceOccurrence).toEqual([0, 0, 0]);
+    expect(existingPlate.sourceOccurrence).toEqual([0, 0, 0]);
+    expect(addedPlate.sourceOccurrence).toEqual([1, 0, 0]);
+    expect(activeNativeBrickConnections(withAddedInvocation, existingPlate.id, [nativeBase]))
+      .toEqual([nativeBase.id]);
+    expect(activeNativeBrickConnections(withAddedInvocation, addedPlate.id, [nativeBase])).toEqual([]);
+    expect(connectedPartComponent(withAddedInvocation, [nativeBase], [existingPlate.id]))
+      .toEqual(new Set([existingPlate.id, nativeBase.id]));
+    expect(connectedPartComponent(withAddedInvocation, [nativeBase], [addedPlate.id]))
+      .toEqual(new Set([addedPlate.id]));
+    expect(connectedPartComponent(withAddedInvocation, [nativeBase], [nativeBase.id]))
+      .toEqual(new Set([nativeBase.id, existingPlate.id]));
+  });
+
+  it("keeps nested axle ownership when another submodel invocation is added", () => {
+    const axleMatrix = new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(-10, 20, 0);
+    const matrix = affine(axleMatrix);
+    const axleLine =
+      `1 4 ${matrix[3]} ${matrix[7]} ${matrix[11]} ${matrix[0]} ${matrix[1]} ${matrix[2]} ${matrix[4]} ${matrix[5]} ${matrix[6]} ${matrix[8]} ${matrix[9]} ${matrix[10]} 3705.dat`;
+    const reference = (name: string) => `1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
+    const sourceText = (invocations: number) => [
+      "0 FILE main.ldr",
+      ...Array.from({ length: invocations }, () => reference("outer.ldr")),
+      "0 FILE outer.ldr",
+      reference("axles.ldr"),
+      "0 FILE axles.ldr",
+      axleLine,
+    ].join("\n");
+    const fixture = connectionFixture(partLine("3705"));
+    delete fixture.resources["parts/3705.dat"];
+    const parseModel = (text: string): ImportedModel => {
+      const parsed = parseLDraw(text);
+      return {
+        ...fixture,
+        format: "mpd",
+        sourceName: "added-nested-axle-invocation.mpd",
+        sourceText: text,
+        originalBytes: [...new TextEncoder().encode(text)],
+        ...parsed,
+        instances: parsed.instances.map(instance => ({
+          ...instance,
+          part: { ...instance.part, status: "missing" as const },
+        })),
+      };
+    };
+    const original = parseModel(sourceText(1));
+    const originalAxle = original.instances[0];
+    const nativeReceiver: Brick = {
+      id: "native-axle-receiver", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    expect(activeNativeBrickConnections(original, originalAxle.id, [nativeReceiver]))
+      .toEqual([nativeReceiver.id]);
+    expect(connectedPartComponent(original, [nativeReceiver], [originalAxle.id]))
+      .toEqual(new Set([originalAxle.id, nativeReceiver.id]));
+
+    const withAddedInvocation = parseModel(sourceText(2));
+    const existingAxle = withAddedInvocation.instances.find(instance =>
+      instance.sourceOccurrence?.[0] === originalAxle.sourceOccurrence?.[0])!;
+    const addedAxle = withAddedInvocation.instances.find(instance =>
+      instance.id !== existingAxle.id)!;
+    existingAxle.id = originalAxle.id;
+    addedAxle.id = "added-nested-axle";
+
+    expect(originalAxle.sourceOccurrence).toEqual([0, 0, 0]);
+    expect(existingAxle.sourceOccurrence).toEqual([0, 0, 0]);
+    expect(addedAxle.sourceOccurrence).toEqual([1, 0, 0]);
+    expect(activeNativeBrickConnections(withAddedInvocation, existingAxle.id, [nativeReceiver]))
+      .toEqual([nativeReceiver.id]);
+    expect(activeNativeBrickConnections(withAddedInvocation, addedAxle.id, [nativeReceiver]))
+      .toEqual([]);
+    expect(connectedPartComponent(withAddedInvocation, [nativeReceiver], [existingAxle.id]))
+      .toEqual(new Set([existingAxle.id, nativeReceiver.id]));
+    expect(connectedPartComponent(withAddedInvocation, [nativeReceiver], [addedAxle.id]))
+      .toEqual(new Set([addedAxle.id]));
+    expect(connectedPartComponent(withAddedInvocation, [nativeReceiver], [nativeReceiver.id]))
+      .toEqual(new Set([nativeReceiver.id, existingAxle.id]));
+  });
+
+  it("restores nested pin ownership after undoing and redoing a receiver move", () => {
+    const pinMatrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
+    const matrix = affine(pinMatrix);
+    const pinLine = `1 4 ${matrix[3]} ${matrix[7]} ${matrix[11]} ${matrix[0]} ${matrix[1]} ${matrix[2]} ${matrix[4]} ${matrix[5]} ${matrix[6]} ${matrix[8]} ${matrix[9]} ${matrix[10]} 2780.dat`;
+    const reference = (name: string, x: number) =>
+      `1 16 ${x} 0 0 1 0 0 0 1 0 0 0 1 ${name}`;
+    const sourceText = [
+      "0 FILE main.ldr",
+      reference("outer.ldr", 0),
+      "0 FILE outer.ldr",
+      reference("pins.ldr", 0),
+      reference("pins.ldr", 400),
+      "0 FILE pins.ldr",
+      pinLine,
+    ].join("\n");
+    const fixture = connectionFixture(partLine("2780"));
+    delete fixture.resources["parts/2780.dat"];
+    const parsed = parseLDraw(sourceText);
+    const model: ImportedModel = {
+      ...fixture,
+      format: "mpd",
+      sourceName: "nested-pin-receiver-move.mpd",
+      sourceText,
+      originalBytes: [...new TextEncoder().encode(sourceText)],
+      ...parsed,
+      instances: parsed.instances.map(instance => ({
+        ...instance,
+        part: { ...instance.part, status: "missing" as const },
+      })),
+    };
+    const firstPin = model.instances.find(instance => instance.matrix[3] === 0)!;
+    const nextPin = model.instances.find(instance => instance.matrix[3] === 400)!;
+    expect(firstPin.sourceOccurrence).toHaveLength(3);
+    expect(nextPin.sourceOccurrence).toHaveLength(3);
+
+    const receiver: Brick = {
+      id: "native-receiver", type: "brick-1x2", color: "#ffffff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const original = {
+      ...createEmptyDocument("Nested pin receiver history"),
+      imported: model,
+      bricks: [receiver],
+    };
+    const moved = {
+      ...original,
+      bricks: [{ ...receiver, x: 20 }],
+    };
+    const history = commit(createHistory(original), moved);
+    const expectOwner = (
+      document: typeof original,
+      ownerId: string,
+      inactiveId: string,
+    ) => {
+      expect(activeNativeBrickConnections(document.imported!, ownerId, document.bricks))
+        .toEqual([receiver.id]);
+      expect(activeNativeBrickConnections(document.imported!, inactiveId, document.bricks))
+        .toEqual([]);
+      expect(connectedPartComponent(document.imported, document.bricks, [ownerId]))
+        .toEqual(new Set([ownerId, receiver.id]));
+      expect(connectedPartComponent(document.imported, document.bricks, [inactiveId]))
+        .toEqual(new Set([inactiveId]));
+      expect(connectedPartComponent(document.imported, document.bricks, [receiver.id]))
+        .toEqual(new Set([receiver.id, ownerId]));
+    };
+
+    expect(firstPin.sourceOccurrence).toHaveLength(3);
+    expect(nextPin.sourceOccurrence).toHaveLength(3);
+    expectOwner(original, firstPin.id, nextPin.id);
+    expectOwner(history.document, nextPin.id, firstPin.id);
+
+    const undone = undo(history);
+    expect(undone.document).toBe(original);
+    expectOwner(undone.document, firstPin.id, nextPin.id);
+
+    const redone = redo(undone);
+    expect(redone.document).toBe(moved);
+    expectOwner(redone.document, nextPin.id, firstPin.id);
+  });
+
+  it("preserves pin ownership after deletion in repeated nested MPD and instruction exports", () => {
     const pinMatrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
     const nearbyPinMatrix = pinMatrix.clone();
     nearbyPinMatrix.elements[12] += 1;
@@ -1923,46 +2470,117 @@ describe("selecting mixed imported and native assemblies", () => {
       originalBytes: [...new TextEncoder().encode(mpdText)],
       ...parseLDraw(mpdText),
     };
-    const pinsAt = (offset: number) => reopenedMPD.instances.filter(instance =>
+    const instructionDocument = {
+      ...createEmptyDocument("Nested pin removal instructions"),
+      bricks,
+      imported: model,
+      instructions: {
+        version: 1 as const,
+        edited: true,
+        source: "manual" as const,
+        warnings: [],
+        steps: [0, 400, 1000, 1400].map((offset, index) => ({
+          id: `branch-${index}`,
+          title: `Branch ${index + 1}`,
+          notes: "",
+          partIds: [
+            ...model.instances.filter(instance =>
+              instance.sourceOccurrence?.[0] === (index < 2 ? 0 : 1) &&
+              instance.sourceOccurrence?.[1] === index % 2,
+            ).map(instance => instance.id),
+            ...bricks.filter(brick => brick.x === offset / 20 || brick.x === (offset + 100) / 20)
+              .map(brick => brick.id),
+          ],
+        })),
+      },
+    };
+    const instructionText = new TextDecoder().decode(exportInstructionMPD(instructionDocument));
+    const reopenedInstructions: ImportedModel = {
+      ...model,
+      sourceName: "nested-pin-removal-instructions.mpd",
+      sourceText: instructionText,
+      originalBytes: [...new TextEncoder().encode(instructionText)],
+      ...parseLDraw(instructionText),
+    };
+    const pinsAt = (candidate: ImportedModel, offset: number) => candidate.instances.filter(instance =>
       Math.abs(instance.matrix[3] - offset) < 1e-6,
     );
-    const remainingAtRemovedBranch = pinsAt(0);
-    expect(remainingAtRemovedBranch).toHaveLength(1);
-    const replacementOwner = remainingAtRemovedBranch[0];
-    expect(replacementOwner.reference).toBe("2780.dat");
-    expect(activeNativeBrickConnections(reopenedMPD, replacementOwner.id, bricks))
-      .toEqual(["native-pin-0"]);
-    expect(connectedPartComponent(reopenedMPD, bricks, [replacementOwner.id]))
-      .toEqual(new Set([replacementOwner.id, "native-pin-0"]));
+    const assertPinOwnership = (candidate: ImportedModel) => {
+      const remainingAtRemovedBranch = pinsAt(candidate, 0);
+      expect(remainingAtRemovedBranch).toHaveLength(1);
+      const replacementOwner = remainingAtRemovedBranch[0];
+      expect(replacementOwner.reference).toBe("2780.dat");
+      expect(activeNativeBrickConnections(candidate, replacementOwner.id, bricks))
+        .toEqual(["native-pin-0"]);
+      expect(connectedPartComponent(candidate, bricks, [replacementOwner.id]))
+        .toEqual(new Set([replacementOwner.id, "native-pin-0"]));
 
-    for (const offset of [400, 1000, 1400]) {
-      const branchPins = pinsAt(offset);
-      expect(branchPins).toHaveLength(2);
-      const owners = branchPins.filter(pin =>
-        activeNativeBrickConnections(reopenedMPD, pin.id, bricks).includes(`native-pin-${offset}`),
-      );
-      expect(owners).toHaveLength(1);
-      expect(connectedPartComponent(reopenedMPD, bricks, [owners[0].id]))
-        .toEqual(new Set([owners[0].id, `native-pin-${offset}`]));
-      expect(branchPins.filter(pin => pin.id !== owners[0].id).every(pin =>
-        !connectedPartComponent(reopenedMPD, bricks, [owners[0].id]).has(pin.id),
-      )).toBe(true);
-    }
+      for (const offset of [400, 1000, 1400]) {
+        const branchPins = pinsAt(candidate, offset);
+        expect(branchPins).toHaveLength(2);
+        const owners = branchPins.filter(pin =>
+          activeNativeBrickConnections(candidate, pin.id, bricks).includes(`native-pin-${offset}`),
+        );
+        expect(owners).toHaveLength(1);
+        expect(connectedPartComponent(candidate, bricks, [owners[0].id]))
+          .toEqual(new Set([owners[0].id, `native-pin-${offset}`]));
+        expect(branchPins.filter(pin => pin.id !== owners[0].id).every(pin =>
+          !connectedPartComponent(candidate, bricks, [owners[0].id]).has(pin.id),
+        )).toBe(true);
+      }
 
-    for (const offset of [0, 400, 1000, 1400]) {
-      const nearbyPin = pinsAt(offset + 1)[0];
-      const availablePin = pinsAt(offset + 100)[0];
-      expect(nearbyPin).toBeDefined();
-      expect(availablePin).toBeDefined();
-      expect(activeNativeBrickConnections(reopenedMPD, nearbyPin.id, bricks)).toEqual([]);
-      expect(connectedPartComponent(reopenedMPD, bricks, [nearbyPin.id]))
-        .toEqual(new Set([nearbyPin.id]));
-      expect(activeNativeBrickConnections(reopenedMPD, availablePin.id, bricks))
-        .toEqual([`native-pin-${offset + 100}`]);
-      expect(connectedPartComponent(reopenedMPD, bricks, [availablePin.id]))
-        .toEqual(new Set([availablePin.id, `native-pin-${offset + 100}`]));
-    }
-    expect(reopenedMPD.instances.some(instance => instance.id === removed.id)).toBe(false);
+      for (const offset of [0, 400, 1000, 1400]) {
+        const nearbyPin = pinsAt(candidate, offset + 1)[0];
+        const availablePin = pinsAt(candidate, offset + 100)[0];
+        expect(nearbyPin).toBeDefined();
+        expect(availablePin).toBeDefined();
+        expect(activeNativeBrickConnections(candidate, nearbyPin.id, bricks)).toEqual([]);
+        expect(connectedPartComponent(candidate, bricks, [nearbyPin.id]))
+          .toEqual(new Set([nearbyPin.id]));
+        expect(activeNativeBrickConnections(candidate, availablePin.id, bricks))
+          .toEqual([`native-pin-${offset + 100}`]);
+        expect(connectedPartComponent(candidate, bricks, [availablePin.id]))
+          .toEqual(new Set([availablePin.id, `native-pin-${offset + 100}`]));
+      }
+      expect(candidate.instances.some(instance => instance.id === removed.id)).toBe(false);
+    };
+    assertPinOwnership(reopenedMPD);
+    assertPinOwnership(reopenedInstructions);
+
+    // A later edit must keep each physical occurrence and its selection
+    // isolated. The numeric sourceOccurrence path can change when serialization
+    // creates a variant section, so compare branches by world position/color.
+    const editedPin = reopenedMPD.instances.find(instance =>
+      instance.reference === "2780.dat" &&
+      Math.abs(instance.matrix[3]) < 1e-6 && instance.colorCode === "4",
+    );
+    expect(editedPin).toBeDefined();
+    editedPin!.colorCode = "14";
+    const secondSaveText = new TextDecoder().decode(exportMPD({
+      ...createEmptyDocument("Nested pin removal second save"),
+      bricks,
+      imported: reopenedMPD,
+    }));
+    const reopenedSecondSave: ImportedModel = {
+      ...reopenedMPD,
+      sourceName: "nested-pin-removal-second-save.mpd",
+      sourceText: secondSaveText,
+      originalBytes: [...new TextEncoder().encode(secondSaveText)],
+      ...parseLDraw(secondSaveText),
+    };
+
+    assertPinOwnership(reopenedSecondSave);
+    const pinOccurrences = (candidate: ImportedModel) => candidate.instances
+      .filter(instance => instance.reference === "2780.dat");
+    const firstSavePins = pinOccurrences(reopenedMPD);
+    const secondSavePins = pinOccurrences(reopenedSecondSave);
+    expect(secondSavePins.map(instance => Math.round(instance.matrix[3])).sort((a, b) => a - b))
+      .toEqual(firstSavePins.map(instance => Math.round(instance.matrix[3])).sort((a, b) => a - b));
+    expect(new Set(secondSavePins.map(instance => instance.sourceOccurrence!.join("/"))).size)
+      .toBe(secondSavePins.length);
+    expect(reopenedSecondSave.instances.find(instance =>
+      instance.reference === "2780.dat" && Math.abs(instance.matrix[3]) < 1e-6,
+    )?.colorCode).toBe("14");
   });
 
   it("releases a native pin connector when its imported owner is removed", () => {
@@ -2003,7 +2621,7 @@ describe("selecting mixed imported and native assemblies", () => {
       .toEqual(new Set(["native-pin", nextPin.id]));
   });
 
-  it("restores pin ownership when undoing deletion of its active occurrence", () => {
+  it("keeps restored pin ownership after editing an undone deletion", () => {
     const fixture = connectionFixture([partLine("2780"), partLine("2780")].join("\n"));
     delete fixture.resources["parts/2780.dat"];
     const [sourceFirstPin, sourceNextPin] = fixture.instances;
@@ -2048,9 +2666,208 @@ describe("selecting mixed imported and native assemblies", () => {
     expect(undone.document).toBe(original);
     expectOwner(undone.document, firstPin.id, nextPin.id);
 
+    const recolored = {
+      ...undone.document,
+      bricks: [{ ...nativePin, color: "#ff0000" }],
+    };
+    const branched = commit(undone, recolored);
+
+    expect(branched.future).toEqual([]);
+    expect(branched.document).toBe(recolored);
+    expect(redo(branched)).toBe(branched);
+    expect(branched.document.imported).toBe(imported);
+    expect(branched.document.imported?.instances).toContain(firstPin);
+    expect(branched.document.imported?.instances).toContain(nextPin);
+    expectOwner(branched.document, firstPin.id, nextPin.id);
+  });
+
+  it("keeps exclusive pin ownership after deleting several active occurrences together", () => {
+    const fixture = connectionFixture(Array.from({ length: 6 }, () => partLine("2780")).join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const pins = fixture.instances.map((instance, index) => ({
+      ...instance,
+      id: `imported-pin-${index + 1}`,
+      matrix: affine(new Matrix4().makeRotationZ(Math.PI / 2)
+        .setPosition(index < 3 ? 0 : 100, 4, 0)),
+    }));
+    const imported: ImportedModel = { ...fixture, instances: [...pins].reverse() };
+    const nativePins: Brick[] = [
+      { id: "native-pin-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-b", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    const original = {
+      ...createEmptyDocument("Multi-pin deletion history"),
+      imported,
+      bricks: nativePins,
+    };
+    const removedIds = [pins[0].id, pins[3].id];
+    const removed = editImported(original, removedIds, () => null);
+    const history = commit(createHistory(original), removed);
+    const expectOwners = (
+      document: typeof original,
+      ownerIds: [string, string],
+      deleted = false,
+    ) => {
+      const owners = pins.flatMap(pin => activeNativeBrickConnections(
+        document.imported!, pin.id, document.bricks,
+      ).map(nativeId => [pin.id, nativeId] as [string, string]));
+      expect(owners).toEqual(ownerIds.map((pinId, index) => [
+        pinId,
+        nativePins[index].id,
+      ]));
+      expect(new Set(owners.map(([, nativeId]) => nativeId)).size).toBe(owners.length);
+
+      for (const [index, pin] of pins.entries()) {
+        const isPresent = document.imported?.instances.some(instance => instance.id === pin.id);
+        const ownerIndex = ownerIds.indexOf(pin.id);
+        expect(connectedPartComponent(document.imported, document.bricks, [pin.id]))
+          .toEqual(!isPresent
+            ? new Set()
+            : ownerIndex >= 0
+              ? new Set([pin.id, nativePins[ownerIndex].id])
+              : new Set([pin.id]));
+        if (index === 0 || index === 3) expect(isPresent).toBe(!deleted);
+      }
+      for (const [index, nativePin] of nativePins.entries()) {
+        expect(connectedPartComponent(document.imported, document.bricks, [nativePin.id]))
+          .toEqual(new Set([nativePin.id, ownerIds[index]]));
+      }
+    };
+
+    expectOwners(original, [pins[0].id, pins[3].id]);
+    expectOwners(history.document, [pins[1].id, pins[4].id], true);
+    expect(connectedPartComponent(history.document.imported, history.document.bricks, [pins[2].id]))
+      .toEqual(new Set([pins[2].id]));
+    expect(connectedPartComponent(history.document.imported, history.document.bricks, [pins[5].id]))
+      .toEqual(new Set([pins[5].id]));
+
+    const undone = undo(history);
+    expect(undone.document).toBe(original);
+    expectOwners(undone.document, [pins[0].id, pins[3].id]);
+
     const redone = redo(undone);
     expect(redone.document).toBe(removed);
-    expectOwner(redone.document, nextPin.id, firstPin.id);
+    expectOwners(redone.document, [pins[1].id, pins[4].id], true);
+  });
+
+  it("keeps every pin owner correct when branching after a multi-pin deletion", () => {
+    const fixture = connectionFixture(Array.from({ length: 6 }, () => partLine("2780")).join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const pins = fixture.instances.map((instance, index) => ({
+      ...instance,
+      id: `branch-imported-pin-${index + 1}`,
+      matrix: affine(new Matrix4().makeRotationZ(Math.PI / 2)
+        .setPosition(index < 3 ? 0 : 100, 4, 0)),
+    }));
+    const imported: ImportedModel = { ...fixture, instances: [...pins].reverse() };
+    const nativePins: Brick[] = [
+      { id: "branch-native-pin-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "branch-native-pin-b", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    const original = {
+      ...createEmptyDocument("Multi-pin deletion history branch"),
+      imported,
+      bricks: nativePins,
+    };
+    const deletedOwnerIds = [pins[0].id, pins[3].id];
+    const deleted = deleteSelectionDocument(original, deletedOwnerIds);
+    const afterDeletion = commit(createHistory(original), deleted);
+
+    const expectOwners = (
+      document: typeof original,
+      ownerIds: [string, string],
+      deleted = false,
+    ) => {
+      const owners = pins.flatMap(pin => activeNativeBrickConnections(
+        document.imported!, pin.id, document.bricks,
+      ).map(nativeId => [pin.id, nativeId] as [string, string]));
+      expect(owners).toEqual(ownerIds.map((pinId, index) => [
+        pinId,
+        nativePins[index].id,
+      ]));
+      expect(new Set(owners.map(([, nativeId]) => nativeId)).size).toBe(owners.length);
+
+      for (const pin of pins) {
+        const isPresent = document.imported?.instances.some(instance => instance.id === pin.id);
+        const ownerIndex = ownerIds.indexOf(pin.id);
+        expect(connectedPartComponent(document.imported, document.bricks, [pin.id]))
+          .toEqual(!isPresent
+            ? new Set()
+            : ownerIndex >= 0
+              ? new Set([pin.id, nativePins[ownerIndex].id])
+              : new Set([pin.id]));
+        if (deletedOwnerIds.includes(pin.id)) expect(isPresent).toBe(!deleted);
+      }
+      for (const [index, nativePin] of nativePins.entries()) {
+        expect(connectedPartComponent(document.imported, document.bricks, [nativePin.id]))
+          .toEqual(new Set([nativePin.id, ownerIds[index]]));
+      }
+    };
+
+    expectOwners(original, [pins[0].id, pins[3].id]);
+    expectOwners(afterDeletion.document, [pins[1].id, pins[4].id], true);
+
+    const undone = undo(afterDeletion);
+    expect(undone.document).toBe(original);
+    expectOwners(undone.document, [pins[0].id, pins[3].id]);
+
+    const recolored = {
+      ...undone.document,
+      bricks: nativePins.map((pin, index) => ({
+        ...pin,
+        color: index === 0 ? "#ff0000" : "#0000ff",
+      })),
+    };
+    const branched = commit(undone, recolored);
+
+    expect(branched.future).toEqual([]);
+    expect(branched.document).toBe(recolored);
+    expect(redo(branched)).toBe(branched);
+    expect(branched.document.imported?.instances.map(instance => instance.id))
+      .toEqual(imported.instances.map(instance => instance.id));
+    expectOwners(branched.document, [pins[0].id, pins[3].id]);
+  });
+
+  it("preserves an unrelated native/imported connection through one bulk delete and history", () => {
+    const fixture = connectionFixture(Array.from({ length: 4 }, () => partLine("2780")).join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const pins = fixture.instances.map((instance, index) => ({
+      ...instance,
+      id: `bulk-delete-pin-${index}`,
+      matrix: affine(new Matrix4().makeRotationZ(Math.PI / 2)
+        .setPosition(index < 2 ? 0 : 100, 4, 0)),
+    }));
+    const imported: ImportedModel = { ...fixture, instances: [...pins] };
+    const nativePins: Brick[] = [
+      { id: "bulk-delete-native-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "bulk-delete-native-b", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    const original = {
+      ...createEmptyDocument("Bulk pin deletion"),
+      imported,
+      bricks: nativePins,
+    };
+    const unrelatedSelection = connectedPartComponent(imported, nativePins, [pins[2].id]);
+    expect(unrelatedSelection).toContain(nativePins[1].id);
+
+    const deleted = deleteSelectionDocument(original, [pins[0].id, nativePins[0].id]);
+    const afterDelete = commit(createHistory(original), deleted);
+    expect(deleted.imported?.instances.map(instance => instance.id))
+      .toEqual([pins[1].id, pins[2].id, pins[3].id]);
+    expect(deleted.bricks.map(brick => brick.id)).toEqual([nativePins[1].id]);
+    expect(deleted.imported?.instances.find(instance => instance.id === pins[2].id)).toBe(pins[2]);
+    expect(connectedPartComponent(deleted.imported, deleted.bricks, [pins[2].id]))
+      .toEqual(unrelatedSelection);
+
+    const undone = undo(afterDelete);
+    expect(undone.document).toBe(original);
+    expect(connectedPartComponent(undone.document.imported, undone.document.bricks, [pins[2].id]))
+      .toEqual(unrelatedSelection);
+
+    const redone = redo(undone);
+    expect(redone.document).toBe(deleted);
+    expect(connectedPartComponent(redone.document.imported, redone.document.bricks, [pins[2].id]))
+      .toEqual(unrelatedSelection);
   });
 
   it("reassigns exclusive pin-bore ownership after a native brick is removed", () => {
@@ -2092,7 +2909,279 @@ describe("selecting mixed imported and native assemblies", () => {
     expect(connectedPartComponent(model, bricks, [nextPin.id])).toEqual(new Set([nextPin.id]));
   });
 
-  it("keeps the remaining pin connected after MPD removal and reopening", () => {
+  it("reassigns exclusive pin-bore ownership after several native bricks are removed", () => {
+    const fixture = connectionFixture([
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+    ].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const [sourcePinA, sourcePinB, sourcePinC, sourcePinD] = fixture.instances;
+    const legacyPin = (instance: typeof sourcePinA, id: string, x: number) => {
+      const { sourceOccurrence: _sourceOccurrence, ...withoutSourceOccurrence } = instance;
+      return {
+        ...withoutSourceOccurrence,
+        id,
+        matrix: affine(new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0)),
+      };
+    };
+    const pins = [
+      legacyPin(sourcePinA, "legacy-pin-a", 0),
+      legacyPin(sourcePinB, "legacy-pin-b", 0),
+      legacyPin(sourcePinC, "legacy-pin-c", 100),
+      legacyPin(sourcePinD, "legacy-pin-d", 100),
+    ];
+    const model: ImportedModel = { ...fixture, instances: pins };
+    const bricks: Brick[] = [
+      { id: "native-pin-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-b", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-c", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-d", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+
+    const ownerPairs = () => pins.flatMap(pin =>
+      activeNativeBrickConnections(model, pin.id, bricks)
+        .map(nativeId => [pin.id, nativeId] as [string, string]),
+    );
+    expect(ownerPairs()).toEqual([
+      ["legacy-pin-a", "native-pin-a"],
+      ["legacy-pin-b", "native-pin-b"],
+      ["legacy-pin-c", "native-pin-c"],
+      ["legacy-pin-d", "native-pin-d"],
+    ]);
+
+    // Remove two native targets in one model update, retaining the same array
+    // reference used by the connection cache.
+    bricks.splice(0, bricks.length, ...bricks.filter(brick =>
+      brick.id !== "native-pin-a" && brick.id !== "native-pin-c"));
+
+    const remainingOwners = ownerPairs();
+    expect(remainingOwners).toEqual([
+      ["legacy-pin-a", "native-pin-b"],
+      ["legacy-pin-c", "native-pin-d"],
+    ]);
+    expect(remainingOwners.some(([, nativeId]) =>
+      nativeId === "native-pin-a" || nativeId === "native-pin-c")).toBe(false);
+    expect(new Set(remainingOwners.map(([, nativeId]) => nativeId)).size)
+      .toBe(remainingOwners.length);
+    expect(connectedPartComponent(model, bricks, ["legacy-pin-a"]))
+      .toEqual(new Set(["legacy-pin-a", "native-pin-b"]));
+    expect(connectedPartComponent(model, bricks, ["legacy-pin-c"]))
+      .toEqual(new Set(["legacy-pin-c", "native-pin-d"]));
+    expect(connectedPartComponent(model, bricks, ["native-pin-b"]))
+      .toEqual(new Set(["native-pin-b", "legacy-pin-a"]));
+    expect(connectedPartComponent(model, bricks, ["native-pin-d"]))
+      .toEqual(new Set(["native-pin-d", "legacy-pin-c"]));
+  });
+
+  it("recomputes exclusive legacy pin owners when native bricks are deleted and moved together", () => {
+    const fixture = connectionFixture(Array.from({ length: 4 }, () => partLine("2780")).join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const pins = fixture.instances.map((instance, index) => {
+      const { sourceOccurrence: _sourceOccurrence, ...legacyPin } = instance;
+      return {
+        ...legacyPin,
+        id: `legacy-pin-${index + 1}`,
+        matrix: affine(new Matrix4().makeRotationZ(Math.PI / 2)
+          .setPosition(index * 100, 4, 0)),
+      };
+    });
+    const model: ImportedModel = { ...fixture, instances: pins };
+    const bricks: Brick[] = [
+      { id: "native-pin-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-b", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-c", type: "brick-1x2", color: "#ffffff", x: 10, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-d", type: "brick-1x2", color: "#ffffff", x: 15, y: 0, z: 0, rotation: 0 },
+    ];
+    const ownerPairs = () => pins.flatMap(pin =>
+      activeNativeBrickConnections(model, pin.id, bricks)
+        .map(nativeId => [pin.id, nativeId] as [string, string]),
+    );
+
+    expect(ownerPairs()).toEqual([
+      ["legacy-pin-1", "native-pin-a"],
+      ["legacy-pin-2", "native-pin-b"],
+      ["legacy-pin-3", "native-pin-c"],
+      ["legacy-pin-4", "native-pin-d"],
+    ]);
+
+    // Delete two targets and move both survivors onto the deleted targets'
+    // former pin positions in one in-place model update.
+    const finalBricks = bricks
+      .filter(brick => brick.id !== "native-pin-a" && brick.id !== "native-pin-c")
+      .map(brick => brick.id === "native-pin-b"
+        ? { ...brick, x: 0 }
+        : { ...brick, x: 10 });
+    bricks.splice(0, bricks.length, ...finalBricks);
+
+    const finalOwners = ownerPairs();
+    expect(finalOwners).toEqual([
+      ["legacy-pin-1", "native-pin-b"],
+      ["legacy-pin-3", "native-pin-d"],
+    ]);
+    expect(finalOwners.some(([, nativeId]) =>
+      nativeId === "native-pin-a" || nativeId === "native-pin-c")).toBe(false);
+    expect(new Set(finalOwners.map(([, nativeId]) => nativeId)).size).toBe(finalOwners.length);
+
+    for (const pin of pins) {
+      const owner = finalOwners.find(([pinId]) => pinId === pin.id)?.[1];
+      expect(connectedPartComponent(model, bricks, [pin.id]))
+        .toEqual(new Set(owner ? [pin.id, owner] : [pin.id]));
+    }
+    for (const brick of bricks) {
+      const owner = finalOwners.find(([, nativeId]) => nativeId === brick.id)?.[0];
+      expect(connectedPartComponent(model, bricks, [brick.id]))
+        .toEqual(new Set(owner ? [brick.id, owner] : [brick.id]));
+    }
+  });
+
+  it("restores exclusive legacy pin-bore ownership after undoing batch deletion", () => {
+    const fixture = connectionFixture([
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+    ].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const pinMatrix = (x: number) =>
+      affine(new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0));
+    const pins = fixture.instances.map((instance, index) => {
+      const { sourceOccurrence: _sourceOccurrence, ...withoutSourceOccurrence } = instance;
+      return {
+        ...withoutSourceOccurrence,
+        id: `legacy-pin-${String.fromCharCode(97 + index)}`,
+        matrix: pinMatrix(index < 2 ? 0 : 100),
+      };
+    });
+    const imported: ImportedModel = { ...fixture, instances: pins };
+    const nativePins: Brick[] = [
+      { id: "native-pin-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-b", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-c", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-d", type: "brick-1x2", color: "#ffffff", x: 5, y: 0, z: 0, rotation: 0 },
+    ];
+    const original = {
+      ...createEmptyDocument("Native pin-bore batch deletion history"),
+      imported,
+      bricks: nativePins,
+    };
+    const removed = {
+      ...original,
+      bricks: nativePins.filter(brick =>
+        brick.id !== "native-pin-a" && brick.id !== "native-pin-c"),
+    };
+    const history = commit(createHistory(original), removed);
+    const assertOwners = (
+      document: typeof original,
+      expected: Array<[string, string]>,
+    ) => {
+      const owners = pins.flatMap(pin =>
+        activeNativeBrickConnections(document.imported!, pin.id, document.bricks)
+          .map(nativeId => [pin.id, nativeId] as [string, string]),
+      );
+      expect(owners).toEqual(expected);
+      expect(new Set(owners.map(([, nativeId]) => nativeId)).size).toBe(owners.length);
+      for (const pin of pins) {
+        const owner = expected.find(([pinId]) => pinId === pin.id);
+        expect(connectedPartComponent(document.imported, document.bricks, [pin.id]))
+          .toEqual(new Set(owner ? [pin.id, owner[1]] : [pin.id]));
+      }
+      for (const brick of document.bricks) {
+        const owner = expected.find(([, nativeId]) => nativeId === brick.id);
+        expect(connectedPartComponent(document.imported, document.bricks, [brick.id]))
+          .toEqual(new Set(owner ? [brick.id, owner[0]] : [brick.id]));
+      }
+    };
+
+    assertOwners(original, [
+      [pins[0].id, "native-pin-a"],
+      [pins[1].id, "native-pin-b"],
+      [pins[2].id, "native-pin-c"],
+      [pins[3].id, "native-pin-d"],
+    ]);
+    assertOwners(history.document, [
+      [pins[0].id, "native-pin-b"],
+      [pins[2].id, "native-pin-d"],
+    ]);
+
+    const undone = undo(history);
+    expect(undone.document).toBe(original);
+    assertOwners(undone.document, [
+      [pins[0].id, "native-pin-a"],
+      [pins[1].id, "native-pin-b"],
+      [pins[2].id, "native-pin-c"],
+      [pins[3].id, "native-pin-d"],
+    ]);
+
+    const redone = redo(undone);
+    expect(redone.document).toBe(removed);
+    assertOwners(redone.document, [
+      [pins[0].id, "native-pin-b"],
+      [pins[2].id, "native-pin-d"],
+    ]);
+  });
+
+  it("keeps exclusive legacy pin-bore ownership after undo starts a new deletion branch", () => {
+    const fixture = connectionFixture([partLine("2780"), partLine("2780")].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const pinMatrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 4, 0);
+    const [sourceFirstPin, sourceNextPin] = fixture.instances;
+    const legacyPin = (instance: typeof sourceFirstPin, id: string) => {
+      const { sourceOccurrence: _sourceOccurrence, ...withoutSourceOccurrence } = instance;
+      return { ...withoutSourceOccurrence, id, matrix: affine(pinMatrix) };
+    };
+    const firstPin = legacyPin(sourceFirstPin, "legacy-pin-a");
+    const nextPin = legacyPin(sourceNextPin, "legacy-pin-b");
+    const imported: ImportedModel = { ...fixture, instances: [firstPin, nextPin] };
+    const nativePins: Brick[] = [
+      { id: "native-pin-a", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "native-pin-b", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0 },
+    ];
+    const original = {
+      ...createEmptyDocument("Native pin-bore deletion branch"),
+      imported,
+      bricks: nativePins,
+    };
+    const expectOwners = (
+      document: typeof original,
+      expected: Array<[string, string]>,
+    ) => {
+      const owners = [firstPin, nextPin].flatMap(pin =>
+        activeNativeBrickConnections(document.imported!, pin.id, document.bricks)
+          .map(nativeId => [pin.id, nativeId] as [string, string]),
+      );
+      expect(owners).toEqual(expected);
+      expect(new Set(owners.map(([, nativeId]) => nativeId)).size).toBe(owners.length);
+    };
+
+    const firstDeletion = {
+      ...original,
+      bricks: nativePins.filter(brick => brick.id !== "native-pin-a"),
+    };
+    const afterDeletion = commit(createHistory(original), firstDeletion);
+    expectOwners(afterDeletion.document, [[firstPin.id, "native-pin-b"]]);
+
+    const undone = undo(afterDeletion);
+    expect(undone.document).toBe(original);
+    expectOwners(undone.document, [
+      [firstPin.id, "native-pin-a"],
+      [nextPin.id, "native-pin-b"],
+    ]);
+
+    const secondDeletion = {
+      ...original,
+      bricks: nativePins.filter(brick => brick.id !== "native-pin-b"),
+    };
+    const branched = commit(undone, secondDeletion);
+    expect(branched.future).toEqual([]);
+    expect(branched.document).toBe(secondDeletion);
+    expectOwners(branched.document, [[firstPin.id, "native-pin-a"]]);
+    expect(redo(branched)).toBe(branched);
+    expectOwners(branched.document, [[firstPin.id, "native-pin-a"]]);
+  });
+
+  const verifyPinOwnershipAfterSecondSave = (edit: "color" | "transform") => {
     const pinMatrix = (x: number, colorCode: string) => {
       const matrix = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0);
       const m = affine(matrix);
@@ -2153,7 +3242,9 @@ describe("selecting mixed imported and native assemblies", () => {
 
     // Editing a surviving occurrence after reopening must not make the next
     // structured MPD export restore the removed owner or absorb nearby parts.
-    reopenedRemaining.colorCode = "14";
+    if (edit === "color") reopenedRemaining.colorCode = "14";
+    else reopenedRemaining.matrix[3] += 0.01;
+    if (edit === "transform") expect(reopenedRemaining.matrix[3]).toBeCloseTo(0.01, 6);
     const secondMpdText = new TextDecoder().decode(exportMPD({
       ...createEmptyDocument("Pin owner removal second save"),
       bricks,
@@ -2168,11 +3259,15 @@ describe("selecting mixed imported and native assemblies", () => {
       ...parsedSecondMPD,
     };
     const secondSavePins = reopenedSecondMPD.instances.filter(instance => instance.reference === "2780.dat");
-    const secondSaveRemaining = secondSavePins.find(instance => instance.colorCode === "14")!;
+    const secondSaveRemaining = secondSavePins.find(instance =>
+      instance.colorCode === (edit === "color" ? "14" : "4"))!;
     const secondSaveNearby = secondSavePins.find(instance => instance.colorCode === "2")!;
     const secondSaveAvailable = secondSavePins.find(instance => instance.colorCode === "1")!;
 
     expect(secondSavePins).toHaveLength(3);
+    if (edit === "transform") {
+      expect(secondSaveRemaining.matrix[3]).toBeCloseTo(reopenedRemaining.matrix[3], 6);
+    }
     expect(activeNativeBrickConnections(reopenedSecondMPD, secondSaveRemaining.id, bricks))
       .toContain("native-pin");
     expect(activeNativeBrickConnections(reopenedSecondMPD, secondSaveNearby.id, bricks))
@@ -2185,7 +3280,12 @@ describe("selecting mixed imported and native assemblies", () => {
       .toEqual(new Set([secondSaveNearby.id]));
     expect(connectedPartComponent(reopenedSecondMPD, bricks, [secondSaveAvailable.id]))
       .toEqual(new Set([secondSaveAvailable.id, "second-native-pin"]));
-  });
+  };
+
+  it.each(["color", "transform"] as const)(
+    "keeps pin ownership after MPD removal, reopening, and a second %s save",
+    verifyPinOwnershipAfterSecondSave,
+  );
 
   it("transfers a meshless native pin connector when its imported owner moves away", () => {
     const fixture = connectionFixture(partLine("2780"));
@@ -2531,26 +3631,32 @@ describe("selecting mixed imported and native assemblies", () => {
     expectOwnership(redone.document, nextPin.id, firstPin.id);
   });
 
-  it("replaces an undone pin move without restoring its stale owner on redo", () => {
+  it("replaces several undone pin moves without restoring stale owners on redo", () => {
     const fixture = connectionFixture([
+      partLine("2780"),
       partLine("2780"),
       partLine("2780"),
       partLine("2780"),
     ].join("\n"));
     delete fixture.resources["parts/2780.dat"];
-    const [firstSourcePin, abandonedSourcePin, nextSourcePin] = fixture.instances;
+    const [firstSourcePin, abandonedSourcePin, secondAbandonedSourcePin, nextSourcePin] = fixture.instances;
     const pinMatrix = (x: number) =>
       affine(new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0));
     const firstPin = { ...firstSourcePin, id: "first-imported-pin", matrix: pinMatrix(0) };
-    const abandonedPin = {
+    const firstAbandonedPin = {
       ...abandonedSourcePin,
-      id: "abandoned-imported-pin",
+      id: "first-abandoned-imported-pin",
       matrix: pinMatrix(100),
     };
-    const nextPin = { ...nextSourcePin, id: "next-imported-pin", matrix: pinMatrix(200) };
+    const secondAbandonedPin = {
+      ...secondAbandonedSourcePin,
+      id: "second-abandoned-imported-pin",
+      matrix: pinMatrix(200),
+    };
+    const nextPin = { ...nextSourcePin, id: "next-imported-pin", matrix: pinMatrix(300) };
     const imported: ImportedModel = {
       ...fixture,
-      instances: [firstPin, abandonedPin, nextPin],
+      instances: [firstPin, firstAbandonedPin, secondAbandonedPin, nextPin],
     };
     const nativePin: Brick = {
       id: "native-pin", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0,
@@ -2560,17 +3666,22 @@ describe("selecting mixed imported and native assemblies", () => {
       imported,
       bricks: [nativePin],
     };
-    const abandonedMove = {
+    const firstAbandonedMove = {
       ...original,
       bricks: [{ ...nativePin, x: 5 }],
     };
-    const afterFirstMove = commit(createHistory(original), abandonedMove);
+    const secondAbandonedMove = {
+      ...original,
+      bricks: [{ ...nativePin, x: 10 }],
+    };
+    const afterFirstMove = commit(createHistory(original), firstAbandonedMove);
+    const afterSecondMove = commit(afterFirstMove, secondAbandonedMove);
 
     const expectOwner = (
       document: typeof original,
       expectedOwnerId: string,
     ) => {
-      for (const pin of [firstPin, abandonedPin, nextPin]) {
+      for (const pin of [firstPin, firstAbandonedPin, secondAbandonedPin, nextPin]) {
         const ownsNativePin = pin.id === expectedOwnerId;
         expect(activeNativeBrickConnections(document.imported!, pin.id, document.bricks)
           .includes(nativePin.id)).toBe(ownsNativePin);
@@ -2584,14 +3695,19 @@ describe("selecting mixed imported and native assemblies", () => {
     };
 
     expectOwner(original, firstPin.id);
-    expectOwner(afterFirstMove.document, abandonedPin.id);
-    const undone = undo(afterFirstMove);
+    expectOwner(afterFirstMove.document, firstAbandonedPin.id);
+    expectOwner(afterSecondMove.document, secondAbandonedPin.id);
+
+    const undoneOnce = undo(afterSecondMove);
+    expect(undoneOnce.document).toBe(firstAbandonedMove);
+    expectOwner(undoneOnce.document, firstAbandonedPin.id);
+    const undone = undo(undoneOnce);
     expect(undone.document).toBe(original);
     expectOwner(undone.document, firstPin.id);
 
     const nextMove = {
       ...original,
-      bricks: [{ ...nativePin, x: 10 }],
+      bricks: [{ ...nativePin, x: 15 }],
     };
     const branched = commit(undone, nextMove);
 
@@ -2600,6 +3716,95 @@ describe("selecting mixed imported and native assemblies", () => {
     expectOwner(branched.document, nextPin.id);
     expect(redo(branched)).toBe(branched);
     expectOwner(branched.document, nextPin.id);
+  });
+
+  it("keeps pin ownership correct when branching after a partial redo", () => {
+    const fixture = connectionFixture([
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+      partLine("2780"),
+    ].join("\n"));
+    delete fixture.resources["parts/2780.dat"];
+    const [firstSourcePin, firstMoveSourcePin, secondMoveSourcePin, finalMoveSourcePin] =
+      fixture.instances;
+    const pinMatrix = (x: number) =>
+      affine(new Matrix4().makeRotationZ(Math.PI / 2).setPosition(x, 4, 0));
+    const firstPin = { ...firstSourcePin, id: "first-imported-pin", matrix: pinMatrix(0) };
+    const firstMovePin = {
+      ...firstMoveSourcePin,
+      id: "first-move-imported-pin",
+      matrix: pinMatrix(100),
+    };
+    const secondMovePin = {
+      ...secondMoveSourcePin,
+      id: "second-move-imported-pin",
+      matrix: pinMatrix(200),
+    };
+    const finalMovePin = {
+      ...finalMoveSourcePin,
+      id: "final-move-imported-pin",
+      matrix: pinMatrix(300),
+    };
+    const imported: ImportedModel = {
+      ...fixture,
+      instances: [firstPin, firstMovePin, secondMovePin, finalMovePin],
+    };
+    const nativePin: Brick = {
+      id: "native-pin", type: "brick-1x2", color: "#ffffff", x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const original = {
+      ...createEmptyDocument("Pin-bore ownership after partial redo"),
+      imported,
+      bricks: [nativePin],
+    };
+    const movedTo = (x: number) => ({
+      ...original,
+      bricks: [{ ...nativePin, x }],
+    });
+    const afterFirstMove = commit(createHistory(original), movedTo(5));
+    const afterSecondMove = commit(afterFirstMove, movedTo(10));
+    const afterFinalMove = commit(afterSecondMove, movedTo(15));
+
+    const expectOwner = (
+      document: typeof original,
+      expectedOwnerId: string,
+    ) => {
+      for (const pin of [firstPin, firstMovePin, secondMovePin, finalMovePin]) {
+        const ownsNativePin = pin.id === expectedOwnerId;
+        expect(activeNativeBrickConnections(document.imported!, pin.id, document.bricks)
+          .includes(nativePin.id)).toBe(ownsNativePin);
+        expect(connectedPartComponent(document.imported, document.bricks, [pin.id]))
+          .toEqual(ownsNativePin
+            ? new Set([pin.id, nativePin.id])
+            : new Set([pin.id]));
+      }
+      expect(connectedPartComponent(document.imported, document.bricks, [nativePin.id]))
+        .toEqual(new Set([nativePin.id, expectedOwnerId]));
+    };
+
+    expectOwner(original, firstPin.id);
+    expectOwner(afterFirstMove.document, firstMovePin.id);
+    expectOwner(afterSecondMove.document, secondMovePin.id);
+    expectOwner(afterFinalMove.document, finalMovePin.id);
+
+    const undoneOnce = undo(afterFinalMove);
+    const undoneTwice = undo(undoneOnce);
+    const undone = undo(undoneTwice);
+    expect(undone.document).toBe(original);
+    expectOwner(undone.document, firstPin.id);
+
+    const partiallyRedone = redo(undone);
+    expect(partiallyRedone.document).toBe(afterFirstMove.document);
+    expect(partiallyRedone.future).toHaveLength(2);
+    expectOwner(partiallyRedone.document, firstMovePin.id);
+
+    const branched = commit(partiallyRedone, movedTo(0));
+    expect(branched.future).toEqual([]);
+    expect(branched.document.bricks[0]).toMatchObject({ x: 0 });
+    expectOwner(branched.document, firstPin.id);
+    expect(redo(branched)).toBe(branched);
+    expectOwner(branched.document, firstPin.id);
   });
 
   it("does not connect overlapping like-facing or merely nearby parts", () => {

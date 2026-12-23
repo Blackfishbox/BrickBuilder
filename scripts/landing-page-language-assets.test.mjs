@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import path from "node:path";
@@ -57,6 +58,48 @@ function extractInlineScript() {
   return scripts.at(-1)[1];
 }
 
+function extractCopyCatalogs() {
+  const script = extractInlineScript();
+  const declaration = script.match(/\bconst copy\s*=\s*/);
+  assert.ok(declaration, "landing page must define its language copy catalogs");
+
+  const objectStart = declaration.index + declaration[0].length;
+  const openingBrace = script.indexOf("{", objectStart);
+  assert.notEqual(openingBrace, -1, "language copy catalogs must start with an object");
+
+  let depth = 0;
+  let quote;
+  let escaped = false;
+  for (let index = openingBrace; index < script.length; index += 1) {
+    const character = script[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = undefined;
+      continue;
+    }
+
+    if (character === '"' || character === "'" || character === "`") {
+      quote = character;
+    } else if (character === "{") {
+      depth += 1;
+    } else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return vm.runInNewContext(`(${script.slice(openingBrace, index + 1)})`);
+      }
+    }
+  }
+
+  assert.fail("language copy catalogs must have a closing brace");
+}
+
+function extractDataCopyKeys() {
+  return new Set(
+    [...html.matchAll(/\bdata-copy="([^"]+)"/g)].map(([, key]) => key),
+  );
+}
+
 function createPage({
   storedLanguage,
   storage = new Map(),
@@ -72,11 +115,12 @@ function createPage({
     imprint: createElement({ href: "impressum.html", "data-legal": "imprint" }),
     privacy: createElement({ href: "privacy.html", "data-legal": "privacy" }),
   };
+  const navigation = createElement();
   const dataCopyElements = [...html.matchAll(/<[a-z][^>]*data-copy="[^"]+"[^>]*>/gi)]
     .map(([tag]) => createElement(parseAttributes(tag)));
   const elementsBySelector = new Map([
     ['meta[name="description"]', createElement()],
-    [".nav-tools", createElement()],
+    [".nav-tools", navigation],
     ['[data-legal="imprint"]', legalLinks.imprint],
     ['[data-legal="privacy"]', legalLinks.privacy],
   ]);
@@ -122,13 +166,137 @@ function createPage({
   return {
     button,
     document,
+    navigation,
     localizedImages,
+    dataCopyElements,
     legalLinks,
     language: () => document.documentElement.lang,
     storage,
     switchLanguage: () => button.click(),
+    copyText: (key) => dataCopyElements.find((element) => element["data-copy"] === key)?.textContent,
   };
 }
+
+function renderLandingPrivacyPage() {
+  const values = {
+    name: "Example Person",
+    co: "Example Studio",
+    street: "Example Street 1",
+    postal_city: "12345 Example City",
+    country: "Example Country",
+  };
+  const script = [
+    "import json, sys",
+    "from pathlib import Path",
+    "from scripts.render_landing_legal import render_privacy",
+    "template = Path('scripts/android/privacy.html').read_text(encoding='utf-8')",
+    "print(render_privacy(template, json.loads(sys.argv[1])))",
+  ].join("\n");
+  const result = spawnSync("python3", ["-c", script, JSON.stringify(values)], {
+    cwd: projectRoot,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, `could not render landing privacy page: ${result.stderr}`);
+  return result.stdout;
+}
+
+function createLegalPage(pageHtml, {
+  requestedLanguage,
+  throwOnStorageRead = false,
+  throwOnStorageWrite = false,
+} = {}) {
+  const mains = [...pageHtml.matchAll(/<main\b[^>]*>/gi)].map(([tag]) =>
+    createElement(parseAttributes(tag)),
+  );
+  const copyElements = [...pageHtml.matchAll(/<[a-z][^>]*data-copy="[^"]+"[^>]*>/gi)]
+    .map(([tag]) => createElement(parseAttributes(tag)));
+  const localizedElements = [...pageHtml.matchAll(/<[a-z][^>]*data-locale="[^"]+"[^>]*>/gi)]
+    .map(([tag]) => createElement(parseAttributes(tag)));
+  const description = createElement();
+  const navigation = createElement({ "aria-label": "Page navigation" });
+  const button = createElement();
+  const links = {
+    home: createElement({ href: "index.html" }),
+    privacy: createElement({ href: "privacy.html" }),
+    imprint: createElement({ href: "impressum.html" }),
+  };
+  const selectors = new Map([
+    ['meta[name="description"]', description],
+    ['nav[aria-label]', navigation],
+    [".toolbar", navigation],
+    ['[data-copy="home"]', copyElements.find(element => element["data-copy"] === "home")],
+    ['[data-copy="privacy"]', copyElements.find(element => element["data-copy"] === "privacy")],
+    ["[data-nav-home]", links.home],
+    ["[data-nav-imprint]", links.imprint],
+  ]);
+  const document = {
+    documentElement: { lang: "" },
+    title: "",
+    querySelector(selector) {
+      assert.ok(selectors.has(selector), `unexpected legal-page selector: ${selector}`);
+      return selectors.get(selector);
+    },
+    querySelectorAll(selector) {
+      if (selector === "main[data-language]") return mains;
+      if (selector === "[data-locale]") return localizedElements;
+      if (selector === "[data-copy]") return copyElements;
+      return [];
+    },
+    getElementById(id) {
+      assert.equal(id, "language-toggle");
+      return button;
+    },
+  };
+  const localStorage = {
+    getItem() {
+      if (throwOnStorageRead) throw new Error("Storage reads are unavailable");
+      return null;
+    },
+    setItem() {
+      storageWriteAttempts += 1;
+      if (throwOnStorageWrite) throw new Error("Storage writes are unavailable");
+    },
+  };
+  let storageWriteAttempts = 0;
+  const scripts = [...pageHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length, "legal page must contain its language script");
+  vm.runInNewContext(scripts.at(-1)[1], {
+    document,
+    localStorage,
+    navigator: { language: "en-US" },
+    URLSearchParams,
+    window: {
+      location: { search: `?lang=${requestedLanguage}` },
+      addEventListener() {},
+    },
+  });
+
+  return {
+    document,
+    mains,
+    localizedElements,
+    button,
+    links,
+    navigation,
+    storageWriteAttempts: () => storageWriteAttempts,
+    switchLanguage: () => button.click(),
+  };
+}
+
+test("every landing-page copy key exists in both language catalogs", () => {
+  const copy = extractCopyCatalogs();
+  const dataCopyKeys = extractDataCopyKeys();
+
+  for (const language of ["en", "de"]) {
+    assert.ok(copy[language], `missing ${language} landing-page copy catalog`);
+    for (const key of dataCopyKeys) {
+      assert.ok(
+        Object.hasOwn(copy[language], key),
+        `missing ${language} translation for landing-page copy key "${key}"`,
+      );
+    }
+  }
+});
 
 function expectedImagePaths(language) {
   return [
@@ -149,6 +317,18 @@ function assertLocalizedImages(page, language) {
     language === "de"
       ? "BrickBuilder-Werbegrafik mit einem farbenfrohen 3D-Bauwerk."
       : "BrickBuilder promotional artwork with a colorful 3D brick tower.",
+  );
+}
+
+function assertLanguageAccessibility(page, language) {
+  assert.equal(page.button.textContent, language === "en" ? "Deutsch" : "English");
+  assert.equal(
+    page.button.attributes["aria-label"],
+    language === "en" ? "Switch language to German" : "Sprache auf Englisch umstellen",
+  );
+  assert.equal(
+    page.navigation.attributes["aria-label"],
+    language === "en" ? "Main navigation" : "Hauptnavigation",
   );
 }
 
@@ -245,23 +425,34 @@ test("the primary browser language sets the default unless a saved choice exists
   });
   assert.equal(savedGerman.language(), "de");
   assertLocalizedImages(savedGerman, "de");
+});
 
-  const invalidSavedPreference = createPage({
+test("an unsupported saved language starts in English and can still switch to German", () => {
+  const page = createPage({
     storedLanguage: "fr",
     browserLanguages: ["de-DE", "en-US"],
     browserLanguage: "de-DE",
   });
-  assert.equal(invalidSavedPreference.language(), "de");
-  assertLocalizedImages(invalidSavedPreference, "de");
+
+  assert.equal(page.language(), "en");
+  assert.equal(page.copyText("hero.title1"), "Your idea.");
+  assert.equal(page.copyText("hero.title2"), "Built in 3D.");
+  assertLocalizedImages(page, "en");
+
+  page.switchLanguage();
+  assert.equal(page.language(), "de");
+  assert.equal(page.copyText("hero.title1"), "Deine Idee.");
+  assertLocalizedImages(page, "de");
 });
 
-test("a requested language keeps legal-page links and return navigation aligned", () => {
+test("a requested language keeps landing controls and legal-page links aligned", () => {
   const forcedGerman = createPage({
     requestedLanguage: "de",
     storedLanguage: "en",
     browserLanguage: "en-US",
   });
   assert.equal(forcedGerman.language(), "de");
+  assertLanguageAccessibility(forcedGerman, "de");
   assert.equal(forcedGerman.legalLinks.imprint.href, "impressum.html?lang=de");
   assert.equal(forcedGerman.legalLinks.privacy.href, "privacy.html?lang=de");
 
@@ -271,6 +462,7 @@ test("a requested language keeps legal-page links and return navigation aligned"
     browserLanguage: "de-DE",
   });
   assert.equal(forcedEnglish.language(), "en");
+  assertLanguageAccessibility(forcedEnglish, "en");
   assert.equal(forcedEnglish.legalLinks.imprint.href, "impressum.html?lang=en");
   assert.equal(forcedEnglish.legalLinks.privacy.href, "privacy.html?lang=en");
 });
@@ -282,16 +474,107 @@ test("language selection and localized images work when browser storage throws",
     throwOnStorageRead: true,
   });
   assert.equal(unreadablePage.language(), "de", "browser language should be used when storage reads fail");
+  assert.equal(unreadablePage.copyText("hero.title1"), "Deine Idee.");
   assertLocalizedImages(unreadablePage, "de");
 
   const unwritablePage = createPage({ throwOnStorageWrite: true });
   assert.equal(unwritablePage.language(), "en");
+  assert.equal(unwritablePage.copyText("hero.title1"), "Your idea.");
+  assertLanguageAccessibility(unwritablePage, "en");
 
   unwritablePage.switchLanguage();
   assert.equal(unwritablePage.language(), "de", "the page should switch even when storage writes fail");
+  assert.equal(unwritablePage.copyText("hero.title1"), "Deine Idee.");
   assertLocalizedImages(unwritablePage, "de");
+  assertLanguageAccessibility(unwritablePage, "de");
+  assert.equal(unwritablePage.legalLinks.imprint.href, "impressum.html?lang=de");
+  assert.equal(unwritablePage.legalLinks.privacy.href, "privacy.html?lang=de");
 
   unwritablePage.switchLanguage();
   assert.equal(unwritablePage.language(), "en");
+  assert.equal(unwritablePage.copyText("hero.title1"), "Your idea.");
   assertLocalizedImages(unwritablePage, "en");
+  assertLanguageAccessibility(unwritablePage, "en");
+  assert.equal(unwritablePage.legalLinks.imprint.href, "impressum.html?lang=en");
+  assert.equal(unwritablePage.legalLinks.privacy.href, "privacy.html?lang=en");
+});
+
+test("legal pages honor the requested language without relying on browser storage", () => {
+  const imprintHtml = readFileSync(path.join(projectRoot, "landing-page", "impressum.html"), "utf8");
+  const privacyHtml = renderLandingPrivacyPage();
+
+  for (const [name, pageHtml, mainLanguageAttribute] of [
+    ["impressum", imprintHtml, "data-language"],
+    ["privacy", privacyHtml, "data-locale"],
+  ]) {
+    for (const language of ["de", "en"]) {
+      const page = createLegalPage(pageHtml, {
+        requestedLanguage: language,
+        throwOnStorageRead: true,
+      });
+      assert.equal(page.document.documentElement.lang, language, `${name} should honor ?lang=${language}`);
+
+      const shown = mainLanguageAttribute === "data-language"
+        ? page.mains.filter(main => !main.hidden).map(main => main.dataset.language)
+        : page.localizedElements.filter(main => !main.hidden).map(main => main.dataset.locale);
+      assert.deepEqual(shown, [language], `${name} should show only the ${language} content`);
+      assert.match(page.document.title, language === "de" ? /Impressum|Datenschutzerklärung/ : /Legal notice|Privacy Policy/);
+    }
+  }
+});
+
+test("standalone legal pages keep accessible language controls when storage writes fail", () => {
+  const legalPages = [
+    ["impressum", readFileSync(path.join(projectRoot, "landing-page", "impressum.html"), "utf8")],
+    ["generated web privacy", renderLandingPrivacyPage()],
+  ];
+  const expectedAccessibility = {
+    en: {
+      buttonText: "Deutsch",
+      buttonLabel: "Switch language to German",
+      navigationLabel: "Page navigation",
+    },
+    de: {
+      buttonText: "English",
+      buttonLabel: "Sprache auf Englisch umstellen",
+      navigationLabel: "Seitennavigation",
+    },
+  };
+
+  for (const [pageName, pageHtml] of legalPages) {
+    for (const initialLanguage of ["en", "de"]) {
+      const page = createLegalPage(pageHtml, {
+        requestedLanguage: initialLanguage,
+        throwOnStorageWrite: true,
+      });
+      let language = initialLanguage;
+      const assertAccessibleLabels = () => {
+        const expected = expectedAccessibility[language];
+        assert.equal(page.button.textContent, expected.buttonText, `${pageName} toggle text in ${language}`);
+        assert.equal(
+          page.button.attributes["aria-label"],
+          expected.buttonLabel,
+          `${pageName} toggle aria-label in ${language}`,
+        );
+        assert.equal(
+          page.navigation.attributes["aria-label"],
+          expected.navigationLabel,
+          `${pageName} navigation aria-label in ${language}`,
+        );
+      };
+
+      assertAccessibleLabels();
+      page.switchLanguage();
+      language = language === "en" ? "de" : "en";
+      assert.equal(page.document.documentElement.lang, language, `${pageName} should switch to ${language}`);
+      assertAccessibleLabels();
+      assert.equal(page.storageWriteAttempts(), 1, `${pageName} should attempt to save the selected language`);
+
+      page.switchLanguage();
+      language = language === "en" ? "de" : "en";
+      assert.equal(page.document.documentElement.lang, language, `${pageName} should switch back to ${language}`);
+      assertAccessibleLabels();
+      assert.equal(page.storageWriteAttempts(), 2, `${pageName} should remain switchable after failed saves`);
+    }
+  }
 });

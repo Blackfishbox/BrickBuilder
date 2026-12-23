@@ -156,12 +156,13 @@ export async function prepareLibraryPart(part: LibraryPart, signal?: AbortSignal
 }
 
 export function editImported(
-  document: BuilderDocument, id: string,
+  document: BuilderDocument, id: string | readonly string[],
   transform: (instance: ImportedInstance) => ImportedInstance | null,
 ): BuilderDocument {
-  if (!document.imported?.instances.some(instance => instance.id === id)) return document;
+  const ids = typeof id === "string" ? new Set([id]) : new Set(id);
+  if (!ids.size || !document.imported?.instances.some(instance => ids.has(instance.id))) return document;
   const instances = document.imported.instances.flatMap(instance => {
-    if (instance.id !== id) return [instance];
+    if (!ids.has(instance.id)) return [instance];
     const next = transform(instance);
     return next ? [next] : [];
   });
