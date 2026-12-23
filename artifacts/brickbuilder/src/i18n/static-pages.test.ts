@@ -226,3 +226,19 @@ it("does not display Android purchase disclosures in the PWA policy", () => {
     dom.window.close();
   }
 });
+
+it("identifies the PWA server operator and excludes host-provider access", () => {
+  const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
+    url: "https://brickbuilder.test/",
+  });
+  try {
+    const english = dom.window.document.querySelector('main[data-locale="en"]')!.textContent!;
+    const german = dom.window.document.querySelector('main[data-locale="de"]')!.textContent!;
+    expect(english).toContain("fully administered by BrickBuilder. Ultahost has no access to the server.");
+    expect(german).toContain("vollständig von BrickBuilder verwaltet. Ultahost hat keinen Zugriff auf den Server.");
+    expect(english).not.toContain("its hosting provider receive the technical request data");
+    expect(german).not.toContain("ihr Hosting-Anbieter erhalten die in Abschnitt 5 beschriebenen technischen Anfragedaten");
+  } finally {
+    dom.window.close();
+  }
+});

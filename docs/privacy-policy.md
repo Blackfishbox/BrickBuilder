@@ -42,19 +42,19 @@ considerable effort that I as server operator do not undertake and substantial
 uncertainty, potentially allow inferences about a model. Downloaded geometry stays in the existing verified local
 cache; bundled geometry and offline editing remain available without consent.
 
-The operator confirmed that the API is hosted by **Ultahost in Frankfurt am
-Main, Germany**, and that Apache access/error logs are retained for **30 days**.
-The public policy reflects those supplied operational facts. This repository
-change does not configure deletion or rotation on the Ubuntu server: ensure the
-actual retention, including rotated logs and relevant backups, matches the
-published period. Do not equate 30 rotated files with a 30-day retention policy
-without checking the rotation schedule and the age of entries.
+The operator confirmed that the API server runs on **Ultahost infrastructure in
+Frankfurt am Main, Germany**, is administered by BrickBuilder, and is not
+accessible to Ultahost. Apache access/error logs are retained for **30 days**
+and managed by BrickBuilder. The public policy reflects these supplied
+operational facts. This repository change does not configure log deletion or
+rotation on the Ubuntu server: ensure the actual retention, including rotated
+logs and relevant backups, matches the published period.
 
-Before publication, verify the actual processor agreement, subprocessors and any
-international access/transfer safeguards required by the hosting arrangement.
-A German server location alone does not prove that all provider processing
-occurs exclusively in Germany. Update Play Data safety for the actual
-network-enabled release, including IP addresses/technical data.
+Do not describe Ultahost as receiving API request data through server access
+unless the operator's access model changes. Review any provider-level
+subprocessors or international processing separately if the hosting arrangement
+changes. Update Play Data safety for the actual network-enabled release,
+including IP addresses and technical data.
 
 Replace the HTML served at the existing `/brickbuilder-datenschutz` URL with
 `artifacts/brickbuilder/public/privacy.html`; updating a Git branch does
