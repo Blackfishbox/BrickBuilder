@@ -97,13 +97,11 @@ it("keeps the PWA privacy policy scoped to this PWA in both languages", () => {
 
     expect(english).toContain("This policy applies to the BrickBuilder PWA in which it is opened");
     expect(english).toContain("There is no setting in this PWA to disable these requests");
-    expect(english).toContain("This PWA does not impose a page limit");
     expect(english).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
     expect(english).not.toMatch(/standard deployment|standard service|self-hosted|other instances/i);
 
     expect(german).toContain("Diese Erklärung gilt für die BrickBuilder-PWA, in der sie geöffnet wird");
     expect(german).toContain("In dieser PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren");
-    expect(german).toContain("Diese PWA begrenzt den Export von Bauanleitungs-PDFs nicht");
     expect(german).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
     expect(german).not.toMatch(/Standardinstallation|Standardangebot|selbst gehostet|andere Instanzen/i);
   } finally {
@@ -187,6 +185,20 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
     expect(document.querySelector('main[data-locale="de"]')?.textContent).toContain(
       "BrickBuilder führt solche Auswertungen nicht durch.",
     );
+  } finally {
+    dom.window.close();
+  }
+});
+
+it("does not claim a page limit for instruction PDF exports", () => {
+  const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
+    url: "https://brickbuilder.test/",
+  });
+  try {
+    const english = dom.window.document.querySelector('main[data-locale="en"]')!.textContent!;
+    const german = dom.window.document.querySelector('main[data-locale="de"]')!.textContent!;
+    expect(english).not.toContain("This PWA does not impose a page limit on instruction PDF exports");
+    expect(german).not.toContain("Diese PWA begrenzt den Export von Bauanleitungs-PDFs nicht auf eine bestimmte Seitenzahl");
   } finally {
     dom.window.close();
   }
