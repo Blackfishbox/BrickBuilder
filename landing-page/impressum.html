@@ -34,8 +34,8 @@
     </header>
     <section>
       <h2>Service provider</h2>
-      <p>[Name of the responsible person]</p>
-      <p class="placeholder"><strong>Address placeholder:</strong><br>[Street and number]<br>[Postal code and city]<br>[Country]</p>
+      <p>[IMPRINT_NAME_EN]</p>
+      <p class="placeholder"><strong>Address:</strong><br><span data-imprint-co-en>[IMPRINT_CO_EN]</span><br>[IMPRINT_STREET_EN]<br>[IMPRINT_POSTAL_CITY_EN]<br>[IMPRINT_COUNTRY_EN]</p>
     </section>
     <section>
       <h2>Contact</h2>
@@ -49,8 +49,8 @@
     </header>
     <section>
       <h2>Anbieter</h2>
-      <p>[Name der verantwortlichen Person]</p>
-      <p class="placeholder"><strong>Platzhalter für die Anschrift:</strong><br>[Straße und Hausnummer]<br>[PLZ und Ort]<br>[Land]</p>
+      <p>[IMPRINT_NAME_DE]</p>
+      <p class="placeholder"><strong>Anschrift:</strong><br><span data-imprint-co-de>[IMPRINT_CO_DE]</span><br>[IMPRINT_STREET_DE]<br>[IMPRINT_POSTAL_CITY_DE]<br>[IMPRINT_COUNTRY_DE]</p>
     </section>
     <section>
       <h2>Kontakt</h2>
@@ -74,14 +74,22 @@
         document.querySelector('nav[aria-label]').setAttribute("aria-label", german ? "Seitennavigation" : "Page navigation");
         document.querySelector('[data-copy="home"]').textContent = "BrickBuilder";
         document.querySelector('[data-copy="privacy"]').textContent = german ? "Datenschutz" : "Privacy";
+        document.querySelector('[data-copy="home"]').setAttribute("href", `index.html?lang=${language}`);
+        document.querySelector('[data-copy="privacy"]').setAttribute("href", `privacy.html?lang=${language}`);
         button.textContent = german ? "English" : "Deutsch";
         button.setAttribute("aria-label", german ? "Sprache auf Englisch umstellen" : "Switch language to German");
       };
-      let language = "en";
-      try {
-        const saved = localStorage.getItem(key);
-        if (saved === "de" || saved === "en") language = saved;
-      } catch {}
+      const requestedLanguage = new URLSearchParams(window.location.search).get("lang");
+      const browserLanguage = navigator.language || "";
+      let language = requestedLanguage === "de" || requestedLanguage === "en"
+        ? requestedLanguage
+        : (/^de(?:-|$)/i.test(browserLanguage) ? "de" : "en");
+      if (requestedLanguage !== "de" && requestedLanguage !== "en") {
+        try {
+          const saved = localStorage.getItem(key);
+          if (saved === "de" || saved === "en") language = saved;
+        } catch {}
+      }
       setLanguage(language);
       button.addEventListener("click", () => {
         language = language === "en" ? "de" : "en";

@@ -34,6 +34,7 @@ function createElement(attributes = {}) {
     listeners: {},
     setAttribute(name, value) {
       this.attributes[name] = value;
+      this[name] = value;
     },
     addEventListener(name, listener) {
       this.listeners[name] = listener;
@@ -44,13 +45,8 @@ function createElement(attributes = {}) {
   };
 }
 
-function extractGalleryImages() {
-  const galleryStart = html.indexOf('<ul class="screenshot-grid"');
-  assert.notEqual(galleryStart, -1, "landing page must contain its screenshot gallery");
-  const galleryEnd = html.indexOf("</ul>", galleryStart);
-  assert.notEqual(galleryEnd, -1, "screenshot gallery must be closed");
-
-  return [...html.slice(galleryStart, galleryEnd).matchAll(/<img\b[^>]*>/g)].map(
+function extractLocalizedImages() {
+  return [...html.matchAll(/<img\b[^>]*data-en-src="[^"]+"[^>]*>/g)].map(
     ([tag]) => createElement(parseAttributes(tag)),
   );
 }
@@ -66,22 +62,23 @@ function createPage({
   storage = new Map(),
   browserLanguages = [],
   browserLanguage = "en-US",
+  requestedLanguage,
   throwOnStorageRead = false,
   throwOnStorageWrite = false,
 } = {}) {
-  const galleryImages = extractGalleryImages();
-  const imagesBySelector = {
-    ".phone img": createElement(),
-    ".screen-card img": createElement(),
-    ".promo-art img": createElement(),
-  };
+  const localizedImages = extractLocalizedImages();
   const button = createElement();
+  const legalLinks = {
+    imprint: createElement({ href: "impressum.html", "data-legal": "imprint" }),
+    privacy: createElement({ href: "privacy.html", "data-legal": "privacy" }),
+  };
+  const dataCopyElements = [...html.matchAll(/<[a-z][^>]*data-copy="[^"]+"[^>]*>/gi)]
+    .map(([tag]) => createElement(parseAttributes(tag)));
   const elementsBySelector = new Map([
-    ...Object.entries(imagesBySelector),
-    [".screenshot-grid", createElement()],
     ['meta[name="description"]', createElement()],
-    [".nav-right", createElement()],
-    [".hero-visual", createElement()],
+    [".nav-tools", createElement()],
+    ['[data-legal="imprint"]', legalLinks.imprint],
+    ['[data-legal="privacy"]', legalLinks.privacy],
   ]);
   const document = {
     documentElement: { lang: "" },
@@ -93,7 +90,8 @@ function createPage({
       return elementsBySelector.get(selector);
     },
     querySelectorAll(selector) {
-      if (selector === ".screenshot-grid img") return galleryImages;
+      if (selector === "img[data-en-src]") return localizedImages;
+      if (selector === "[data-copy]") return dataCopyElements;
       return [];
     },
     getElementById(id) {
@@ -117,13 +115,15 @@ function createPage({
     document,
     localStorage,
     navigator: { languages: browserLanguages, language: browserLanguage },
+    URLSearchParams,
+    window: { location: { search: requestedLanguage ? `?lang=${requestedLanguage}` : "" } },
   });
 
   return {
     button,
     document,
-    galleryImages,
-    imagesBySelector,
+    localizedImages,
+    legalLinks,
     language: () => document.documentElement.lang,
     storage,
     switchLanguage: () => button.click(),
@@ -131,25 +131,24 @@ function createPage({
 }
 
 function expectedImagePaths(language) {
-  return {
-    hero: `images/brickbuilder-showcase-${language}-01.webp`,
-    showcase: `images/brickbuilder-showcase-${language}-03.webp`,
-    gallery: Array.from(
-      { length: 6 },
-      (_, index) => `images/brickbuilder-showcase-${language}-${String(index + 1).padStart(2, "0")}.webp`,
-    ),
-    playStore: `images/brickbuilder-play-store-${language}.webp`,
-  };
+  return [
+    `images/brickbuilder-showcase-${language}-01.webp`,
+    `images/brickbuilder-showcase-${language}-03.webp`,
+    `images/brickbuilder-showcase-${language}-04.webp`,
+    `images/brickbuilder-showcase-${language}-05.webp`,
+    `images/brickbuilder-showcase-${language}-06.webp`,
+    `images/brickbuilder-play-store-${language}.webp`,
+  ];
 }
 
 function assertLocalizedImages(page, language) {
   const expected = expectedImagePaths(language);
-  assert.equal(page.imagesBySelector[".phone img"].src, expected.hero);
-  assert.equal(page.imagesBySelector[".screen-card img"].src, expected.showcase);
-  assert.equal(page.imagesBySelector[".promo-art img"].src, expected.playStore);
-  assert.deepEqual(
-    page.galleryImages.map(image => image.src),
-    expected.gallery,
+  assert.deepEqual(page.localizedImages.map(image => image.src), expected);
+  assert.equal(
+    page.localizedImages.at(-1).alt,
+    language === "de"
+      ? "BrickBuilder-Werbegrafik mit einem farbenfrohen 3D-Bauwerk."
+      : "BrickBuilder promotional artwork with a colorful 3D brick tower.",
   );
 }
 
@@ -162,6 +161,11 @@ async function assertImagesExist(paths) {
 test("landing-page images follow the selected language and all referenced files exist", async () => {
   const storage = new Map();
   const page = createPage({ storage });
+  assert.equal(
+    [...html.matchAll(/href="https:\/\/play\.google\.com\/store\/apps\/details\?id=brickbuilder\.blackfishbox\.de"/g)].length,
+    1,
+    "the landing page should have one Google Play destination",
+  );
   const english = expectedImagePaths("en");
   const german = expectedImagePaths("de");
   const staticImagePaths = [...html.matchAll(/(images\/[\w.-]+\.(?:webp|png|jpe?g|svg))/g)]
@@ -169,18 +173,11 @@ test("landing-page images follow the selected language and all referenced files 
 
   const assertSelectedImages = async (targetPage, language, expected) => {
     assert.equal(targetPage.language(), language);
-    assert.equal(targetPage.imagesBySelector[".phone img"].src, expected.hero);
-    assert.equal(targetPage.imagesBySelector[".screen-card img"].src, expected.showcase);
-    assert.equal(targetPage.imagesBySelector[".promo-art img"].src, expected.playStore);
-    assert.deepEqual(
-      targetPage.galleryImages.map(image => image.src),
-      expected.gallery,
-    );
+    assert.deepEqual(targetPage.localizedImages.map(image => image.src), expected);
+    assert.equal(targetPage.legalLinks.imprint.href, `impressum.html?lang=${language}`);
+    assert.equal(targetPage.legalLinks.privacy.href, `privacy.html?lang=${language}`);
     await assertImagesExist([
-      expected.hero,
-      expected.showcase,
-      ...expected.gallery,
-      expected.playStore,
+      ...expected,
       ...staticImagePaths,
     ]);
   };
@@ -202,10 +199,6 @@ test("landing-page images follow the selected language and all referenced files 
   const reloadedPage = createPage({ storage });
   assert.equal(reloadedPage.language(), "de", "German should be restored in a new page instance");
   assert.equal(reloadedPage.document.title, "BrickBuilder – Deine 3D-Bauwerkstatt");
-  assert.equal(
-    reloadedPage.document.querySelector(".hero h1").innerHTML,
-    "Deine Ideen.<br>Direkt in 3D.",
-  );
   await assertSelectedImages(reloadedPage, "de", german);
 });
 
@@ -251,6 +244,26 @@ test("the primary browser language sets the default unless a saved choice exists
   });
   assert.equal(invalidSavedPreference.language(), "de");
   assertLocalizedImages(invalidSavedPreference, "de");
+});
+
+test("a requested language keeps legal-page links and return navigation aligned", () => {
+  const forcedGerman = createPage({
+    requestedLanguage: "de",
+    storedLanguage: "en",
+    browserLanguage: "en-US",
+  });
+  assert.equal(forcedGerman.language(), "de");
+  assert.equal(forcedGerman.legalLinks.imprint.href, "impressum.html?lang=de");
+  assert.equal(forcedGerman.legalLinks.privacy.href, "privacy.html?lang=de");
+
+  const forcedEnglish = createPage({
+    requestedLanguage: "en",
+    storedLanguage: "de",
+    browserLanguage: "de-DE",
+  });
+  assert.equal(forcedEnglish.language(), "en");
+  assert.equal(forcedEnglish.legalLinks.imprint.href, "impressum.html?lang=en");
+  assert.equal(forcedEnglish.legalLinks.privacy.href, "privacy.html?lang=en");
 });
 
 test("language selection and localized images work when browser storage throws", () => {

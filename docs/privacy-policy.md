@@ -7,18 +7,27 @@ no remote fonts or external images. The Android release embeds a separately
 rendered Android-only policy from `scripts/android/privacy.html`; do not replace
 that release template with the PWA copy.
 
+`deploy.sh` fills the existing PWA privacy page's controller placeholders from
+the server-only `/etc/brickbuilder/privacy.json`. The hosted landing page's
+`privacy.html` is generated from the Android-only template, and
+`impressum.html` is rendered from the same config. Neither legal page commits
+those personal details to the repository. The deploy no longer depends on a
+separate `/usr/local/sbin/brickbuilder-update-privacy.py` installation.
+
 Before store publication:
 
 1. Have the text legally reviewed and verify the actual release still matches
    its statements, especially native geometry transport, sharing, local storage
    and the absence of analytics/advertising SDKs.
-2. Upload the same HTML document to a publicly accessible, stable HTTPS URL.
-   No login, geofencing, PDF-only download or editable-document link should be
-   required. No public URL has been configured or published by this change.
+2. After deploying the landing page, use
+   `https://blackfishbox.de/brickbuilder/privacy.html` as the public Android
+   policy URL. It must not require login, geofencing, a PDF download, or an
+   editable-document link. The deploy script does not submit or update Play
+   Console settings.
 3. Enter that URL in Play Console. Complete the Data safety form based on the
    actual release and Google's definitions; a policy alone does not complete it.
-    4. Separately assess the public website's hosting, access logs, and other data
-    processing; the in-app policy does not replace a website privacy notice.
+4. Separately assess the public website's hosting, access logs, and other data
+   processing; the in-app policy does not replace a website privacy notice.
 5. If optional services, SDKs, cloud sync or network downloads are introduced,
    review the policy and store disclosures before release.
 

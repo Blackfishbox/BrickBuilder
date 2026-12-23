@@ -5,7 +5,6 @@ import { renderReleasePrivacy } from "./release-privacy.mjs";
 
 const template = await readFile(new URL("./privacy.html", import.meta.url), "utf8");
 const pwaPolicy = await readFile(new URL("../../artifacts/brickbuilder/public/privacy.html", import.meta.url), "utf8");
-const websitePolicy = await readFile(new URL("../../landing-page/privacy.html", import.meta.url), "utf8");
 const fixture = {
   PRIVACY_CONTROLLER_NAME: 'Example & <script>"Name"</script>',
   PRIVACY_CONTROLLER_CO: "c/o Example & Co.",
@@ -70,7 +69,7 @@ test("keeps Android release notice scoped while the PWA policy also covers Andro
 });
 
 test("uses the BrickBuilder perspective consistently in German and English", () => {
-  for (const policy of [template, pwaPolicy, websitePolicy]) {
+  for (const policy of [template, pwaPolicy]) {
     assert.doesNotMatch(policy, /\b(?:ich|mich|mir|mein(?:e|er|es|en|em)?|wir|uns|unser(?:e|er|es|en|em)?|I|me|my|we|our)\b/i);
     assert.match(policy, /erreichst du BrickBuilder unter/);
     assert.doesNotMatch(policy, /vom Verantwortlichen des Servers|not undertaken by the server operator/);

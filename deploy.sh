@@ -10,6 +10,9 @@ APP_DIR="artifacts/brickbuilder"
 APP_PACKAGE="$APP_DIR/package.json"
 MANIFEST="$APP_DIR/src/features/catalog/manifest.json"
 PUBLIC_DIR="$APP_DIR/dist/public"
+LANDING_DIR="landing-page"
+LANDING_TARGET="/var/www/html/brickbuilder"
+LEGAL_CONFIG="/etc/brickbuilder/privacy.json"
 
 fail() {
   printf 'Deployment abgebrochen: %s\n' "$1" >&2
@@ -30,6 +33,8 @@ printf 'Verwende Commit %s\n' "$(git rev-parse --short HEAD)"
 echo "=== BrickBuilder-Workspace prüfen ==="
 [[ -f "$APP_PACKAGE" ]] || fail "Workspace-Paket fehlt: $APP_PACKAGE"
 [[ -f "$MANIFEST" ]] || fail "Teilekatalog-Manifest fehlt: $MANIFEST"
+[[ -f "$LANDING_DIR/index.html" ]] || fail "Landing-Page fehlt: $LANDING_DIR/index.html"
+[[ -f "scripts/render_landing_legal.py" ]] || fail "Landing-Page-Rechtstexte-Renderer fehlt."
 
 if ! PROJECTS="$(pnpm --filter @workspace/brickbuilder list --depth -1 --json)"; then
   fail "pnpm konnte @workspace/brickbuilder nicht im Workspace auflösen."
@@ -80,7 +85,26 @@ sudo rsync -a \
   "$PUBLIC_DIR/" \
   /var/www/brickbuilder/
 
-echo "=== Datenschutzerklärung aktualisieren ==="
-sudo /usr/local/sbin/brickbuilder-update-privacy.py
+echo "=== Datenschutzerklärungen und Landing Page aktualisieren ==="
+sudo test -r "$LEGAL_CONFIG" || fail "Geschützte Kontaktdaten fehlen unter $LEGAL_CONFIG."
+LANDING_STAGE="$(mktemp -d /tmp/brickbuilder-landing.XXXXXX)"
+trap 'rm -rf -- "$LANDING_STAGE"' EXIT
+cp -a "$LANDING_DIR/." "$LANDING_STAGE/"
+sudo python3 scripts/render_landing_legal.py \
+  --config "$LEGAL_CONFIG" \
+  --pwa-page /var/www/brickbuilder/privacy.html \
+  --output-dir "$LANDING_STAGE"
+[[ -s "$LANDING_STAGE/index.html" ]] || fail "Landing-Page-Index fehlt."
+[[ -s "$LANDING_STAGE/privacy.html" ]] || fail "Android-Datenschutzerklärung wurde nicht erzeugt."
+[[ -s "$LANDING_STAGE/impressum.html" ]] || fail "Impressum wurde nicht erzeugt."
+if grep -En '\[(IMPRINT_|Name des Verantwortlichen|c/o Zeile|Straße und Hausnummer|Postleitzahl und Ort|Land)' \
+  "$LANDING_STAGE/privacy.html" "$LANDING_STAGE/impressum.html"; then
+  fail "Landing-Page-Rechtstexte enthalten noch Platzhalter."
+fi
+sudo install -d -m 755 "$LANDING_TARGET"
+sudo rsync -a "$LANDING_STAGE/" "$LANDING_TARGET/"
+sudo find "$LANDING_TARGET" -type d -exec chmod 755 {} +
+sudo find "$LANDING_TARGET" -type f -exec chmod 644 {} +
 
 echo "=== Deployment erfolgreich abgeschlossen ==="
+echo "Landing Page: https://blackfishbox.de/brickbuilder"
