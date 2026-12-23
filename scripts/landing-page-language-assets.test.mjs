@@ -198,8 +198,17 @@ test("landing-page images follow the selected language and all referenced files 
 
   const reloadedPage = createPage({ storage });
   assert.equal(reloadedPage.language(), "de", "German should be restored in a new page instance");
-  assert.equal(reloadedPage.document.title, "BrickBuilder – Deine 3D-Bauwerkstatt");
+  assert.equal(reloadedPage.document.title, "BrickBuilder – Deine 3D-Bauumgebung");
   await assertSelectedImages(reloadedPage, "de", german);
+});
+
+test("landing-page section surfaces stay dark", () => {
+  assert.match(html, /color-scheme:\s*dark/);
+  assert.match(html, /background:\s*var\(--night\)/);
+  assert.doesNotMatch(html, /#f7f6f0|#fffefa|#e5faff|#f2e9fc|#fff0de/i);
+  assert.match(html, /\.feature:first-child\s*\{\s*background:\s*#10253d/i);
+  assert.match(html, /\.feature:nth-child\(2\)\s*\{\s*background:\s*#211b3b/i);
+  assert.match(html, /\.feature:nth-child\(3\)\s*\{\s*background:\s*#2d211c/i);
 });
 
 test("the primary browser language sets the default unless a saved choice exists", () => {

@@ -9,14 +9,14 @@
   <title>BrickBuilder — 3D building</title>
   <style>
     :root {
-      color-scheme: light;
-      --ink: #151a31;
+      color-scheme: dark;
+      --ink: #f5f7ff;
       --night: #10152c;
       --night-soft: #1a2140;
-      --paper: #f7f6f0;
-      --white: #fffefa;
-      --muted: #62677a;
-      --line: #dedfe5;
+      --paper: #10152c;
+      --white: #151d39;
+      --muted: #b8c3d9;
+      --line: #2b3d61;
       --cyan: #24c9e8;
       --blue: #2474ed;
       --violet: #a938e4;
@@ -30,7 +30,7 @@
     html { scroll-behavior: smooth; scroll-padding-top: 82px; }
     body {
       margin: 0;
-      background: var(--paper);
+      background: var(--night);
       color: var(--ink);
       font: 16px/1.6 var(--body);
       -webkit-font-smoothing: antialiased;
@@ -107,7 +107,7 @@
     .hero-foot { position: absolute; bottom: 0; left: 0; right: 0; height: 6px; background: linear-gradient(90deg,var(--cyan) 0 31%,var(--blue) 31% 54%,var(--violet) 54% 78%,var(--orange) 78%); }
     .intro { padding: 116px 0 104px; }
     .intro-head { display: grid; grid-template-columns: .83fr 1.17fr; align-items: end; gap: 52px; margin-bottom: 58px; }
-    .intro-head .eyebrow { color: #6651c6; }
+    .intro-head .eyebrow { color: #b18cff; }
     .intro h2 { max-width: 490px; margin: 0; font-size: clamp(2.5rem,5vw,4.25rem); line-height: .98; letter-spacing: -.065em; }
     .intro-note { max-width: 440px; margin: 0 0 4px; color: var(--muted); font-size: 16px; }
     .feature-grid { display: grid; grid-template-columns: 1.1fr .9fr .9fr; gap: 14px; }
@@ -115,15 +115,15 @@
       position: relative; min-height: 250px; padding: 25px 25px 30px; overflow: hidden;
       border: 1px solid var(--line); border-radius: 17px; background: var(--white);
     }
-    .feature:first-child { background: #e5faff; border-color: #bceef6; }
-    .feature:nth-child(2) { background: #f2e9fc; border-color: #e5d1f5; }
-    .feature:nth-child(3) { background: #fff0de; border-color: #f3dcc0; }
-    .feature-index { display: block; margin-bottom: 38px; color: #596079; font: 11px var(--mono); letter-spacing: .1em; }
+    .feature:first-child { background: #10253d; border-color: #225274; }
+    .feature:nth-child(2) { background: #211b3b; border-color: #493068; }
+    .feature:nth-child(3) { background: #2d211c; border-color: #573723; }
+    .feature-index { display: block; margin-bottom: 38px; color: #b8c3d9; font: 11px var(--mono); letter-spacing: .1em; }
     .feature h3 { max-width: 260px; margin-bottom: 9px; font: 750 20px/1.2 var(--display); letter-spacing: -.035em; }
-    .feature p { max-width: 290px; margin: 0; color: #62677a; font-size: 13px; line-height: 1.6; }
-    .feature-mark { position: absolute; top: 18px; right: 19px; display: grid; place-items: center; width: 39px; height: 39px; border-radius: 12px; color: #076782; background: #b5f1fa; }
-    .feature:nth-child(2) .feature-mark { color: #7422a7; background: #e5caf7; }
-    .feature:nth-child(3) .feature-mark { color: #a35000; background: #ffdda9; }
+    .feature p { max-width: 290px; margin: 0; color: #c2cbe0; font-size: 13px; line-height: 1.6; }
+    .feature-mark { position: absolute; top: 18px; right: 19px; display: grid; place-items: center; width: 39px; height: 39px; border-radius: 12px; color: var(--cyan); background: #12314a; }
+    .feature:nth-child(2) .feature-mark { color: #d48cff; background: #35204a; }
+    .feature:nth-child(3) .feature-mark { color: #ffb24a; background: #3a291b; }
     .feature-mark svg { width: 19px; height: 19px; }
     .process { overflow: hidden; color: white; background: var(--night); }
     .process-inner { display: grid; grid-template-columns: .86fr 1.14fr; align-items: center; gap: 70px; padding: 96px 0 102px; }
@@ -141,7 +141,7 @@
     .process-image { position: relative; display: block; width: 100%; max-height: 670px; object-fit: contain; border-radius: 16px; box-shadow: 0 25px 70px #03061788; }
     .gallery { padding: 100px 0 116px; }
     .gallery-head { display: flex; justify-content: space-between; align-items: end; gap: 35px; margin-bottom: 42px; }
-    .gallery-head .eyebrow { color: #6651c6; }
+    .gallery-head .eyebrow { color: #b18cff; }
     .gallery h2 { max-width: 570px; margin: 0; font-size: clamp(2.6rem,5vw,4.4rem); line-height: .98; letter-spacing: -.065em; }
     .gallery-head > p { max-width: 320px; margin: 0 0 4px; color: var(--muted); font-size: 14px; }
     .gallery-grid { display: grid; grid-template-columns: 1fr 1.22fr 1fr; gap: 18px; align-items: start; }
@@ -151,21 +151,21 @@
     .gallery-item:nth-child(2) .gallery-frame { min-height: 410px; background: #192243; }
     .gallery-frame img { display: block; width: 100%; max-height: 510px; object-fit: contain; border-radius: 9px; }
     .gallery-caption { display: flex; align-items: start; gap: 12px; padding: 15px 2px 0; }
-    .gallery-number { color: #6353c5; font: 11px var(--mono); padding-top: 3px; }
+    .gallery-number { color: #b18cff; font: 11px var(--mono); padding-top: 3px; }
     .gallery-caption h3 { margin: 0 0 3px; font: 750 16px/1.25 var(--display); letter-spacing: -.025em; }
     .gallery-caption p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
     .install { padding: 0 0 96px; }
     .install-panel { overflow: hidden; border: 1px solid #273454; border-radius: 18px; background: #080d20; box-shadow: 0 22px 60px #11152c1c; }
     .store-promo-image { display: block; width: 100%; height: auto; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-    .fineprint { max-width: 790px; margin: 18px auto 0; color: #777b8c; font-size: 11px; text-align: center; }
-    .footer { border-top: 1px solid var(--line); background: var(--paper); }
-    .footer-row { min-height: 84px; display: flex; align-items: center; justify-content: space-between; gap: 18px; color: #737789; font-size: 12px; }
+    .fineprint { max-width: 790px; margin: 18px auto 0; color: #aab2cf; font-size: 11px; text-align: center; }
+    .footer { border-top: 1px solid var(--line); background: var(--night); }
+    .footer-row { min-height: 84px; display: flex; align-items: center; justify-content: space-between; gap: 18px; color: #b8c3d9; font-size: 12px; }
     .footer-brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 800; }
     .footer-brand img { width: 28px; height: 28px; object-fit: contain; }
     .footer-links { display: flex; gap: 22px; }
-    .footer-links a { color: #5d6275; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-    .footer-links a:hover { color: #5225a8; }
+    .footer-links a { color: #c5cee2; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    .footer-links a:hover { color: var(--cyan); }
     @keyframes arrive { from { opacity: 0; transform: translate3d(0,18px,0) rotate(2deg); } to { opacity: 1; transform: translate3d(0,0,0) rotate(2deg); } }
     @media (min-width: 1400px) { .hero-inner { min-height: 820px; } }
     @media (max-width: 900px) {
@@ -404,13 +404,13 @@
           "footer.description": "An independent building app for brick models.", "footer.imprint": "Legal notice", "footer.privacy": "Privacy"
         },
         de: {
-          "meta.title": "BrickBuilder – Deine 3D-Bauwerkstatt",
+          "meta.title": "BrickBuilder – Deine 3D-Bauumgebung",
           "meta.description": "BrickBuilder: Klemmbausteinmodelle auf Android in 3D bauen, bearbeiten und lokal speichern.",
-          "nav.aria": "Hauptnavigation", "nav.studio": "Die Werkstatt", "nav.look": "Ein genauerer Blick",
+          "nav.aria": "Hauptnavigation", "nav.studio": "Der Baubereich", "nav.look": "Ein genauerer Blick",
           "hero.eyebrow": "Raum für große Ideen", "hero.title1": "Deine Idee.", "hero.title2": "Direkt in 3D.",
-          "hero.copy": "Eine mobile Bauwerkstatt für Klemmbaustein-Fans. Platziere jedes Teil, dreh die Ansicht und gestalte die Details selbst.",
+          "hero.copy": "Eine mobile 3D-Baufläche für Klemmbaustein-Fans. Platziere jedes Teil, dreh die Ansicht und gestalte die Details selbst.",
           "hero.cta": "BrickBuilder bei Google Play", "hero.meta1": "Für Android", "hero.meta2": "Projekte bleiben auf deinem Gerät", "hero.meta3": "Kein Konto nötig",
-          "studio.eyebrow": "Zum Selberbauen gemacht", "studio.title": "Eine echte Werkstatt. Für die Hosentasche.",
+          "studio.eyebrow": "Zum Selberbauen gemacht", "studio.title": "Dein Baubereich. Immer dabei.",
           "studio.copy": "Eine Baufläche, die sich nach deinen Händen richtet: direkte Steuerung, ein durchsuchbarer Teilekatalog und freie Sicht auf dein Modell.",
           "feature.1.title": "Mit den Händen bauen", "feature.1.copy": "Teile im 3D-Arbeitsbereich platzieren, verschieben, drehen, neigen, umfärben und verfeinern.",
           "feature.2.title": "Das richtige Teil finden", "feature.2.copy": "Installierte LDraw-Teile nach Name oder Nummer suchen, Vorschauen ansehen und eine Farbe wählen.",
@@ -421,11 +421,11 @@
           "step.2.title": "Sicher platzieren", "step.2.copy": "Verbindungshilfen nutzen und Kollisionen prüfen.",
           "step.3.title": "Fortschritt behalten", "step.3.copy": "Projekte lokal speichern – mit Autosave und Wiederherstellung.",
           "gallery.eyebrow": "Ein Blick hinein", "gallery.title": "Dein Modell. Aus jedem Blickwinkel.",
-          "gallery.copy": "Ein paar Momente aus der Werkstatt: die helle Baufläche, deine Teilesammlung und Dateien zum Mitnehmen.",
+          "gallery.copy": "Ein paar Momente aus BrickBuilder: die helle Baufläche, deine Teilesammlung und Dateien zum Mitnehmen.",
           "gallery.1.title": "Dein Licht, deine Wahl", "gallery.1.copy": "Eine Oberfläche, die zu dir passt.",
           "gallery.2.title": "Teile griffbereit", "gallery.2.copy": "Suchen, stöbern, auswählen.",
           "gallery.3.title": "Zum Mitnehmen", "gallery.3.copy": "LDraw, Studio, BrickLink und mehr.",
-          "image.hero.alt": "Ein detailliertes 3D-Automodell in der mobilen BrickBuilder-Werkstatt.",
+          "image.hero.alt": "Ein detailliertes 3D-Automodell in der mobilen BrickBuilder-App.",
           "image.process.alt": "Verbindungshilfen zeigen die präzise Platzierung einer Reihe von Bauteilen.",
           "image.light.alt": "Helle BrickBuilder-Arbeitsfläche mit Modell und Verbindungskontrollen.",
           "image.parts.alt": "Teileauswahl mit durchsuchbaren Kategorien und installierten Bausteinen.",
