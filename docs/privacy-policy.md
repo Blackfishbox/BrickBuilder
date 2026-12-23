@@ -1,11 +1,11 @@
 # App privacy policies and optional geometry downloads
 
-The in-app policy at `artifacts/brickbuilder/public/privacy.html` covers
-both the PWA and Android, with platform-specific behavior clearly distinguished.
-It is accessible from the project menu, bundled for offline access, and contains
-no remote fonts or external images. The Android release embeds a separately
-rendered Android-only policy from `scripts/android/privacy.html`; do not replace
-that release template with the PWA copy.
+The in-app policy at `artifacts/brickbuilder/public/privacy.html` covers only the
+BrickBuilder PWA in which it is displayed. It is accessible from the project
+menu, bundled for offline access, and contains no remote fonts or external
+images. The Android release embeds a separately rendered Android-only policy
+from `scripts/android/privacy.html`; keep Android disclosures out of the PWA
+policy and do not replace the Android release template with the PWA copy.
 
 `deploy.sh` fills the existing PWA privacy page's controller placeholders from
 the server-only `/etc/brickbuilder/privacy.json`. The hosted landing page's
@@ -31,7 +31,7 @@ Before store publication:
 5. If optional services, SDKs, cloud sync or network downloads are introduced,
    review the policy and store disclosures before release.
 
-## Optional first-party API
+## Android optional geometry API
 
 Geometry downloads are off by default. The Android privacy dialog records a
 device-local opt-in; withdrawal stops subsequent requests, not packets already

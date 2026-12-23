@@ -57,14 +57,14 @@ test("rejects missing or duplicate source placeholders", () => {
   assert.throws(() => renderReleasePrivacy(template + "[Land]", fixture), /exactly one/);
 });
 
-test("keeps Android release notice scoped while the PWA policy also covers Android", () => {
+test("keeps PWA and Android privacy notices separate", () => {
   assert.match(pwaPolicy, /\bPWA\b/);
-  assert.match(pwaPolicy, /Android, Google Play, and Premium/);
-  assert.match(pwaPolicy, /Google Play Billing/);
-  assert.match(pwaPolicy, /RevenueCat/);
-  assert.match(pwaPolicy, /On Android, online geometry loading is available only with Premium and is off by default/);
+  assert.doesNotMatch(pwaPolicy, /Android|Google Play|RevenueCat|Premium/i);
+  assert.match(pwaPolicy, /This policy applies to the BrickBuilder PWA in which it is opened/);
+  assert.match(pwaPolicy, /Diese Erklärung gilt für die BrickBuilder-PWA, in der sie geöffnet wird/);
   assert.match(template, /Google Play Billing/);
   assert.match(template, /RevenueCat/);
+  assert.match(template, /Downloading additional, missing parts geometry online is available only while Premium is unlocked/);
   assert.doesNotMatch(template, /\bPWA\b|progressive web app/i);
 });
 
@@ -74,9 +74,11 @@ test("uses the BrickBuilder perspective consistently in German and English", () 
     assert.match(policy, /erreichst du BrickBuilder unter/);
     assert.doesNotMatch(policy, /vom Verantwortlichen des Servers|not undertaken by the server operator/);
   }
+  assert.match(template, /who is the controller under data protection law/);
+  assert.match(template, /Diese ist datenschutzrechtlich verantwortlich/);
+  assert.match(pwaPolicy, /The person named above is the controller for the processing described in this policy/);
+  assert.match(pwaPolicy, /Die oben genannte Person ist für die in dieser Erklärung beschriebenen Verarbeitungen datenschutzrechtlich verantwortlich/);
   for (const policy of [template, pwaPolicy]) {
-    assert.match(policy, /who is the controller under data protection law/);
-    assert.match(policy, /Diese ist datenschutzrechtlich verantwortlich/);
     assert.match(policy, /\[Name des Verantwortlichen\]/);
     assert.match(policy, /data-copy="controllerText"/);
   }

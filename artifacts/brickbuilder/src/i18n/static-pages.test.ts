@@ -8,8 +8,8 @@ const pages = [
     file: "../../../../landing-page/index.html",
     englishSelector: ".hero h1",
     germanSelector: ".hero h1",
-    english: "Your ideas.Built in 3D.",
-    german: "Deine Ideen.Direkt in 3D.",
+    english: "Your idea.Built in 3D.",
+    german: "Deine Idee.Direkt in 3D.",
   },
   {
     file: "../../public/privacy.html",
@@ -17,13 +17,6 @@ const pages = [
     germanSelector: "[data-copy=title]",
     english: "Privacy Policy",
     german: "Datenschutzerklärung",
-  },
-  {
-    file: "../../../../landing-page/privacy.html",
-    englishSelector: 'main[data-language="en"] h1',
-    germanSelector: 'main[data-language="de"] h1',
-    english: "Privacy information",
-    german: "Datenschutzhinweise",
   },
 ];
 
@@ -37,7 +30,7 @@ it.each(pages)("defaults to English and switches $file to German", ({ file, engl
     expect(document.documentElement.lang).toBe("en");
     expect(document.querySelector(englishSelector)?.textContent?.replace(/\s+/g, "")).toBe(english.replace(/\s+/g, ""));
     if (file === "../../public/privacy.html") {
-      expect(document.querySelector('[data-copy="date"]')?.textContent).toBe("Updated: 12 December 2026");
+       expect(document.querySelector('[data-copy="date"]')?.textContent).toBe("Updated: 23 December 2026");
     }
     const button = document.querySelector<HTMLButtonElement>("#language-toggle")!;
     button.click();
@@ -45,7 +38,7 @@ it.each(pages)("defaults to English and switches $file to German", ({ file, engl
     expect(localStorage.getItem("brickbuilder-language")).toBe("de");
     expect(document.querySelector(germanSelector)?.textContent?.replace(/\s+/g, "")).toBe(german.replace(/\s+/g, ""));
     if (file === "../../public/privacy.html") {
-      expect(document.querySelector('[data-copy="date"]')?.textContent).toBe("Stand: 12. Dezember 2026");
+       expect(document.querySelector('[data-copy="date"]')?.textContent).toBe("Stand: 23. Dezember 2026");
     }
     button.click();
     expect(document.documentElement.lang).toBe("en");
@@ -93,7 +86,7 @@ it("keeps the privacy contact email visible after switching languages", () => {
   }
 });
 
-it("includes Android privacy details in the PWA policy without confusing platform-specific behavior", () => {
+it("keeps the PWA privacy policy scoped to this PWA in both languages", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
@@ -102,27 +95,23 @@ it("includes Android privacy details in the PWA policy without confusing platfor
     const english = document.querySelector("main[data-locale='en']")!.textContent!;
     const german = document.querySelector("main[data-locale='de']")!.textContent!;
 
-    expect(english).toContain("the PWA automatically requests them");
-    expect(english).toContain("There is no setting in the PWA to turn off these requests");
-    expect(english).toContain("The PWA does not impose a page limit");
-    expect(english).toContain("On Android, online geometry loading is available only with Premium and is off by default");
-    expect(english).toContain("Google Play Billing");
-    expect(english).toContain("RevenueCat");
-    expect(english).toContain("10 content pages");
+    expect(english).toContain("This policy applies to the BrickBuilder PWA in which it is opened");
+    expect(english).toContain("There is no setting in this PWA to disable these requests");
+    expect(english).toContain("This PWA does not impose a page limit");
+    expect(english).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
+    expect(english).not.toMatch(/standard deployment|standard service|self-hosted|other instances/i);
 
-    expect(german).toContain("fordert die PWA sie automatisch");
-    expect(german).toContain("In der PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren");
-    expect(german).toContain("Die PWA begrenzt den Export von Bauanleitungs-PDFs nicht");
-    expect(german).toContain("Unter Android ist das Online-Nachladen nur mit freigeschaltetem Premium verfügbar und standardmäßig ausgeschaltet");
-    expect(german).toContain("Google Play Billing");
-    expect(german).toContain("RevenueCat");
-    expect(german).toContain("10 Inhaltsseiten");
+    expect(german).toContain("Diese Erklärung gilt für die BrickBuilder-PWA, in der sie geöffnet wird");
+    expect(german).toContain("In dieser PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren");
+    expect(german).toContain("Diese PWA begrenzt den Export von Bauanleitungs-PDFs nicht");
+    expect(german).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
+    expect(german).not.toMatch(/Standardinstallation|Standardangebot|selbst gehostet|andere Instanzen/i);
   } finally {
     dom.window.close();
   }
 });
 
-it("removes PWA-only privacy copy from the Android policy in both languages", () => {
+it("keeps the PWA policy PWA-only regardless of a platform query parameter", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     runScripts: "dangerously",
     url: "https://brickbuilder.test/privacy.html?platform=android",
@@ -130,18 +119,14 @@ it("removes PWA-only privacy copy from the Android policy in both languages", ()
   try {
     const { document } = dom.window;
     const policyText = () => [...document.querySelectorAll("main")].map(main => main.textContent).join(" ");
-    expect(document.querySelectorAll('[data-platform="pwa"]')).toHaveLength(0);
-    expect(policyText()).not.toMatch(/\bpwa\b/i);
-    expect(document.querySelector("main[data-locale='en']")?.textContent).toContain(
-      "On Android, instruction PDF exports without Premium are limited to 10 content pages",
-    );
-    expect(document.querySelector("main[data-locale='de']")?.textContent).toContain(
-      "Unter Android sind Anleitungs-PDFs ohne Premium auf insgesamt 10 Inhaltsseiten begrenzt",
-    );
+    expect(document.querySelectorAll("[data-platform]")).toHaveLength(0);
+    expect(policyText()).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
+    expect(document.querySelector("main[data-locale='en']")?.textContent).toContain("This policy applies to the BrickBuilder PWA");
+    expect(document.querySelector("main[data-locale='de']")?.textContent).toContain("Diese Erklärung gilt für die BrickBuilder-PWA");
 
     document.querySelector<HTMLButtonElement>("#language-toggle")!.click();
     expect(document.documentElement.lang).toBe("de");
-    expect(policyText()).not.toMatch(/\bpwa\b/i);
+    expect(policyText()).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
   } finally {
     dom.window.close();
   }
@@ -184,7 +169,7 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
   const dom = new JSDOM(html, { url: "https://brickbuilder.test/" });
   try {
     const { document } = dom.window;
-    expect(document.querySelector('meta[name="description"]')?.content).toBe("Datenschutzerklärung für BrickBuilder.");
+    expect(document.querySelector('meta[name="description"]')?.content).toBe("Privacy policy for the BrickBuilder PWA displayed here.");
     const address = document.querySelector("address")?.innerHTML ?? "";
     const nameIndex = address.indexOf("[Name des Verantwortlichen]");
     const careOfIndex = address.indexOf("[c/o Zeile]");
@@ -207,7 +192,7 @@ it("uses the requested privacy labels and emphasizes the API URL", () => {
   }
 });
 
-it("describes both PWA automatic and Android opt-in missing-geometry requests", () => {
+it("describes only this PWA's automatic missing-file requests", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
@@ -215,31 +200,27 @@ it("describes both PWA automatic and Android opt-in missing-geometry requests", 
     const english = dom.window.document.querySelector('main[data-locale="en"]')!.textContent!;
     const german = dom.window.document.querySelector('main[data-locale="de"]')!.textContent!;
     for (const [policy, terms] of [
-      [english, ["automatically requests them", "There is no setting in the PWA", "30 days", "Android does not send geometry requests", "turn it off"]],
-      [german, ["fordert die PWA sie automatisch", "keine Einstellung, um diese Anfragen zu deaktivieren", "30 Tage", "Ohne Premium oder diese Freigabe sendet Android keine Geometrieanfragen", "wieder ausschalten"]],
+      [english, ["requests them over HTTPS", "There is no setting in this PWA", "30 days", "public IP address", "complete parts lists"]],
+      [german, ["fordert diese PWA sie über HTTPS von", "In dieser PWA gibt es keine Einstellung", "30 Tage", "öffentliche IP-Adresse", "vollständigen Teilelisten"]],
     ] as const) {
       for (const term of terms) expect(policy).toContain(term);
+      expect(policy).not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
     }
   } finally {
     dom.window.close();
   }
 });
 
-it("links to the Android Play listing in both privacy-policy languages", () => {
+it("does not display Android purchase disclosures in the PWA policy", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     url: "https://brickbuilder.test/",
   });
   try {
     const { document } = dom.window;
+    expect(document.querySelectorAll('a[href*="play.google.com"], a[href*="revenuecat.com"]')).toHaveLength(0);
     for (const locale of ["en", "de"]) {
-      const section = [...document.querySelectorAll(`main[data-locale="${locale}"] section`)]
-        .find(candidate => candidate.querySelector("h2")?.textContent?.includes("Android, Google Play"));
-      const link = section?.querySelector<HTMLAnchorElement>(
-        'a[href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de"]',
-      );
-      expect(link?.textContent).toBe("Google Play");
-      expect(link?.target).toBe("_blank");
-      expect(link?.rel).toContain("noopener");
+      expect(document.querySelector(`main[data-locale="${locale}"]`)?.textContent)
+        .not.toMatch(/Android|Google Play|RevenueCat|Premium/i);
     }
   } finally {
     dom.window.close();

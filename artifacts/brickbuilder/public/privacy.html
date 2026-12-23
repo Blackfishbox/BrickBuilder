@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Datenschutzerklärung für BrickBuilder.">
+  <meta name="description" content="Privacy policy for the BrickBuilder PWA displayed here.">
   <title>Datenschutzerklärung – BrickBuilder</title>
   <style>
     :root{color-scheme:light dark;font-family:system-ui,sans-serif;line-height:1.65;color:hsl(var(--foreground,160 26% 19%));background:hsl(var(--background,210 38% 96%))}
@@ -26,7 +26,7 @@
   <main>
     <header>
       <h1 data-copy="title">Privacy Policy</h1>
-      <p class="date" data-copy="date">Updated: 12 December 2026</p>
+      <p class="date" data-copy="date">Updated: 23 December 2026</p>
     </header>
     <section>
       <h2 data-copy="contactTitle">1. Controller and contact</h2>
@@ -37,7 +37,7 @@
         [Postleitzahl und Ort]<br>
         [Land]
       </address>
-      <p data-copy="controllerText">In this policy, “BrickBuilder” refers to the service provided by the person named above, who is the controller under data protection law.</p>
+      <p data-copy="controllerText">The person named above is the controller for the processing described in this policy.</p>
       <p><span data-copy="contactText">For privacy questions or to exercise your rights, contact BrickBuilder at</span>
         <a href="mailto:support@blackfishbox.de">support@blackfishbox.de</a>.</p>
     </section>
@@ -45,188 +45,155 @@
 
   <main data-locale="en">
     <section>
-      <h2>2. Core principle: local processing</h2>
-      <p>BrickBuilder is a 3D building application for brick models. No BrickBuilder account is required. Projects and imported files are processed locally on your device. BrickBuilder does not automatically send your models or parts lists to its servers or synchronize them to a cloud.</p>
-      <p>BrickBuilder does not include advertising or general usage-tracking SDKs and does not use its own service to automatically submit crash reports. The Android app does not access contacts, location, camera, or microphone, or read an advertising ID. Android purchase processing and optional geometry downloads are described below.</p>
+      <h2>2. Scope and local processing</h2>
+      <p>This policy applies to the BrickBuilder PWA in which it is opened. It is a browser-based 3D building app for brick models. No account is required. Projects and imported files are processed locally in your browser; BrickBuilder does not automatically upload your models or parts lists or synchronize them to a cloud.</p>
+      <p>The PWA contains no advertising or general usage-tracking SDKs and does not automatically send crash reports to BrickBuilder.</p>
     </section>
     <section>
-      <h2>3. Data processed on your device</h2>
+      <h2>3. Data processed in your browser</h2>
       <ul>
         <li><strong>Project data:</strong> project names, local project IDs, save times, parts, positions, orientations, colors, and other model information.</li>
-        <li><strong>Imported files:</strong> IO, LDR, MPD, JSON, XML, or CSV files that you select and their parsed contents. These may include original archives, file names, parts lists, quantities, and embedded metadata, such as author information.</li>
+        <li><strong>Imported files:</strong> IO, LDR, MPD, JSON, XML, or CSV files that you select and their parsed contents. These may include original archives, file names, parts lists, quantities, and embedded metadata such as author information.</li>
         <li><strong>Local work and library data:</strong> autosaves, required part geometry, installed part packages, catalog and color mappings, local settings, and technical cache data.</li>
-        <li><strong>Export files:</strong> files created when saving or sharing, in the local app cache or at a location you select.</li>
+        <li><strong>Export files:</strong> files created when saving or sharing, which may contain model information, metadata, and retained original content.</li>
       </ul>
-      <p>Whether this information contains personal data also depends on what you enter in project names or imported files. Avoid including personal information that is not needed for building.</p>
-      <p>Data is stored locally on your device. On Android, this includes app-specific storage, Android WebView storage such as IndexedDB, and app caches. Export files may also be saved where you choose. BrickBuilder has no remote access to this local content.</p>
+      <p>Whether these items contain personal data also depends on what you enter in project names or imported files. Avoid including personal information that is not needed for building.</p>
+      <p>Project and library data is stored in this browser, including IndexedDB and browser site storage. Cached files may be cleared by the browser. Exported files may be saved to your downloads or another location you choose. BrickBuilder cannot remotely access this local content.</p>
     </section>
     <section>
       <h2>4. Purposes and legal bases</h2>
       <p>Local data is used to display and edit models, import and export files, manage parts lists, reopen projects, and save building progress automatically.</p>
-      <p>Where personal data is processed to provide app functions you request, the legal basis is Article 6(1)(b) GDPR. Where applicable, technically necessary storage and access on your device is based on section 25(2)(2) TDDDG. BrickBuilder does not set, read, or use cookies; the sidebar preference is stored locally on your device.</p>
-      <p>For Android's optional online geometry requests, the separate opt-in is the basis for consent-based processing (Article 6(1)(a) GDPR); buying Premium alone does not enable or authorize those requests. Google Play purchase processing is used to provide the purchased features (Article 6(1)(b) GDPR); entitlement verification and fraud prevention may also rely on legitimate interests (Article 6(1)(f) GDPR).</p>
+      <p>Where personal data is processed to provide functions you request, the legal basis is Article 6(1)(b) GDPR. Where applicable, technically necessary storage and access in your browser is based on section 25(2)(2) TDDDG. BrickBuilder does not set or read cookies; interface preferences are stored in your browser.</p>
       <p>If you contact BrickBuilder, BrickBuilder processes the information you provide to handle your request. The legal basis is Article 6(1)(b) GDPR for service-related requests or Article 6(1)(f) GDPR otherwise, based on BrickBuilder's legitimate interest in responding. Statutory retention duties may require processing under Article 6(1)(c) GDPR.</p>
     </section>
     <section>
-      <h2>5. Internet connections and external services</h2>
-      <p data-platform="pwa">When geometry or license files needed for a requested feature are not stored locally, the PWA automatically requests them over HTTPS from the API on the same origin as the PWA. The standard deployment uses <strong>https://brickbuilder.blackfishbox.de/api</strong>. There is no setting in the PWA to turn off these requests; already cached files remain available offline.</p>
-      <p>For the standard service, these requests go to BrickBuilder and to the technical hosting provider <strong>Ultahost</strong>. The server is located in <strong>Frankfurt am Main, Germany</strong>. These provider details and the 30-day log-retention period below apply to the standard service. A separately self-hosted installation has its own API operator and logging policy. Requests contain the required LDraw file paths, not your project files, local file names, project names, colors, quantities, or complete parts lists. Requested parts could, with considerable effort and substantial uncertainty, potentially allow inferences about a model. BrickBuilder does not perform such analysis.</p>
-      <p>These connections technically process your public IP address, request time, requested path including the part identifier, and any technical information supplied by the network stack. The server may log requests and errors, such as response status and transferred data volume. The download feature does not add analytics IDs or advertising IDs. Mobile data charges may apply.</p>
-      <p>A request is made when missing geometry or a license file is needed for a feature you chose, such as importing or viewing a part. The request is required to provide that feature (Article 6(1)(b) GDPR). Downloaded and verified geometry remains stored locally for offline use. If a needed file is neither cached nor available from the service, it cannot be displayed until it becomes available.</p>
-      <p>Where technical server logs are needed for security, troubleshooting, and abuse prevention, they are processed based on Article 6(1)(f) GDPR. The legitimate interest is secure and reliable operation of the download service. Log data is not used for advertising or user profiling. The server's access and error logs are retained for <strong>30 days</strong> and then deleted.</p>
-      <p>On Android, online geometry loading is available only with Premium and is off by default. You must separately enable “Load missing geometry online” in “Privacy &amp; settings”; you can turn it off there again. Without Premium or this opt-in, Android does not send geometry requests. When enabled, Android requests missing LDraw files, required subfiles, and license texts from the same API. The request contains the required file paths, not your project files, file names, colors, quantities, or complete parts lists. The opt-in enables these optional requests; requests already sent may still arrive after you turn it off. Verified downloads stay on your device for offline use.</p>
-      <p>Android's optional online geometry requests are sent to BrickBuilder and its technical hosting provider described above. The request can expose your public IP address, request time, requested part/file paths, and technical connection information; the same 30-day server-log retention applies. Mobile data charges may apply.</p>
-      <p>If you open an external link, for example to a source or license, your browser may connect to that provider. The provider usually receives technical connection data such as your IP address and applies its own privacy policy. Opening a link does not automatically send your models.</p>
+      <h2>5. Connections required by this PWA</h2>
+      <p>When a feature needs geometry or license files that are not stored locally, this PWA requests them over HTTPS from <strong>https://brickbuilder.blackfishbox.de/api</strong>. Requests can occur while importing or viewing parts and when catalog search needs a missing preview geometry. There is no setting in this PWA to disable these requests; verified downloads are stored locally for offline use.</p>
+      <p>The API used by this PWA is hosted by <strong>Ultahost</strong> in <strong>Frankfurt am Main, Germany</strong>. Requests contain the required LDraw file paths, not your project files, local file names, project names, colors, quantities, or complete parts lists. Requested parts could, with considerable effort and uncertainty, potentially allow inferences about a model. BrickBuilder does not perform such analysis.</p>
+      <p>These connections technically process your public IP address, request time, requested path including the part identifier, and technical information supplied by the network stack. The API may log requests and errors, including response status and transferred data volume. The API's access and error logs are retained for <strong>30 days</strong> and then deleted. The geometry service does not add analytics or advertising identifiers. Mobile data charges may apply.</p>
+      <p>A request is made when a missing file is needed to provide a feature you use (Article 6(1)(b) GDPR). If a needed file is neither cached nor available from the API, the feature that needs it may be unavailable until the file is available.</p>
+      <p>Where API logs are needed for security, troubleshooting, and abuse prevention, they are processed based on Article 6(1)(f) GDPR. The legitimate interest is secure and reliable operation of this PWA's download service. Log data is not used for advertising or user profiling.</p>
+      <p>If you open an external link, for example to a source or license, your browser may connect to that provider. The provider may receive technical connection data such as your IP address and applies its own privacy policy. Opening a link does not automatically send your models.</p>
     </section>
     <section>
       <h2>6. Import, export, and sharing</h2>
-      <p data-platform="pwa">The PWA does not impose a page limit on instruction PDF exports. When catalog search displays a part whose preview geometry is missing, the PWA loads that geometry automatically, one file at a time, from the API described in section 5 and stores it locally. The selected color is rendered on your device and is not transmitted.</p>
-      <p>On Android, instruction PDF exports without Premium are limited to 10 content pages in total, including parts lists, imported Studio pages, and appendices. If further content exists, one additional page explains that more pages require Premium. With confirmed Premium, there is no page limit and footer branding can optionally be omitted. This limit is applied locally; instruction content is not sent to Google Play or RevenueCat. Missing preview geometry in catalog search is downloaded one file at a time only when Premium is unlocked and online loading has been separately enabled; the selected color is rendered locally and is not transmitted.</p>
-      <p data-platform="pwa">The PWA processes files that you select through the browser's file picker. You decide which files to provide. A document provider you choose may be a cloud storage service; its own privacy terms apply.</p>
-      <p>An export is first created locally. Another app or service receives access to the export only if you choose it. Depending on the format, an export may contain the model, metadata, and retained original content. Review it before sharing.</p>
-      <p>BrickBuilder does not itself transfer your projects to a BrickBuilder-operated cloud service. Transfers through an email, messenger, or cloud app you choose are handled by that provider.</p>
-      <p>On Android, files are selected through the Android file picker and saving or sharing uses the Android system dialog. Another app or service receives access to an export only if you choose it. A document or share provider may be a cloud service and applies its own privacy terms.</p>
+      <p>This PWA does not impose a page limit on instruction PDF exports. When catalog search displays a part whose preview geometry is missing, the PWA loads that geometry from the API described in section 5. The selected color is rendered in your browser and is not transmitted.</p>
+      <p>This PWA processes files that you select through your browser's file picker. You decide which files to provide. A document provider you choose may be a cloud storage service; its own privacy terms apply.</p>
+      <p>An export is created locally and saved or downloaded through your browser. Another app or service receives access only if you choose to share the file. Review exports before sharing because they may contain the model, metadata, or retained original content.</p>
+      <p>BrickBuilder does not transfer your projects to a cloud service. Transfers through an email, messenger, or cloud app you choose are handled by that provider.</p>
     </section>
     <section>
-      <h2>7. Android, Google Play, and Premium</h2>
-      <p>If you install or update the Android app through Google Play, Google processes data under its own services and privacy policy. Android or your device vendor may also process system diagnostics or other platform data according to your device settings. This is separate from BrickBuilder's local model processing.</p>
-      <p>Find the Android app on <a href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de" target="_blank" rel="noopener noreferrer">Google Play</a>.</p>
-      <p>Premium is an optional, non-consumable one-time purchase through Google Play Billing, not a subscription. It unlocks optional online requests for missing geometry and instruction PDF exports without BrickBuilder footer branding. Premium alone does not enable geometry downloads or permit the related data transfer; a separate opt-in is required in “Privacy &amp; settings”.</p>
-      <p>The Android app uses RevenueCat, Inc. and its RevenueCat SDK together with Google Play Billing to process, verify, and restore Premium access. Google Play presents and processes purchases, including payment and transaction records; RevenueCat checks purchase information and entitlement status. These services may process a pseudonymous app-user identifier, technical app or device information, the Premium product identifier, Google Play purchase token or receipt, transaction status, and purchase history. IP addresses are technically visible to services receiving requests. A Google account may be required, and Google processes account information under its own terms and privacy policy. The purchase flow does not send models, instruction content, or imported files to Google Play or RevenueCat. BrickBuilder does not receive payment-card details.</p>
-      <p>RevenueCat is a US-based provider, so processing outside the EEA may occur. See <a href="https://www.revenuecat.com/privacy">RevenueCat's privacy policy</a> for recipients, retention, and international-transfer safeguards. See <a href="https://policies.google.com/privacy">Google's privacy policy</a> and <a href="https://developer.android.com/google/play/billing">Google Play Billing documentation</a> for Google's processing. This policy does not describe or control Google's separate platform processing.</p>
-    </section>
-    <section>
-      <h2>8. Retention, deletion, and backups</h2>
-      <p data-platform="pwa">Local projects and library data generally remain until you delete them or clear the browser's site data. Browsers may clear cache data earlier in some circumstances. The PWA does not guarantee a retention period and BrickBuilder does not maintain a recovery copy.</p>
-      <p>On Android, local projects and library data generally remain until you delete them, clear the app's storage, or uninstall the app. Android may clear cached data earlier. BrickBuilder does not guarantee a retention period or maintain a recovery copy. Manage saved projects and installed packages through “Manage offline storage”; use Android settings to clear other app data. Clearing storage can permanently remove local projects and autosaves.</p>
-      <p data-platform="pwa">Manage saved projects and installed packages through <strong>“Manage offline storage.”</strong> To remove other local data, use your browser's site-data controls. The exact wording depends on your browser. Clearing storage can remove local projects and autosaves.</p>
-      <p data-platform="pwa">Export files are not automatically deleted immediately after each download or share. They may be removed by clearing browser storage. You must delete separately saved exports, sent files, and copies in other apps or services yourself. Back up important projects before clearing storage.</p>
-      <p>On Android, temporary export files may remain in the app cache until Android or you clear them; they are not automatically deleted immediately after saving or sharing. Exports saved elsewhere, sent files, and copies in other apps or services must be deleted there separately.</p>
+      <h2>7. Retention and deletion</h2>
+      <p>Local projects and library data generally remain until you delete them or clear this page's browser site data. Browsers may clear cache data earlier. BrickBuilder does not keep a recovery copy of local projects.</p>
+      <p>Manage saved projects and installed packages through <strong>“Manage offline storage.”</strong> Use your browser's site-data controls to remove other local data. The wording depends on your browser. Clearing storage can permanently remove projects and autosaves.</p>
+      <p>Downloaded export files are not automatically deleted after saving or sharing. Delete them separately from your downloads or the location where you saved them. You must also delete copies in apps or services you chose. Back up important projects before clearing browser storage.</p>
       <p>If you email BrickBuilder, BrickBuilder retains the message for as long as needed to handle the request and, where relevant, protect BrickBuilder's legitimate interests. It is then deleted unless statutory retention duties or unresolved claims require otherwise.</p>
     </section>
     <section>
-      <h2>9. Security and recipients</h2>
-      <p>BrickBuilder relies on platform and operating-system protections, including Android's app-specific storage protections. No additional custom encryption of project data or export files is promised. Protect your device with a screen lock and remember that unlocked devices, exports you share, and other apps may create their own risks.</p>
-      <p>Projects are not automatically sent to a BrickBuilder-operated hosting, advertising, or analytics service. Android requests missing geometry only after Premium is unlocked and you enable online loading. BrickBuilder receives the request data described in section 5, and its hosting provider receives connection data needed for technical operation. Google Play and RevenueCat receive the purchase and verification data described in section 7, but not your models or instruction content. Other recipients may include document or sharing services you choose. If you contact BrickBuilder, your message is sent to BrickBuilder and to the email services used to handle it. Technical access by those services cannot generally be ruled out.</p>
-      <p>Local model processing does not transfer data to BrickBuilder in a country outside the EEA. RevenueCat may process data outside the EEA as described in section 7. For external services you choose, refer to their information about recipients, storage locations, and international transfers.</p>
+      <h2>8. Security and recipients</h2>
+      <p>BrickBuilder relies on protections provided by your browser and operating system. No additional custom encryption of project data or export files is promised. Protect your device and remember that downloaded files, unlocked devices, and files you share may create their own risks.</p>
+      <p>The API and its hosting provider receive the technical request data described in section 5, not your project files or complete parts lists. If you choose to use external document, email, messenger, or cloud services, those providers process data under their own terms. Technical access by the email services used to handle messages cannot generally be ruled out.</p>
+      <p>The API server is located in Germany. The hosting provider may process technical data needed to operate this PWA's API. Information about the provider's subprocessors and any international transfers depends on the hosting arrangement and the provider's current privacy information.</p>
     </section>
     <section>
-      <h2>10. Your rights</h2>
+      <h2>9. Your rights</h2>
       <p>Where legal requirements are met, you have rights to access (Article 15 GDPR), rectification (Article 16), erasure (Article 17), restriction of processing (Article 18), and data portability (Article 20). You may withdraw consent for the future where processing is based on consent.</p>
       <p>You may object under Article 21 GDPR to processing based on Article 6(1)(f) for reasons relating to your particular situation.</p>
-      <p>Contact BrickBuilder at <a href="mailto:support@blackfishbox.de">support@blackfishbox.de</a>. Since BrickBuilder does not store local project content on its servers, BrickBuilder cannot provide it remotely or delete it from your device. Local export and deletion options are available in the app. You do not need to send complete models or ID documents to ask a general privacy question.</p>
+      <p>Contact BrickBuilder at <a href="mailto:support@blackfishbox.de">support@blackfishbox.de</a>. BrickBuilder does not store local project content on its servers and cannot provide it remotely or delete it from your browser. Local export and deletion options are available in this PWA. You do not need to send complete models or ID documents to ask a general privacy question.</p>
       <p>You also have the right to lodge a complaint with a data protection supervisory authority, particularly in the EU member state where you live, work, or where the alleged infringement occurred (Article 77 GDPR).</p>
     </section>
     <section>
-      <h2>11. Children and automated decisions</h2>
-      <p>The local processing principles described here also apply when minors use the Android app. The app does not request a date of birth or create personal user profiles. It does not make automated decisions with legal or similarly significant effects and does not perform profiling within the meaning of Article 22 GDPR.</p>
+      <h2>10. Children and automated decisions</h2>
+      <p>This PWA does not request a date of birth or create personal user profiles. It does not make automated decisions with legal or similarly significant effects and does not perform profiling within the meaning of Article 22 GDPR.</p>
     </section>
     <section>
-      <h2>12. Changes to this policy</h2>
-      <p>This policy will be updated if relevant app features, processing, or legal requirements change. The current policy is available in the app. New features involving additional data processing should not be considered approved solely because they are not described here.</p>
+      <h2>11. Changes to this policy</h2>
+      <p>This policy will be updated if relevant features of this PWA, its data processing, or legal requirements change. New features involving additional data processing should not be considered approved solely because they are not described here.</p>
     </section>
   </main>
 
   <main data-locale="de" hidden>
     <section>
-      <h2>2. Grundprinzip: lokale Verarbeitung</h2>
-      <p>BrickBuilder ist eine 3D-Konstruktionsanwendung für Klemmbausteinmodelle. Ein BrickBuilder-Konto ist nicht erforderlich. Projekte und importierte Dateien werden lokal auf deinem Gerät verarbeitet. BrickBuilder überträgt deine Modelle oder Teilelisten nicht automatisch an eigene Server und synchronisiert sie nicht mit einer Cloud.</p>
-      <p>BrickBuilder enthält keine Werbe-SDKs oder SDKs zur allgemeinen Nutzungsverfolgung und keinen eigenen Dienst zur automatischen Übermittlung von Absturzberichten. Die Android-App greift nicht auf Kontakte, Standort, Kamera oder Mikrofon zu und liest keine Werbe-ID aus. Android-Käufe und optionale Geometrieanfragen werden unten beschrieben.</p>
+      <h2>2. Geltungsbereich und lokale Verarbeitung</h2>
+      <p>Diese Erklärung gilt für die BrickBuilder-PWA, in der sie geöffnet wird. Sie ist eine browserbasierte 3D-Konstruktionsanwendung für Klemmbausteinmodelle. Ein Konto ist nicht erforderlich. Projekte und importierte Dateien verarbeitet die PWA lokal im Browser; BrickBuilder lädt deine Modelle und Teilelisten nicht automatisch hoch und synchronisiert sie nicht mit einer Cloud.</p>
+      <p>Die PWA enthält keine Werbe-SDKs oder SDKs zur allgemeinen Nutzungsverfolgung und übermittelt keine Absturzberichte automatisch an BrickBuilder.</p>
     </section>
     <section>
-      <h2>3. Welche Daten auf deinem Gerät verarbeitet werden</h2>
+      <h2>3. Datenverarbeitung im Browser</h2>
       <ul>
-        <li><strong>Projektdaten:</strong> Projektname, lokale Projektkennungen, Speicherzeitpunkte, Bauteile, Positionen, Ausrichtungen, Farben und sonstige Modellinformationen.</li>
-        <li><strong>Importierte Dateien:</strong> von dir ausgewählte IO-, LDR-, MPD-, JSON-, XML- oder CSV-Dateien und ihre ausgelesenen Inhalte. Dazu können Originalarchive, Dateinamen, Teilelisten, Mengen und enthaltene Metadaten gehören. Metadaten können beispielsweise Autorenangaben enthalten.</li>
+        <li><strong>Projektdaten:</strong> Projektnamen, lokale Projektkennungen, Speicherzeitpunkte, Bauteile, Positionen, Ausrichtungen, Farben und sonstige Modellinformationen.</li>
+        <li><strong>Importierte Dateien:</strong> von dir ausgewählte IO-, LDR-, MPD-, JSON-, XML- oder CSV-Dateien und ihre ausgelesenen Inhalte. Dazu können Originalarchive, Dateinamen, Teilelisten, Mengen und enthaltene Metadaten wie Autorenangaben gehören.</li>
         <li><strong>Lokale Arbeits- und Bibliotheksdaten:</strong> automatische Speicherstände, benötigte Teile-Geometrien, installierte Teilepakete, Katalog- und Farbzuordnungen sowie lokale Einstellungen und technische Cache-Daten.</li>
-        <li><strong>Exportdateien:</strong> beim Speichern oder Teilen erzeugte Dateien im lokalen App-Cache beziehungsweise an dem von dir gewählten Speicherort.</li>
+        <li><strong>Exportdateien:</strong> beim Speichern oder Teilen erzeugte Dateien, die Modellinformationen, Metadaten und erhaltene Originalinhalte enthalten können.</li>
       </ul>
-      <p>Ob diese Inhalte personenbezogene Daten enthalten, hängt auch davon ab, welche Angaben du in Projektnamen oder importierten Dateien verwendest. Vermeide darin personenbezogene Informationen, die für das Bauen nicht erforderlich sind.</p>
-      <p>Daten werden lokal auf deinem Gerät gespeichert. Unter Android umfasst das den appbezogenen Speicher, Android-WebView-Speicher wie IndexedDB und App-Caches. Exportdateien können außerdem an von dir gewählten Speicherorten abgelegt werden. BrickBuilder hat keinen Fernzugriff auf diese lokalen Inhalte.</p>
+      <p>Ob diese Daten personenbezogene Informationen enthalten, hängt auch davon ab, welche Angaben du in Projektnamen oder importierten Dateien verwendest. Vermeide dort personenbezogene Informationen, die für das Bauen nicht erforderlich sind.</p>
+      <p>Projekt- und Bibliotheksdaten speichert dieser Browser, unter anderem in IndexedDB und den Website-Daten. Der Browser kann Cache-Dateien selbstständig entfernen. Exportdateien werden in den Downloads oder an einem anderen vom Browser beziehungsweise von dir gewählten Speicherort abgelegt. BrickBuilder hat keinen Fernzugriff auf diese lokalen Inhalte.</p>
     </section>
     <section>
       <h2>4. Zwecke und Rechtsgrundlagen</h2>
       <p>Die lokalen Daten werden verwendet, um Modelle darzustellen und zu bearbeiten, Dateien zu importieren und zu exportieren, Teilelisten zu verwalten, Projekte wieder zu öffnen und den Baufortschritt automatisch zu sichern.</p>
-      <p>Soweit dabei personenbezogene Daten verarbeitet werden und die Verarbeitung zur Bereitstellung der von dir gewünschten App-Funktionen erforderlich ist, ist die Rechtsgrundlage Art. 6 Abs. 1 Buchst. b DSGVO. Technisch notwendiges Speichern und Auslesen auf deinem Gerät erfolgt, soweit § 25 TDDDG anwendbar ist, auf Grundlage von § 25 Abs. 2 Nr. 2 TDDDG. BrickBuilder setzt, liest und verwendet keine Cookies; die Einstellung der Seitenleiste wird lokal auf deinem Gerät gespeichert.</p>
-      <p>Für optionale Online-Geometrieanfragen unter Android ist die gesonderte Freigabe die Rechtsgrundlage für die einwilligungsbasierte Verarbeitung (Art. 6 Abs. 1 Buchst. a DSGVO); ein Premium-Kauf allein aktiviert oder erlaubt diese Anfragen nicht. Die Abwicklung von Google-Play-Käufen dient der Bereitstellung der erworbenen Funktionen (Art. 6 Abs. 1 Buchst. b DSGVO); die Prüfung der Berechtigung und Missbrauchsabwehr können außerdem auf berechtigte Interessen gestützt sein (Art. 6 Abs. 1 Buchst. f DSGVO).</p>
+      <p>Soweit personenbezogene Daten verarbeitet werden, um die von dir angeforderten Funktionen bereitzustellen, ist die Rechtsgrundlage Art. 6 Abs. 1 Buchst. b DSGVO. Technisch notwendiges Speichern und Auslesen in deinem Browser erfolgt, soweit § 25 TDDDG anwendbar ist, auf Grundlage von § 25 Abs. 2 Nr. 2 TDDDG. BrickBuilder setzt und liest keine Cookies; Oberflächenpräferenzen werden im Browser gespeichert.</p>
       <p>Wenn du BrickBuilder kontaktierst, verarbeitet BrickBuilder deine Angaben zur Bearbeitung der Anfrage. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. b DSGVO bei leistungsbezogenen Anfragen, ansonsten Art. 6 Abs. 1 Buchst. f DSGVO aufgrund des berechtigten Interesses von BrickBuilder, Anfragen zu beantworten. Gesetzliche Aufbewahrungspflichten können eine Verarbeitung nach Art. 6 Abs. 1 Buchst. c DSGVO erfordern.</p>
     </section>
     <section>
-      <h2>5. Internetverbindungen und externe Angebote</h2>
-      <p data-platform="pwa">Wenn für eine angeforderte Funktion benötigte Geometrie- oder Lizenzdateien nicht lokal vorhanden sind, fordert die PWA sie automatisch über HTTPS von der API unter demselben Ursprung wie die PWA an. Die Standardinstallation verwendet <strong>https://brickbuilder.blackfishbox.de/api</strong>. In der PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren; bereits zwischengespeicherte Dateien bleiben offline verfügbar.</p>
-      <p>Beim Standardangebot gehen diese Anfragen an BrickBuilder und an den technischen Hosting-Dienstleister <strong>Ultahost</strong>. Der Serverstandort ist <strong>Frankfurt am Main, Deutschland</strong>. Diese Angaben zum Anbieter und zur unten genannten Aufbewahrung von Protokollen für 30 Tage gelten für das Standardangebot. Eine separat selbst gehostete Installation hat einen eigenen API-Betreiber und eigene Protokollregeln. Die Anfragen enthalten die benötigten LDraw-Dateipfade, nicht deine Projektdateien, lokalen Dateinamen, Projektnamen, Farben, Mengen oder vollständigen Teilelisten. Angefragte Teile könnten mit viel Aufwand und großen Unsicherheiten eventuell Rückschlüsse auf ein Modell erlauben. BrickBuilder führt solche Auswertungen nicht durch.</p>
-      <p>Bei diesen Verbindungen werden technisch deine öffentliche IP-Adresse, Zeitpunkt, angefragter Pfad einschließlich Teilekennung sowie gegebenenfalls vom Netzwerkstack übermittelte technische Angaben verarbeitet. Der Server kann Zugriffe und Fehler protokollieren, etwa Antwortstatus und übertragene Datenmenge. Es werden dabei keine Analysekennungen oder Werbe-IDs durch die Downloadfunktion hinzugefügt. Die Verbindung kann Mobilfunk-Datenvolumen verbrauchen.</p>
-      <p>Eine Anfrage erfolgt, wenn fehlende Geometrie oder Lizenzdateien für eine von dir gewählte Funktion benötigt werden, etwa beim Import oder Anzeigen eines Teils. Sie ist erforderlich, um diese Funktion bereitzustellen (Art. 6 Abs. 1 Buchst. b DSGVO). Heruntergeladene und geprüfte Geometrien bleiben für die Offline-Nutzung lokal gespeichert. Dateien, die weder im Cache noch beim Dienst verfügbar sind, können erst angezeigt werden, wenn sie verfügbar sind.</p>
-      <p>Soweit technische Serverprotokolle zur Gewährleistung von Sicherheit, Fehleranalyse und Abwehr von Missbrauch erforderlich sind, erfolgt deren Verarbeitung auf Grundlage von Art. 6 Abs. 1 Buchst. f DSGVO. Das berechtigte Interesse ist der sichere und zuverlässige Betrieb des Downloadangebots. Protokolldaten werden nicht zur Werbung oder zur Erstellung von Nutzerprofilen verwendet. Die Zugriffs- und Fehlerprotokolle des Servers werden <strong>30 Tage</strong> aufbewahrt und anschließend gelöscht.</p>
-      <p>Unter Android ist das Online-Nachladen nur mit freigeschaltetem Premium verfügbar und standardmäßig ausgeschaltet. Du musst „Fehlende Geometrien online nachladen“ unter „Datenschutz und -einstellungen“ gesondert einschalten und kannst es dort wieder ausschalten. Ohne Premium oder diese Freigabe sendet Android keine Geometrieanfragen. Bei aktivierter Funktion fordert Android fehlende LDraw-Dateien, benötigte Unterdateien und Lizenztexte von derselben API an. Die Anfragen enthalten benötigte Dateipfade, nicht deine Projektdateien, Dateinamen, Farben, Mengen oder vollständigen Teilelisten. Die Freigabe aktiviert diese optionalen Anfragen; bereits gesendete Anfragen können nach dem Ausschalten noch ankommen. Geprüfte Downloads bleiben für die Offline-Nutzung lokal gespeichert.</p>
-      <p>Android-Anfragen zu Geometrien gehen an BrickBuilder und den oben genannten technischen Hosting-Dienstleister. Dabei können deine öffentliche IP-Adresse, Zeitpunkt, angefragte Teile-/Dateipfade und technische Verbindungsdaten verarbeitet werden; dieselbe Aufbewahrung von Serverprotokollen für 30 Tage gilt. Die Verbindung kann Mobilfunk-Datenvolumen verbrauchen.</p>
-      <p>Wenn du einen externen Link, beispielsweise zu Quellen oder Lizenzinformationen, selbst öffnest, kann dein Browser eine Verbindung zu diesem Anbieter herstellen. Dabei erhält dieser üblicherweise technische Verbindungsdaten wie deine IP-Adresse. Es gelten dann dessen Datenschutzhinweise. Deine Modelle werden durch das bloße Öffnen eines solchen Links nicht automatisch mitgesendet.</p>
+      <h2>5. Verbindungen dieser PWA</h2>
+      <p>Wenn eine Funktion Geometrie- oder Lizenzdateien benötigt, die nicht lokal gespeichert sind, fordert diese PWA sie über HTTPS von <strong>https://brickbuilder.blackfishbox.de/api</strong> an. Das kann beim Importieren oder Anzeigen von Teilen sowie dann geschehen, wenn der Katalog ein fehlendes Vorschaubild benötigt. In dieser PWA gibt es keine Einstellung, um diese Anfragen zu deaktivieren; geprüfte Downloads werden für die Offline-Nutzung lokal gespeichert.</p>
+      <p>Die von dieser PWA genutzte API wird bei <strong>Ultahost</strong> in <strong>Frankfurt am Main, Deutschland</strong> gehostet. Anfragen enthalten die benötigten LDraw-Dateipfade, nicht deine Projektdateien, lokalen Dateinamen, Projektnamen, Farben, Mengen oder vollständigen Teilelisten. Angefragte Teile könnten mit viel Aufwand und großen Unsicherheiten eventuell Rückschlüsse auf ein Modell erlauben. BrickBuilder führt solche Auswertungen nicht durch.</p>
+      <p>Bei diesen Verbindungen werden technisch deine öffentliche IP-Adresse, der Zeitpunkt, der angefragte Pfad einschließlich Teilekennung sowie technische Angaben des Netzwerks verarbeitet. Die API kann Zugriffe und Fehler protokollieren, etwa Antwortstatus und übertragene Datenmenge. Die Zugriffs- und Fehlerprotokolle der API werden <strong>30 Tage</strong> aufbewahrt und anschließend gelöscht. Die Geometrieanfragen fügen keine Analyse- oder Werbekennungen hinzu. Die Verbindung kann Mobilfunk-Datenvolumen verbrauchen.</p>
+      <p>Eine Anfrage erfolgt, wenn eine fehlende Datei zur Bereitstellung einer von dir genutzten Funktion erforderlich ist (Art. 6 Abs. 1 Buchst. b DSGVO). Ist eine benötigte Datei weder im Cache noch über die API verfügbar, kann die darauf angewiesene Funktion erst genutzt werden, wenn die Datei verfügbar ist.</p>
+      <p>Soweit API-Protokolle für Sicherheit, Fehleranalyse und Missbrauchsabwehr erforderlich sind, erfolgt deren Verarbeitung auf Grundlage von Art. 6 Abs. 1 Buchst. f DSGVO. Das berechtigte Interesse ist der sichere und zuverlässige Betrieb des Downloadangebots dieser PWA. Protokolldaten werden nicht zur Werbung oder zur Erstellung von Nutzerprofilen verwendet.</p>
+      <p>Wenn du einen externen Link, beispielsweise zu Quellen oder Lizenzinformationen, öffnest, kann dein Browser eine Verbindung zu diesem Anbieter herstellen. Dabei kann der Anbieter technische Verbindungsdaten wie deine IP-Adresse erhalten. Es gelten dessen Datenschutzhinweise. Deine Modelle werden durch das bloße Öffnen eines Links nicht automatisch mitgesendet.</p>
     </section>
     <section>
       <h2>6. Import, Export und Teilen</h2>
-      <p data-platform="pwa">Die PWA begrenzt den Export von Bauanleitungs-PDFs nicht auf eine bestimmte Seitenzahl. Wenn in der Katalogsuche die Geometrie für ein sichtbares Vorschaubild fehlt, lädt die PWA sie automatisch und nacheinander über die in Abschnitt 5 genannte API und speichert sie lokal. Die gewählte Farbe wird auf dem Gerät gerendert und nicht übermittelt.</p>
-      <p>Unter Android sind Anleitungs-PDFs ohne Premium auf insgesamt 10 Inhaltsseiten begrenzt, einschließlich Teilelisten, importierter Studio-Seiten und Anhänge. Wenn weitere Inhalte vorhanden sind, folgt eine zusätzliche Seite mit dem Hinweis, dass weitere Seiten Premium erfordern. Mit bestätigtem Premium gibt es kein Seitenlimit; das Branding in der Fußzeile kann wahlweise entfallen. Die Grenze wird lokal angewendet; Anleitungsinhalte werden nicht an Google Play oder RevenueCat übertragen. Fehlende Vorschau-Geometrie in der Katalogsuche wird nur nach Freischaltung von Premium und gesonderter Aktivierung des Online-Nachladens dateiweise geladen; die gewählte Farbe wird lokal gerendert und nicht übermittelt.</p>
-      <p data-platform="pwa">Die PWA verarbeitet die von dir über die Dateiauswahl des Browsers ausgewählten Dateien. Du entscheidest, welche Dateien du bereitstellst. Ein von dir gewählter Dokumentanbieter kann auch ein Cloud-Speicherdienst sein; dessen Verarbeitung richtet sich nach seinen eigenen Datenschutzbedingungen.</p>
-      <p>Ein Export wird zunächst lokal erstellt. Erst durch deine Auswahl kann eine andere App oder ein Dienst Zugriff auf die Exportdatei erhalten. Eine solche Datei kann das Modell, Metadaten und abhängig vom Exportformat erhaltene Originalinhalte enthalten. Prüfe sie vor einer Weitergabe.</p>
-      <p>BrickBuilder überträgt deine Projekte nicht selbst an einen von BrickBuilder betriebenen Cloud-Dienst. Eine Übertragung durch eine von dir gewählte E-Mail-, Messenger- oder Cloud-App erfolgt dagegen in deren Verantwortungsbereich.</p>
-      <p>Unter Android wählst du Dateien über die Android-Dateiauswahl aus; zum Speichern oder Teilen dient der Android-Systemdialog. Erst wenn du eine andere App auswählst, kann sie auf den Export zugreifen. Ein Dokument- oder Teilen-Dienst kann ein Cloud-Anbieter sein und wendet seine eigenen Datenschutzbedingungen an.</p>
+      <p>Diese PWA begrenzt den Export von Bauanleitungs-PDFs nicht auf eine bestimmte Seitenzahl. Wenn in der Katalogsuche die Geometrie für ein Vorschaubild fehlt, lädt die PWA sie über die in Abschnitt 5 genannte API. Die gewählte Farbe wird im Browser gerendert und nicht übermittelt.</p>
+      <p>Die PWA verarbeitet Dateien, die du über die Dateiauswahl deines Browsers auswählst. Du entscheidest, welche Dateien du bereitstellst. Ein von dir gewählter Dokumentanbieter kann ein Cloud-Speicherdienst sein; dessen Verarbeitung richtet sich nach seinen eigenen Datenschutzbedingungen.</p>
+      <p>Ein Export wird lokal erstellt und über den Browser gespeichert oder heruntergeladen. Eine andere App oder ein Dienst erhält nur dann Zugriff, wenn du die Datei teilst. Prüfe Exporte vor der Weitergabe, da sie das Modell, Metadaten und erhaltene Originalinhalte enthalten können.</p>
+      <p>BrickBuilder überträgt deine Projekte nicht an einen Cloud-Dienst. Eine Übertragung durch eine von dir gewählte E-Mail-, Messenger- oder Cloud-App erfolgt dagegen durch den jeweiligen Anbieter.</p>
     </section>
     <section>
-      <h2>7. Android, Google Play und Premium</h2>
-      <p>Wenn du die Android-App über Google Play installierst oder aktualisierst, verarbeitet Google Daten im Rahmen seiner eigenen Dienste und Datenschutzhinweise. Android oder der Geräteanbieter kann entsprechend deinen Geräteeinstellungen außerdem Systemdiagnose- oder andere Plattformdaten verarbeiten. Dies ist von der lokalen Modellverarbeitung durch BrickBuilder zu unterscheiden.</p>
-      <p>Die Android-App findest du bei <a href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de" target="_blank" rel="noopener noreferrer">Google Play</a>.</p>
-      <p>Premium ist ein freiwilliger, nicht verbrauchbarer Einmalkauf über Google Play Billing, kein Abonnement. Freigeschaltet werden optionale Online-Anfragen für fehlende Geometrien und Anleitungs-PDF-Exporte ohne BrickBuilder-Branding in der Fußzeile. Premium allein aktiviert das Online-Nachladen nicht und erlaubt nicht die damit verbundene Datenübermittlung; dafür ist zusätzlich die gesonderte Freigabe unter „Datenschutz und -einstellungen“ erforderlich.</p>
-      <p>Die Android-App nutzt RevenueCat, Inc. und dessen RevenueCat SDK zusammen mit Google Play Billing zur Abwicklung, Prüfung und Wiederherstellung der Premium-Berechtigung. Google Play zeigt Käufe an und verarbeitet Zahlungen und Transaktionsaufzeichnungen; RevenueCat prüft Kaufdaten und Premium-Zugriff. Diese Dienste können eine pseudonyme App-Nutzerkennung, technische App- oder Geräteinformationen, die Premium-Produktkennung, den Google-Play-Kauftoken oder Kaufbeleg, Transaktionsstatus und Kaufhistorie verarbeiten. IP-Adressen sind für Dienste, die Anfragen empfangen, technisch sichtbar. Für Käufe kann ein Google-Konto erforderlich sein, das Google nach eigenen Bedingungen und Datenschutzhinweisen verarbeitet. Modelle, Anleitungsinhalte und importierte Dateien werden durch den Kaufablauf nicht an Google Play oder RevenueCat übermittelt. BrickBuilder erhält keine Zahlungsdaten deiner Karte.</p>
-      <p>RevenueCat ist ein US-amerikanischer Anbieter; eine Verarbeitung außerhalb des EWR ist deshalb möglich. Informationen zu Empfängern, Aufbewahrung und Schutzmaßnahmen bei internationalen Übermittlungen enthält die <a href="https://www.revenuecat.com/privacy">Datenschutzerklärung von RevenueCat</a>. Für Googles Verarbeitung gilt die <a href="https://policies.google.com/privacy">Datenschutzerklärung von Google</a>; technische Informationen zu Google Play Billing bietet <a href="https://developer.android.com/google/play/billing">Googles Billing-Dokumentation</a>. Diese Erklärung beschreibt oder kontrolliert Googles separate Plattformverarbeitung nicht.</p>
-    </section>
-    <section>
-      <h2>8. Speicherdauer, Löschung und Sicherungen</h2>
-      <p data-platform="pwa">Lokale Projekte und Bibliotheksdaten bleiben grundsätzlich erhalten, bis du sie löschst oder die Website-Daten deines Browsers leerst. Browser können Cache-Daten unter bestimmten Umständen früher bereinigen. Die PWA bietet keine garantierte Aufbewahrungsfrist und keine von BrickBuilder verwaltete Wiederherstellungskopie.</p>
-      <p>Unter Android bleiben lokale Projekte und Bibliotheksdaten grundsätzlich erhalten, bis du sie löschst, den App-Speicher leerst oder die App deinstallierst. Android kann Cache-Daten früher entfernen. BrickBuilder garantiert keine Aufbewahrungsfrist und verwaltet keine Wiederherstellungskopie. Gespeicherte Projekte und installierte Pakete verwaltest du über „Offline-Speicher verwalten“; weitere App-Daten löschst du in den Android-Einstellungen. Beim Leeren können lokale Projekte und automatische Speicherstände dauerhaft verloren gehen.</p>
-      <p data-platform="pwa">Gespeicherte Projekte und installierte Pakete kannst du über <strong>„Offline-Speicher verwalten“</strong> verwalten. Weitere lokale Daten löschst du über die Website-Daten deines Browsers. Die genaue Bezeichnung hängt vom Browser ab. Beim Leeren können lokale Projekte und automatische Speicherstände verloren gehen.</p>
-      <p data-platform="pwa">Exportdateien werden nicht unmittelbar nach jedem Download oder Teilen automatisch gelöscht. Sie können über das Leeren des Browserspeichers entfernt werden. Separat gespeicherte Exporte, gesendete Dateien und Kopien in anderen Apps oder bei anderen Diensten musst du dort selbst löschen. Sichere wichtige Projekte, bevor du Speicher leerst.</p>
-      <p>Unter Android können temporäre Exportdateien im App-Cache bleiben, bis Android oder du sie löschst; sie werden nicht unmittelbar nach dem Speichern oder Teilen automatisch entfernt. Anderswo gespeicherte Exporte, gesendete Dateien und Kopien in anderen Apps oder bei anderen Diensten musst du dort gesondert löschen.</p>
+      <h2>7. Speicherdauer und Löschung</h2>
+      <p>Lokale Projekte und Bibliotheksdaten bleiben grundsätzlich erhalten, bis du sie löschst oder die Website-Daten dieses Browsers leerst. Browser können Cache-Daten früher entfernen. BrickBuilder bewahrt keine Wiederherstellungskopie lokaler Projekte auf.</p>
+      <p>Gespeicherte Projekte und installierte Pakete kannst du über <strong>„Offline-Speicher verwalten“</strong> verwalten. Weitere lokale Daten löschst du über die Website-Daten deines Browsers. Die genaue Bezeichnung hängt vom Browser ab. Beim Leeren können Projekte und automatische Speicherstände dauerhaft verloren gehen.</p>
+      <p>Heruntergeladene Exportdateien werden nach dem Speichern oder Teilen nicht automatisch gelöscht. Lösche sie gesondert aus deinen Downloads oder dem gewählten Speicherort. Auch Kopien in von dir gewählten Apps oder Diensten musst du dort löschen. Sichere wichtige Projekte, bevor du den Browserspeicher leerst.</p>
       <p>Falls du BrickBuilder eine E-Mail sendest, bewahrt BrickBuilder diese so lange auf, wie es für die Bearbeitung der Anfrage und gegebenenfalls die Wahrung der berechtigten Interessen von BrickBuilder erforderlich ist. Anschließend wird sie gelöscht, soweit keine gesetzlichen Aufbewahrungspflichten oder noch offenen Ansprüche entgegenstehen.</p>
     </section>
     <section>
-      <h2>9. Sicherheit und Empfänger</h2>
-      <p>BrickBuilder nutzt die Schutzmechanismen der Plattform und des Betriebssystems, einschließlich des appbezogenen Speicherschutzes von Android. Eine zusätzliche eigene Verschlüsselung der Projektdaten oder Exportdateien wird nicht zugesichert. Schütze dein Gerät durch eine Bildschirmsperre und beachte, dass entsperrte Geräte, von dir freigegebene Exportdateien und andere Apps eigene Risiken mit sich bringen.</p>
-      <p>Projekte werden nicht automatisch einem von BrickBuilder betriebenen Hosting-, Werbe- oder Analysedienst übermittelt. Android fordert fehlende Geometrie nur nach Freischaltung von Premium und Aktivierung des Online-Nachladens an. BrickBuilder erhält die in Abschnitt 5 beschriebenen Anfragedaten; der Hosting-Dienstleister von BrickBuilder erhält die für den technischen Betrieb erforderlichen Verbindungsdaten. Google Play und RevenueCat erhalten die in Abschnitt 7 beschriebenen Kauf- und Prüfdaten, aber keine Modelle oder Anleitungsinhalte. Weitere Empfänger können von dir ausgewählte Dokument- oder Teilen-Dienste sein. Bei einer freiwilligen Kontaktaufnahme geht deine Nachricht an BrickBuilder sowie an die zur Bearbeitung eingesetzten E-Mail-Dienste. Ein technischer Zugriff durch diese Dienste kann nicht generell ausgeschlossen werden.</p>
-      <p>Bei der lokalen Modellverarbeitung werden keine Daten an BrickBuilder in ein Land außerhalb des Europäischen Wirtschaftsraums übermittelt. RevenueCat kann Daten wie in Abschnitt 7 beschrieben außerhalb des EWR verarbeiten. Bei von dir gewählten externen Diensten gelten deren Angaben zu Empfängern, Speicherorten und internationalen Datenübermittlungen.</p>
+      <h2>8. Sicherheit und Empfänger</h2>
+      <p>BrickBuilder nutzt die Schutzmechanismen deines Browsers und Betriebssystems. Eine zusätzliche eigene Verschlüsselung der Projektdaten oder Exportdateien wird nicht zugesichert. Schütze dein Gerät und beachte, dass heruntergeladene Dateien, entsperrte Geräte und von dir geteilte Dateien eigene Risiken mit sich bringen können.</p>
+      <p>Die API und ihr Hosting-Anbieter erhalten die in Abschnitt 5 beschriebenen technischen Anfragedaten, nicht deine Projektdateien oder vollständigen Teilelisten. Wenn du externe Dokument-, E-Mail-, Messenger- oder Cloud-Dienste auswählst, verarbeiten diese Anbieter Daten nach ihren eigenen Bedingungen. Ein technischer Zugriff der für E-Mails eingesetzten Dienste kann nicht generell ausgeschlossen werden.</p>
+      <p>Der API-Server befindet sich in Deutschland. Der Hosting-Anbieter kann technische Daten verarbeiten, die für den Betrieb dieser PWA-API erforderlich sind. Informationen zu Unterauftragnehmern und möglichen internationalen Übermittlungen richten sich nach dem Hosting-Vertrag und den aktuellen Datenschutzhinweisen des Anbieters.</p>
     </section>
     <section>
-      <h2>10. Deine Rechte</h2>
+      <h2>9. Deine Rechte</h2>
       <p>Soweit die gesetzlichen Voraussetzungen vorliegen, hast du insbesondere die Rechte auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20). Soweit eine Verarbeitung auf einer Einwilligung beruht, kann diese mit Wirkung für die Zukunft widerrufen werden.</p>
       <p>Gegen eine Verarbeitung auf Grundlage von Art. 6 Abs. 1 Buchst. f DSGVO kannst du aus Gründen, die sich aus deiner besonderen Situation ergeben, Widerspruch nach Art. 21 DSGVO einlegen.</p>
-      <p>Wende dich dafür an BrickBuilder unter <a href="mailto:support@blackfishbox.de">support@blackfishbox.de</a>. Da BrickBuilder lokale Projektinhalte nicht auf eigenen Servern speichert, kann BrickBuilder sie weder aus der Ferne herausgeben noch auf deinem Gerät löschen. Die lokalen Export- und Löschmöglichkeiten stehen dir direkt zur Verfügung. Du musst BrickBuilder keine vollständigen Modelle oder Ausweiskopien zusenden, nur um eine allgemeine Datenschutzfrage zu stellen.</p>
+      <p>Wende dich dafür an BrickBuilder unter <a href="mailto:support@blackfishbox.de">support@blackfishbox.de</a>. BrickBuilder speichert lokale Projektinhalte nicht auf eigenen Servern und kann sie deshalb weder aus der Ferne herausgeben noch aus deinem Browser löschen. Die lokalen Export- und Löschmöglichkeiten stehen dir in dieser PWA zur Verfügung. Du musst BrickBuilder keine vollständigen Modelle oder Ausweiskopien zusenden, nur um eine allgemeine Datenschutzfrage zu stellen.</p>
       <p>Du hast außerdem das Recht, dich bei einer Datenschutzaufsichtsbehörde zu beschweren, insbesondere in dem EU-Mitgliedstaat deines Aufenthaltsorts, deines Arbeitsplatzes oder des vermuteten Verstoßes (Art. 77 DSGVO).</p>
     </section>
     <section>
-      <h2>11. Minderjährige und automatisierte Entscheidungen</h2>
-      <p>Die beschriebenen Verarbeitungsgrundsätze gelten auch, wenn Minderjährige die Android-App verwenden. Die App verlangt kein Geburtsdatum und richtet keine personenbezogenen Nutzerprofile ein. Es erfolgen keine automatisierten Entscheidungen mit rechtlicher oder vergleichbar erheblicher Wirkung und kein Profiling im Sinne von Art. 22 DSGVO.</p>
+      <h2>10. Minderjährige und automatisierte Entscheidungen</h2>
+      <p>Diese PWA fragt kein Geburtsdatum ab und erstellt keine personenbezogenen Nutzerprofile. Sie trifft keine automatisierten Entscheidungen mit rechtlicher oder vergleichbar erheblicher Wirkung und erstellt kein Profiling im Sinne von Art. 22 DSGVO.</p>
     </section>
     <section>
-      <h2>12. Änderungen dieser Erklärung</h2>
-      <p>Diese Erklärung wird angepasst, wenn sich maßgebliche App-Funktionen, Verarbeitungen oder rechtliche Anforderungen ändern. Die aktuelle Erklärung ist in der App zugänglich. Neue Funktionen mit zusätzlicher Datenverarbeitung dürfen nicht allein aus dieser Erklärung als bereits freigegeben angesehen werden.</p>
+      <h2>11. Änderungen dieser Erklärung</h2>
+      <p>Diese Erklärung wird angepasst, wenn sich maßgebliche Funktionen dieser PWA, die Datenverarbeitung oder rechtliche Anforderungen ändern. Neue Funktionen mit zusätzlicher Datenverarbeitung dürfen nicht allein aus dieser Erklärung als bereits freigegeben angesehen werden.</p>
     </section>
   </main>
   <script>
     (() => {
       const key = "brickbuilder-language";
-      if (new URLSearchParams(location.search).get("platform") === "android") {
-        document.querySelectorAll('[data-platform="pwa"]').forEach(element => element.remove());
-      }
       const text = {
         en: {
-          title: "Privacy Policy", date: "Updated: 12 December 2026",
+          title: "Privacy Policy", date: "Updated: 23 December 2026",
           contactTitle: "1. Controller and contact",
-          controllerText: "In this policy, “BrickBuilder” refers to the service provided by the person named above, who is the controller under data protection law.",
+          controllerText: "The person named above is the controller for the processing described in this policy.",
           contactText: "For privacy questions or to exercise your rights, contact BrickBuilder at"
         },
         de: {
-          title: "Datenschutzerklärung", date: "Stand: 12. Dezember 2026",
+          title: "Datenschutzerklärung", date: "Stand: 23. Dezember 2026",
           contactTitle: "1. Verantwortlicher und Kontakt",
-          controllerText: "„BrickBuilder“ bezeichnet in dieser Erklärung das Angebot der oben genannten Person. Diese ist datenschutzrechtlich verantwortlich.",
+          controllerText: "Die oben genannte Person ist für die in dieser Erklärung beschriebenen Verarbeitungen datenschutzrechtlich verantwortlich.",
           contactText: "Bei Fragen zum Datenschutz oder zur Ausübung deiner Rechte erreichst du BrickBuilder unter"
         }
       };
@@ -240,8 +207,8 @@
         });
         document.title = language === "en" ? "Privacy Policy — BrickBuilder" : "Datenschutzerklärung – BrickBuilder";
         document.querySelector('meta[name="description"]').content = language === "en"
-          ? "Privacy policy for BrickBuilder."
-          : "Datenschutzerklärung für BrickBuilder.";
+          ? "Privacy policy for the BrickBuilder PWA displayed here."
+          : "Datenschutzerklärung für die hier bereitgestellte BrickBuilder-PWA.";
         button.textContent = language === "en" ? "Deutsch" : "English";
         button.setAttribute("aria-label", language === "en" ? "Switch language to German" : "Sprache auf Englisch umstellen");
       };
