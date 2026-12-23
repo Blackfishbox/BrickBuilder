@@ -73,6 +73,8 @@ test("dates the Android notice and assigns API server access to BrickBuilder", (
   assert.match(template, /Stand: 23\. Dezember 2026/);
   assert.match(template, /Ultahost has no access to the server/);
   assert.match(template, /Ultahost hat keinen Zugriff auf den Server/);
+  assert.match(template, /BrickBuilder retains the server's access and error logs for <strong>30 days<\/strong> and then deletes them/);
+  assert.match(template, /BrickBuilder bewahrt die Zugriffs- und Fehlerprotokolle des Servers <strong>30 Tage<\/strong> auf und löscht sie anschließend/);
   assert.doesNotMatch(template, /hosting provider receives connection data/i);
   assert.doesNotMatch(template, /Hosting-Dienstleister von BrickBuilder erhält.*Verbindungsdaten/i);
   assert.match(template, /Without Premium, normal and Studio instruction PDFs are limited to 10 content pages/);
