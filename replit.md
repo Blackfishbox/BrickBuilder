@@ -64,6 +64,8 @@ Do not translate application resources merely to remove German source strings.
   verify success.
 - Private uploads, local agent notes, environment files and generated output
   remain excluded. This permission covers code backups, not production publishing.
+- Never approve the protected Google Play production environment or publish a
+  production Android release. Leave any production approval to the user.
 - Never publish user-uploaded models, their names, or tests/docs tailored to
   private uploads; use synthetic fixtures for public regression coverage.
 
