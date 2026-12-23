@@ -33,6 +33,22 @@ const EXPORTS: { format: ExportFormat; label: MessageId; note: MessageId }[] = [
   { format: 'io', label: 'format.ioLabel', note: 'format.ioNote' },
 ];
 
+function affectedPartLabels(issue: ImportedModel['issues'][number], model: ImportedModel): string[] {
+  const colorIssue = ['geometry-color', 'missing-color', 'missing-bl-color', 'ambiguous-bl-color'].includes(issue.code);
+  const references = issue.partReferences?.length
+    ? issue.partReferences
+    : colorIssue && issue.reference
+      ? model.instances.filter(instance => instance.colorCode === issue.reference).map(instance => instance.reference)
+      : [];
+  return [...new Set(references)].map(reference => {
+    const instance = model.instances.find(candidate =>
+      candidate.reference.toLowerCase() === reference.toLowerCase());
+    return instance?.part.name
+      ? `${instance.part.name} (${instance.part.ldrawId})`
+      : reference;
+  });
+}
+
 interface Props {
   viewExporterRef?: MutableRefObject<ViewExporter | null>;
   document: BuilderDocument;
@@ -80,7 +96,10 @@ export function Report({ model, bricks }: { model?: ImportedModel; bricks: numbe
           <summary>{t('format.warningsTitle', { count: warnings.length })} <ChevronDown size={14} /></summary>
           <ul>{warnings.map((issue, n) => (
             <li key={n}><code>{issue.code}</code><span>{localizedImportIssue(issue, t, issue.message)}</span>
-              {(issue.reference || issue.count) && <small>{issue.reference ?? ''}{issue.count ? ` · ${issue.count}×` : ''}</small>}
+              {affectedPartLabels(issue, model).length > 0 && <small className="fmt-issue-parts">
+                {t('format.affectedParts', { references: affectedPartLabels(issue, model).join(', ') })}
+              </small>}
+              {(issue.reference || issue.count) && <small>{issue.reference ? `LDraw ${issue.reference}` : ''}{issue.count ? ` · ${issue.count}×` : ''}</small>}
             </li>
           ))}</ul>
         </details>
@@ -91,6 +110,9 @@ export function Report({ model, bricks }: { model?: ImportedModel; bricks: numbe
           <p className="fmt-muted">{t('format.catalogInfoDisclaimer')}</p>
           <ul>{information.map((issue, index) => (
             <li key={index}><span>{localizedImportIssue(issue, t, issue.message)}</span>
+              {affectedPartLabels(issue, model).length > 0 && <small className="fmt-issue-parts">
+                {t('format.affectedParts', { references: affectedPartLabels(issue, model).join(', ') })}
+              </small>}
               {issue.code === 'missing-bl-part' && <small>{t('format.ldrawUnmapped', { ids: [...new Set(model.instances.filter(instance => !instance.part.brickLinkId).map(instance => instance.part.ldrawId))].join(', ') })}</small>}
               {issue.reference && <small>{issue.code.startsWith('io-geometry-') ? issue.reference : `LDraw ${issue.reference}`}</small>}
             </li>

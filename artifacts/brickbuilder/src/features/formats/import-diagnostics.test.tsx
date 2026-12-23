@@ -51,6 +51,24 @@ describe("catalog information versus real import warnings", () => {
     expect(warned).toContain("1 import warning");
     expect(warned).toContain("LDraw geometry for unavailable.dat is unavailable");
   });
+  it("shows affected parts and competing BrickLink color candidates in import warnings", () => {
+    const model = modelFor([
+      "1 999999 0 0 0 1 0 0 0 1 0 0 0 1 synthetic-unknown-color.dat",
+      "1 777 0 0 0 1 0 0 0 1 0 0 0 1 synthetic-metallic-part.dat",
+    ].join("\n"));
+    model.issues = [
+      { code: "missing-color", reference: "999999", count: 1, partReferences: ["synthetic-unknown-color.dat"], message: "Unknown color" },
+      { code: "ambiguous-bl-color", reference: "777", count: 1, partReferences: ["synthetic-metallic-part.dat"], candidateIds: [15, 16], message: "Conflicting mapping" },
+      { code: "geometry-color", reference: "999998", count: 1, partReferences: ["synthetic-fixed-surface-part.dat"], message: "Unknown fixed geometry color" },
+    ];
+
+    const html = renderToStaticMarkup(<Report model={model} bricks={0} />);
+
+    expect(html).toContain("Affected parts: synthetic-unknown-color.dat");
+    expect(html).toContain("Affected parts: synthetic-metallic-part.dat");
+    expect(html).toContain("Affected parts: synthetic-fixed-surface-part.dat");
+    expect(html).toContain("candidates: 15, 16");
+  });
   it("repairs stale catalog color warnings without changing original source data", () => {
     const model = modelFor(["288", "297", "8", "1009007"].map(code => `1 ${code} 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat`).join("\n"));
     model.issues.push({ code: "missing-bl-color", reference: "288", message: "Old warning" });

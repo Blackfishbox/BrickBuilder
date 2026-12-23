@@ -194,7 +194,10 @@ export function compilePart(model: ImportedModel, reference: string, color: stri
         const ref = referenceLine(line);
         const child = candidates(ref.reference).find(path => Object.hasOwn(model.resources, path));
         if (!child) throw new Error(`Geometrie fehlt: ${ref.reference}`);
-        visit(child, multiply(matrix, ref.matrix), ref.color === "16" ? currentColor : ref.color, [...stack, path]);
+        // The renderer applies part/edge appearance at the enclosing instance,
+        // so neither special code may escape as a literal palette lookup.
+        const inheritedColor = ref.color === "16" || ref.color === "24";
+        visit(child, multiply(matrix, ref.matrix), inheritedColor ? currentColor : ref.color, [...stack, path]);
       } else if (["2", "3", "4"].includes(type)) {
         const expected = type === "2" ? 6 : type === "3" ? 9 : 12;
         const values = tokens.slice(2, expected + 2).map(Number);

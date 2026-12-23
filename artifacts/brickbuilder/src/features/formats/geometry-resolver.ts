@@ -292,7 +292,15 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
         const surfaces = compilePart(model, reference, code);
         if (!surfaces.some(surface => surface.positions.length)) throw new Error("Keine darstellbaren Flächen.");
         for (const surface of surfaces) {
-          if (!resolveColor(surface.colorCode)) model.issues.push({ code: "geometry-color", reference: surface.colorCode, message: `Feste Geometriefarbe ${surface.colorCode} nicht zugeordnet; Warnfarbe Magenta.` });
+          if (!resolveColor(surface.colorCode) && !instances.some(instance => instance.colorCode === surface.colorCode)) {
+            model.issues.push({
+              code: "geometry-color",
+              reference: surface.colorCode,
+              partReferences: [reference],
+              count: instances.filter(instance => instance.colorCode === code).length,
+              message: `Feste Geometriefarbe ${surface.colorCode} nicht zugeordnet; Warnfarbe Magenta.`,
+            });
+          }
         }
       } catch (error) {
         for (const instance of instances) instance.part.status = "missing";

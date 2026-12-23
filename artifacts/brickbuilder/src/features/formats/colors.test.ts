@@ -123,6 +123,20 @@ describe("offline LDraw import colors", () => {
     expect(JSON.stringify([model.sourceText, model.originalBytes, model.instances.map(i => [i.colorCode, i.matrix])])).toBe(source);
     expect(reopened.imported!.legalDocuments.filter(doc => doc.name === "LDraw color snapshot provenance")).toHaveLength(1);
   });
+  it("ties unresolved color warnings to affected parts and removes stale special-edge warnings", () => {
+    const model = modelFor(line("999999", "synthetic-unknown-color.dat"));
+    model.issues = [
+      { code: "geometry-color", reference: "24", message: "Old special edge warning" },
+      { code: "geometry-color", reference: "999999", message: "Old duplicate instance color warning" },
+    ];
+
+    refreshModelColors(model);
+
+    expect(model.issues).toContainEqual(expect.objectContaining({
+      code: "missing-color", reference: "999999", count: 1, partReferences: ["synthetic-unknown-color.dat"],
+    }));
+    expect(model.issues.some(issue => issue.code === "geometry-color")).toBe(false);
+  });
   it("uses neutral, bounded lights rather than a warm key and green ambient cast", () => {
     const lighting = createBuilderLighting();
     const hemi = lighting.children.find(light => light instanceof HemisphereLight)!;

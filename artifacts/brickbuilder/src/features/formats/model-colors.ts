@@ -2,11 +2,21 @@ import type { ImportedModel } from "./types";
 import { resolveColor } from "./colors";
 import { LDRAW_COLOR_SNAPSHOT } from "./ldraw-palette";
 
+function partsForColor(model: ImportedModel, code: string): string[] {
+  return [...new Set(model.instances
+    .filter(instance => instance.colorCode === code)
+    .map(instance => instance.reference))].sort();
+}
+
 /** Recompute derived appearance on import and when opening older local projects. */
 export function refreshModelColors(model: ImportedModel): void {
   model.issues = model.issues.filter(issue =>
     !["missing-color", "missing-bl-color", "ambiguous-bl-color"].includes(issue.code) &&
-    !(issue.code === "geometry-color" && issue.reference && resolveColor(issue.reference)));
+    !(issue.code === "geometry-color" && issue.reference && (
+      issue.reference === "16" || issue.reference === "24" ||
+      resolveColor(issue.reference) ||
+      model.instances.some(instance => instance.colorCode === issue.reference)
+    )));
   const counts = new Map<string, number>();
   for (const instance of model.instances) {
     // Raw source codes, not previously cached color metadata, are authoritative.
@@ -38,16 +48,18 @@ export function refreshModelColors(model: ImportedModel): void {
   }
   for (const [code, count] of counts) {
     const color = model.instances.find(instance => instance.colorCode === code)?.color ?? resolveColor(code);
+    const partReferences = partsForColor(model, code);
     if (!resolveColor(code)) model.issues.push({
-      code: "missing-color", reference: code, count,
-      message: `LDraw-Farbe ${code} nicht zugeordnet. Als magentafarbene Warngeometrie dargestellt, Quellfarbcode bleibt erhalten.`,
+      code: "missing-color", reference: code, count, partReferences,
+      message: `Farbcode ${code} ist nicht in der unterstützten Palette. Darstellung als Magenta-Warnfarbe; Quellfarbcode bleibt erhalten.`,
     });
     else if (color?.catalog?.status === "ambiguous") model.issues.push({
-      code: "ambiguous-bl-color", reference: code,
+      code: "ambiguous-bl-color", reference: code, count, partReferences,
+      candidateIds: color.catalog.brickLinkIds,
       message: `LDraw ${code}: widersprüchliche BrickLink-Farbnachweise (${color.catalog.brickLinkIds.join(", ")}). Erscheinungsfarbe bleibt erhalten; keine Ziel-ID ausgewählt.`,
     });
     else if (color && color.brickLinkId === undefined) model.issues.push({
-      code: "missing-bl-color", reference: code,
+      code: "missing-bl-color", reference: code, count, partReferences,
       message: `${color.name} (LDraw ${code}) wird mit bekannter LDraw-Farbe dargestellt. Unserer App fehlt lediglich die bestätigte BrickLink-Katalogzuordnung; dies ist kein Farb- oder Importfehler.`,
     });
   }

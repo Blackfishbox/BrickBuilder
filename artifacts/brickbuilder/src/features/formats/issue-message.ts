@@ -74,7 +74,7 @@ export function localizedImportError(
 }
 
 export function localizedImportIssue(
-  issue: Pick<ImportIssue, "code" | "reference" | "fallbackReference" | "count">,
+  issue: Pick<ImportIssue, "code" | "reference" | "fallbackReference" | "count" | "candidateIds">,
   t: (id: MessageId, values?: Record<string, string | number>) => string,
   fallback?: string,
 ): string {
@@ -85,6 +85,7 @@ export function localizedImportIssue(
     reference: issue.reference ?? "",
     fallbackReference: issue.fallbackReference ?? "",
     count: issue.count ?? 0,
+    candidateIds: issue.candidateIds?.join(", ") ?? "",
     type: lineType ?? "",
   });
 }

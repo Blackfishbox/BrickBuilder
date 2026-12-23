@@ -334,6 +334,10 @@
 .dark .fmt-drawer :is(.fmt-section, .fmt-details li, .plib-search-row, .plib-catalog-search) {
   border-color: hsl(var(--border));
 }
+.dark .fmt-drawer .fmt-details li { color: hsl(var(--foreground)); }
+.dark .fmt-drawer .fmt-details li small { color: hsl(var(--muted-foreground)); }
+.dark .fmt-drawer .fmt-details li .fmt-issue-parts { color: hsl(var(--muted-foreground)); }
+.dark .fmt-drawer .fmt-details code { color: hsl(16 72% 72%); }
 .dark .fmt-drawer :is(.fmt-mode-tabs button, .fmt-drop, .fmt-details, .fmt-export,
   .fmt-stats div, .fmt-source span, .fmt-status, .fmt-status.s-resolved) {
   background: hsl(var(--card));

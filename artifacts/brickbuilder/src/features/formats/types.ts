@@ -10,7 +10,15 @@ export interface ProjectGeometryFile extends Omit<LibraryFile, "license"> {
 export type ModelGeometryFile = LibraryFile | ProjectGeometryFile;
 /** Row-major affine 3x4 in original LDraw units, including reflection/shear. */
 export type Affine = [number, number, number, number, number, number, number, number, number, number, number, number];
-export interface ImportIssue { code: string; message: string; reference?: string; fallbackReference?: string; count?: number }
+export interface ImportIssue {
+  code: string;
+  message: string;
+  reference?: string;
+  fallbackReference?: string;
+  partReferences?: string[];
+  candidateIds?: number[];
+  count?: number;
+}
 export interface ResolvedColor {
   catalog?: { version: string; status: "confirmed" | "ambiguous" | "unknown"; rebrickableIds: string[]; brickLinkIds: number[]; sources?: string[] };
   ldrawCode: string;
