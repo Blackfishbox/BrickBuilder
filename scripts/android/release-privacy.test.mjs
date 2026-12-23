@@ -68,6 +68,17 @@ test("keeps PWA and Android privacy notices separate", () => {
   assert.doesNotMatch(template, /\bPWA\b|progressive web app/i);
 });
 
+test("dates the Android notice and assigns API server access to BrickBuilder", () => {
+  assert.match(template, /Updated: 23 December 2026/);
+  assert.match(template, /Stand: 23\. Dezember 2026/);
+  assert.match(template, /Ultahost has no access to the server/);
+  assert.match(template, /Ultahost hat keinen Zugriff auf den Server/);
+  assert.doesNotMatch(template, /hosting provider receives connection data/i);
+  assert.doesNotMatch(template, /Hosting-Dienstleister von BrickBuilder erhält.*Verbindungsdaten/i);
+  assert.match(template, /Without Premium, normal and Studio instruction PDFs are limited to 10 content pages/);
+  assert.match(template, /Ohne Premium sind normale und Studio-Anleitungs-PDFs auf insgesamt 10 Inhaltsseiten begrenzt/);
+});
+
 test("uses the BrickBuilder perspective consistently in German and English", () => {
   for (const policy of [template, pwaPolicy]) {
     assert.doesNotMatch(policy, /\b(?:ich|mich|mir|mein(?:e|er|es|en|em)?|wir|uns|unser(?:e|er|es|en|em)?|I|me|my|we|our)\b/i);
