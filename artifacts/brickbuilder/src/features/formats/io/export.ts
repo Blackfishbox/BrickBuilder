@@ -1,5 +1,6 @@
 import type { BuilderDocument } from "@/features/editor/model";
 import { exportMPD } from "../mpd/export";
+import { groupsChanged } from "@/features/editor/groups";
 import { readZip, writeZip } from "../zip";
 import { effectiveInstructions, instructionExportNeeded } from "@/features/instructions/model";
 import { writeStudioInstructions } from "@/features/instructions/studio";
@@ -7,7 +8,9 @@ import { isBuilderResourceAlias } from "../ldraw/resource-alias";
 import { applyStudioLayout } from "@/features/instructions/studio-layout";
 export function exportIO(document: BuilderDocument): Uint8Array {
   const model = document.imported;
-  const rebuildInstructions = instructionExportNeeded(document);
+  const regrouped = groupsChanged(document);
+  // Studio's page layout refers to the submodel structure, so regrouping rebuilds it.
+  const rebuildInstructions = instructionExportNeeded(document) || (regrouped && !!model);
   const layout = document.instructions?.studioLayout;
   const layoutChanged = Boolean(layout?.edits.length);
   if (layoutChanged && (model?.format !== "io" || model.edited || rebuildInstructions || document.bricks.length)) {

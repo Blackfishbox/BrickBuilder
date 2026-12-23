@@ -1,9 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Focus, RotateCcw } from "lucide-react";
+import { Eye, EyeOff, Focus, Lock, LockOpen, Pencil, RotateCcw } from "lucide-react";
 import { DialogCloseButton } from "@/components/ui/dialog";
 import DraggablePanel from "./DraggablePanel";
 import type { BuilderDocument } from "./model";
 import type { SubmodelOccurrence } from "./submodels";
+import GroupEditor, { GroupCreator, type GroupManagement } from "./GroupEditor";
+import type { GroupView } from "./groups";
 import { reuseGeometryCache } from "@/features/engine/ldraw-geometry";
 import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -14,17 +16,18 @@ const isolatedDocuments = new WeakMap<BuilderDocument, Map<string, BuilderDocume
 
 /** Documents containing exactly one group's parts, cached so the queue can reuse its result. */
 export function submodelPreviewDocument(document: BuilderDocument, group: SubmodelOccurrence): BuilderDocument | null {
-  if (!document.imported || !group.partIds.length) return null;
+  if (!group.partIds.length) return null;
   let cache = isolatedDocuments.get(document);
   if (!cache) { cache = new Map(); isolatedDocuments.set(document, cache); }
   const cached = cache.get(group.id);
   if (cached) return cached;
   const ids = new Set(group.partIds);
-  const instances = document.imported.instances.filter(part => ids.has(part.id));
-  if (!instances.length) return null;
-  const imported = { ...document.imported, instances };
-  reuseGeometryCache(document.imported, imported);
-  const isolated: BuilderDocument = { ...document, instructions: undefined, bricks: [], imported };
+  const bricks = document.bricks.filter(brick => ids.has(brick.id));
+  const instances = document.imported?.instances.filter(part => ids.has(part.id)) ?? [];
+  if (!bricks.length && !instances.length) return null;
+  const imported = document.imported && { ...document.imported, instances };
+  if (document.imported && imported) reuseGeometryCache(document.imported, imported);
+  const isolated: BuilderDocument = { ...document, instructions: undefined, bricks, imported };
   cache.set(group.id, isolated);
   return isolated;
 }
@@ -50,14 +53,15 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
   useEffect(() => {
     if (!visible) return;
     const isolated = submodelPreviewDocument(document, group);
-    if (!isolated) { setState({ status: "error" }); return; }
+    if (!isolated) { setState({ status: "idle" }); return; }
     const controller = new AbortController();
     setState({ status: "loading" });
     // Empty occurrence: the isolated document already holds only this group's parts.
     import("@/features/instructions/callouts")
       .then(({ instructionCalloutImage }) => {
         controller.signal.throwIfAborted();
-        return instructionCalloutImage(isolated, { id: `submodel:${group.id}`, title: group.name || "Submodel", occurrence: [] },
+        return instructionCalloutImage(isolated, { id: `submodel:${group.id}`, title: group.name || "Submodel",
+          occurrence: [], partIds: group.partIds },
           controller.signal, { transparentBackground: true });
       })
       .then(src => { if (!controller.signal.aborted) setState({ status: "ready", src }); })
@@ -67,7 +71,8 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
   return <span ref={ref} className="submodel-preview" data-status={state.status}
     data-testid={`img-submodel-preview-${group.id}`}>
     {state.status === "ready" && <img src={state.src} alt="" />}
-    {(state.status === "loading" || state.status === "idle") &&
+    {state.status === "idle" && !group.partIds.length && <CONTROL_SYMBOLS.submodels size={20} aria-hidden="true" />}
+    {(state.status === "loading" || (state.status === "idle" && group.partIds.length > 0)) &&
       <span className="submodel-preview-note" role="status">{t("submodels.previewLoading")}</span>}
     {state.status === "error" && <button type="button" className="submodel-preview-note"
       onClick={() => setAttempt(value => value + 1)} title={t("submodels.previewRetry")}
@@ -77,10 +82,11 @@ function SubmodelPreview({ document, group }: { document: BuilderDocument; group
 
 export default function SubmodelControls({
   groups, document, hiddenGroupIds, hiddenPartIds, open, onOpenChange, onSetHidden, onShowAll, onIsolate,
-  selectionEnabled = false, selectedPartIds = new Set<string>(), onSelectParts, portalOnMobile = false, portalToBody = false,
+  management, selectionEnabled = false, selectedPartIds = new Set<string>(), onSelectParts, portalOnMobile = false, portalToBody = false,
 }: {
-  groups: readonly SubmodelOccurrence[];
+  groups: readonly (SubmodelOccurrence & Partial<GroupView>)[];
   document: BuilderDocument;
+  management?: GroupManagement;
   hiddenGroupIds: ReadonlySet<string>;
   hiddenPartIds?: ReadonlySet<string>;
   open: boolean;
@@ -95,16 +101,16 @@ export default function SubmodelControls({
   portalToBody?: boolean;
 }) {
   const { t } = useI18n();
+  const [editingId, setEditingId] = useState<string | null>(null);
   const panelId = `submodel-panel-${useId().replace(/:/g, "")}`;
   const context = useMemo(() => {
     const totals = new Map<string, number>(), seen = new Map<string, number>();
     groups.forEach(group => totals.set(group.section, (totals.get(group.section) ?? 0) + 1));
-    const byOccurrence = new Map(groups.map(group => [group.occurrence.join("/"), group]));
+    const byId = new Map(groups.map(group => [group.id, group]));
     return new Map(groups.map(group => {
       const index = (seen.get(group.section) ?? 0) + 1;
       seen.set(group.section, index);
-      const parent = group.depth > 0 && group.occurrence.length > 1
-        ? byOccurrence.get(group.occurrence.slice(0, -1).join("/")) : undefined;
+      const parent = group.parentId ? byId.get(group.parentId) : undefined;
       return [group.id, { index, total: totals.get(group.section) ?? 1, parent: parent?.name }];
     }));
   }, [groups]);
@@ -151,6 +157,8 @@ export default function SubmodelControls({
           </div>
         </div>
         <div className="submodel-list-scroll" data-testid="submodel-scroll-body">
+          {open && management && <GroupCreator groups={groups as readonly GroupView[]}
+            selectedPartIds={selectedPartIds} management={management} />}
           {open && <ul className="submodel-list" data-testid="list-submodels">
             {groups.map(group => {
               const explicitlyHidden = hiddenGroupIds.has(group.id);
@@ -188,7 +196,22 @@ export default function SubmodelControls({
                     data-testid={`button-submodel-isolate-${group.id}`}>
                     <Focus size={17} aria-hidden="true" />
                   </button>
+                  {management && <><button type="button" className="submodel-eye" aria-pressed={!!group.locked}
+                    title={t(group.locked ? "submodels.unlock" : "submodels.lock", { name: label })}
+                    aria-label={t(group.locked ? "submodels.unlock" : "submodels.lock", { name: label })}
+                    onClick={() => management.setLocked(group.id, !group.locked)}
+                    data-testid={`button-group-lock-${group.id}`}>
+                    {group.protected ? <Lock size={17} aria-hidden="true" /> : <LockOpen size={17} aria-hidden="true" />}
+                  </button>
+                  <button type="button" className="submodel-eye" aria-expanded={editingId === group.id}
+                    title={t("submodels.edit", { name: label })} aria-label={t("submodels.edit", { name: label })}
+                    onClick={() => setEditingId(current => current === group.id ? null : group.id)}
+                    data-testid={`button-group-edit-${group.id}`}>
+                    <Pencil size={17} aria-hidden="true" />
+                  </button></>}
                 </span>
+                {management && editingId === group.id && <GroupEditor key={`${group.id}:${label}`} group={group as GroupView}
+                  groups={groups as readonly GroupView[]} selectedPartIds={selectedPartIds} management={management} />}
               </li>;
             })}
           </ul>}

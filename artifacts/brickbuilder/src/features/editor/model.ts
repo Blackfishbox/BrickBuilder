@@ -3,6 +3,7 @@ import { refreshedCatalogModel } from "../catalog/refresh-model";
 import type { Inventory } from "../inventory/types";
 import { validateInventory } from "../inventory/accounting";
 import type { InstructionPlan } from "../instructions/types";
+import type { AssemblyGroup } from "./groups";
 
 export type BrickType = "brick-2x4" | "brick-2x2" | "brick-1x2";
 export type ToolMode = "view" | "build" | "select" | "delete";
@@ -36,6 +37,8 @@ export interface BuilderDocument {
   imported?: ImportedModel;
   inventory?: Inventory;
   instructions?: InstructionPlan;
+  /** Absent until the user changes the groups; imported submodels apply until then. */
+  groups?: AssemblyGroup[];
 }
 
 export interface BrickDefinition {
@@ -125,5 +128,6 @@ export function normalizeDocument(
     ...(document.imported ? { imported: document.imported } : {}),
     ...(document.inventory ? { inventory: document.inventory } : {}),
     ...(document.instructions ? { instructions: document.instructions } : {}),
+    ...(Array.isArray(document.groups) ? { groups: document.groups } : {}),
   };
 }

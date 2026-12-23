@@ -143,3 +143,24 @@ it("shows selection checkboxes only in Select mode and reflects partial part sel
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });
+
+it("creates a selected submodel with an automatic name and no name field", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = window.document.createElement("div"), root = createRoot(container);
+  const create = vi.fn();
+  const management = {
+    create, rename: vi.fn(), move: vi.fn(), addParts: vi.fn(), removeParts: vi.fn(),
+    ungroup: vi.fn(), setLocked: vi.fn(),
+  };
+  try {
+    await act(async () => root.render(<SubmodelControls groups={groups} document={document}
+      hiddenGroupIds={new Set()} open onOpenChange={vi.fn()} onSetHidden={vi.fn()} onShowAll={vi.fn()}
+      management={management} selectionEnabled selectedPartIds={new Set(["p1"])} />));
+    expect(container.querySelector('[data-testid="input-group-new"]')).toBeNull();
+    expect(container.querySelector<HTMLInputElement>('[data-testid^="input-group-name-"]')).toBeNull();
+    const button = container.querySelector<HTMLButtonElement>('[data-testid="button-group-create"]')!;
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(create).toHaveBeenCalledWith(expect.stringMatching(/^(Submodel|Untermodell) 1$/), ["p1"]);
+  } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
+});

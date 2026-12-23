@@ -6,7 +6,7 @@ import { exportLDR } from "../ldraw/export";
 import type { InstructionPlan } from "@/features/instructions/types";
 import { INSTRUCTION_ROOT, instructionPartition, occurrenceKey } from "./instruction-partition";
 
-function lineFor(instance: Pick<ImportedInstance, "colorCode" | "matrix" | "reference">): string {
+export function lineFor(instance: Pick<ImportedInstance, "colorCode" | "matrix" | "reference">): string {
   const m = instance.matrix;
   const line = `1 ${instance.colorCode} ${[m[3], m[7], m[11], m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]].join(" ")} ${instance.reference}`;
   // Never write matrices or references that our own importer would reject.

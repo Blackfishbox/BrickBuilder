@@ -952,7 +952,7 @@ export function BuilderCanvas({
     selectionGestureRef.current = null;
     if (selectionMarqueePathRef.current) selectionMarqueePathRef.current.style.display = "none";
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (toolMode !== "select") discardSelectionGesture();
   }, [toolMode]);
   useEffect(() => {
@@ -3673,6 +3673,20 @@ export function BuilderCanvas({
       if (pointersRef.current.size === 0) cameraOnlyRef.current = false;
       clickRef.current = null;
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const gesture = selectionGestureRef.current;
+      if (!gesture) return;
+      event.preventDefault();
+      selectionGestureRef.current = null;
+      hideSelectionMarquee();
+      pointersRef.current.delete(gesture.pointerId);
+      pointerLastRef.current.delete(gesture.pointerId);
+      if (clickRef.current?.id === gesture.pointerId) clickRef.current = null;
+      cameraInteractionStartRef.current = null;
+      if (pointersRef.current.size === 0) cameraOnlyRef.current = false;
+      if (host.hasPointerCapture(gesture.pointerId)) host.releasePointerCapture(gesture.pointerId);
+    };
 
     host.addEventListener("pointerdown", onPointerDown, { passive: false });
     host.addEventListener("pointermove", onPointerMove, { passive: false });
@@ -3680,6 +3694,7 @@ export function BuilderCanvas({
     host.addEventListener("pointercancel", onPointerCancel, { passive: false });
     host.addEventListener("lostpointercapture", onPointerCancel);
     host.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKeyDown);
     const onBlur = () => {
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
@@ -3703,6 +3718,7 @@ export function BuilderCanvas({
       host.removeEventListener("pointercancel", onPointerCancel);
       host.removeEventListener("lostpointercapture", onPointerCancel);
       host.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("blur", onBlur);
       if (pendingTapActionRef.current) window.clearTimeout(pendingTapActionRef.current.timer);
       pendingTapActionRef.current = null;

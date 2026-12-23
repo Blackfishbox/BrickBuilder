@@ -241,6 +241,87 @@ describe("spatial selection regions", () => {
     expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, nearbyMiss)).toBe(false);
   });
 
+  it("keeps a vertex touch and nearby miss distinct after resizing an in-progress lasso", () => {
+    const view = rotatedCamera();
+    const width = 600, height = 600, resizedWidth = 960, resizedHeight = 420;
+    const bounds = new Box3(
+      new Vector3(-2, -0.2, -0.1),
+      new Vector3(2, 0.2, 0.1),
+    );
+    const projectedCorners: SelectionPoint[] = [];
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const projected = new Vector3(x, y, z).project(view);
+          projectedCorners.push({
+            x: (projected.x + 1) * width / 2,
+            y: (1 - projected.y) * height / 2,
+          });
+        }
+      }
+    }
+    const projectedVertex = projectedCorners.reduce((smallest, point) =>
+      point.x <= smallest.x && point.y <= smallest.y ? point : smallest,
+    );
+    const touch = {
+      x: Number(projectedVertex.x.toFixed(6)),
+      y: Number(projectedVertex.y.toFixed(6)),
+    };
+    const lassoAtTouch: SelectionPoint[] = [
+      { x: touch.x - 4, y: touch.y },
+      touch,
+      { x: touch.x, y: touch.y - 4 },
+    ];
+    const nearbyMiss = lassoAtTouch.map(point => ({
+      x: point.x - 0.01,
+      y: point.y - 0.01,
+    }));
+    const resize = (polygon: readonly SelectionPoint[]) => polygon.map(point =>
+      remapSelectionPoint(point, width, height, resizedWidth, resizedHeight),
+    );
+
+    expect(selectionRegionIntersectsBounds(bounds, view, width, height, lassoAtTouch)).toBe(true);
+    expect(selectionRegionIntersectsBounds(bounds, view, resizedWidth, resizedHeight, resize(lassoAtTouch)))
+      .toBe(true);
+    expect(selectionRegionIntersectsBounds(bounds, view, resizedWidth, resizedHeight, resize(nearbyMiss)))
+      .toBe(false);
+  });
+
+  it.each([
+    {
+      plane: "near",
+      bounds: new Box3(new Vector3(0.02, -0.01, 9.7), new Vector3(0.03, 0.01, 10.2)),
+      clippedVertex: new Vector3(0.02, 0.01, 9.9),
+    },
+    {
+      plane: "far",
+      bounds: new Box3(new Vector3(40, -1, -91), new Vector3(50, 1, -89)),
+      clippedVertex: new Vector3(40, 1, -90),
+    },
+  ])("selects a lasso touching a newly clipped $plane-plane hull vertex", ({
+    bounds,
+    clippedVertex,
+  }) => {
+    const view = camera();
+    const projected = clippedVertex.clone().project(view);
+    const touch = {
+      x: Number(((projected.x + 1) * 300).toFixed(6)),
+      y: Number(((1 - projected.y) * 300).toFixed(6)),
+    };
+    const lassoAtTouch: SelectionPoint[] = [
+      { x: touch.x - 4, y: touch.y },
+      touch,
+      { x: touch.x, y: touch.y - 4 },
+    ];
+    const nearbyMiss = lassoAtTouch.map(point => ({
+      x: point.x - 0.01,
+      y: point.y - 0.01,
+    }));
+
+    expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, lassoAtTouch)).toBe(true);
+    expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, nearbyMiss)).toBe(false);
+  });
+
   it("rejects a part in a concave lasso notch while selecting a part in a lobe", () => {
     const view = camera();
     const lasso: SelectionPoint[] = [

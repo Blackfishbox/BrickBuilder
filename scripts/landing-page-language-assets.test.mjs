@@ -202,6 +202,8 @@ function renderLandingPrivacyPage() {
 
 function createLegalPage(pageHtml, {
   requestedLanguage,
+  storedLanguage,
+  browserLanguage = "en-US",
   throwOnStorageRead = false,
   throwOnStorageWrite = false,
 } = {}) {
@@ -250,7 +252,7 @@ function createLegalPage(pageHtml, {
   const localStorage = {
     getItem() {
       if (throwOnStorageRead) throw new Error("Storage reads are unavailable");
-      return null;
+      return storedLanguage ?? null;
     },
     setItem() {
       storageWriteAttempts += 1;
@@ -263,7 +265,7 @@ function createLegalPage(pageHtml, {
   vm.runInNewContext(scripts.at(-1)[1], {
     document,
     localStorage,
-    navigator: { language: "en-US" },
+    navigator: { language: browserLanguage },
     URLSearchParams,
     window: {
       location: { search: `?lang=${requestedLanguage}` },
@@ -275,12 +277,40 @@ function createLegalPage(pageHtml, {
     document,
     mains,
     localizedElements,
+    copyElements,
     button,
     links,
     navigation,
     storageWriteAttempts: () => storageWriteAttempts,
     switchLanguage: () => button.click(),
   };
+}
+
+function assertLegalPageLanguage(page, pageName, mainLanguageAttribute, language) {
+  assert.equal(page.document.documentElement.lang, language, `${pageName} document language`);
+  const shown = mainLanguageAttribute === "data-language"
+    ? page.mains.filter(main => !main.hidden).map(main => main.dataset.language)
+    : page.localizedElements.filter(main => !main.hidden).map(main => main.dataset.locale);
+  assert.deepEqual(shown, [language], `${pageName} should show only the ${language} content`);
+  assert.match(
+    page.document.title,
+    language === "de" ? /Impressum|Datenschutzerklärung/ : /Legal notice|Privacy Policy/,
+    `${pageName} title should match ${language} content`,
+  );
+  assert.equal(
+    pageName === "impressum"
+      ? page.copyElements.find(element => element["data-copy"] === "home").href
+      : page.links.home.href,
+    `index.html?lang=${language}`,
+    `${pageName} home link should preserve the selected language`,
+  );
+  assert.equal(
+    pageName === "impressum"
+      ? page.copyElements.find(element => element["data-copy"] === "privacy").href
+      : page.links.imprint.href,
+    `${pageName === "impressum" ? "privacy.html" : "impressum.html"}?lang=${language}`,
+    `${pageName} legal link should preserve the selected language`,
+  );
 }
 
 test("every landing-page copy key exists in both language catalogs", () => {
@@ -363,14 +393,17 @@ test("landing-page images follow the selected language and all referenced files 
   };
 
   assert.equal(page.language(), "en", "English should be the default language");
+  assertLanguageAccessibility(page, "en");
   await assertSelectedImages(page, "en", english);
 
   page.switchLanguage();
   assert.equal(page.language(), "de");
+  assertLanguageAccessibility(page, "de");
   await assertSelectedImages(page, "de", german);
 
   page.switchLanguage();
   assert.equal(page.language(), "en");
+  assertLanguageAccessibility(page, "en");
   await assertSelectedImages(page, "en", english);
 
   page.switchLanguage();
@@ -467,6 +500,49 @@ test("a requested language keeps landing controls and legal-page links aligned",
   assert.equal(forcedEnglish.legalLinks.privacy.href, "privacy.html?lang=en");
 });
 
+test("an unsupported URL language preserves a valid saved choice", () => {
+  const page = createPage({
+    requestedLanguage: "fr",
+    storedLanguage: "de",
+    browserLanguages: ["en-US"],
+    browserLanguage: "en-US",
+  });
+
+  assert.equal(page.language(), "de");
+  assertLanguageAccessibility(page, "de");
+  assertLocalizedImages(page, "de");
+  assert.equal(page.legalLinks.imprint.href, "impressum.html?lang=de");
+  assert.equal(page.legalLinks.privacy.href, "privacy.html?lang=de");
+});
+
+test("an unsupported URL language falls back to the browser without a saved choice", () => {
+  const page = createPage({
+    requestedLanguage: "fr",
+    browserLanguages: ["de-DE", "en-US"],
+    browserLanguage: "de-DE",
+  });
+
+  assert.equal(page.language(), "de");
+  assertLanguageAccessibility(page, "de");
+  assertLocalizedImages(page, "de");
+  assert.equal(page.legalLinks.imprint.href, "impressum.html?lang=de");
+  assert.equal(page.legalLinks.privacy.href, "privacy.html?lang=de");
+});
+
+test("a malformed URL language falls back to the browser without a saved choice", () => {
+  const page = createPage({
+    requestedLanguage: "%E0%A4%A",
+    browserLanguages: ["de-DE", "en-US"],
+    browserLanguage: "de-DE",
+  });
+
+  assert.equal(page.language(), "de");
+  assertLanguageAccessibility(page, "de");
+  assertLocalizedImages(page, "de");
+  assert.equal(page.legalLinks.imprint.href, "impressum.html?lang=de");
+  assert.equal(page.legalLinks.privacy.href, "privacy.html?lang=de");
+});
+
 test("language selection and localized images work when browser storage throws", () => {
   const unreadablePage = createPage({
     browserLanguages: ["de-DE"],
@@ -519,6 +595,47 @@ test("legal pages honor the requested language without relying on browser storag
         : page.localizedElements.filter(main => !main.hidden).map(main => main.dataset.locale);
       assert.deepEqual(shown, [language], `${name} should show only the ${language} content`);
       assert.match(page.document.title, language === "de" ? /Impressum|Datenschutzerklärung/ : /Legal notice|Privacy Policy/);
+    }
+  }
+});
+
+test("legal pages keep unsupported URL languages on valid localized content", () => {
+  const legalPages = [
+    ["impressum", readFileSync(path.join(projectRoot, "landing-page", "impressum.html"), "utf8"), "data-language"],
+    ["generated web privacy", renderLandingPrivacyPage(), "data-locale"],
+  ];
+  const fallbackCases = [
+    {
+      name: "valid saved choice takes precedence",
+      options: { storedLanguage: "de", browserLanguage: "en-US" },
+      expectedLanguage: "de",
+    },
+    {
+      name: "browser language is used when storage has no choice",
+      options: { browserLanguage: "de-AT" },
+      expectedLanguage: "de",
+    },
+    {
+      name: "browser language is used when storage is unavailable",
+      options: { browserLanguage: "de-AT", throwOnStorageRead: true },
+      expectedLanguage: "de",
+    },
+    {
+      name: "English browser language is used when storage is unavailable",
+      options: { browserLanguage: "en-US", throwOnStorageRead: true },
+      expectedLanguage: "en",
+    },
+  ];
+
+  for (const [pageName, pageHtml, mainLanguageAttribute] of legalPages) {
+    for (const requestedLanguage of ["fr", "german", "%E0%A4%A"]) {
+      for (const fallbackCase of fallbackCases) {
+        const page = createLegalPage(pageHtml, {
+          requestedLanguage,
+          ...fallbackCase.options,
+        });
+        assertLegalPageLanguage(page, pageName, mainLanguageAttribute, fallbackCase.expectedLanguage);
+      }
     }
   }
 });

@@ -16,6 +16,7 @@ import {
   type ToolMode,
 } from "./model";
 import { brickBounds, clampBrickToGround, normalizeTiltAngle } from "./brick-transform";
+import { keepsLockedParts, lockedPartIds } from "./groups";
 import { commit, createHistory, redo, undo, type HistoryState } from "./history";
 import type { LibraryPart } from "../parts/types";
 import { installPackage, searchLocalParts } from "../parts/library";
@@ -326,14 +327,31 @@ export function useBuilder() {
     });
   }, [history.document.bricks]);
 
+  // Locks only apply while the group controls that can remove them are available.
+  const locksEnabledRef = useRef(true);
+  const setLocksEnabled = useCallback((enabled: boolean) => { locksEnabledRef.current = enabled; }, []);
+  const rejectLocked = useCallback((before: BuilderDocument, after: BuilderDocument) => {
+    if (!locksEnabledRef.current || keepsLockedParts(before, after)) return false;
+    setPartError(t("submodels.lockedError"));
+    return true;
+  }, [t]);
+  const isLocked = useCallback((ids: readonly string[]) => {
+    if (!locksEnabledRef.current) return false;
+    const locked = lockedPartIds(historyRef.current.document);
+    if (!ids.some(id => locked.has(id))) return false;
+    setPartError(t("submodels.lockedError"));
+    return true;
+  }, [t]);
+
   const updateDocument = useCallback((updater: (document: BuilderDocument) => BuilderDocument) => {
     const current = historyRef.current;
     const nextDocument = updater(current.document);
+    if (rejectLocked(current.document, nextDocument)) return;
     const next = commit(current, nextDocument);
     historyRef.current = next;
     documentRef.current = next.document;
     setHistory(next);
-  }, []);
+  }, [rejectLocked]);
 
   const setInstructionPlan = useCallback((plan: InstructionPlan) => {
     const checked = instructionPlanSchema.parse(plan);
@@ -767,6 +785,7 @@ export function useBuilder() {
 
   const move = useCallback(
     (id: string, position: Position3, transform?: Affine) => {
+      if (isLocked([id])) return;
       const currentDocument = historyRef.current.document;
       const importedPart = currentDocument.imported?.instances.find(instance => instance.id === id);
       if (importedPart) {
@@ -807,14 +826,14 @@ export function useBuilder() {
         };
       });
     },
-    [updateDocument, constructionGround],
+    [updateDocument, constructionGround, isLocked],
   );
 
   const moveGroup = useCallback((ids: readonly string[], delta: Position3) => {
     if (![delta.x, delta.y, delta.z].every(Number.isFinite) ||
       Math.abs(delta.x) + Math.abs(delta.y) + Math.abs(delta.z) < 1e-10) return;
     const requested = new Set(ids);
-    if (requested.size < 2) return;
+    if (requested.size < 2 || isLocked([...requested])) return;
     playSoundEffect("brickPlacement");
     updateDocument(document => {
       const bricks = document.bricks.filter(brick => requested.has(brick.id));
@@ -882,10 +901,11 @@ export function useBuilder() {
       }
       return next === document ? document : { ...next, updatedAt: new Date().toISOString() };
     });
-  }, [constructionGround, updateDocument]);
+  }, [constructionGround, updateDocument, isLocked]);
 
   const remove = useCallback(
     (id: string) => {
+      if (isLocked([id])) return;
       if (historyRef.current.document.imported?.instances.some(instance => instance.id === id)) {
         updateDocument(document => editImported(document, id, () => null));
         setSelectedId(current => current === id ? null : current);
@@ -898,7 +918,7 @@ export function useBuilder() {
       }));
       setSelectedId((current) => (current === id ? null : current));
     },
-    [updateDocument],
+    [updateDocument, isLocked],
   );
 
   // Explicit adjustments bypass snapping/stacking, but never the construction floor.
@@ -999,7 +1019,7 @@ export function useBuilder() {
         document, selectedId, axis, angle, ids,
         document.imported ? constructionGround(document.imported) : 0,
       );
-    if (nextDocument === document) return;
+    if (nextDocument === document || rejectLocked(document, nextDocument)) return;
     if (transaction) {
       const next = { ...transaction, document: nextDocument };
       historyRef.current = next;
@@ -1042,6 +1062,7 @@ export function useBuilder() {
           document.imported ? constructionGround(document.imported) : 0)
         : rotateSelection(document, selectedIds, selectedId, rotationY,
           document.imported ? constructionGround(document.imported) : 0, rotationPivot);
+      if (rejectLocked(document, nextDocument)) return;
       const next = { ...transaction, document: nextDocument };
       historyRef.current = next;
       documentRef.current = nextDocument;
@@ -1082,7 +1103,7 @@ export function useBuilder() {
       rotationPivot,
       document.imported ? constructionGround(document.imported) : 0,
     );
-    if (nextDocument === document) return;
+    if (nextDocument === document || rejectLocked(document, nextDocument)) return;
     if (transaction) {
       const next = { ...transaction, document: nextDocument };
       historyRef.current = next;
@@ -1110,6 +1131,7 @@ export function useBuilder() {
       importedOffset,
       initialDocument.imported ? constructionGround(initialDocument.imported) : 0,
     );
+    if (rejectLocked(initialDocument, nextDocument)) return;
     if (rotationEditRef.current) {
       const next = { ...rotationEditRef.current, document: nextDocument };
       historyRef.current = next;
@@ -1122,10 +1144,10 @@ export function useBuilder() {
 
   const deleteSelected = useCallback((ids: readonly string[] = selectedId ? [selectedId] : []) => {
     const requested = new Set(ids);
-    if (!requested.size) return;
+    if (!requested.size || isLocked([...requested])) return;
     updateDocument(document => deleteSelectionDocument(document, [...requested]));
     setSelectedId(current => current && requested.has(current) ? null : current);
-  }, [selectedId, updateDocument]);
+  }, [selectedId, updateDocument, isLocked]);
   const duplicateSelected = useCallback((ids: readonly string[]) => {
     let copiedIds: string[] = [];
     updateDocument(document => {
@@ -1236,7 +1258,7 @@ export function useBuilder() {
     const transaction = flexEditRef.current;
     if (transaction) {
       const nextDocument = updateFlexPart(historyRef.current.document, id, updater);
-      if (nextDocument === historyRef.current.document) return;
+      if (nextDocument === historyRef.current.document || rejectLocked(historyRef.current.document, nextDocument)) return;
       const next = { ...transaction, document: nextDocument };
       historyRef.current = next;
       documentRef.current = nextDocument;
@@ -1329,6 +1351,8 @@ export function useBuilder() {
   return {
     document,
     setInstructionPlan,
+    updateDocument,
+    setLocksEnabled,
     imported: document.imported,
     importProject,
     bricks: document.bricks,

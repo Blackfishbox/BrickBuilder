@@ -5,6 +5,7 @@ import { mappingResultSchema } from "@/features/parts/mapping-schema";
 import { inventorySchema, allocationSchema } from "@/features/inventory/types";
 import { validateInventory } from "@/features/inventory/accounting";
 import { instructionPlanSchema } from "@/features/instructions/types";
+import { assemblyGroupSchema } from "@/features/editor/groups";
 import { IO_GEOMETRY_LIMITS } from "../io/assemblies";
 import { isKnownGeometryRemapping } from "../geometry-fallback";
 
@@ -27,6 +28,7 @@ const color = z.object({
 const schema = z.object({
   instructions: instructionPlanSchema.optional(),
   inventory: inventorySchema.optional(),
+  groups: z.array(assemblyGroupSchema).max(10000).optional(),
   schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().max(256),
   createdAt: z.string(), updatedAt: z.string(), metadata: z.record(z.string(), z.unknown()),
   bricks: z.array(z.object({
@@ -124,7 +126,9 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
     if (Object.values(parsed.imported.resources).reduce((n, f) => n + f.content.length, 0) > IO_GEOMETRY_LIMITS.totalBytes) throw new Error("Geometriedaten zu groß.");
     for (const [path, file] of Object.entries(parsed.imported.resources)) {
       if (file.path !== path) throw new Error("Geometriepfad und Quelldatei widersprechen sich.");
-      if (file.license === "Project-source" && (!file.sourceArchivePath ||
+      // Meshes from Studio's model2.ldr share one archive file; the fragment names the section.
+      const studioMesh = file.sourceArchivePath === "model2.ldr" && file.sourceUrl.startsWith("urn:brickbuilder:io:model2.ldr#");
+      if (file.license === "Project-source" && !studioMesh && (!file.sourceArchivePath ||
           !/^CustomParts\/.+\.dat$/i.test(file.sourceArchivePath) || file.sourceArchivePath.includes("\\") ||
           file.sourceArchivePath.split("/").some(segment => segment === ".." || segment === ".") ||
           file.sourceUrl !== `urn:brickbuilder:io:${encodeURIComponent(file.sourceArchivePath)}`)) {

@@ -5,8 +5,9 @@ import type { ResolveOptions } from "../online-geometry";
 import { readStudioInstructions } from "@/features/instructions/studio";
 import { createIOEntrySkipPolicy, includeIOAssemblies, readIOAssemblies, readIOGeometry, type IOSkipReason } from "./assemblies";
 import { buildPreflightAdvisories, type ModelImportPreflight } from "../preflight";
-import type { ImportIssue } from "../types";
-import { inspectLocalGeometryAvailability } from "../geometry-resolver";
+import type { ImportIssue, ImportedModel } from "../types";
+import { inspectLocalGeometryAvailability, resolveGeometry } from "../geometry-resolver";
+import { readStudioGeometry } from "./studio-geometry";
 
 /** Inspect a Studio IO archive and model.ldr without fetching or resolving part geometry. */
 export async function preflightIO(bytes: Uint8Array, filename: string): Promise<ModelImportPreflight> {
@@ -113,6 +114,28 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
   };
 }
 
+/** Use the meshes inside the archive for parts no other source could supply. */
+async function addStudioGeometry(model: ImportedModel, bytes: Uint8Array, options: ResolveOptions) {
+  const missing = model.instances.filter(instance => instance.part.status === "missing");
+  // Without the bundled package standard parts only look missing; a retry must
+  // be able to use the library for them instead of project-owned copies.
+  if (!missing.length || options.signal?.aborted || model.issues.some(issue => issue.code === "geometry-download")) return;
+  try {
+    // BrickBuilder's own IO exports keep the superseded Studio file as a backup.
+    const names = ["model2.ldr", "BrickBuilder/original/model2.ldr"];
+    const entries = readZip(bytes, { names, studioEncryption: true });
+    const source = names.map(name => Object.entries(entries).find(([entry]) =>
+      entry.toLowerCase() === name.toLowerCase())?.[1]).find(Boolean);
+    const files = source && readStudioGeometry(source, missing);
+    if (!files || !Object.keys(files).length) return;
+    model.resources = { ...files, ...model.resources };
+  } catch {
+    model.issues.push({ code: "io-embedded-geometry", message: "Die in der Studio-Datei eingebettete Geometrie konnte nicht gelesen werden. Fehlende Teile bleiben erhalten." });
+    return;
+  }
+  await resolveGeometry(model, options);
+}
+
 export async function importIO(bytes: Uint8Array, filename: string, options: ResolveOptions = {}) {
   const skippedEntries: { name: string; reason: string }[] = [];
   const skipEntry = createIOEntrySkipPolicy();
@@ -128,6 +151,7 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
   const resources = readIOGeometry(entries, assemblies, (archivePath, reason) => skippedGeometry.set(archivePath, reason));
   const document = await importLDraw(includeIOAssemblies(entries[modelName], assemblies), filename, "io", bytes, options,
     resources);
+  await addStudioGeometry(document.imported!, bytes, options);
   for (const skipped of skippedEntries) {
     if (skipped.reason === "io-geometry-file-limit" || skipped.reason === "io-geometry-total-limit") {
       document.imported!.issues.push({

@@ -1256,6 +1256,59 @@ describe("selecting mixed imported and native assemblies", () => {
       .toEqual(new Set(["nearby-incompatible"]));
   });
 
+  it("restores meshless axle selection when a native brick move is undone and redone", () => {
+    const imported = connectionFixture(partLine("3705"));
+    const importedId = imported.instances[0].id;
+    delete imported.resources["parts/3705.dat"];
+    imported.instances[0] = {
+      ...imported.instances[0],
+      matrix: affine(new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(-10, 20, 0)),
+      part: { ...imported.instances[0].part, status: "missing" },
+    };
+    const nativeBrick: Brick = {
+      id: "native-axle-brick", type: "brick-1x2", color: "#fff",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const original = {
+      ...createEmptyDocument("Meshless axle history"),
+      imported,
+      bricks: [nativeBrick],
+    };
+    const moved = {
+      ...original,
+      bricks: [{ ...nativeBrick, x: 20 }],
+    };
+    const history = commit(createHistory(original), moved);
+    const selection = (document: typeof original, root: string) =>
+      connectedPartComponent(document.imported, document.bricks, [root]);
+    const mixedSelection = new Set([importedId, nativeBrick.id]);
+    const isolatedAxle = new Set([importedId]);
+    const isolatedBrick = new Set([nativeBrick.id]);
+    const expectMeshless = (document: typeof original) => {
+      expect(document.imported?.resources["parts/3705.dat"]).toBeUndefined();
+      expect(document.imported?.instances[0].part.status).toBe("missing");
+    };
+
+    expectMeshless(original);
+    expect(selection(original, importedId)).toEqual(mixedSelection);
+    expect(selection(original, nativeBrick.id)).toEqual(mixedSelection);
+    expect(selection(history.document, importedId)).toEqual(isolatedAxle);
+    expect(selection(history.document, nativeBrick.id)).toEqual(isolatedBrick);
+    expectMeshless(history.document);
+
+    const undone = undo(history);
+    expect(undone.document).toBe(original);
+    expect(selection(undone.document, importedId)).toEqual(mixedSelection);
+    expect(selection(undone.document, nativeBrick.id)).toEqual(mixedSelection);
+    expectMeshless(undone.document);
+
+    const redone = redo(undone);
+    expect(redone.document).toBe(moved);
+    expect(selection(redone.document, importedId)).toEqual(isolatedAxle);
+    expect(selection(redone.document, nativeBrick.id)).toEqual(isolatedBrick);
+    expectMeshless(redone.document);
+  });
+
   it("keeps native axle receivers exclusive while allowing another receiver", () => {
     const fixture = connectionFixture(partLine("3705"));
     const axle = fixture.instances[0];

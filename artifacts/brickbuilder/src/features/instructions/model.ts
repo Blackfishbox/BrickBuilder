@@ -3,7 +3,7 @@ import type { ImportedModel } from "../formats/types";
 import type { InstructionCallout, InstructionPlan, InstructionStep } from "./types";
 import { readStudioInstructions } from "./studio";
 import { INSTRUCTION_ROOT } from "../formats/mpd/instruction-partition";
-import { studioInstructionDefinitions } from "./studio-definitions";
+import { studioInstructionDefinitions, studioStepCount } from "./studio-definitions";
 
 const boundary = /^\s*0\s+(?:STEP|ROTSTEP)(?:\s|$)/i;
 
@@ -28,6 +28,17 @@ export function instructionStepsUnchanged(document: BuilderDocument): boolean {
 
 /** Resolve by occurrence, never by part number: identical parts may belong to different steps. */
 export function sourceInstructionPlan(model: ImportedModel): InstructionPlan {
+  const shared = buildSourcePlan(model, false);
+  // Studio files differ in whether a repeatedly placed submodel is numbered
+  // once or again for each placing step. The archived page layout decides.
+  const expected = studioStepCount(model);
+  const count = (plan: InstructionPlan) => new Set(plan.steps.map(step => step.sourceIndex)).size;
+  if (expected === undefined || count(shared) === expected) return shared;
+  const placed = buildSourcePlan(model, true);
+  return count(placed) === expected ? placed : shared;
+}
+
+function buildSourcePlan(model: ImportedModel, numberPerPlacement: boolean): InstructionPlan {
   const steps: InstructionStep[] = [];
   // Generated slices retain assembly nesting, but only the explicit root
   // boundaries define construction steps, including deliberately empty ones.
@@ -45,8 +56,12 @@ export function sourceInstructionPlan(model: ImportedModel): InstructionPlan {
     }
   }
   let serializedIndex = 0;
-  const studioIndices = new Map<string, number>();
-  function visit(name: string, occurrence: number[], ancestors: string[]) {
+  // Children are numbered before the placing step. Occurrences that share a
+  // numbering are all placements of a definition, or only those of one step.
+  interface Numbering { indices: number[]; children: Map<string, Numbering>[] }
+  const numbering = (): Numbering => ({ indices: [], children: [] });
+  const definitions = new Map<string, Numbering>();
+  function visit(name: string, occurrence: number[], ancestors: string[], numbers: Numbering) {
     if (ancestors.includes(name) || ancestors.length > 48) throw new Error("Zyklische Anleitungshierarchie.");
     let parts: string[] = [];
     let pendingCallouts: InstructionCallout[] = [];
@@ -55,12 +70,9 @@ export function sourceInstructionPlan(model: ImportedModel): InstructionPlan {
     let localStep = 0;
     const finish = (allowEmpty = false) => {
       if (!parts.length && !pendingCallouts.length && !allowEmpty) return;
-      // Studio serializes each submodel definition once, even when that
-      // definition is built at several occurrences in the flattened plan.
-      const key = `${name}:${localStep++}`;
       const sourceIndex = model.format === "io"
-        ? studioIndices.get(key) ?? serializedIndex++ : serializedIndex++;
-      if (model.format === "io") studioIndices.set(key, sourceIndex);
+        ? numbers.indices[localStep] ??= serializedIndex++ : serializedIndex++;
+      localStep++;
       steps.push({
         id: `imported-step-${steps.length}`, title: title ?? `Schritt ${steps.length + 1}`,
         notes, partIds: parts, sourceIndex, sourceAssembly: [...occurrence],
@@ -106,7 +118,10 @@ export function sourceInstructionPlan(model: ImportedModel): InstructionPlan {
         if (explicitRoot || !instructionDefinitions.has(target)) {
           collect(target, path, [...ancestors, name], parts);
         } else {
-          visit(target, path, [...ancestors, name]);
+          const siblings = numberPerPlacement ? numbers.children[localStep] ??= new Map() : definitions;
+          const child = siblings.get(target) ?? numbering();
+          siblings.set(target, child);
+          visit(target, path, [...ancestors, name], child);
           const descendantIds = idsByPrefix.get(path.join("/"));
           if (descendantIds?.length) {
             const file = reference.split("/").pop()?.replace(/\.ldr$/i, "") ?? target;
@@ -116,6 +131,8 @@ export function sourceInstructionPlan(model: ImportedModel): InstructionPlan {
         }
       }
     }
+    // Studio also numbers a final step that only places submodels.
+    if (model.format === "io") finish();
     if (parts.length || !steps.length) finish(true);
     if (pendingCallouts.length && occurrence.length) {
       const last = steps.at(-1);
@@ -132,7 +149,7 @@ export function sourceInstructionPlan(model: ImportedModel): InstructionPlan {
       if (Object.hasOwn(model.sections, target)) collect(target, path, [...ancestors, name], parts);
     }
   }
-  visit(model.root, [], []);
+  visit(model.root, [], [], numbering());
   const assigned = new Set(steps.flatMap(step => step.partIds));
   const remaining = model.instances.filter(part => !assigned.has(part.id)).map(part => part.id);
   if (remaining.length) steps[steps.length - 1].partIds.push(...remaining);

@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useBuilder } from "./useBuilder";
+import { createGroup, groupViews, setGroupLocked } from "./groups";
 import { createEmptyDocument } from "./model";
 import { prepareLibraryPart, type PreparedPart } from "./ldraw-editing";
 import { parseLDraw } from "../formats/ldraw/parser";
@@ -121,6 +122,33 @@ it("does not play the loading sound before the canvas animation starts", async (
   vi.mocked(playSoundEffect).mockClear();
   await act(async () => { await editor.openProject(project.id); });
   expect(playSoundEffect).not.toHaveBeenCalled();
+});
+
+it("creates own submodels in a built project and blocks edits while locked", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  const project = createEmptyDocument("Own submodels");
+  project.bricks.push({ id: "own", type: "brick-2x4", color: "#b40000", x: 0, y: 0, z: 0, rotation: 0 });
+  await act(async () => editor.importProject(project));
+
+  await act(async () => editor.updateDocument(current => createGroup(current, "Cabin", ["own"], "cabin")));
+  await act(async () => editor.updateDocument(current => setGroupLocked(current, "cabin", true)));
+  await act(async () => editor.deleteSelected(["own"]));
+  await act(async () => editor.move("own", { x: 4, y: 0, z: 0 }));
+  expect(editor.bricks).toEqual(project.bricks);
+  expect(editor.partError).toBeTruthy();
+
+  await act(async () => editor.updateDocument(current => setGroupLocked(current, "cabin", false)));
+  await act(async () => editor.deleteSelected(["own"]));
+  expect(editor.bricks).toEqual([]);
+  await act(async () => editor.undo());
+  expect(groupViews(editor.document)).toMatchObject([{ name: "Cabin", partIds: ["own"] }]);
 });
 
 it("duplicates selected local and imported parts in one undoable edit", async () => {

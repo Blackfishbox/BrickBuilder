@@ -3416,21 +3416,45 @@ describe("frame-coalesced drag transactions", () => {
     expect(props.onSelect).not.toHaveBeenCalled();
     expect(props.onSelectParts).not.toHaveBeenCalled();
   });
+  it("keeps an interrupted lasso discarded after switching tools back", async () => {
+    const { props } = await mount("select");
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+
+    pointer("pointerdown", 5, 5);
+    pointer("pointermove", 595, 595);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    expect(marquee.style.display).toBe("block");
+
+    act(() => root.render(<BuilderCanvas {...props} toolMode="view" />));
+    expect(marquee.style.display).toBe("none");
+    act(() => root.render(<BuilderCanvas {...props} toolMode="select" />));
+    expect(marquee.style.display).toBe("none");
+    pointer("pointermove", 540, 540);
+    expect(marquee.style.display).toBe("none");
+    pointer("pointerup", 595, 595);
+
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+  });
   it("keeps parts outside a subtractive lasso selected", async () => {
     const model = engineFixture(3, 2);
     model.instances.forEach((instance, index) => {
       instance.matrix[3] = (index - 1) * 240;
     });
-    const selectedPart = model.instances[1];
+    const selectedPart = model.instances[0];
     let selectedIds = model.instances.map(instance => instance.id);
+    let selectedId: string | null = selectedIds[0];
     const onSelectParts = vi.fn((requestedIds: readonly string[], operation: SelectionOperation) => {
       selectedIds = applySelectionOperation(selectedIds, requestedIds, operation);
+      selectedId = selectedIds[0] ?? null;
     });
     const props = {
       projectId: "subtract-lasso-preserves-outside-parts",
       bricks: [],
       imported: model,
-      selectedId: selectedIds[0],
+      selectedId,
       selectedIds,
       selectedType: "brick-2x4" as const,
       selectedColor: "#B40000",
@@ -3480,7 +3504,54 @@ describe("frame-coalesced drag transactions", () => {
       .map(instance => instance.id);
     expect(onSelectParts).toHaveBeenCalledOnce();
     expect(onSelectParts).toHaveBeenCalledWith([selectedPart.id], "subtract");
-    expect(selectedIds.sort()).toEqual(outsideIds.sort());
+    expect(selectedIds).toEqual(outsideIds);
+    expect(selectedId).toBe(outsideIds[0]);
+    act(() => root.render(<BuilderCanvas {...props} selectedId={selectedId} selectedIds={selectedIds} />));
+  });
+  it("keeps multiple selected parts after a subtractive lasso hits empty space", async () => {
+    const model = engineFixture(3, 2);
+    const initialSelection = model.instances.map(instance => instance.id);
+    let selectedIds = [...initialSelection];
+    const onSelectParts = vi.fn((requestedIds: readonly string[], operation: SelectionOperation) => {
+      selectedIds = applySelectionOperation(selectedIds, requestedIds, operation);
+    });
+    const props = {
+      projectId: "subtract-empty-lasso-preserves-selection",
+      bricks: [],
+      imported: model,
+      selectedId: selectedIds[0],
+      selectedIds,
+      selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+    const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+    act(() => operationButton.click());
+    act(() => operationButton.click());
+
+    pointer("pointerdown", 5, 5);
+    pointer("pointermove", 55, 5);
+    pointer("pointermove", 55, 55);
+    pointer("pointermove", 5, 55);
+    pointer("pointerup", 5, 55);
+
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith([], "subtract");
+    expect(selectedIds).toEqual(initialSelection);
   });
   it("clears the only selected part after a subtractive lasso", async () => {
     const model = engineFixture(1, 2);
@@ -3731,7 +3802,9 @@ describe("frame-coalesced drag transactions", () => {
       "replace",
     );
   });
-  it("uses visibility changes made while a rectangular marquee is active", async () => {
+  it.each(["rectangle", "lasso"] as const)(
+    "uses visibility changes made while a %s selection is active",
+    async gestureMode => {
     const model = engineFixture(2, 2);
     model.instances[0].matrix[3] = 0;
     model.instances[1].matrix[3] = 240;
@@ -3800,23 +3873,41 @@ describe("frame-coalesced drag transactions", () => {
       minY: Math.min(...bounds.map(item => item.minY)) - 8,
       maxY: Math.max(...bounds.map(item => item.maxY)) + 8,
     };
-    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+    const modeButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => modeButton.click());
+    if (gestureMode === "lasso") act(() => modeButton.click());
+    const modeLabel = modeButton.getAttribute("aria-label")?.toLowerCase() ?? "";
+    if (gestureMode === "lasso") expect(modeLabel).toContain("lasso");
+    else expect(modeLabel).toMatch(/rectangle|rechteck/);
 
     pointer("pointerdown", region.minX, region.minY);
-    pointer("pointermove", region.maxX, region.maxY);
+    if (gestureMode === "lasso") {
+      pointer("pointermove", region.maxX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      pointer("pointermove", region.minX, region.maxY);
+    } else {
+      pointer("pointermove", region.maxX, region.maxY);
+    }
     expect(element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!.style.display)
       .toBe("block");
 
-    act(() => root.render(<BuilderCanvas {...props} hiddenIds={new Set([hiddenImported.id])} />));
+    const mountedScene = observed.scene;
+    act(() => root.render(<BuilderCanvas
+      {...props}
+      hiddenIds={new Set([hiddenBrick.id, hiddenImported.id])}
+    />));
+    expect(observed.scene).toBe(mountedScene);
     pointer("pointerup", region.maxX, region.maxY);
 
     expect(onSelectParts).toHaveBeenCalledOnce();
     expect(onSelectParts).toHaveBeenCalledWith(
-      [visibleBrick.id, hiddenBrick.id, visibleImported.id],
+      [visibleBrick.id, visibleImported.id],
       "replace",
     );
     expect(onSelectParts.mock.calls[0][0]).not.toContain(hiddenImported.id);
-  });
+    expect(onSelectParts.mock.calls[0][0]).not.toContain(hiddenBrick.id);
+    },
+  );
   it.each([
     ["rectangle", "replace"],
     ["rectangle", "add"],
@@ -3947,6 +4038,34 @@ describe("frame-coalesced drag transactions", () => {
 
     expect(props.onSelectParts).not.toHaveBeenCalled();
   });
+  it("starts a fresh rectangle after both camera pointers lift", async () => {
+    const { props } = await mount("select");
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    const cameraBefore = observed.camera!.position.clone();
+
+    pointer("pointerdown", 5, 5, 11);
+    pointer("pointermove", 595, 595, 11);
+    expect(marquee.style.display).toBe("block");
+    pointer("pointerdown", 200, 300, 12);
+    expect(marquee.style.display).toBe("none");
+    pointer("pointermove", 550, 550, 11);
+    pointer("pointermove", 250, 340, 12);
+    expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+    pointer("pointerup", 550, 550, 11);
+    pointer("pointerup", 250, 340, 12);
+
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+    expect(marquee.style.display).toBe("none");
+
+    pointer("pointerdown", 20, 20, 13);
+    pointer("pointermove", 580, 580, 13);
+    expect(marquee.style.display).toBe("block");
+    pointer("pointerup", 580, 580, 13);
+
+    expect(props.onSelectParts).toHaveBeenCalledOnce();
+    expect(marquee.style.display).toBe("none");
+  });
   it("keeps a marquee canceled when the camera pointer lifts first", async () => {
     const { props } = await mount("select");
     act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
@@ -4072,6 +4191,96 @@ describe("frame-coalesced drag transactions", () => {
       expect(marquee.style.display).toBe("none");
     },
   );
+  it("starts and commits a fresh rectangle after window blur cancels a moved rectangle", async () => {
+    const { model, props } = await mount("select");
+    const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => mode.click());
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+
+    pointer("pointerdown", 5, 5);
+    pointer("pointermove", 595, 595);
+    expect(marquee.style.display).toBe("block");
+
+    act(() => window.dispatchEvent(new Event("blur")));
+
+    expect(marquee.style.display).toBe("none");
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+
+    // A delayed release from the canceled pointer must not commit its rectangle.
+    pointer("pointerup", 595, 595);
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+
+    pointer("pointerdown", 20, 20);
+    pointer("pointermove", 580, 580);
+    expect(marquee.style.display).toBe("block");
+    pointer("pointerup", 580, 580);
+
+    expect(props.onSelectParts).toHaveBeenCalledOnce();
+    expect(props.onSelectParts).toHaveBeenCalledWith([model.instances[0].id], "replace");
+    expect(marquee.style.display).toBe("none");
+  });
+  it.each(["rectangle", "lasso"] as const)(
+    "cancels an active %s with Escape and allows a fresh selection",
+    async gestureMode => {
+      const { model, props, point } = await mount("select");
+      const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => mode.click());
+      if (gestureMode === "lasso") act(() => mode.click());
+      const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+      const first = { x: point.x - 60, y: point.y - 60 };
+      const drawGesture = () => {
+        if (gestureMode === "lasso") {
+          pointer("pointerdown", first.x, first.y);
+          pointer("pointermove", point.x + 60, point.y - 60);
+          pointer("pointermove", point.x + 60, point.y + 60);
+          pointer("pointermove", point.x - 60, point.y + 60);
+        } else {
+          pointer("pointerdown", 5, 5);
+          pointer("pointermove", 595, 595);
+        }
+      };
+      const finishGesture = () => pointer(
+        "pointerup",
+        gestureMode === "lasso" ? point.x - 60 : 595,
+        gestureMode === "lasso" ? point.y + 60 : 595,
+      );
+
+      drawGesture();
+      expect(marquee.style.display).toBe("block");
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      act(() => window.dispatchEvent(escape));
+
+      expect(escape.defaultPrevented).toBe(true);
+      expect(marquee.style.display).toBe("none");
+      expect(props.onSelectParts).not.toHaveBeenCalled();
+      expect(props.onSelect).not.toHaveBeenCalled();
+
+      // A delayed release from the canceled pointer must not commit its gesture.
+      finishGesture();
+      expect(props.onSelectParts).not.toHaveBeenCalled();
+      expect(props.onSelect).not.toHaveBeenCalled();
+
+      drawGesture();
+      expect(marquee.style.display).toBe("block");
+      finishGesture();
+
+      expect(props.onSelectParts).toHaveBeenCalledOnce();
+      expect(props.onSelectParts).toHaveBeenCalledWith([model.instances[0].id], "replace");
+      expect(props.onSelect).not.toHaveBeenCalled();
+      expect(marquee.style.display).toBe("none");
+    },
+  );
+  it("ignores Escape when no marquee is active", async () => {
+    const { props } = await mount("select");
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+
+    act(() => window.dispatchEvent(escape));
+
+    expect(escape.defaultPrevented).toBe(false);
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
   it("keeps marquee selection aligned with the camera view from pointer-down", async () => {
     const model = engineFixture(2, 2), onSelectParts = vi.fn();
     const props = {
@@ -4379,7 +4588,7 @@ describe("frame-coalesced drag transactions", () => {
     ["lasso", "add"],
     ["lasso", "subtract"],
   ] as const)(
-    "keeps an active %s %s selection aligned when the viewport resizes",
+    "keeps an active %s %s selection aligned through height-only resizes",
     async (mode, operation) => {
       const model = engineFixture(1, 2);
       const targetId = model.instances[0].id;
@@ -4412,24 +4621,56 @@ describe("frame-coalesced drag transactions", () => {
         act(() => operationButton.click());
       }
 
+      const remap = (
+        point: { x: number; y: number },
+        previousWidth: number,
+        previousHeight: number,
+        nextWidth: number,
+        nextHeight: number,
+      ) => {
+        const scale = nextHeight / previousHeight;
+        return {
+          x: nextWidth / 2 + (point.x - previousWidth / 2) * scale,
+          y: nextHeight / 2 + (point.y - previousHeight / 2) * scale,
+        };
+      };
       const center = catalogProjection()(0.25, -0.25, 0);
-      const start = { x: center.x - 45, y: center.y - 45 };
+      let start = { x: center.x - 45, y: center.y - 45 };
+      let upperRight = { x: center.x + 45, y: center.y - 45 };
+      let lowerRight = { x: center.x + 45, y: center.y + 45 };
+      let lowerLeft = { x: center.x - 45, y: center.y + 45 };
       pointer("pointerdown", start.x, start.y);
       if (mode === "rectangle") {
-        pointer("pointermove", center.x + 45, center.y + 45);
+        pointer("pointermove", lowerRight.x, lowerRight.y);
       } else {
-        pointer("pointermove", center.x + 45, center.y - 45);
-        pointer("pointermove", center.x + 45, center.y + 45);
+        pointer("pointermove", upperRight.x, upperRight.y);
+        pointer("pointermove", lowerRight.x, lowerRight.y);
       }
 
-      canvasWidth = 900;
-      act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+      const resizeViewport = (width: number, height: number) => {
+        const previousWidth = canvasWidth, previousHeight = canvasHeight;
+        start = remap(start, previousWidth, previousHeight, width, height);
+        upperRight = remap(upperRight, previousWidth, previousHeight, width, height);
+        lowerRight = remap(lowerRight, previousWidth, previousHeight, width, height);
+        lowerLeft = remap(lowerLeft, previousWidth, previousHeight, width, height);
+        canvasWidth = width;
+        canvasHeight = height;
+        act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+
+        const firstPoint = element.querySelector<SVGPathElement>(
+          "[data-testid='selection-marquee'] path",
+        )!.getAttribute("d")!.match(/^M ([\d.-]+) ([\d.-]+)/)!;
+        expect(Number(firstPoint[1])).toBeCloseTo(start.x);
+        expect(Number(firstPoint[2])).toBeCloseTo(start.y);
+      };
+      resizeViewport(600, 900);
+      resizeViewport(600, 400);
       if (mode === "rectangle") {
-        pointer("pointermove", center.x + 45, center.y + 45);
-        pointer("pointerup", center.x + 45, center.y + 45);
+        pointer("pointermove", lowerRight.x, lowerRight.y);
+        pointer("pointerup", lowerRight.x, lowerRight.y);
       } else {
-        pointer("pointermove", center.x - 45, center.y + 45);
-        pointer("pointerup", start.x, start.y);
+        pointer("pointermove", lowerLeft.x, lowerLeft.y);
+        pointer("pointerup", lowerLeft.x, lowerLeft.y);
       }
 
       expect(onSelectParts).toHaveBeenCalledOnce();

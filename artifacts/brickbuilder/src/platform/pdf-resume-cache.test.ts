@@ -573,6 +573,71 @@ it.each([
   }
 });
 
+it("keeps every part number, color, and quantity in a dense row of failed inventory thumbnails", async () => {
+  const document = createEmptyDocument("Dense unavailable inventory previews");
+  const groups = [
+    { reference: "3004.dat", color: 4, count: 2 },
+    { reference: "3003.dat", color: 1, count: 3 },
+    { reference: "3020.dat", color: 2, count: 1 },
+    { reference: "3021.dat", color: 14, count: 1 },
+    { reference: "3010.dat", color: 7, count: 1 },
+    { reference: "3001.dat", color: 15, count: 1 },
+  ];
+  const sourceText = groups.flatMap(({ reference, color, count }, groupIndex) =>
+    Array.from({ length: count }, (_, occurrence) =>
+      `1 ${color} ${groupIndex * 100 + occurrence * 10} 10 200 0 0 1 0 1 0 -1 0 0 ${reference}`,
+    ),
+  ).join("\n");
+  document.imported = {
+    version: 1, format: "ldr", sourceName: "dense-inventory.ldr", sourceText, originalBytes: [],
+    ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  const partIds = document.imported.instances.map(part => part.id);
+  const plan = { version: 1 as const, steps: [
+    { id: "step", title: "", notes: "", partIds },
+  ] };
+  const inventoryThumbnail = vi.fn(async (
+    _document: typeof document,
+    _entry: ReturnType<typeof instructionPartGroups>[number],
+    _signal: AbortSignal,
+    _upright?: boolean,
+    targetSize?: { fitContent?: boolean },
+  ) => {
+    if (targetSize?.fitContent) throw new Error("inventory thumbnail renderer failed");
+    return png;
+  });
+
+  const entries = instructionPartGroups(document, partIds);
+  expect(entries).toHaveLength(6);
+  expect(entries.map(entry => entry.count)).toEqual([2, 3, 1, 1, 1, 1]);
+  const bytes = await collectByteSource(await exportInstructionPdfChunks(
+    document, plan, { locale: "en" }, undefined, inventoryThumbnail,
+  ));
+  expect(inventoryThumbnail.mock.calls.filter(([, , , , targetSize]) => targetSize?.fitContent)).toHaveLength(6);
+
+  const loadingTask = getDocument({ data: Uint8Array.from(bytes) });
+  try {
+    const pdf = await loadingTask.promise;
+    const extractedText = await Promise.all(Array.from({ length: pdf.numPages }, async (_, index) => {
+      const page = await pdf.getPage(index + 1);
+      const content = await page.getTextContent();
+      return content.items.filter((item): item is typeof item & { str: string } => "str" in item)
+        .map(item => item.str).join(" ");
+    }));
+    const inventoryText = extractedText.find(pageText => pageText.includes("Complete parts list"))?.replace(/\s+/g, " ");
+    expect(inventoryText).toBeDefined();
+
+    for (const entry of entries) {
+      expect(inventoryText).toContain(entry.number);
+      expect(inventoryText).toContain(entry.colorName.replaceAll("_", " "));
+      expect(inventoryText).toContain(`${entry.count}×`);
+    }
+    expect(inventoryText!.match(/Preview unavailable/g)).toHaveLength(6);
+  } finally {
+    await loadingTask.destroy();
+  }
+});
+
 it("regenerates a damaged regular instruction thumbnail before completing a resumed PDF", async () => {
   const document = createEmptyDocument("Damaged instruction thumbnail");
   document.bricks = [

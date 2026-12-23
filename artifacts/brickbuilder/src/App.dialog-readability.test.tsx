@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { Euler, Matrix4 } from "three";
 import { readFileSync } from "node:fs";
 import App from "./App";
 import { I18nProvider, LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
@@ -271,6 +272,7 @@ async function mount(
     setProjectName: vi.fn(),
     setSelectedColor: vi.fn(),
     setSelectedRotation: vi.fn(),
+    setSelectedImportedControlAngle: vi.fn(),
     setSelectedTilt: vi.fn(),
     beginSelectedRotationEdit: vi.fn(),
     endSelectedRotationEdit: vi.fn(),
@@ -899,6 +901,70 @@ it("clears the editor selection and closes selection controls after subtracting 
   expect(canvasProps.current.selectedIds).toEqual([]);
   expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("false");
   expect(container.querySelector(".canvas-stage")?.classList.contains("has-selection")).toBe(false);
+});
+
+it("clears the final selection made through submodel controls and closes multi-selection", async () => {
+  premium.active = true;
+  const container = await mount("light", true, "en");
+  editor.document.groups = [{
+    id: "selected-submodel", name: "Selected submodel", parentId: null, partIds: ["selected-brick"],
+  }];
+  editor.selectedId = null;
+  editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("true");
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+  const checkbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    '[data-testid="checkbox-submodel-selected-submodel"]',
+  )!;
+
+  await act(async () => checkbox().click());
+  expect(editor.selectedId).toBe("selected-brick");
+  expect(canvasProps.current.selectedIds).toEqual(["selected-brick"]);
+  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("true");
+
+  await act(async () => checkbox().click());
+
+  expect(editor.select).toHaveBeenLastCalledWith(null, false);
+  expect(editor.selectedId).toBeNull();
+  expect(canvasProps.current.selectedId).toBeNull();
+  expect(canvasProps.current.selectedIds).toEqual([]);
+  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("false");
+  expect(container.querySelector(".canvas-stage")?.classList.contains("has-selection")).toBe(false);
+});
+
+it("promotes a remaining part after subtracting the selected anchor", async () => {
+  const container = await mount("light", true, "en");
+  editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
+  await act(async () => {
+    canvasProps.current.onToggleSelection("second-brick");
+    container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click();
+  });
+
+  const firstCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    '[data-testid="group-selection-item-selected-brick"] input',
+  )!;
+  const remainingCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    '[data-testid="group-selection-item-second-brick"] input',
+  )!;
+  expect(canvasProps.current.selectedIds).toEqual(["selected-brick", "second-brick"]);
+  expect(firstCheckbox().checked).toBe(true);
+  expect(remainingCheckbox().checked).toBe(true);
+
+  await act(async () => {
+    (canvasProps.current.onSelectParts as (ids: readonly string[], operation: "replace" | "add" | "subtract") => void)(
+      ["selected-brick"], "subtract",
+    );
+  });
+
+  expect(editor.select).toHaveBeenLastCalledWith("second-brick", true);
+  expect(editor.selectedId).toBe("second-brick");
+  expect(canvasProps.current.selectedId).toBe("second-brick");
+  expect(canvasProps.current.selectedIds).toEqual(["second-brick"]);
+  expect(firstCheckbox().checked).toBe(false);
+  expect(remainingCheckbox().checked).toBe(true);
 });
 
 it("opens the English gesture guide from the header after theme and language", async () => {
@@ -2052,7 +2118,7 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
   expect(canvasProps.current.selectedIds).toEqual(imported.instances.map(part => part.id));
   expect(panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
   await act(async () => panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-  expect(editor.select).toHaveBeenLastCalledWith(null);
+  expect(editor.select).toHaveBeenLastCalledWith(null, false);
   editor.selectedId = null;
   await rerender();
   await act(async () => panel.querySelector<HTMLButtonElement>(".submodel-eye")!.click());
@@ -2250,15 +2316,16 @@ it("opens the existing rotation controls when the canvas reports a part double t
 
 it("opens the rotation panel with the selected imported part's current values", async () => {
   const host = await mount("light", true);
+  // The sliders report the orientation of the matrix, in editor (Y-up) angles.
+  const r = new Matrix4().makeRotationFromEuler(
+    new Euler(12 * Math.PI / 180, Math.PI / 2, -24 * Math.PI / 180, "XYZ")).elements;
   editor.selectedInstance = {
     id: "selected-import",
     reference: "3001.dat",
     colorCode: "4",
-    matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+    matrix: [r[0], -r[4], r[8], 0, -r[1], r[5], -r[9], 0, r[2], -r[6], r[10], 0],
     part: { ldrawId: "3001", status: "resolved" },
-    rotationY: 90,
-    tiltX: 12,
-    tiltZ: -24,
+    controlRotation: [12, 90, -24],
   };
   await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
   const menu = host.querySelector<HTMLElement>('[data-testid="tilt-controls-menu"]')!;
@@ -2311,7 +2378,7 @@ it("selects a source-backed pivot and passes it to rotation for an imported part
   const rotationSlider = documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-rotation-y"]')!;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(rotationSlider, "90");
   await act(async () => rotationSlider.dispatchEvent(new Event("input", { bubbles: true })));
-  expect(editor.setSelectedRotation).toHaveBeenCalledWith(90, [selectedInstance.id], anchor.position);
+  expect(editor.setSelectedImportedControlAngle).toHaveBeenCalledWith("y", 90, [selectedInstance.id], anchor.position);
 });
 
 it("previews rotation-menu slider movement without updating the editor until release", async () => {

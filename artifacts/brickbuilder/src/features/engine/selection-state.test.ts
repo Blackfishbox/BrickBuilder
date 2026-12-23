@@ -16,6 +16,12 @@ describe("selection operations", () => {
     expect(applySelectionOperation(["only-part"], ["only-part"], "subtract")).toEqual([]);
   });
 
+  it("keeps every selected ID when subtracting an empty region", () => {
+    const selectedIds = ["first-part", "second-part", "third-part"];
+
+    expect(applySelectionOperation(selectedIds, [], "subtract")).toEqual(selectedIds);
+  });
+
   it("inverts only the provided visible IDs", () => {
     expect(invertedSelectionIds(["a", "b", "c", "c"], new Set(["b"]))).toEqual(["a", "c"]);
   });

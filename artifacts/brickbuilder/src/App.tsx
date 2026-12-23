@@ -12,7 +12,8 @@ import FlexControls from '@/features/flex/FlexControls';
 import { resolveFlexSpecForInstance } from '@/features/flex/detect';
 import { moveFlexAnchor } from '@/features/flex/operations';
 import SelectionContextMenu from '@/features/editor/SelectionContextMenu';
-import { modelSubmodels, submodelHiddenPartIds } from '@/features/editor/submodels';
+import { submodelHiddenPartIds } from '@/features/editor/submodels';
+import { addPartsToGroup, createGroup, groupViews, moveGroupTo, removePartsFromGroup, renameGroup, setGroupLocked, ungroup } from '@/features/editor/groups';
 import GroupSelectionItem, { type GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
 import {
   BRICK_DEFINITIONS,
@@ -283,7 +284,9 @@ function App() {
   useEffect(() => { setAdditionalSelectionIds([]); setRotationTargetQuery(""); }, [editor.document.id]);
   // Submodel visibility is view-local: never persisted, reset when the project changes.
   useEffect(() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); setSubmodelsOpen(false); }, [editor.document.id]);
-  const submodelGroups = useMemo(() => modelSubmodels(editor.imported), [editor.imported]);
+  const submodelGroups = useMemo(() => groupViews(editor.document),
+    [editor.document.groups, editor.document.bricks, editor.imported]);
+  useEffect(() => { editor.setLocksEnabled?.(submodelAccess); }, [submodelAccess, editor.setLocksEnabled]);
   useEffect(() => {
     const valid = new Set(submodelGroups.map(group => group.id));
     setHiddenSubmodelIds(current => {
@@ -303,7 +306,8 @@ function App() {
   useEffect(() => {
     if (!flexAccess) setFlexOpen(false);
   }, [flexAccess]);
-  const submodelsAvailable = submodelGroups.length > 0 && !instructionsOpen && editor.toolMode !== 'delete';
+  const submodelsAvailable = (submodelGroups.length > 0 ||
+    editor.document.bricks.length + (editor.imported?.instances.length ?? 0) > 0) && !instructionsOpen && editor.toolMode !== 'delete';
   useEffect(() => { if (!submodelsAvailable) setSubmodelsOpen(false); }, [submodelsAvailable]);
   const setSubmodelsHidden = (ids: readonly string[], hidden: boolean) => {
     if (!submodelAccess) return;
@@ -508,8 +512,10 @@ function App() {
     if (selected) setIsolatedHiddenPartIds(current => new Set([...current].filter(id => !requested.has(id))));
     const anchor = nextIds[0] ?? null;
     if (anchor !== editor.selectedId) {
-      selectionMenuAnchorUpdateRef.current = true;
-      editor.select(anchor);
+      selectionMenuAnchorUpdateRef.current = Boolean(anchor);
+      if (!anchor) setGroupSelectionOpen(false);
+      if (anchor) editor.select(anchor);
+      else editor.select(null, false);
     }
     setAdditionalSelectionIds(nextIds.slice(1));
   };
@@ -565,6 +571,15 @@ function App() {
       selectionEnabled={editor.toolMode === 'select'} selectedPartIds={selectionIdSet} onSelectParts={selectSubmodelParts}
       onSetHidden={setSubmodelsHidden} onIsolate={isolateSubmodel}
       onShowAll={() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); }}
+      management={{
+        create: (name, partIds) => editor.updateDocument(current => createGroup(current, name, partIds)),
+        rename: (id, name) => editor.updateDocument(current => renameGroup(current, id, name)),
+        move: (id, parentId) => editor.updateDocument(current => moveGroupTo(current, id, parentId)),
+        addParts: (id, partIds) => editor.updateDocument(current => addPartsToGroup(current, id, partIds)),
+        removeParts: (id, partIds) => editor.updateDocument(current => removePartsFromGroup(current, id, partIds)),
+        ungroup: id => editor.updateDocument(current => ungroup(current, id)),
+        setLocked: (id, locked) => editor.updateDocument(current => setGroupLocked(current, id, locked)),
+      }}
       portalToBody />
   );
   const toggleSelectionTarget = (id: string, checked: boolean) => {

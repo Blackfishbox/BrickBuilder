@@ -215,3 +215,16 @@ it("keeps expanded custom parts atomic in Studio indices, including previously s
       `<Page><Slot><Step SerializedIndex="${index}"/></Slot></Page>`).join("")}</Pages></Instruction>`, plan);
   expect(effectiveInstructions(document).steps).toEqual(document.instructions.steps);
 });
+
+it("numbers a submodel again per placing step when the archived page layout does", () => {
+  const archive = (indices: number[]) => Array.from(writeZip({
+    "model.ldr": new TextEncoder().encode(source),
+    "model.ins": new TextEncoder().encode(`<Instruction><Pages>${indices.map(index =>
+      `<Page><Slot><Step SerializedIndex="${index}"/></Slot></Page>`).join("")}</Pages></Instruction>`),
+  }));
+  const document = fixture();
+  const indices = (count: number) => sourceInstructionPlan({ ...document.imported!,
+    originalBytes: archive(Array.from({ length: count }, (_, index) => index)) }).steps.map(step => step.sourceIndex);
+  expect(indices(7)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  expect(indices(5)).toEqual([0, 1, 2, 0, 1, 3, 4]);
+});

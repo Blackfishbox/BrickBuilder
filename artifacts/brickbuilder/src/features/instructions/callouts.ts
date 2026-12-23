@@ -5,7 +5,9 @@ import { createSoftwareInstructionRenderer } from "./software-render";
 import { renderInstructionImage, type InstructionImageRenderer } from "./render";
 import type { InstructionCallout, InstructionStep } from "./types";
 
-type CalloutImageInput = { document: BuilderDocument; callout: InstructionCallout; transparentBackground: boolean };
+/** A source occurrence, or an explicit part list for groups that have none. */
+type PreviewTarget = InstructionCallout & { partIds?: string[] };
+type CalloutImageInput = { document: BuilderDocument; callout: PreviewTarget; transparentBackground: boolean };
 const documentIds = new WeakMap<BuilderDocument, number>();
 let nextDocumentId = 0;
 
@@ -55,7 +57,7 @@ function calloutDocument(document: BuilderDocument, ids: string[]): BuilderDocum
 
 const imageQueue = new ThumbnailQueue<CalloutImageInput>(async ({ document, callout, transparentBackground }, signal) => {
   signal.throwIfAborted();
-  const ids = instructionCalloutPartIds(document, callout);
+  const ids = callout.partIds ?? instructionCalloutPartIds(document, callout);
   if (!ids.length) throw new Error("Die Baugruppe enthält keine Teile mehr.");
   const isolated = calloutDocument(document, ids);
   const renderer = await createSoftwareInstructionRenderer(isolated, signal, {
@@ -71,7 +73,7 @@ const imageQueue = new ThumbnailQueue<CalloutImageInput>(async ({ document, call
 
 /** Render an occurrence-specific subassembly preview through the bounded software thumbnail queue. */
 export function instructionCalloutImage(
-  document: BuilderDocument, callout: InstructionCallout, signal: AbortSignal,
+  document: BuilderDocument, callout: PreviewTarget, signal: AbortSignal,
   options: { transparentBackground?: boolean } = {},
 ): Promise<string> {
   let sourceId = documentIds.get(document);

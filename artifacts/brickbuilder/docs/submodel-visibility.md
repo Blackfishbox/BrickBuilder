@@ -14,9 +14,9 @@ submodels to reach parts inside the model.
 - Access is rechecked in selection and visibility handlers. If ownership is lost,
   the panel closes and all parts become visible. Confirmed purchase/restoration
   returns to the menu when the purchase dialog is closed.
-- Shown in the main editor in View, Build and Select modes, only when the imported
-  model contains at least one placed submodel (nested placements included; the root
-  model and `.dat` part geometry are never listed).
+- Shown in the main editor in View, Build and Select modes as soon as the project
+  has parts or groups. Imported placed submodels appear as groups (nested placements
+  included; the root model and `.dat` part geometry are never listed).
 - Not shown in Delete mode or while instructions are open.
 - The toggle stays in that 3D-view overlay row at every screen width, never in the
   canvas header, sidebar or fine-adjustment row. In View mode it sits beside the
@@ -52,6 +52,23 @@ submodels to reach parts inside the model.
   Partial selections show an indeterminate checkbox. Checking a hidden placement
   reveals it and any hidden ancestors so the selection is visible. Checkbox states
   also follow selections made in the canvas or other selection menus.
+
+## Own submodels, renaming, nesting and locks
+- Selected parts can be turned into a new submodel, in built and imported projects.
+  Fully selected submodels become children of the new one.
+- Submodels can be renamed, moved into another one (no cycles, 48 levels at most),
+  extended or reduced by the selection, and ungrouped without deleting parts.
+- A locked submodel and its descendants reject moving, rotating, recoloring,
+  deleting and structural changes. Unlocking is required first. Undo and redo
+  remain available. Locks are not enforced without access to this menu.
+- Groups are stored in the project and JSON backups and are undoable. Until the
+  first change, imported submodels are derived from the source. Duplicated or newly
+  added parts are not members automatically after that.
+- MPD and IO exports write own or changed submodels, with parts at their current
+  positions and instruction steps at root level. A submodel split across steps
+  becomes one section per step. IO then gets a newly generated instruction
+  layout (the original is kept as a backup). Empty submodels and locks are not
+  exported; LDR stays flat. Unchanged structures keep the previous export path.
 
 ## Semantics
 - View-local only: never saved, reset on project switch, preserved across mode changes.
