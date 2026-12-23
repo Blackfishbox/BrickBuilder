@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+SCRIPT_PATH="$SCRIPT_DIR/$(basename -- "${BASH_SOURCE[0]}")"
 REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
@@ -17,7 +18,13 @@ fail() {
 
 echo "=== Git aktualisieren ==="
 [[ "$(git branch --show-current)" == "main" ]] || fail "Bitte den Deploy von main starten."
+SCRIPT_HASH_BEFORE="$(sha256sum "$SCRIPT_PATH" | awk '{print $1}')"
 git pull --ff-only origin main
+SCRIPT_HASH_AFTER="$(sha256sum "$SCRIPT_PATH" | awk '{print $1}')"
+if [[ "$SCRIPT_HASH_BEFORE" != "$SCRIPT_HASH_AFTER" ]]; then
+  echo "Deploy-Skript wurde aktualisiert; starte die neue Version erneut."
+  exec bash "$SCRIPT_PATH" "$@"
+fi
 printf 'Verwende Commit %s\n' "$(git rev-parse --short HEAD)"
 
 echo "=== BrickBuilder-Workspace prüfen ==="
