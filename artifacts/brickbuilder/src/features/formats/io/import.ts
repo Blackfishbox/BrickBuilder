@@ -7,7 +7,8 @@ import { createIOEntrySkipPolicy, includeIOAssemblies, readIOAssemblies, readIOG
 import { buildPreflightAdvisories, type ModelImportPreflight } from "../preflight";
 import type { ImportIssue, ImportedModel } from "../types";
 import { inspectLocalGeometryAvailability, resolveGeometry } from "../geometry-resolver";
-import { readStudioGeometry } from "./studio-geometry";
+import { ensureCatalog } from "../../catalog/client";
+import { readStudioGeometry, restoreMissingStudioSubmodels } from "./studio-geometry";
 
 /** Inspect a Studio IO archive and model.ldr without fetching or resolving part geometry. */
 export async function preflightIO(bytes: Uint8Array, filename: string): Promise<ModelImportPreflight> {
@@ -28,7 +29,7 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
 
   for (const entry of archiveEntries) {
     const lower = entry.name.toLowerCase();
-    const isModel = lower === "model.ldr";
+    const isModel = /\.ldr$/i.test(entry.name);
     const isInstructions = lower === "model.ins";
     const isCustomPart = /^CustomParts\/.+\.dat$/i.test(entry.name);
 
@@ -42,7 +43,8 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
       otherEntryCount++;
     }
 
-    if (!isInstructions && !isCustomPart) continue;
+    const isSupplementalLDraw = /\.ldr$/i.test(entry.name) && !/^model\.ldr$/i.test(entry.name);
+    if (!isInstructions && !isCustomPart && !isSupplementalLDraw) continue;
     const reason = skipEntry(entry.name, entry.size);
     if (!reason) continue;
     skippedByName.set(lower, reason);
@@ -59,6 +61,12 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
         code: reason,
         message: `Studio-Anleitungsdaten überschreiten ${8} MiB und wurden übersprungen; das Modell wurde importiert.`,
       });
+    } else if (reason === "io-submodel-file-limit" || reason === "io-submodel-total-limit") {
+      skippedIssues.push({
+        code: reason,
+        reference: entry.name,
+        message: `LDraw-Ergänzungsdatei übersprungen: ${entry.name} (${reason}). Das Hauptmodell bleibt erhalten.`,
+      });
     }
   }
 
@@ -66,7 +74,7 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
   // inspection must include project-owned resources without resolving online.
   const entries = readZip(bytes, {
     names: ["model.ldr"],
-    select: name => /^CustomParts\/.+\.dat$/i.test(name),
+    select: name => /^CustomParts\/.+\.dat$/i.test(name) || (/\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name)),
     studioEncryption: true,
     skipEntry: name => skippedByName.get(name.toLowerCase()),
   });
@@ -81,7 +89,11 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
     });
   });
   const expandedModel = includeIOAssemblies(entries[modelName], assemblies);
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(expandedModel);
+  const alternateSources = Object.entries(entries)
+    .filter(([name]) => /\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name))
+    .map(([name, content]) => ({ name, bytes: content }));
+  const restored = restoreMissingStudioSubmodels(expandedModel, alternateSources, { mapStudioColors: false });
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(restored.bytes);
   const parsed = parseLDraw(text);
   const availability = await inspectLocalGeometryAvailability(
     parsed.instances.map(instance => instance.reference),
@@ -97,6 +109,7 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
     submodelCount: Object.keys(parsed.sections).length,
     issues: [
       ...parsed.issues,
+      ...restored.issues,
       ...skippedIssues,
       ...buildPreflightAdvisories(parsed.instances.length, bytes.byteLength),
     ],
@@ -115,7 +128,12 @@ export async function preflightIO(bytes: Uint8Array, filename: string): Promise<
 }
 
 /** Use the meshes inside the archive for parts no other source could supply. */
-async function addStudioGeometry(model: ImportedModel, bytes: Uint8Array, options: ResolveOptions) {
+async function addStudioGeometry(
+  model: ImportedModel,
+  bytes: Uint8Array,
+  options: ResolveOptions,
+  loadedEntries?: Record<string, Uint8Array>,
+) {
   const missing = model.instances.filter(instance => instance.part.status === "missing");
   // Without the bundled package standard parts only look missing; a retry must
   // be able to use the library for them instead of project-owned copies.
@@ -123,7 +141,7 @@ async function addStudioGeometry(model: ImportedModel, bytes: Uint8Array, option
   try {
     // BrickBuilder's own IO exports keep the superseded Studio file as a backup.
     const names = ["model2.ldr", "BrickBuilder/original/model2.ldr"];
-    const entries = readZip(bytes, { names, studioEncryption: true });
+    const entries = loadedEntries ?? readZip(bytes, { names, studioEncryption: true });
     const source = names.map(name => Object.entries(entries).find(([entry]) =>
       entry.toLowerCase() === name.toLowerCase())?.[1]).find(Boolean);
     const files = source && readStudioGeometry(source, missing);
@@ -140,7 +158,7 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
   const skippedEntries: { name: string; reason: string }[] = [];
   const skipEntry = createIOEntrySkipPolicy();
   const entries = readZip(bytes, { names: ["model.ldr", "model.ins"],
-    select: name => /^CustomParts\/.+\.dat$/i.test(name), studioEncryption: true,
+    select: name => /^CustomParts\/.+\.dat$/i.test(name) || (/\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name)), studioEncryption: true,
     skipEntry: (name, size) => skipEntry(name, size),
     onSkippedEntry: (name, _size, reason) => skippedEntries.push({ name, reason }),
   });
@@ -149,9 +167,16 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
   const assemblies = readIOAssemblies(entries);
   const skippedGeometry = new Map<string, IOSkipReason>();
   const resources = readIOGeometry(entries, assemblies, (archivePath, reason) => skippedGeometry.set(archivePath, reason));
-  const document = await importLDraw(includeIOAssemblies(entries[modelName], assemblies), filename, "io", bytes, options,
+  const expandedModel = includeIOAssemblies(entries[modelName], assemblies);
+  const alternateSources = Object.entries(entries)
+    .filter(([name]) => /\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name))
+    .map(([name, content]) => ({ name, bytes: content }));
+  if (typeof Worker !== "undefined") await ensureCatalog().catch(() => undefined);
+  const restored = restoreMissingStudioSubmodels(expandedModel, alternateSources);
+  const document = await importLDraw(restored.bytes, filename, "io", bytes, options,
     resources);
-  await addStudioGeometry(document.imported!, bytes, options);
+  await addStudioGeometry(document.imported!, bytes, options, entries);
+  document.imported!.issues.push(...restored.issues);
   for (const skipped of skippedEntries) {
     if (skipped.reason === "io-geometry-file-limit" || skipped.reason === "io-geometry-total-limit") {
       document.imported!.issues.push({
@@ -163,6 +188,12 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
       document.imported!.issues.push({
         code: skipped.reason,
         message: `Studio-Anleitungsdaten überschreiten ${8} MiB und wurden übersprungen; das Modell wurde importiert.`,
+      });
+    } else if (skipped.reason === "io-submodel-file-limit" || skipped.reason === "io-submodel-total-limit") {
+      document.imported!.issues.push({
+        code: skipped.reason,
+        reference: skipped.name,
+        message: `LDraw-Ergänzungsdatei übersprungen: ${skipped.name} (${skipped.reason}). Das Hauptmodell bleibt erhalten.`,
       });
     }
   }
@@ -182,7 +213,7 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
     }
   }
   document.imported!.issues.push({
-    code: "io-scope", message: `IO: Bauschritte aus model.ldr sind bearbeitbar.${Object.keys(assemblies).length ? ` ${Object.keys(assemblies).length} eingebettete Referenz-Baugruppen wurden erschlossen.` : ""} Studio-Seitenlayouts, LXFML und zusätzliche Ressourcen bleiben im Originalarchiv erhalten. Studio-Layoutfunktionen werden nicht vollständig nachgebildet.`,
+    code: "io-scope", message: `IO: Bauschritte aus model.ldr sind bearbeitbar.${Object.keys(assemblies).length ? ` ${Object.keys(assemblies).length} eingebettete Referenz-Baugruppen wurden erschlossen.` : ""} Fehlende Untermodell-Definitionen aus enthaltenen LDraw-Dateien wurden, sofern eindeutig und renderbar, ergänzt. Studio-Seitenlayouts, LXFML und zusätzliche Ressourcen bleiben im Originalarchiv erhalten. Studio-Layoutfunktionen werden nicht vollständig nachgebildet.`,
   });
   return document;
 }

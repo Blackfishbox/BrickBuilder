@@ -209,6 +209,7 @@ it("keeps the unreadable-cache notice separate when PDF rendering also fails", a
   });
   expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain("could not be read");
   expect(host.querySelector('[data-testid="status-instructions-export-error"]')?.textContent).toContain("PDF rendering failed");
+  expect(host.querySelector('[data-testid="toast-instructions-export-success"]')).toBeNull();
   expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.closest('[data-testid="status-instructions-export-error"]')).toBeNull();
   expect(host.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
 });
@@ -946,6 +947,31 @@ it("retries sharing the prepared PDF without rendering it again", async () => {
   expect(onRetryExport).toHaveBeenCalledOnce();
   expect(onExportPDF).toHaveBeenCalledOnce();
   expect(host.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull();
+  expect(host.querySelector('[data-testid="toast-instructions-export-success"]')?.textContent).toContain("Anleitungs-PDF erfolgreich exportiert.");
+});
+
+it("shows the PDF success toast only after the export handler resolves", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+  const source = createEmptyDocument("Successful PDF export");
+  source.bricks = [{ id: "new", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "one", title: "Step 1", notes: "", partIds: ["new"] },
+  ] };
+  let finishExport!: () => void;
+  const onExportPDF = vi.fn(() => new Promise<void>(resolve => { finishExport = resolve; }));
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={onExportPDF} />));
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(host.querySelector('[data-testid="toast-instructions-export-success"]')).toBeNull();
+  await act(async () => finishExport());
+  expect(host.querySelector('[data-testid="toast-instructions-export-success"]')?.textContent)
+    .toContain("Anleitungs-PDF erfolgreich exportiert.");
 });
 
 it("rebuilds the PDF on retry only when no prepared share file exists", async () => {

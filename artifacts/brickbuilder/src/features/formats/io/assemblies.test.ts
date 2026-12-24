@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { builderDatabase } from "@/storage/database";
-import { importIO } from "./import";
+import { importIO, preflightIO } from "./import";
 import { exportIO } from "./export";
 import { createIOEntrySkipPolicy, includeIOAssemblies, IO_GEOMETRY_LIMITS, readIOAssemblies, readIOGeometry } from "./assemblies";
 import { parseLDraw } from "../ldraw/parser";
@@ -82,7 +82,41 @@ describe("large Studio archives with project-owned reference assemblies", () => 
     }
     expect(shouldSkip("CustomParts/over-total.dat", 1)).toBe("io-geometry-total-limit");
     expect(shouldSkip("model.ins", IO_GEOMETRY_LIMITS.instructionsBytes + 1)).toBe("io-instructions-limit");
+    expect(shouldSkip("backup.ldr", IO_GEOMETRY_LIMITS.submodelFileBytes + 1)).toBe("io-submodel-file-limit");
+    const sourceLimit = createIOEntrySkipPolicy();
+    expect(sourceLimit("model2.ldr", IO_GEOMETRY_LIMITS.submodelFileBytes)).toBeUndefined();
+    expect(sourceLimit("another.ldr", 8 * 1024 * 1024)).toBeUndefined();
+    expect(sourceLimit("over.ldr", 1)).toBe("io-submodel-total-limit");
   });
+
+  it("restores referenced submodels from any supplemental LDraw archive entry in import and preflight", async () => {
+    const model = `0 FILE main.ldr\n${ref("missing child")}`;
+    const supplement = [
+      "0 FILE unrelated.ldr",
+      "0 unrelated file",
+      "0 NOFILE",
+      "0 FILE MISSING CHILD",
+      "1 1 0 0 0 1 0 0 0 1 0 0 0 1 11211.dat",
+      "0 NOFILE",
+    ].join("\n");
+    const bytes = writeZip({
+      "model.ldr": encode(model),
+      "extras/parts.ldr": encode(supplement),
+    });
+
+    const preflight = await preflightIO(bytes, "supplemented.io");
+    expect(preflight.instanceCount).toBe(1);
+    expect(preflight.submodelCount).toBe(2);
+
+    const document = await importIO(bytes, "supplemented.io", { online: false });
+    expect(document.imported!.instances).toHaveLength(1);
+    expect(document.imported!.instances[0]).toMatchObject({
+      reference: "11211.dat", colorCode: "1", part: { status: "resolved" },
+    });
+    expect(document.imported!.sourceText).toContain("0 FILE missing child");
+    expect(document.imported!.originalBytes).toEqual(Array.from(bytes));
+    expect(exportIO(document)).toEqual(bytes);
+  }, 30_000);
 
   it("skips an oversized custom part without aborting the model or changing the original archive", async () => {
     const bytes = writeZip({

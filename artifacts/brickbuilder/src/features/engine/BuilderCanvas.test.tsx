@@ -259,6 +259,7 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   const props = { projectId: "graphics-recovery", bricks: [], imported: model, selectedId: null,
     selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
     onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+  const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
   const gpuCanvas = () => element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
   const edges = () => observed.scene3d?.getObjectByName("ldraw:instanced-edges");
   const waitForModel = async () => {
@@ -304,7 +305,15 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   await act(async () => {
     await vi.waitFor(() => expect(observed.scene).toBeDefined());
   });
-  expect(element.querySelector("[data-renderer='canvas-fallback']")).not.toBeNull();
+  flushFrame();
+  const fallbackCanvas = element.querySelector<HTMLCanvasElement>("[data-renderer='canvas-fallback']");
+  expect(fallbackCanvas).not.toBeNull();
+  expect(fallbackCanvas!.isConnected).toBe(true);
+  expect(fallbackCanvas!.width).toBeGreaterThan(0);
+  expect(fallbackCanvas!.height).toBeGreaterThan(0);
+  expect(fallbackCanvas!.style.width).toBe("600px");
+  expect(fallbackCanvas!.style.height).toBe("600px");
+  expect(fallbackRender).toHaveBeenCalled();
   const retry = [...element.querySelectorAll("button")].find(button => button.textContent === "Darstellung neu aufbauen")!;
   expect(retry).toBeDefined();
   act(() => retry.click());
@@ -314,6 +323,78 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   expect(edges()?.userData.legacyEdges).toBeFalsy();
   expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
   expect(observed.cameraPose).toEqual(initialCamera);
+});
+
+it("keeps canvas gesture listeners singular across renderer changes and removes them on unmount", async () => {
+  observed.webglEnabled = true;
+  const model = engineFixture(1, 3);
+  const props = {
+    projectId: "renderer-gesture-listeners",
+    bricks: [],
+    imported: model,
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "view" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const pointerTypes = [
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+    "wheel",
+  ];
+  const addHostListener = vi.spyOn(HTMLElement.prototype, "addEventListener");
+  const removeHostListener = vi.spyOn(HTMLElement.prototype, "removeEventListener");
+  const addWindowListener = vi.spyOn(window, "addEventListener");
+  const removeWindowListener = vi.spyOn(window, "removeEventListener");
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  const rendererCanvases = [element.querySelector<HTMLCanvasElement>("canvas[data-renderer]")!];
+  const countHostCalls = (spy: typeof addHostListener | typeof removeHostListener, type: string) =>
+    spy.mock.calls.filter(([eventType], index) =>
+      spy.mock.contexts[index] === host && eventType === type).length;
+  const countTargetCalls = (spy: typeof addHostListener | typeof removeHostListener, target: EventTarget, type: string) =>
+    spy.mock.calls.filter(([eventType], index) =>
+      spy.mock.contexts[index] === target && eventType === type).length;
+  const countWindowCalls = (spy: typeof addWindowListener | typeof removeWindowListener, type: string) =>
+    spy.mock.calls.filter(([eventType], index) =>
+      spy.mock.contexts[index] === window && eventType === type).length;
+  const canvas = () => element.querySelector<HTMLCanvasElement>("canvas[data-renderer]");
+
+  for (const [profile, pointerId] of [["legacy", 11], ["legacy-faces", 12]] as const) {
+    const current = canvas();
+    expect(current).not.toBeNull();
+    act(() => current!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await act(async () => {
+      await vi.waitFor(() => expect(canvas()?.dataset.webglProfile).toBe(profile));
+    });
+    rendererCanvases.push(canvas()!);
+
+    host.setPointerCapture = vi.fn();
+    pointerOn(canvas()!, "pointerdown", 20 + pointerId, 24, pointerId);
+    expect(host.setPointerCapture).toHaveBeenCalledOnce();
+    pointerOn(canvas()!, "pointercancel", 20 + pointerId, 24, pointerId);
+  }
+
+  for (const type of pointerTypes) expect(countHostCalls(addHostListener, type)).toBe(1);
+  expect(countWindowCalls(addWindowListener, "keydown")).toBe(1);
+  expect(countWindowCalls(addWindowListener, "blur")).toBe(1);
+
+  act(() => root.render(null));
+
+  for (const type of pointerTypes) expect(countHostCalls(removeHostListener, type)).toBe(1);
+  expect(countWindowCalls(removeWindowListener, "keydown")).toBe(1);
+  expect(countWindowCalls(removeWindowListener, "blur")).toBe(1);
+  for (const rendererCanvas of rendererCanvases) {
+    expect(countTargetCalls(addHostListener, rendererCanvas, "webglcontextlost")).toBe(1);
+    expect(countTargetCalls(removeHostListener, rendererCanvas, "webglcontextlost")).toBe(1);
+  }
 });
 
 it("animates a newly loaded model and restores it before the first canvas gesture", async () => {

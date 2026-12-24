@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
 import { DialogCloseButton } from "@/components/ui/dialog";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
@@ -82,6 +82,7 @@ export default function InstructionsPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const [exportSuccess, setExportSuccess] = useState(false);
   const [autoProgress, setAutoProgress] = useState<AutoInstructionProgress | null>(null);
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
@@ -92,6 +93,7 @@ export default function InstructionsPanel({
   const [resumeStatus, setResumeStatus] = useState<{ id: string; available: boolean; unreadable?: boolean } | null>(null);
   const resumeCache = resumeStatus?.id === document.id && resumeStatus.available;
   const [restartExport, setRestartExport] = useState(false);
+  const exportSuccessTimer = useRef<number | null>(null);
   useEffect(() => { setRestartExport(false); }, [document.id]);
   useEffect(() => {
     let disposed = false;
@@ -119,6 +121,7 @@ export default function InstructionsPanel({
   useEffect(() => () => {
     abortRef.current?.abort();
     autoAbortRef.current?.abort();
+    if (exportSuccessTimer.current !== null) window.clearTimeout(exportSuccessTimer.current);
   }, []);
 
   // Lookup tables are built once per document, not per render of each row.
@@ -166,6 +169,19 @@ export default function InstructionsPanel({
 
   const commit = (steps: InstructionStep[]) => onChange({ ...plan, edited: true, steps });
   const patchStep = (patch: Partial<InstructionStep>) => commit(plan.steps.map((s, i) => (i === current ? { ...s, ...patch } : s)));
+  const clearExportSuccess = () => {
+    if (exportSuccessTimer.current !== null) window.clearTimeout(exportSuccessTimer.current);
+    exportSuccessTimer.current = null;
+    setExportSuccess(false);
+  };
+  const showExportSuccess = () => {
+    if (exportSuccessTimer.current !== null) window.clearTimeout(exportSuccessTimer.current);
+    setExportSuccess(true);
+    exportSuccessTimer.current = window.setTimeout(() => {
+      exportSuccessTimer.current = null;
+      setExportSuccess(false);
+    }, 4000);
+  };
 
   const go = (i: number) => {
     setIndex(Math.max(0, Math.min(plan.steps.length - 1, i)));
@@ -303,6 +319,7 @@ export default function InstructionsPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     setExportError(null);
+    clearExportSuccess();
     setResumeWarning(null);
     setExporting({ done: 0, total: exportPlan.steps.length });
     try {
@@ -314,6 +331,7 @@ export default function InstructionsPanel({
       await exportHandler(exportPlan, (done, total) => setExporting({ done, total }), controller.signal,
         highlight, fadePreviousParts, !showBranding && canCustomizeBranding, resumeCache && restartExport,
         () => setResumeWarning(t("instruction.resume.writeFailed")));
+      showExportSuccess();
     } catch (error) {
       if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : t("format.exportError"));
     } finally {
@@ -325,13 +343,14 @@ export default function InstructionsPanel({
   const retryShare = async () => {
     if (!onRetryExport || exporting || retryingShare) return;
     setExportError(null);
+    clearExportSuccess();
     setRetryingShare(true);
     try {
       const sharedExistingFile = await onRetryExport();
       if (!sharedExistingFile) {
         setRetryingShare(false);
         await exportPdf(retryStudioExport);
-      }
+      } else showExportSuccess();
     } catch (error) {
       setExportError(error instanceof Error ? error.message : t("format.exportError"));
     } finally {
@@ -447,6 +466,12 @@ export default function InstructionsPanel({
           <button className="ins-ghost" onClick={() => void (onRetryExport ? retryShare() : exportPdf(retryStudioExport))} disabled={!!exporting || retryingShare}
             data-testid="button-instructions-export-retry">{t("inventory.retry")}</button>
           <button className="ins-ghost" onClick={() => setExportError(null)} aria-label={t("common.close")} data-testid="button-instructions-export-dismiss"><X size={14} /></button>
+        </div>
+      )}
+      {exportSuccess && (
+        <div className="ins-export-toast" role="status" aria-live="polite" data-testid="toast-instructions-export-success">
+          <CheckCircle2 size={18} aria-hidden="true" />
+          <span>{t("instruction.exportSuccess")}</span>
         </div>
       )}
 

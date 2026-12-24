@@ -39,6 +39,13 @@
 .ins-danger { min-height: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: #a3412c; color: #fff8ed; font-weight: 700; font-size: 12px; }
 .ins-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 14px; background: #fffdf0; border-bottom: 1px solid #e3dfd2; font-size: 12px; }
 .ins-banner.is-error { color: #8e3a27; background: #fbefe8; }
+.ins-export-toast {
+  position: fixed; z-index: 80; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 9px; width: max-content; max-width: calc(100% - 32px);
+  padding: 11px 15px; transform: translateX(-50%); border: 1px solid #a5d2b0; border-radius: 12px;
+  background: #edf8ef; color: #235a35; box-shadow: 0 3px 14px #0003; font-size: 13px; font-weight: 650;
+}
+.ins-export-toast svg { flex: none; }
 .ins-bar { flex: 1; min-width: 80px; height: 6px; border-radius: 3px; background: #e6e2d4; overflow: hidden; }
 .ins-bar i { display: block; height: 100%; background: #d85d41; transform-origin: left; transition: transform .2s; }
 .ins-body { grid-row: 5; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 42dvh) minmax(0, 1fr); min-height: 0; min-width: 0; }

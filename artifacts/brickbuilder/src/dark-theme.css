@@ -309,6 +309,11 @@
   color: hsl(var(--foreground));
   border-color: hsl(var(--border));
 }
+.dark .ins-shell .ins-export-toast {
+  background: hsl(148 32% 18%);
+  color: hsl(142 48% 82%);
+  border-color: hsl(145 30% 35%);
+}
 .dark .ins-shell .ins-tabs { background: hsl(var(--muted)); }
 .dark .ins-shell .ins-tabs button[aria-selected="true"] {
   background: hsl(var(--card));

@@ -53,6 +53,27 @@ export function resolveColor(code: string): ResolvedColor | undefined {
   if (/^0x2[0-9a-f]{6}$/i.test(code)) return { ldrawCode: code, name: "LDraw Direct Color", hex: "#" + code.slice(3), alpha: 255, source: "LDraw direct colour syntax; no BrickLink mapping" };
   return undefined;
 }
+
+/** Convert Studio's BrickLink color namespace only when catalog evidence is unique. */
+export function ldrawColorForBrickLinkId(id: number): string | undefined {
+  if (!Number.isSafeInteger(id) || id < 0) return undefined;
+  const candidates = new Set(COLORS
+    .filter(color => color.brickLinkId === id)
+    .map(color => color.ldrawCode));
+  const records = (getCatalogState().index?.allColors ?? [])
+    .filter(color => color.bl.some(mapping => Number(mapping.id) === id));
+  for (const record of records) for (const code of record.ld) candidates.add(code);
+  if (candidates.size === 1) return [...candidates][0];
+
+  // A direct LDraw color preserves appearance without claiming an LDraw or
+  // BrickLink catalog mapping when the catalog provides only one opaque RGB.
+  const appearances = new Set(records.map(color => `${color.hex.toLowerCase()}|${color.transparent}`));
+  if (appearances.size === 1 && records.length && !records[0].transparent) {
+    return `0x2${records[0].hex.slice(1).toUpperCase()}`;
+  }
+  return undefined;
+}
+
 export function catalogPalette(): ResolvedColor[] {
   const codes = new Set([...byCode.keys(), ...Object.keys(getCatalogState().index?.colors ?? {})]);
   return [...codes].filter(code => /^\d+$/.test(code)).flatMap(code => {

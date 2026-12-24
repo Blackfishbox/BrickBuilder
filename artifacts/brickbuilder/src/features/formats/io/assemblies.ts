@@ -6,16 +6,21 @@ export const IO_GEOMETRY_LIMITS = {
   perFileBytes: 8 * 1024 * 1024,
   totalBytes: 32 * 1024 * 1024,
   instructionsBytes: 8 * 1024 * 1024,
+  submodelFileBytes: 16 * 1024 * 1024,
+  submodelTotalBytes: 24 * 1024 * 1024,
 } as const;
 
 export type IOSkipReason =
   | "io-geometry-file-limit"
   | "io-geometry-total-limit"
-  | "io-instructions-limit";
+  | "io-instructions-limit"
+  | "io-submodel-file-limit"
+  | "io-submodel-total-limit";
 
 /** Decide what to retain before ZIP entries are decompressed into memory. */
 export function createIOEntrySkipPolicy(): (name: string, size: number) => IOSkipReason | undefined {
   let geometryBytes = 0;
+  let submodelBytes = 0;
   return (name, size) => {
     if (/^CustomParts\/.+\.dat$/i.test(name)) {
       if (size > IO_GEOMETRY_LIMITS.perFileBytes) return "io-geometry-file-limit";
@@ -23,6 +28,10 @@ export function createIOEntrySkipPolicy(): (name: string, size: number) => IOSki
       geometryBytes += size;
     } else if (/^model\.ins$/i.test(name) && size > IO_GEOMETRY_LIMITS.instructionsBytes) {
       return "io-instructions-limit";
+    } else if (/\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name)) {
+      if (size > IO_GEOMETRY_LIMITS.submodelFileBytes) return "io-submodel-file-limit";
+      if (submodelBytes + size > IO_GEOMETRY_LIMITS.submodelTotalBytes) return "io-submodel-total-limit";
+      submodelBytes += size;
     }
     return undefined;
   };

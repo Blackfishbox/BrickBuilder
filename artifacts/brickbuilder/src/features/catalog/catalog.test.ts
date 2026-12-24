@@ -4,7 +4,7 @@ import { describe, expect, it, afterEach } from "vitest";
 import { confirmedBrickLinkColorNames, decodeCatalog, indexCatalog, searchCatalog, type CatalogData } from "./data";
 import { installCatalogIndex, catalogManifest } from "./client";
 import { resolvePartMapping, BRICKLINK_EVIDENCE } from "../parts/bricklink-evidence";
-import { catalogPalette, resolveColor } from "../formats/colors";
+import { catalogPalette, ldrawColorForBrickLinkId, resolveColor } from "../formats/colors";
 import { refreshedCatalogModel } from "./refresh-model";
 import { parseLDraw } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
@@ -14,9 +14,9 @@ import { importInternal, exportInternal } from "../formats/internal/adapter";
 function fixture(): CatalogData {
   return {
     schema: 1, version: "test", attribution: "Synthetic test records",
-    sources: Object.fromEntries([["parts", 3], ["colors", 2], ["part_mappings", 7], ["color_mappings", 5]].map(([key, rows]) => [key, { rows: Number(rows), sha256: "a".repeat(64), url: "https://example.invalid" }])),
+    sources: Object.fromEntries([["parts", 3], ["colors", 3], ["part_mappings", 7], ["color_mappings", 7]].map(([key, rows]) => [key, { rows: Number(rows), sha256: "a".repeat(64), url: "https://example.invalid" }])),
     parts: [["rb1", "Part one", "1", "Plastic"], ["rb2", "Part two", "1", "Plastic"], ["unmapped", "No mapping", "1", "Plastic"]],
-    colors: [["rbColor", "Test Red", "ff0000", "False", "1", "1", "2000", "2026"], ["other", "Test second", "00ff00", "True", "1", "1", "2000", "2026"]],
+    colors: [["rbColor", "Test Red", "ff0000", "False", "1", "1", "2000", "2026"], ["other", "Test second", "00ff00", "True", "1", "1", "2000", "2026"], ["unique", "Unique", "008000", "False", "1", "1", "2000", "2026"]],
     part_mappings: [
       ["rb1", "LD", "test", "True", "True"], ["rb1", "BL", "bl1", "True", "True"],
       ["rb1", "BL", "oldAlias", "False", "True"], ["rb2", "LD", "test", "False", "True"],
@@ -27,6 +27,7 @@ function fixture(): CatalogData {
       ["rbColor", "LD", "4", '["Red"]', "True", "True"], ["rbColor", "BL", "5", '["Red"]', "True", "True"],
       ["other", "LD", "4", '["Other"]', "False", "True"], ["other", "BL", "99", '["Other"]', "True", "True"],
       ["other", "LD", "123456", '["Other"]', "True", "True"],
+      ["unique", "LD", "288", '["Unique"]', "True", "True"], ["unique", "BL", "999", '["Unique"]', "True", "True"],
     ],
   };
 }
@@ -56,6 +57,12 @@ describe("complete catalog semantics", () => {
     expect(resolveColor("123456")).toMatchObject({ hex: "#00ff00", alpha: 128, brickLinkId: 99 });
     expect(resolveColor("rbColor")).toBeUndefined();
     expect(catalogPalette().some(color => color.ldrawCode === "123456")).toBe(true);
+  });
+  it("translates Studio color IDs through unique reviewed catalog evidence", () => {
+    installCatalogIndex(indexCatalog(fixture()));
+    expect(ldrawColorForBrickLinkId(5)).toBe("4");
+    expect(ldrawColorForBrickLinkId(999)).toBe("288");
+    expect(ldrawColorForBrickLinkId(99)).toBeUndefined();
   });
   it("exposes only confirmed BrickLink color names for picker search", () => {
     const data = fixture();

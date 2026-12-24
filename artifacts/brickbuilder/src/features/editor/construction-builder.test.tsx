@@ -12,7 +12,8 @@ import { parseLDraw } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { parseInventory } from "../inventory/import";
 import { allocatedCounts } from "../inventory/accounting";
-import { builderDatabase, loadProject, saveProject } from "@/storage/database";
+import * as projectStorage from "@/storage/database";
+import { builderDatabase, loadCurrentProject, loadProject, saveProject } from "@/storage/database";
 import { brickBounds } from "./brick-transform";
 import { stackingBounds } from "../engine/stacking";
 import { localPartBounds } from "../engine/stacking";
@@ -85,6 +86,58 @@ it("starts new projects in Build with the LDraw 3001 part selected by default", 
   expect(searchLocalParts).toHaveBeenCalledWith("3001");
 });
 
+it("does not restore the default build preview when its geometry resolves after switching projects", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  let resolveGeometry!: (prepared: PreparedPart) => void;
+  const delayedGeometry = new Promise<PreparedPart>(resolve => { resolveGeometry = resolve; });
+  let preparationSignal!: AbortSignal;
+  vi.mocked(prepareLibraryPart).mockImplementationOnce((_part, signal) => {
+    preparationSignal = signal!;
+    return delayedGeometry;
+  });
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => {
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    await vi.waitFor(() => expect(prepareLibraryPart).toHaveBeenCalledWith(defaultLibraryPart, expect.any(AbortSignal)));
+  });
+
+  const openedProject = createEmptyDocument("Opened project");
+  openedProject.bricks.push({
+    id: "opened-brick", type: "brick-2x4", color: "#FAC80A", x: 2, y: 0, z: 0, rotation: 0,
+  });
+  await act(async () => { await editor.importProject(openedProject); });
+  const switchedDocument = editor.document;
+  expect(editor.document.id).toBe(openedProject.id);
+  expect(editor.placementPreview).toBeNull();
+  expect(preparationSignal.aborted).toBe(true);
+
+  const latePrepared: PreparedPart = {
+    part: defaultLibraryPart,
+    bottom: 0,
+    model: {} as ImportedModel,
+  };
+  await act(async () => { resolveGeometry(latePrepared); });
+
+  expect(editor.document).toBe(switchedDocument);
+  expect(editor.document).toMatchObject({ id: openedProject.id, bricks: openedProject.bricks });
+  expect(editor.selectedPart).toBeNull();
+  expect(editor.placementPreview).toBeNull();
+  expect(editor.selectedInventory).toBeNull();
+  expect(editor.partLoading).toBe(false);
+  expect(editor.toolMode).toBe("view");
+  expect(await loadProject(openedProject.id)).toMatchObject({
+    id: openedProject.id,
+    bricks: openedProject.bricks,
+  });
+});
+
 it("recognizes a previously saved project before the empty workspace autosaves", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
@@ -100,6 +153,78 @@ it("recognizes a previously saved project before the empty workspace autosaves",
 
   expect(editor.hasSavedProjectsAtStartup).toBe(true);
   expect(editor.document.id).toBe(saved.id);
+});
+
+it("keeps both project contents and the active project stable when an earlier save is delayed", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const earlier = createEmptyDocument("Earlier project");
+  earlier.bricks.push({ id: "earlier-original", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  const opened = createEmptyDocument("Opened project");
+  opened.bricks.push({ id: "opened-original", type: "brick-2x4", color: "#FAC80A", x: 2, y: 0, z: 0, rotation: 0 });
+  await saveProject(earlier);
+  await saveProject(opened);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => { await editor.openProject(earlier.id); });
+  await act(async () => {
+    editor.updateDocument(document => ({
+      ...document,
+      name: "Earlier project with edit",
+      bricks: [...document.bricks, {
+        id: "earlier-edit", type: "brick-1x2", color: "#008C46", x: 4, y: 0, z: 0, rotation: 0,
+      }],
+    }));
+  });
+
+  let releaseDelayedSave!: () => void;
+  let markDelayedSaveStarted!: () => void;
+  const delayedSave = new Promise<void>(resolve => { releaseDelayedSave = resolve; });
+  const delayedSaveStarted = new Promise<void>(resolve => { markDelayedSaveStarted = resolve; });
+  const saveProjectImplementation = projectStorage.saveProject;
+  let hasDelayedSave = false;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (!hasDelayedSave && document.id === earlier.id && document.name === "Earlier project with edit") {
+      hasDelayedSave = true;
+      markDelayedSaveStarted();
+      await delayedSave;
+    }
+    await saveProjectImplementation(document);
+  });
+
+  let earlierSave!: Promise<void>;
+  await act(async () => { earlierSave = editor.save(); });
+  await delayedSaveStarted;
+
+  let openingFinished = false;
+  let openProject!: Promise<boolean>;
+  await act(async () => {
+    openProject = editor.openProject(opened.id).then(result => {
+      openingFinished = true;
+      return result;
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(openingFinished).toBe(false);
+  releaseDelayedSave();
+  await act(async () => {
+    await expect(earlierSave).resolves.toBeUndefined();
+    await expect(openProject).resolves.toBe(true);
+  });
+
+  expect(editor.document.id).toBe(opened.id);
+  expect((await loadProject(earlier.id))?.bricks.map(brick => brick.id)).toEqual([
+    "earlier-original", "earlier-edit",
+  ]);
+  expect((await loadProject(earlier.id))?.name).toBe("Earlier project with edit");
+  expect((await loadProject(opened.id))?.bricks.map(brick => brick.id)).toEqual(["opened-original"]);
+  expect((await loadCurrentProject())?.id).toBe(opened.id);
 });
 
 it("does not play the loading sound before the canvas animation starts", async () => {
