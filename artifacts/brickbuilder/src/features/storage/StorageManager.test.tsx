@@ -44,6 +44,10 @@ it("keeps a PDF cleanup retry available after reopening storage", async () => {
   await builderDatabase.projects.add(activeProject);
   const onProjectsChanged = vi.fn(async () => undefined);
   vi.mocked(clearPdfResumeCache).mockRejectedValueOnce(new Error("filesystem unavailable"));
+  vi.mocked(hasPdfResumeCache).mockImplementation(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return false;
+  });
   root = createRoot(host);
 
   act(() => root.render(

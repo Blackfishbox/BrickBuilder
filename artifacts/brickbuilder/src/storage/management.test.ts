@@ -89,6 +89,21 @@ describe("user-controlled offline storage", () => {
     expect(estimateRecordBytes("ä")).toBe(4);
   });
 
+  it("keeps the IndexedDB read transaction out of the external PDF cache check", async () => {
+    const project = await seed();
+    vi.mocked(hasPdfResumeCache).mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return true;
+    });
+
+    const overview = await getStorageOverview();
+
+    expect(overview.projects).toHaveLength(1);
+    expect(overview.projects[0]).toMatchObject({ id: project.id, pdfResumeCache: true });
+    expect(overview.packages).toHaveLength(1);
+    expect(overview.snapshots).toHaveLength(1);
+  });
+
   it("still lists records when browser storage estimates are unsupported or rejected", async () => {
     await seed();
     expect((await getStorageOverview()).pdfResumeData.error).toContain("Android");

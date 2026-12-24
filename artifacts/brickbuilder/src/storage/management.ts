@@ -79,60 +79,66 @@ export async function getStorageOverview(locale: Locale = "en"): Promise<Storage
   const [browser, pdfResumeData] = await Promise.all([
     browserEstimate(locale), pdfResumeDataEstimate(locale),
   ]);
-  return builderDatabase.transaction("r", [
-    builderDatabase.projects, builderDatabase.partPackages, builderDatabase.libraryParts,
-    builderDatabase.libraryFiles, builderDatabase.geometrySnapshots, builderDatabase.catalogSnapshots,
-    builderDatabase.metadata,
-  ], async () => {
-    const projects = await builderDatabase.projects.orderBy("updatedAt").reverse().toArray();
-    const packages = await builderDatabase.partPackages.toArray();
-    const snapshots = await builderDatabase.geometrySnapshots.orderBy("createdAt").reverse().toArray();
-    const catalogSnapshots = await builderDatabase.catalogSnapshots.toArray();
-    const pendingPdfCacheCleanups = await listPendingPdfCacheCleanups();
-    const packageEntries = await Promise.all(packages.map(async pkg => {
-      const parts = await builderDatabase.libraryParts.where("packageId").equals(pkg.id).toArray();
-      const files = await builderDatabase.libraryFiles.where("packageId").equals(pkg.id).toArray();
-      return {
-        id: pkg.id, name: pkg.title,
-        bytes: estimateRecordBytes(pkg) + parts.reduce((sum, p) => sum + estimateRecordBytes(p), 0)
-          + files.reduce((sum, f) => sum + estimateRecordBytes(f), 0),
-        detail: `${translatePlural(locale, "storage.detail.parts", parts.length)} · ` +
-          `${translatePlural(locale, "storage.detail.files", files.length)} · ` +
-          translate(locale, "storage.detail.version", { version: pkg.version }),
-      };
-    }));
-    return {
-      browser,
-      pdfResumeData,
-      pendingPdfCacheCleanups,
-      projects: await Promise.all(projects.map(async project => {
-        let pdfResumeCache: boolean | null;
-        try { pdfResumeCache = await hasPdfResumeCache(project.id); }
-        catch { pdfResumeCache = null; }
+  const { projectRecords, packageEntries, snapshots, catalogSnapshots, pendingPdfCacheCleanups } =
+    await builderDatabase.transaction("r", [
+      builderDatabase.projects, builderDatabase.partPackages, builderDatabase.libraryParts,
+      builderDatabase.libraryFiles, builderDatabase.geometrySnapshots, builderDatabase.catalogSnapshots,
+      builderDatabase.metadata,
+    ], async () => {
+      const projectRecords = await builderDatabase.projects.orderBy("updatedAt").reverse().toArray();
+      const packages = await builderDatabase.partPackages.toArray();
+      const snapshots = await builderDatabase.geometrySnapshots.orderBy("createdAt").reverse().toArray();
+      const catalogSnapshots = await builderDatabase.catalogSnapshots.toArray();
+      const pendingPdfCacheCleanups = await listPendingPdfCacheCleanups();
+      const packageEntries = await Promise.all(packages.map(async pkg => {
+        const parts = await builderDatabase.libraryParts.where("packageId").equals(pkg.id).toArray();
+        const files = await builderDatabase.libraryFiles.where("packageId").equals(pkg.id).toArray();
         return {
-          id: project.id, name: project.name || translate(locale, "project.new"),
-          bytes: estimateRecordBytes(project),
-          detail: `${translatePlural(locale, "storage.detail.parts",
-            project.bricks.length + (project.imported?.instances.length ?? 0))}` +
-            (project.imported ? translate(locale, "storage.detail.projectImported") : ""),
-          pdfResumeCache,
+          id: pkg.id, name: pkg.title,
+          bytes: estimateRecordBytes(pkg) + parts.reduce((sum, p) => sum + estimateRecordBytes(p), 0)
+            + files.reduce((sum, f) => sum + estimateRecordBytes(f), 0),
+          detail: `${translatePlural(locale, "storage.detail.parts", parts.length)} · ` +
+            `${translatePlural(locale, "storage.detail.files", files.length)} · ` +
+            translate(locale, "storage.detail.version", { version: pkg.version }),
         };
-      })),
-      packages: packageEntries,
-      snapshots: snapshots.map(snapshot => ({
-        id: snapshot.id, name: snapshot.roots.join(", ") || translate(locale, "storage.detail.importGeometry"),
-        bytes: estimateRecordBytes(snapshot),
-        detail: `${translatePlural(locale, "storage.detail.files", snapshot.files.length)} · ` +
-          new Date(snapshot.createdAt).toLocaleString(locale),
-      })),
-      catalogSnapshots: catalogSnapshots.map((snapshot, index) => ({
-        id: snapshot.id,
-        name: translate(locale, "storage.catalogCache"),
-        bytes: snapshot.bytes.byteLength,
-        detail: translate(locale, "storage.catalogCacheDetail", { index: index + 1 }),
-      })),
+      }));
+      return { projectRecords, packageEntries, snapshots, catalogSnapshots, pendingPdfCacheCleanups };
+    });
+  // Cache Storage is independent of IndexedDB and may take an arbitrary amount
+  // of time. Do not await it while a Dexie transaction is active: IndexedDB can
+  // commit that transaction before the external promise resolves.
+  const projectEntries = await Promise.all(projectRecords.map(async project => {
+    let pdfResumeCache: boolean | null;
+    try { pdfResumeCache = await hasPdfResumeCache(project.id); }
+    catch { pdfResumeCache = null; }
+    return {
+      id: project.id, name: project.name || translate(locale, "project.new"),
+      bytes: estimateRecordBytes(project),
+      detail: `${translatePlural(locale, "storage.detail.parts",
+        project.bricks.length + (project.imported?.instances.length ?? 0))}` +
+        (project.imported ? translate(locale, "storage.detail.projectImported") : ""),
+      pdfResumeCache,
     };
-  });
+  }));
+  return {
+    browser,
+    pdfResumeData,
+    pendingPdfCacheCleanups,
+    projects: projectEntries,
+    packages: packageEntries,
+    snapshots: snapshots.map(snapshot => ({
+      id: snapshot.id, name: snapshot.roots.join(", ") || translate(locale, "storage.detail.importGeometry"),
+      bytes: estimateRecordBytes(snapshot),
+      detail: `${translatePlural(locale, "storage.detail.files", snapshot.files.length)} · ` +
+        new Date(snapshot.createdAt).toLocaleString(locale),
+    })),
+    catalogSnapshots: catalogSnapshots.map((snapshot, index) => ({
+      id: snapshot.id,
+      name: translate(locale, "storage.catalogCache"),
+      bytes: snapshot.bytes.byteLength,
+      detail: translate(locale, "storage.catalogCacheDetail", { index: index + 1 }),
+    })),
+  };
 }
 
 /** Only the reusable copy is removed; project-owned resources are independent. */
