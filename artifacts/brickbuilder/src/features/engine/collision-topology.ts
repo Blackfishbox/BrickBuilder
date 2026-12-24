@@ -65,9 +65,13 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
       indices, closed: !open.has(root),
       boundaries: [] as { face: number; a: Vector3; b: Vector3; manifold: boolean }[],
       loops: undefined as Vector3[][] | undefined,
+      rims: [] as Vector3[][] | null,
     }));
   }
   const open = new Set<number>();
+  // Edges used by an odd number of faces are what keeps a surface from
+  // enclosing a volume.
+  const odd: { face: number; a: Vector3; b: Vector3 }[] = [];
   const boundaries: { face: number; a: Vector3; b: Vector3; manifold: boolean }[] = [];
   const unmatched = [...edges.values()].filter(edge => edge.faces.length !== 2);
   const endpoints = [...new Set(unmatched.flatMap(edge => [vertex(edge.a), vertex(edge.b)]))];
@@ -118,6 +122,7 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
   }
   for (const segment of segments.values()) {
     const faces = [...new Set(segment.faces)];
+    if (segment.faces.length % 2 === 1) odd.push({ face: faces[0], a: segment.a, b: segment.b });
     if (faces.length === 2) join(faces[0], faces[1]);
     else faces.forEach(face => {
       open.add(face); boundaries.push({ face, a: segment.a, b: segment.b, manifold: faces.length === 1 });
@@ -133,6 +138,42 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
     const root = find(boundary.face), group = byRoot.get(root) ?? [];
     group.push(boundary); byRoot.set(root, group);
   }
+  const oddByRoot = new Map<number, typeof odd>();
+  for (const edge of odd) {
+    const root = find(edge.face), group = oddByRoot.get(root) ?? [];
+    group.push(edge); oddByRoot.set(root, group);
+  }
+  /** Split an edge set into simple cycles; null if it does not close up. */
+  const cycles = (edgeSet: typeof odd): Vector3[][] | null => {
+    const neighbors = new Map<string, string[]>(), points = new Map<string, Vector3>();
+    for (const edge of edgeSet) {
+      const a = vertex(edge.a), b = vertex(edge.b);
+      for (const [p, q] of [[a, b], [b, a]]) {
+        const adjacent = neighbors.get(p.id) ?? [];
+        adjacent.push(q.id); neighbors.set(p.id, adjacent); points.set(p.id, p.point);
+      }
+    }
+    if ([...neighbors.values()].some(adjacent => adjacent.length % 2 !== 0)) return null;
+    const result: Vector3[][] = [];
+    for (const start of neighbors.keys()) {
+      while (neighbors.get(start)!.length) {
+        const path = [start], position = new Map([[start, 0]]);
+        for (;;) {
+          const current = path[path.length - 1], next = neighbors.get(current)!.pop();
+          if (next === undefined) break;
+          const back = neighbors.get(next)!;
+          back.splice(back.indexOf(current), 1);
+          const seen = position.get(next);
+          if (seen === undefined) { position.set(next, path.length); path.push(next); continue; }
+          // Rims touching at one vertex are separate simple loops.
+          const loop = path.splice(seen + 1);
+          loop.forEach(id => position.delete(id));
+          result.push([next, ...loop].map(id => points.get(id)!));
+        }
+      }
+    }
+    return result;
+  };
   return [...groups].map(([root, indices]) => {
     const boundary = byRoot.get(root) ?? [];
     const neighbors = new Map<string, string[]>(), points = new Map<string, Vector3>();
@@ -161,6 +202,6 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
         loops.push(loop);
       }
     }
-    return { indices, closed: !openRoots.has(root), boundaries: boundary, loops };
+    return { indices, closed: !openRoots.has(root), boundaries: boundary, loops, rims: cycles(oddByRoot.get(root) ?? []) };
   });
 }

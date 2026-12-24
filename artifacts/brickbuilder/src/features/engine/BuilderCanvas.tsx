@@ -214,6 +214,18 @@ export function BuilderCanvas({
   rotationHandleLabelsRef.current = rotationHandleLabels;
   const cameraViewsPanelId = `camera-views-panel-${useId().replace(/:/g, "")}`;
   const [cameraViewsOpen, setCameraViewsOpen] = useState(false);
+  useEffect(() => {
+    if (!cameraViewsOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const controls = hostRef.current?.querySelector("[data-testid='camera-view-controls']");
+      const panel = document.getElementById(cameraViewsPanelId);
+      if (controls?.contains(event.target) || panel?.contains(event.target)) return;
+      setCameraViewsOpen(false);
+    };
+    window.addEventListener("pointerdown", closeOnOutsidePointer, true);
+    return () => window.removeEventListener("pointerdown", closeOnOutsidePointer, true);
+  }, [cameraViewsOpen, cameraViewsPanelId]);
   const localeRef = useRef(locale);
   const translateRef = useRef(t);
   localeRef.current = locale;

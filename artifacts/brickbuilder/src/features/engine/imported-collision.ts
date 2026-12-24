@@ -3,13 +3,16 @@ import { OBB } from "three/examples/jsm/math/OBB.js";
 import type { Affine, ImportedModel } from "../formats/types";
 import { compilePart, getCompiledPart, worldMatrix, type Surface } from "./ldraw-geometry";
 import { collisionComponents } from "./collision-topology";
+import { materialClassifier } from "./collision-material";
+import { capTriangles } from "./collision-closure";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 
 /** Unknown is deliberately distinct from geometric clearance. */
 export type CollisionResult = "overlap" | "clear" | "unknown";
 interface Face { triangle: Triangle; box: Box3 }
 interface Node { box: Box3; children?: [Node, Node]; faces?: Face[] }
-interface Shape { root: Node; faces: Face[]; closed: boolean; solids?: Shape[]; cover?: Shape[]; unresolved?: Box3[] }
+interface Shape { root: Node; faces: Face[]; closed: boolean; solids?: Shape[]; cover?: Shape[]; unresolved?: Box3[];
+  material?: (point: Vector3, tolerance: number) => boolean; flooded?: () => Shape | null }
 interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Node, Box3> }
 const shapes = new WeakMap<Surface[], Shape | null>();
 const diagnosticShapes = new WeakMap<Surface[], Shape | null>();
@@ -28,6 +31,10 @@ const directions = [[0.37139, 0.55709, 0.74278], [-0.613, 0.217, 0.76], [0.433, 
 class Budget {
   constructor(public left = MAX_WORK) {}
   spend(amount = 1) { this.left -= amount; if (this.left < 0) throw new Error("Collision work budget exhausted"); }
+}
+
+function faceFor(triangle: Triangle): Face {
+  return { triangle, box: new Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) };
 }
 
 function tree(faces: Face[]): Node {
@@ -91,41 +98,34 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
       const group = component.indices.map(i => faces[i]);
       return { root: tree([...group]), faces: group, closed: true };
     });
-  // Clearance may use an OVERestimate of each material component. Ordinary
-  // LDraw studs/tubes end at a planar attachment seam, rather than a cap mesh.
-  // Their convex cover fills cavities (never removes possible material), so a
-  // disjoint cover certifies clearance; an intersecting cover proves nothing.
-  // Arbitrary missing faces, flat sheets and non-manifold seams stay unknown.
+  // Clearance uses a closed stand-in for each open component. Ordinary LDraw
+  // studs/tubes end at a planar attachment seam, rather than a cap mesh: cap
+  // those rims and keep cavities. Non-planar rims fall back to the convex hull,
+  // which only ever adds material. Disjoint stand-ins certify clearance;
+  // intersecting ones prove nothing. Flat sheets stay unknown.
   let cover: Shape[] | undefined;
   let unresolved: Box3[] | undefined;
   if (!closed && budget.left === Infinity) {
     const candidates = topology.map(component => {
       const group = component.indices.map(i => faces[i]);
       if (component.closed) return { root: tree([...group]), faces: group, closed: true };
-      if (!component.loops?.length) return null;
       const vertices = group.flatMap(face => [face.triangle.a, face.triangle.b, face.triangle.c]);
-      const unique = new Map<string, Vector3>();
-      for (const rim of component.loops) {
-        const origin = rim[0], axis = rim.find(p => p.distanceTo(origin) > 1e-5)?.clone().sub(origin);
-        if (!axis) return null;
-        const normal = rim.map(p => axis.clone().cross(p.clone().sub(origin)))
-          .find(n => n.lengthSq() > 1e-12)?.normalize();
-        if (!normal || rim.some(p => Math.abs(normal.dot(p.clone().sub(origin))) > 1e-5)) return null;
-        let minimum = Infinity, maximum = -Infinity;
-        for (const p of vertices) {
-          const distance = normal.dot(p.clone().sub(origin));
-          minimum = Math.min(minimum, distance); maximum = Math.max(maximum, distance);
-          unique.set(p.toArray().join(","), p);
-        }
-        if (minimum < -1e-5 && maximum > 1e-5) return null;
-        if (Math.max(Math.abs(minimum), Math.abs(maximum)) < EPS) return null;
+      // A flat sheet bounds no volume of its own, so nothing can be certified.
+      const normal = group[0].triangle.getNormal(new Vector3()), origin = group[0].triangle.a;
+      if (vertices.every(p => Math.abs(normal.dot(p.clone().sub(origin))) < EPS)) return null;
+      const caps = component.rims && capTriangles(component.rims);
+      if (caps) {
+        const solid = [...group, ...caps.map(faceFor)];
+        return { root: tree([...solid]), faces: solid, closed: true };
       }
+      // Curved rims: the convex hull still contains all possible material.
+      const unique = new Map(vertices.map(p => [p.toArray().join(","), p]));
       const geometry = new ConvexGeometry([...unique.values()]);
       try {
         const positions = geometry.getAttribute("position"), hull: Face[] = [];
         for (let i = 0; i < positions.count; i += 3) {
-          const vs = [0, 1, 2].map(j => new Vector3().fromBufferAttribute(positions, i + j));
-          hull.push({ triangle: new Triangle(vs[0], vs[1], vs[2]), box: new Box3().setFromPoints(vs) });
+          const [a, b, c] = [0, 1, 2].map(j => new Vector3().fromBufferAttribute(positions, i + j));
+          hull.push(faceFor(new Triangle(a, b, c)));
         }
         return hull.length >= 4 ? { root: tree([...hull]), faces: hull, closed: true } : null;
       } finally { geometry.dispose(); }
@@ -138,7 +138,18 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
       return [box];
     });
   }
-  const shape = faces.length ? { root: tree([...faces]), faces, closed, solids, cover, unresolved } : null;
+  const shape: Shape | null = faces.length
+    ? { root: tree([...faces]), faces, closed, solids, cover, unresolved } : null;
+  if (shape && !closed && budget.left === Infinity) {
+    // Built on demand: only pairs the cheap stand-ins cannot separate need it.
+    let flooded: Shape | null | undefined;
+    shape.flooded = () => {
+      if (flooded !== undefined) return flooded;
+      const material = materialClassifier(faces.map(face => face.triangle),
+        topology.flatMap(component => component.boundaries.filter(edge => edge.manifold)));
+      return flooded = material ? { root: shape.root, faces, closed: true, material } : null;
+    };
+  }
   cache.set(surfaces, shape); return shape;
 }
 
@@ -168,6 +179,7 @@ function inside(point: Vector3, body: Body, budget: Budget, consensus = false,
   const p = point.clone().applyMatrix4(body.inverse);
   if (!body.shape.root.box.containsPoint(p)) return false;
   const tolerance = contactTolerance * Math.max(...[0, 1, 2].map(i => new Vector3().setFromMatrixColumn(body.inverse, i).length()));
+  if (body.shape.material) return body.shape.material(p, tolerance);
   let interiorVotes = 0;
   for (const direction of rays) {
     const ray = new Ray(p, direction), hits: number[] = [], hit = new Vector3();
@@ -261,12 +273,17 @@ function intersection(a: Triangle, b: Triangle, endpoints?: Vector3[]): Vector3 
 function overlaps(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean,
   contactTolerance = EPS): boolean {
   const within = (p: Vector3, target: Body) => inside(p, target, budget, false, directions, contactTolerance);
-  const commonInterior = (p: Vector3) => !allowed?.(p) && within(p, a) && within(p, b);
-  const probes = (p: Vector3, normals: Vector3[]): boolean => {
+  // Points outside either part's bounds cannot be shared; reject them first.
+  // Probes sit beside `near`'s own surface, so ask the other part first: it
+  // rejects them more cheaply and far more often.
+  const aBounds = bounds(a, a.shape.root), bBounds = bounds(b, b.shape.root);
+  const commonInterior = (p: Vector3, near?: Body) => aBounds.containsPoint(p) && bBounds.containsPoint(p) &&
+    !allowed?.(p) && within(p, near === a ? b : a) && within(p, near === a ? a : b);
+  const probes = (p: Vector3, normals: Vector3[], near?: Body): boolean => {
     for (const n of normals) for (const sign of [-1, 1]) {
       if (n.lengthSq() <= 1e-16) continue;
       for (const distance of [contactTolerance * 1.1, contactTolerance * 4]) {
-        if (commonInterior(p.clone().addScaledVector(n.clone().normalize(), distance * sign))) return true;
+        if (commonInterior(p.clone().addScaledVector(n.clone().normalize(), distance * sign), near)) return true;
       }
     }
     return false;
@@ -293,7 +310,7 @@ function overlaps(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) =
     budget.spend();
     const t = worldFace(source, face), center = t.getMidpoint(new Vector3());
     if (!allowed?.(center) && within(center, target)) return true;
-    if (probes(center, [t.getNormal(new Vector3())])) return true;
+    if (probes(center, [t.getNormal(new Vector3())], source)) return true;
   }
   return false;
 }
@@ -443,27 +460,43 @@ function bodyForBox(box: OBB): Body | null {
 function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean): CollisionResult {
   if (!bounds(a, a.shape.root).intersectsBox(bounds(b, b.shape.root))) return "clear";
   if (a.shape.closed && b.shape.closed) return overlaps(a, b, budget, allowed) ? "overlap" : "clear";
-  const entries = (part: Body): { box: Box3; body?: Body }[] | undefined => {
+  type Entry = { box: Box3; body?: Body };
+  const entry = (shape: Shape, part: Body): Entry => {
+    const component = bodyFromMatrix(shape, part.matrix)!;
+    return { box: bounds(component, shape.root), body: component };
+  };
+  const entries = (part: Body): Entry[] | undefined => {
     const cover = part.shape.closed ? [part.shape] : part.shape.cover;
     if (!cover?.length) return undefined;
     return [
-      ...cover.map(shape => {
-        const component = bodyFromMatrix(shape, part.matrix)!;
-        return { box: bounds(component, shape.root), body: component };
-      }),
+      ...cover.map(shape => entry(shape, part)),
       ...(part.shape.unresolved ?? []).map(box => ({ box: box.clone().applyMatrix4(part.matrix) })),
     ];
   };
-  const ac = entries(a), bc = entries(b);
-  if (ac && bc && ac.every(aa => bc.every(bb => {
-    // A broken component only makes its own neighborhood uncertain, not
-    // unrelated studs at the opposite end of an otherwise usable part.
-    if ((["x", "y", "z"] as const).some(axis =>
-      aa.box.max[axis] <= bb.box.min[axis] + WARNING_CONTACT_TOLERANCE ||
-      bb.box.max[axis] <= aa.box.min[axis] + WARNING_CONTACT_TOLERANCE)) return true;
-    if (!aa.body || !bb.body) return false;
-    return !overlaps(aa.body, bb.body, budget, undefined, WARNING_CONTACT_TOLERANCE);
-  }))) return "clear";
+  const separated = (ac?: Entry[], bc?: Entry[], exempt?: (point: Vector3) => boolean) =>
+    !!ac && !!bc && ac.every(aa => bc.every(bb => {
+      // A broken component only makes its own neighborhood uncertain, not
+      // unrelated studs at the opposite end of an otherwise usable part.
+      if ((["x", "y", "z"] as const).some(axis =>
+        aa.box.max[axis] <= bb.box.min[axis] + WARNING_CONTACT_TOLERANCE ||
+        bb.box.max[axis] <= aa.box.min[axis] + WARNING_CONTACT_TOLERANCE)) return true;
+      if (!aa.body || !bb.body) return false;
+      try {
+        return !overlaps(aa.body, bb.body, budget, exempt, WARNING_CONTACT_TOLERANCE);
+      } catch {
+        // An ambiguous stand-in cannot certify clearance; try the next method.
+        return false;
+      }
+    }));
+  if (separated(entries(a), entries(b))) return "clear";
+  // Second opinion for open surfaces: flood the space around a part to tell
+  // real material from cavities. Engaged connector volumes are exempt here, as
+  // they are for collision evidence. This can only establish clearance.
+  const flooded = (part: Body) => {
+    const shape = part.shape.flooded?.();
+    return shape ? [entry(shape, part)] : entries(part);
+  };
+  if (separated(flooded(a), flooded(b), allowed)) return "clear";
   return surfacesCross(a, b, budget, allowed, WARNING_CONTACT_TOLERANCE, true) ||
     closedMaterialContainment(a, b, budget, allowed) ? "overlap" : "unknown";
 }

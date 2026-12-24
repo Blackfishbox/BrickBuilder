@@ -77,7 +77,7 @@ describe("optional collision diagnostics", () => {
   it("limits containment exemptions to their actual material region", () => {
     const model = containmentFixture("contained"), [a, b] = model.instances;
     const query = importedWarningQuery(model);
-    expect(query(a.reference, a.matrix, b.reference, b.matrix, () => true)).toBe("unknown");
+    expect(query(a.reference, a.matrix, b.reference, b.matrix, () => true)).toBe("clear");
     expect(query(a.reference, a.matrix, b.reference, b.matrix, p => p.x > 1)).toBe("overlap");
   });
   it("does not exhaust later diagnostic pairs or share interactive placement face limits", () => {
@@ -173,7 +173,8 @@ describe("optional collision diagnostics", () => {
       expect(activeConnections(candidate, id).length).toBeGreaterThan(0);
       const [targetInstance, movingInstance] = candidate.instances;
       expect(importedWarningQuery(candidate)(targetInstance.reference, targetInstance.matrix,
-        movingInstance.reference, movingInstance.matrix)).toBe("unknown");
+        movingInstance.reference, movingInstance.matrix))
+        .toBe(_name === "pin" || _name === "axle" ? "unknown" : "clear");
       const warnings = await collisionWarnings([], candidate, new AbortController().signal);
       expect(warnings.boxes.size).toBe(0);
     }

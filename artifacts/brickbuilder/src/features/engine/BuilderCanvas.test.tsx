@@ -5881,4 +5881,27 @@ describe("camera view controls", () => {
     expect(element.querySelector('[data-testid="button-camera-views-toggle"]')).toBeNull();
     expect(element.querySelector('[data-testid="button-camera-view-top"]')).toBeNull();
   });
+
+  it("closes standard camera views when tapping outside the menu", async () => {
+    const props = {
+      projectId: "camera-view-outside-dismiss", bricks: [], selectedId: null,
+      selectedType: "brick-2x2" as const, selectedColor: "#B40000",
+      toolMode: "view" as const, onMove: vi.fn(), onPlace: vi.fn(), onSelect: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    await act(async () => { await vi.waitFor(() => expect(element.querySelector('[data-testid="button-camera-views-toggle"]')).not.toBeNull()); });
+
+    const toggle = element.querySelector<HTMLButtonElement>('[data-testid="button-camera-views-toggle"]')!;
+    act(() => toggle.click());
+    const panel = element.querySelector<HTMLElement>(".camera-view-panel")!;
+    expect(panel.hidden).toBe(false);
+
+    const viewButton = element.querySelector<HTMLButtonElement>('[data-testid="button-camera-view-top"]')!;
+    pointerOn(viewButton, "pointerdown", 10, 10);
+    expect(panel.hidden).toBe(false);
+
+    pointerOn(document.body, "pointerdown", 10, 10);
+    expect(panel.hidden).toBe(true);
+  });
 });

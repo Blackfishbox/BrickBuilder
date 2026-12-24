@@ -108,6 +108,24 @@ containment inside a non-watertight mesh. No uploaded model was used as a public
 fixture. Automated fixtures and desktop preview are not an on-device
 verification of private assemblies on a physical device.
 
+## Clearance for open surfaces
+
+LDraw primitives such as studs and tubes are open where they rest on another
+face, so most parts are not watertight. A pair is reported clear if either of
+two successive methods can separate it:
+
+1. Closed stand-ins: the planar rims of each open surface component are capped,
+   keeping bores and cavities. Non-planar rims fall back to the convex hull.
+2. Flooded material test, built only for pairs the first method cannot
+   separate: empty grid cells reachable from outside a part are air, so cavities
+   stay empty while attached studs count as material. It is refused for parts
+   with an open edge at least one cell (normally 1 LDU) away from every other
+   face, because the flood could enter a solid there. Engaged connector volumes
+   are exempt, as they are for collision evidence.
+
+Neither method can report a collision; that still requires positive evidence.
+Parts with real slits or unsupported openings can remain unknown.
+
 ## Inspecting the notice
 
 The notice has the same draggable grip as the fine-position panel. Its pointer
