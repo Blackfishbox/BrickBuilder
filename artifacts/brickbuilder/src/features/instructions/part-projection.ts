@@ -6,7 +6,7 @@ import type { InstructionPart } from "./parts";
 import { PART_PREVIEW_DIRECTION } from "../parts/thumbnails/camera";
 import { instructionPartPresentation } from "./part-presentation";
 
-/** Normalized image bounds before the Studio PDF's optional horizontal mirror. */
+/** Normalized bounds in the delivered (already reflected) image. */
 export type ProjectedPartBounds = ReadonlyMap<string, readonly [number, number, number, number]>;
 
 export function projectInstructionPartBounds(bounds: Map<string, Box3>, camera: OrthographicCamera): ProjectedPartBounds {
@@ -15,7 +15,8 @@ export function projectInstructionPartBounds(bounds: Map<string, Box3>, camera: 
     if (box.isEmpty()) continue;
     const min = new Vector3(box.min.x, box.min.y, 0).applyMatrix4(camera.projectionMatrix);
     const max = new Vector3(box.max.x, box.max.y, 0).applyMatrix4(camera.projectionMatrix);
-    result.set(id, [(min.x + 1) / 2, (1 - max.y) / 2, (max.x - min.x) / 2, (max.y - min.y) / 2]);
+    result.set(id, [(Math.min(min.x, max.x) + 1) / 2, (1 - max.y) / 2,
+      Math.abs(max.x - min.x) / 2, (max.y - min.y) / 2]);
   }
   return result;
 }

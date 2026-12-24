@@ -516,7 +516,7 @@ it("renders only the active Studio subassembly, then mounts every reused occurre
 
 function pdfCommands(bytes: Uint8Array, includeVectorOnly = false): string {
   const raw = Buffer.from(bytes).toString("latin1");
-  return [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map(match => {
+  return [...raw.matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)].map(match => {
     try { return new TextDecoder().decode(unzlibSync(Buffer.from(match[1], "latin1"))); } catch { return ""; }
   }).filter(stream => includeVectorOnly || /\/I\d+ Do/.test(stream)).join("\n");
 }
@@ -1166,8 +1166,8 @@ it("exports nested Studio slots, source camera framing, and separately numbered 
   expect(renderer.image.mock.calls[0][1].rotation).not.toEqual([0, 0, 0]);
   // jsPDF transformation matrices use PDF points, not the document's mm units.
   const flips = [...commands.matchAll(/-1\.?0* 0\.?0* 0\.?0* 1\.?0* ([\d.]+) 0\.?0* cm/g)];
-  expect(flips).toHaveLength(2);
-  expect(Number(flips[1][1])).toBeGreaterThan(842);
+  // Instruction images arrive already reflected; the PDF must not flip them again.
+  expect(flips).toHaveLength(0);
   expect(document.instructions.studioLayout!.sourceXml).toBe(xml);
 });
 

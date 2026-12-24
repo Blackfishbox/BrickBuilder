@@ -24,7 +24,7 @@ export function cameraGroundBasis(theta: number, phi: number): CameraGroundBasis
   const upZ = -Math.cos(phi) * Math.cos(theta);
   const upLength = Math.hypot(upX, upZ);
   return {
-    right: { x: Math.cos(theta), z: -Math.sin(theta) },
+    right: { x: -Math.cos(theta), z: Math.sin(theta) },
     up: upLength > 1e-10
       ? { x: upX / upLength, z: upZ / upLength }
       : { x: 0, z: 0 },
@@ -44,12 +44,21 @@ export function cameraAlignedNudge(
   };
 }
 
+/** Front-right three-quarter view, as in Studio. LDraw models face -Z. */
+export const EDITOR_DEFAULT_THETA = Math.PI - DEFAULT_INSTRUCTION_THETA;
+
+/** Instruction steps keep the reference orbit their saved rotations are based on. */
+export function initialViewTheta(viewStepId?: string): number {
+  return viewStepId === undefined ? EDITOR_DEFAULT_THETA : DEFAULT_INSTRUCTION_THETA;
+}
+
 const STANDARD_VIEWS: Record<StandardCameraView, CameraAngles> = {
   // A small offset avoids the singular straight-up lookAt orientation.
-  top: { theta: 0, phi: 0.08 },
-  front: { theta: 0, phi: Math.PI / 2 },
+  // LDraw models face -Z.
+  top: { theta: Math.PI, phi: 0.08 },
+  front: { theta: Math.PI, phi: Math.PI / 2 },
   side: { theta: Math.PI / 2, phi: Math.PI / 2 },
-  isometric: { theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI },
+  isometric: { theta: EDITOR_DEFAULT_THETA, phi: DEFAULT_INSTRUCTION_PHI },
 };
 
 export function standardCameraAngles(view: StandardCameraView): CameraAngles {
@@ -81,7 +90,7 @@ export function cameraAxisEndpoints(
   ];
   return axes.map(({ axis, x, y, z }) => ({
     axis,
-    x: center + (x * right.x + y * right.y + z * right.z) * radius,
+    x: center - (x * right.x + y * right.y + z * right.z) * radius,
     y: center - (x * up.x + y * up.y + z * up.z) * radius,
     towardCamera: x * towardCamera.x + y * towardCamera.y + z * towardCamera.z > 0.01,
   }));

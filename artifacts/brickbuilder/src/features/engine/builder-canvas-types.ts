@@ -36,7 +36,6 @@ export interface BuilderCanvasProps {
   /** Presentation only: never changes project part transforms. */
   viewRotation?: readonly [number, number, number];
   /** Mirrors native Studio instruction views to match their Studio PDF pages. */
-  mirrorInstructionView?: boolean;
   /** Suppresses model-load audio and autoplay prompts in presentation-only canvases. */
   muteModelLoadSound?: boolean;
   /** Keeps imported models stationary in presentation-only canvases. */

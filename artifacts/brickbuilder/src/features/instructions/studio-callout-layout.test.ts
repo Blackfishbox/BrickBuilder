@@ -33,9 +33,8 @@ it("targets the actual assembly after fitting, offsetting and horizontal mirrori
   const bounds = new Map<string, [number, number, number, number]>([
     ["one", [0.1, 0.2, 0.2, 0.1]], ["two", [0.2, 0.3, 0.2, 0.3]],
   ]);
-  expect(studioCalloutTarget(["one", "two"], bounds, [100, 200, 400, 100], false)).toEqual([200, 240]);
-  expect(studioCalloutTarget(["one", "two"], bounds, [100, 200, 400, 100], true)).toEqual([400, 240]);
-  expect(studioCalloutTarget(["missing"], bounds, [100, 200, 400, 100], true)).toBeUndefined();
+  expect(studioCalloutTarget(["one", "two"], bounds, [100, 200, 400, 100])).toEqual([200, 240]);
+  expect(studioCalloutTarget(["missing"], bounds, [100, 200, 400, 100])).toBeUndefined();
 });
 
 it("uses millimetre padding and font-sized headings for vertical callouts", () => {

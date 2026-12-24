@@ -83,8 +83,8 @@ import PremiumDialog from '@/features/premium/PremiumDialog';
 import { usePremium } from '@/features/premium/usePremium';
 import { nextEdgeMode, readEdgeModePreference, type EdgeMode } from '@/features/engine/edge-mode';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
-import { cameraAlignedNudge, cameraGroundBasis, type CameraGroundBasis } from '@/features/engine/camera-views';
-import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from '@/features/engine/instruction-camera';
+import { cameraAlignedNudge, cameraGroundBasis, EDITOR_DEFAULT_THETA, type CameraGroundBasis } from '@/features/engine/camera-views';
+import { DEFAULT_INSTRUCTION_PHI } from '@/features/engine/instruction-camera';
 
 const BRICKS = Object.entries(BRICK_DEFINITIONS).map(([type, definition]) => ({
   type: type as BrickType,
@@ -149,7 +149,7 @@ function App() {
   const COLORS = catalogPalette().map(color => ({ name: color.name, value: color.hex, ldrawCode: color.ldrawCode }));
   const editor = useBuilder();
   const finePositionBasisRef = useRef<CameraGroundBasis>(
-    cameraGroundBasis(DEFAULT_INSTRUCTION_THETA, DEFAULT_INSTRUCTION_PHI),
+    cameraGroundBasis(EDITOR_DEFAULT_THETA, DEFAULT_INSTRUCTION_PHI),
   );
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const displayedProjectName = isGeneratedProjectName(editor.projectName) ? t("project.new") : editor.projectName;

@@ -81,6 +81,9 @@ export function createCanvasRendererController<SoftwareRenderer extends CanvasRe
     canvas.setAttribute("aria-label", renderer instanceof WebGLRenderer
       ? "Interactive 3D brick building area" : fallbackAriaLabel());
     canvas.setAttribute("role", "application");
+    // Both renderers draw the mirrored world; pointer math and overlays use a
+    // reflected camera projection instead, so only the pixels are flipped here.
+    canvas.style.transform = "scaleX(-1)";
     canvas.style.touchAction = "none";
     canvas.style.userSelect = "none";
     if (renderer instanceof WebGLRenderer) canvas.addEventListener("webglcontextlost", contextLost);

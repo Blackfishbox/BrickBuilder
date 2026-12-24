@@ -43,7 +43,7 @@ it("matches tilted and stacked local geometry and projected triangles in both PD
   const before = JSON.stringify(document), softwareFaces: number[][] = [];
   let path: number[] = [];
   const context = {
-    fillRect() {}, drawImage() {}, beginPath() { path = []; },
+    fillRect() {}, drawImage() {}, setTransform() {}, beginPath() { path = []; },
     moveTo(x: number, y: number) { path.push(x, y); },
     lineTo(x: number, y: number) { path.push(x, y); },
     closePath() {}, fill() { softwareFaces.push(path.slice()); }, stroke() {},
@@ -99,8 +99,9 @@ it("matches tilted and stacked local geometry and projected triangles in both PD
   } finally { webgl.dispose(); software.dispose(); }
 });
 
-it("mirrors native Studio views for the preview-matched renderer only", async () => {
-  const context = { globalCompositeOperation: "", drawImage() {} };
+it("reflects native Studio and ordinary views exactly once", async () => {
+  const setTransform = vi.fn();
+  const context = { globalCompositeOperation: "", drawImage() {}, setTransform };
   vi.stubGlobal("document", { createElement: () => ({
     width: 0, height: 0, getContext: () => context, toDataURL: () => "data:image/png;base64,test",
   }) });
@@ -116,6 +117,8 @@ it("mirrors native Studio views for the preview-matched renderer only", async ()
   try {
     renderer.image(new Set(step.partIds), step, undefined, undefined, [], undefined, { useStudioPreviewCamera: true });
     const [scene, camera] = frames.mock.lastCall! as [Scene, Camera];
+    expect(setTransform).toHaveBeenCalledWith(-1, 0, 0, 1, 2000, 0);
+    // Overlays are projected into the reflected picture.
     expect(camera.projectionMatrix.elements[0]).toBeLessThan(0);
     expect((camera as OrthographicCamera).top).toBeCloseTo(6.25);
     const pivot = scene.children.find(child => child instanceof Group) as Group;
@@ -123,8 +126,9 @@ it("mirrors native Studio views for the preview-matched renderer only", async ()
     expect(pivot.rotation.y).toBeCloseTo(24 * Math.PI / 180);
     expect(pivot.rotation.z).toBeCloseTo(36 * Math.PI / 180);
 
+    setTransform.mockClear();
     renderer.image(new Set(step.partIds), step);
-    expect((frames.mock.lastCall![1] as Camera).projectionMatrix.elements[0]).toBeGreaterThan(0);
+    expect(setTransform).toHaveBeenCalledWith(-1, 0, 0, 1, 2000, 0);
   } finally {
     renderer.dispose();
   }
@@ -138,7 +142,7 @@ it("brightens only dark faces in the Studio software-rendering fallback", async 
   const faceColors: string[] = [];
   const context = {
     fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1,
-    fillRect() {}, clearRect() {}, drawImage() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
+    fillRect() {}, clearRect() {}, drawImage() {}, setTransform() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {},
     fill() { faceColors.push(this.fillStyle); }, stroke() {}, save() {}, restore() {},
   };
   vi.stubGlobal("document", { createElement: () => ({
@@ -165,7 +169,7 @@ it("fits and projects model-space arrows with the same camera as the model", asy
   const strokes: number[][] = [];
   let path: number[] = [];
   const context = {
-    fillRect() {}, drawImage() {}, save() {}, restore() {}, closePath() {},
+    fillRect() {}, drawImage() {}, setTransform() {}, save() {}, restore() {}, closePath() {},
     beginPath() { path = []; },
     moveTo(x: number, y: number) { path.push(x, y); },
     lineTo(x: number, y: number) { path.push(x, y); },
@@ -207,7 +211,7 @@ function repeatedDocument(count = 128): BuilderDocument {
 
 function stubCanvas() {
   const context = {
-    fillStyle: "", globalAlpha: 1, fillRect: vi.fn(), drawImage: vi.fn(),
+    fillStyle: "", globalAlpha: 1, fillRect: vi.fn(), drawImage: vi.fn(), setTransform: vi.fn(),
     beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(),
     save: vi.fn(), restore: vi.fn(), stroke: vi.fn(),
   };
@@ -401,7 +405,7 @@ it("unions imported material batches before outlining groups in the WebGL PDF pa
   document.imported.instances.forEach(part => { part.part.status = "resolved"; });
   document.bricks = [0, 2, 4, 6].map((x, i) =>
     ({ id: `local-${i}`, type: "brick-2x2", color: "#ff0000", x, y: 0, z: 8, rotation: 0 }));
-  const context = { drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(),
+  const context = { drawImage: vi.fn(), setTransform: vi.fn(), save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(),
     moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), strokeStyle: "", lineWidth: 0, globalAlpha: 1 };
   const outputCanvas = { width: 0, height: 0, getContext: () => context,
     toDataURL: vi.fn(() => "data:image/png;base64,outlined") };
@@ -468,7 +472,7 @@ it.each([
   let path: number[] = [];
   const context = {
     strokeStyle: "", globalAlpha: 1, lineWidth: 1, fillStyle: "",
-    drawImage() {}, save() {}, restore() {}, fillRect() {}, fill() {}, closePath() {},
+    drawImage() {}, setTransform() {}, save() {}, restore() {}, fillRect() {}, fill() {}, closePath() {},
     beginPath() { path = []; },
     moveTo(x: number, y: number) { path.push(x, y); },
     lineTo(x: number, y: number) { path.push(x, y); },
@@ -566,7 +570,7 @@ it("fits only the visible Studio geometry into a narrow slot and keeps ordinary 
   const softwarePoints: number[] = [];
   const canvases: { width: number; height: number }[] = [];
   const context = {
-    fillRect() {}, drawImage() {}, beginPath() {}, closePath() {}, fill() {}, stroke() {}, save() {}, restore() {},
+    fillRect() {}, drawImage() {}, setTransform() {}, beginPath() {}, closePath() {}, fill() {}, stroke() {}, save() {}, restore() {},
     moveTo(x: number, y: number) { softwarePoints.push(x, y); },
     lineTo(x: number, y: number) { softwarePoints.push(x, y); },
   };

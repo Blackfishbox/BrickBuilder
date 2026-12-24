@@ -402,7 +402,8 @@ it("commits inventory snapping once and preserves exact height through manual ed
   );
   await act(async () => editor.nudgeSelected(topViewNudge));
   const fine = editor.imported!.instances.find(instance => instance.id === id)!;
-  expect(fine.matrix[3]).toBeCloseTo(5.6);
+  // Top view from theta 0 has screen-right along negative X.
+  expect(fine.matrix[3]).toBeCloseTo(3.6);
   expect(fine.matrix[7]).toBeCloseTo(-9);
   expect(fine.matrix[11]).toBeCloseTo(2.4);
   expect(allocatedCounts(editor.document).get(inventory.rows[0].id)).toBe(1);

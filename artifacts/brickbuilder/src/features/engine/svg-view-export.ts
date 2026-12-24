@@ -329,6 +329,8 @@ export async function* renderSvgView(
     if (!(error instanceof TileBudgetExceeded)) throw error;
   }
   yield account(encode(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${root.left} ${root.top} ${width} ${height}" style="background-color:transparent">`));
+  // The view box is centred, so reflecting around the origin flips in place.
+  if (options.mirrorX) yield account(encode('<g transform="scale(-1,1)">'));
 
   async function* visit(tile: Tile): AsyncGenerator<Uint8Array> {
     await checkpoint({ phase: "project", completed: projectionWork.count });
@@ -355,5 +357,5 @@ export async function* renderSvgView(
     tileCount += 3;
     for (const child of splitTile(root)) yield* visit(child);
   }
-  yield account(encode("</svg>"));
+  yield account(encode(options.mirrorX ? "</g></svg>" : "</svg>"));
 }

@@ -1,7 +1,17 @@
-import { Euler, PerspectiveCamera, Quaternion, Vector3, type Camera } from "three";
+import { Euler, PerspectiveCamera, Quaternion, Vector3, type Camera, type OrthographicCamera } from "three";
 
 export const DEFAULT_INSTRUCTION_THETA = 0.72;
 export const DEFAULT_INSTRUCTION_PHI = 0.93;
+
+/**
+ * The world is the LDraw model with only Y negated, i.e. its mirror image.
+ * Every picture shown to the user therefore has to be reflected horizontally.
+ */
+export function refreshProjection(camera: PerspectiveCamera | OrthographicCamera): void {
+  const mirrored = camera.projectionMatrix.elements[0] < 0;
+  camera.updateProjectionMatrix();
+  setInstructionCameraMirrorX(camera, mirrored);
+}
 
 /** Reflect clip-space X; camera.scale is intentionally ignored by Three.js cameras. */
 export function setInstructionCameraMirrorX(camera: Camera, mirrored: boolean): void {

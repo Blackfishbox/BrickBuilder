@@ -35,6 +35,11 @@ import { renderView } from "./view-export";
 describe("transparent 4K PNG rendering", () => {
   it("renders a separate transparent scene without resizing or altering the source", async () => {
     vi.clearAllMocks();
+    const setTransform = vi.fn(), drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ setTransform, drawImage } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(callback => callback({
+      arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer,
+    } as Blob));
     const root = new Group();
     const material = new MeshLambertMaterial({ color: "red" });
     const geometry = new BoxGeometry();
@@ -50,6 +55,8 @@ describe("transparent 4K PNG rendering", () => {
     expect(gpu.size).toHaveBeenCalledWith(2160, 3840, false);
     expect(gpu.pixelRatio).toHaveBeenCalledWith(1);
     expect(gpu.clear).toHaveBeenCalledWith(0, 0);
+    expect(setTransform).toHaveBeenCalledWith(-1, 0, 0, 1, 2160, 0);
+    expect(drawImage).toHaveBeenCalledOnce();
     const [scene, exportedCamera] = gpu.render.mock.calls[0];
     expect(scene.background).toBeNull();
     expect(scene.children).toHaveLength(2); // lighting and model only

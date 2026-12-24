@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setInstructionCameraMirrorX } from "./instruction-camera";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +17,7 @@ import { instanceIndex } from "./instance-index";
 import { compilePart, worldMatrix } from "./ldraw-geometry";
 import * as importedScenes from "./imported-scene";
 import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
-import { cameraAxisEndpoints } from "./camera-views";
+import { cameraAxisEndpoints, EDITOR_DEFAULT_THETA } from "./camera-views";
 import { LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
 import * as snapping from "../connections/engine";
 import type { Contact } from "../connections/types";
@@ -149,21 +150,24 @@ function pickPoint(): { x: number; y: number } {
   const bounds = observed.scene!.bounds.clone();
   const offset = Math.max(0, -bounds.min.y); bounds.min.y += offset; bounds.max.y += offset;
   const target = bounds.getCenter(new Vector3()), radius = bounds.getSize(new Vector3()).length() / 2;
-  const camera = new PerspectiveCamera(42, 1, 0.1, 4000), phi = 0.93, theta = 0.72;
+  const camera = new PerspectiveCamera(42, 1, 0.1, 4000), phi = 0.93, theta = EDITOR_DEFAULT_THETA;
   const distance = Math.max(8, radius / Math.sin(camera.fov * Math.PI / 360) * 1.08);
   camera.position.set(target.x + distance * Math.sin(phi) * Math.sin(theta), target.y + distance * Math.cos(phi), target.z + distance * Math.sin(phi) * Math.cos(theta));
   camera.lookAt(target); camera.updateMatrixWorld(true);
+  setInstructionCameraMirrorX(camera, true);
   const point = new Vector3(0.25, -0.25 + offset, 0).project(camera);
   return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
 }
-function catalogProjection() {
+/** Drag fixtures authored for the reference orbit mount with a viewStepId and pass its theta. */
+function catalogProjection(orbit = EDITOR_DEFAULT_THETA) {
   const bounds = observed.scene!.bounds.clone(), offset = Math.max(0, -bounds.min.y);
   bounds.translate(new Vector3(0, offset, 0));
   const target = bounds.getCenter(new Vector3()), radius = bounds.getSize(new Vector3()).length() / 2;
-  const camera = new PerspectiveCamera(42, 1, 0.1, 4000), phi = 0.93, theta = 0.72;
+  const camera = new PerspectiveCamera(42, 1, 0.1, 4000), phi = 0.93, theta = orbit;
   const distance = Math.max(8, radius / Math.sin(camera.fov * Math.PI / 360) * 1.08);
   camera.position.set(target.x + distance * Math.sin(phi) * Math.sin(theta), target.y + distance * Math.cos(phi), target.z + distance * Math.sin(phi) * Math.cos(theta));
   camera.lookAt(target); camera.updateMatrixWorld(true);
+  setInstructionCameraMirrorX(camera, true);
   return (x: number, y: number, z: number) => {
     const p = new Vector3(x, y + offset, z).project(camera);
     return { x: (p.x + 1) * 300, y: (1 - p.y) * 300 };
@@ -1130,12 +1134,11 @@ it("restores the fitted instruction camera after switching steps and returning",
     hideConstructionGround = false,
     darkMode = false,
     viewRotation?: readonly [number, number, number],
-    mirrorInstructionView = false,
   ) => {
     act(() => root.render(<BuilderCanvas {...props} viewStepId={viewStepId} viewCamera={viewCamera}
       viewStudioCameraScale={viewStudioCameraScale} viewStudioCameraTarget={viewStudioCameraTarget}
       hideConstructionGround={hideConstructionGround} darkMode={darkMode}
-      viewRotation={viewRotation} mirrorInstructionView={mirrorInstructionView} />));
+      viewRotation={viewRotation} />));
     flushFrame();
   };
 
@@ -1181,10 +1184,9 @@ it("restores the fitted instruction camera after switching steps and returning",
   expect(observed.scene3d?.getObjectByName("construction-grid")?.visible).toBe(false);
   renderStep("studio-dark-callout", undefined, studioCameraScale, undefined, true, true);
   expect((observed.scene3d?.background as Color).getHexString()).toBe("4b5158");
-  renderStep("native-studio-mirror", undefined, studioCameraScale, undefined, true, false, [12, 24, 36], true);
-  expect(observed.camera!.projectionMatrix.elements[0]).toBeLessThan(0);
   renderStep("ordinary-step");
-  expect(observed.camera!.projectionMatrix.elements[0]).toBeGreaterThan(0);
+  // Screen coordinates always use the reflected projection.
+  expect(observed.camera!.projectionMatrix.elements[0]).toBeLessThan(0);
   expect(observed.scene3d?.getObjectByName("construction-floor")?.visible).toBe(true);
   expect(observed.scene3d?.getObjectByName("construction-grid")?.visible).toBe(true);
 
@@ -2908,13 +2910,13 @@ describe("frame-coalesced drag transactions", () => {
   it("switches between the underside and top of the same elevated part", async () => {
     const model = connectionFixture([partLine("3003", 0, -80), partLine("3003", 200)].join("\n"));
     const id = model.instances[1].id, onMove = vi.fn();
-    act(() => root.render(<BuilderCanvas projectId="attachment-faces" bricks={[]} imported={model}
+    act(() => root.render(<BuilderCanvas projectId="attachment-faces" viewStepId="reference-orbit" bricks={[]} imported={model}
       selectedId={id} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
       onMove={onMove} onSelect={vi.fn()} onPlace={vi.fn()} />));
     await act(async () => { await vi.waitFor(() => expect(observed.scene).toBeDefined()); });
     host = element.querySelector("[data-testid='canvas-3d']")!;
     flushFrame();
-    const project = catalogProjection(), start = project(10, 0.1, 0);
+    const project = catalogProjection(DEFAULT_INSTRUCTION_THETA), start = project(10, 0.1, 0);
     const underside = project(0, 2.9, 1), top = project(0, 4.1, 0);
     const search = vi.spyOn(snapping, "magneticConstructionTransform");
     pointer("pointerdown", start.x, start.y);
@@ -3020,7 +3022,7 @@ describe("frame-coalesced drag transactions", () => {
       { x: 4, y: 2.4, z: 0 }, false).imported!;
     const moving = detached.instances[1], onMove = vi.fn(), onSelect = vi.fn();
     expect(snapping.activeConnections(detached, moving.id)).toHaveLength(0);
-    act(() => root.render(<BuilderCanvas projectId="return-to-joint" bricks={[]} imported={detached}
+    act(() => root.render(<BuilderCanvas projectId="return-to-joint" viewStepId="reference-orbit" bricks={[]} imported={detached}
       selectedId={moving.id} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
       onMove={onMove} onSelect={onSelect} onPlace={vi.fn()} />));
     await act(async () => { await vi.waitFor(() => expect(observed.scene).toBeDefined()); });
@@ -3031,7 +3033,7 @@ describe("frame-coalesced drag transactions", () => {
       transform: { matrix: [...moving.matrix] as Affine, contacts: [], status: "unconnected" },
       latch: undefined,
     });
-    const project = catalogProjection();
+    const project = catalogProjection(DEFAULT_INSTRUCTION_THETA);
     const start = project(5, 2.7, 1), end = project(1, 2.7, 1);
     pointer("pointerdown", start.x, start.y);
     expect(onSelect).toHaveBeenCalledWith(moving.id);
@@ -4551,8 +4553,10 @@ describe("frame-coalesced drag transactions", () => {
     "keeps an active %s aligned with the scene when the canvas widens",
     async mode => {
       const model = engineFixture(2, 2), onSelectParts = vi.fn();
+      // Keep the neighbour on the screen-right side of the reflected view.
+      model.instances[1].matrix[3] *= -1;
       const props = {
-        projectId: `resize-active-${mode}`, bricks: [], imported: model, selectedId: null,
+        projectId: `resize-active-${mode}`, viewStepId: "reference-orbit", bricks: [], imported: model, selectedId: null,
         selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
         onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
       };
@@ -4563,7 +4567,7 @@ describe("frame-coalesced drag transactions", () => {
       host = element.querySelector("[data-testid='canvas-3d']")!;
       flushFrame();
 
-      const center = catalogProjection()(0.25, -0.25, 0);
+      const center = catalogProjection(DEFAULT_INSTRUCTION_THETA)(0.25, -0.25, 0);
       const modeButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
       act(() => modeButton.click());
       if (mode === "lasso") act(() => modeButton.click());
@@ -5265,7 +5269,8 @@ describe("frame-coalesced drag transactions", () => {
     const saved = onViewCameraChange.mock.lastCall![0];
     const moved = gesture.mock.results.at(-1)!.value;
     expect(saved.distance).toBeCloseTo(moved.distance);
-    expect(saved.theta).toBe(DEFAULT_INSTRUCTION_THETA);
+    // Mounted as the editor, so the fitted reference is the editor start view.
+    expect(saved.theta).toBe(EDITOR_DEFAULT_THETA);
     expect(saved.phi).toBe(DEFAULT_INSTRUCTION_PHI);
     expect(onViewCameraChange.mock.lastCall![1]).toHaveLength(3);
     expect(saved.target).toHaveLength(3);
@@ -5805,10 +5810,10 @@ describe("camera view controls", () => {
     expect(initialDistance).toBeGreaterThan(17);
 
     for (const [view, expectedTheta, expectedPhi] of [
-      ["top", 0, 0.08],
-      ["front", 0, Math.PI / 2],
+      ["top", Math.PI, 0.08],
+      ["front", Math.PI, Math.PI / 2],
       ["side", Math.PI / 2, Math.PI / 2],
-      ["isometric", DEFAULT_INSTRUCTION_THETA, DEFAULT_INSTRUCTION_PHI],
+      ["isometric", EDITOR_DEFAULT_THETA, DEFAULT_INSTRUCTION_PHI],
     ] as const) {
       const button = element.querySelector<HTMLButtonElement>(`[data-testid="button-camera-view-${view}"]`)!;
       expect(button.getAttribute("aria-label")).toBeTruthy();
@@ -5819,7 +5824,7 @@ describe("camera view controls", () => {
       const position = observed.camera!.position;
       const target = new Vector3(...initialTarget);
       const offset = position.clone().sub(target);
-      expect(Math.atan2(offset.x, offset.z)).toBeCloseTo(expectedTheta);
+      expect(Math.cos(Math.atan2(offset.x, offset.z) - expectedTheta)).toBeCloseTo(1);
       expect(Math.acos(offset.y / offset.length())).toBeCloseTo(expectedPhi);
       const expectedAxisX = cameraAxisEndpoints(expectedTheta, expectedPhi).find(axis => axis.axis === "x")!;
       expect(Number(element.querySelector(`[data-axis-line="x"]`)?.getAttribute("x2"))).toBeCloseTo(expectedAxisX.x);
@@ -5831,7 +5836,7 @@ describe("camera view controls", () => {
     act(() => frontAxis.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     flushFrame();
     expect(Math.atan2(observed.camera!.position.x - initialTarget[0],
-      observed.camera!.position.z - initialTarget[2])).toBeCloseTo(0);
+      observed.camera!.position.z - initialTarget[2])).toBeCloseTo(Math.PI);
     expect(observed.cameraPose!.distance).toBeCloseTo(initialDistance);
 
     const topButton = element.querySelector<HTMLButtonElement>('[data-testid="button-camera-view-top"]')!;

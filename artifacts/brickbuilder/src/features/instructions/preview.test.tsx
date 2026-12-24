@@ -592,7 +592,6 @@ it("uses imported Studio zoom until the user saves a custom step camera", () => 
   expect(preview.mock.lastCall![0].viewStudioCameraTarget).toEqual([2, -1, 3]);
   expect(preview.mock.lastCall![0].hideConstructionGround).toBe(true);
   expect(preview.mock.lastCall![0].viewRotation).toEqual([12, 24, 36]);
-  expect(preview.mock.lastCall![0].mirrorInstructionView).toBe(true);
 
   const camera = {
     theta: 1.1, phi: 0.9, distance: 8, target: [0, 0, 0] as [number, number, number],
@@ -603,7 +602,6 @@ it("uses imported Studio zoom until the user saves a custom step camera", () => 
   expect(preview.mock.lastCall![0].viewStudioCameraScale).toBeUndefined();
   expect(preview.mock.lastCall![0].viewStudioCameraTarget).toBeUndefined();
   expect(preview.mock.lastCall![0].viewRotation).not.toEqual([12, 24, 36]);
-  expect(preview.mock.lastCall![0].mirrorInstructionView).toBe(false);
   expect(saved.instructions?.steps[0].studioViewRotation).toBeUndefined();
   expect(saved.instructions?.steps[0].studioCameraScale).toBe(1.8);
   expect(saved.instructions?.steps[0].studioCameraTarget).toEqual([2, -1, 3]);

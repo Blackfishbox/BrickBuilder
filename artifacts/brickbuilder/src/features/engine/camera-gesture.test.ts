@@ -3,6 +3,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { cameraGesture, type GestureStart, type PointerPoint } from "./camera-gesture";
 import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
+import { setInstructionCameraMirrorX } from "./instruction-camera";
 import { catalogs, type Locale } from "@/i18n/messages";
 
 const points = [{ x: 100, y: 150 }, { x: 300, y: 150 }] as const;
@@ -142,7 +143,7 @@ describe("camera gesture help contract", () => {
       expect(bringTogether.target).toEqual(start.camera.target);
       expect(bringTogether.theta).toBe(start.camera.theta);
     } else {
-      expect(next.theta).toBeGreaterThan(start.camera.theta);
+      expect(next.theta).toBeLessThan(start.camera.theta);
       expect(next.target).toEqual(start.camera.target);
       expect(next.distance).toBe(start.camera.distance);
     }
@@ -161,6 +162,7 @@ describe("independent two-finger camera gestures", () => {
               distance * Math.sin(phi) * Math.sin(theta), distance * Math.cos(phi),
               distance * Math.sin(phi) * Math.cos(theta)));
             camera.lookAt(start.camera.target); camera.updateMatrixWorld(true);
+            setInstructionCameraMirrorX(camera, true);
             const origin = start.camera.target.clone().project(camera);
             for (const [dx, dy] of [[30, 0], [-30, 0], [0, 40], [0, -40], [30, 40], [-30, -40]]) {
               const next = cameraGesture(start, shift(dx, dy), { width, height, fov: 42 });
@@ -193,9 +195,9 @@ describe("independent two-finger camera gestures", () => {
       { x: 200 + 100 * Math.cos(angle), y: 150 + 100 * Math.sin(angle) },
     ];
     expect(cameraGesture(start, rotate(0.04), viewport).theta).toBe(start.camera.theta);
-    expect(cameraGesture(start, rotate(0.060001), viewport).theta).toBeCloseTo(start.camera.theta + 0.000001);
+    expect(cameraGesture(start, rotate(0.060001), viewport).theta).toBeCloseTo(start.camera.theta - 0.000001);
     const next = cameraGesture(start, rotate(0.5), viewport);
-    expect(next.theta).toBeCloseTo(start.camera.theta + 0.44);
+    expect(next.theta).toBeCloseTo(start.camera.theta - 0.44);
     expect(next.distance).toBeCloseTo(17);
     expect(next.target).toEqual(start.camera.target);
   });
@@ -205,7 +207,7 @@ describe("independent two-finger camera gestures", () => {
       x: 230 + sign * 150 * Math.cos(angle), y: 190 + sign * 150 * Math.sin(angle),
     })) as [PointerPoint, PointerPoint];
     const next = cameraGesture(start, moved, viewport);
-    expect(next.theta).toBeCloseTo(start.camera.theta - 0.34);
+    expect(next.theta).toBeCloseTo(start.camera.theta + 0.34);
     expect(next.distance).toBeCloseTo(17 * 2 / 3);
     expect(next.target.distanceTo(cameraGesture(start, shift(30, 40), viewport).target)).toBeLessThan(1e-12);
   });

@@ -1,3 +1,4 @@
+import { setInstructionCameraMirrorX } from "../../engine/instruction-camera";
 import {
   AmbientLight, Box3, DirectionalLight, Group, Mesh, MeshLambertMaterial, OrthographicCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer,
 } from "three";
@@ -127,6 +128,9 @@ export function renderThumbnail(
       backLight.position.copy(center).add(new Vector3(-radius * 2, -radius * 4, -radius * 3));
       backLight.target.position.copy(center);
       scene.add(backLight, backLight.target);
+      // Only double-sided LDraw materials and symmetric lights: mirroring the
+      // projection is safe and shows the part as it really is.
+      setInstructionCameraMirrorX(camera, true);
       renderer.render(scene, camera);
       if (renderer.getContext().isContextLost()) throw new Error("3D-Vorschau unterbrochen.");
       return renderer.domElement.toDataURL("image/png");

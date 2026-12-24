@@ -6,6 +6,8 @@ export type ViewExportProgress = {
 
 export interface ViewExportOptions {
   signal?: AbortSignal;
+  /** Reflect the SVG view; see refreshProjection. */
+  mirrorX?: boolean;
   onProgress?: (progress: ViewExportProgress) => void;
   /** Snapshot of the current construction floor, supplied by the editor. */
   photoFloor?: { width: number; depth: number; centerX: number; centerZ: number; top: number };

@@ -492,7 +492,6 @@ export default function InstructionsPanel({
               suppressModelLoadAnimation
               darkMode={darkMode}
               viewRotation={step.studioViewRotation ?? step.rotation}
-              mirrorInstructionView={Boolean(step.studioViewRotation && !step.camera)}
               viewStepId={step.id}
               viewCamera={step.camera}
               viewStudioCameraScale={step.camera ? undefined : step.studioCameraScale}

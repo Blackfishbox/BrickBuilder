@@ -23,9 +23,8 @@ import {
 import {
   applyInstructionCameraRotation,
   DEFAULT_INSTRUCTION_PHI,
-  DEFAULT_INSTRUCTION_THETA,
   instructionRotationFromCameraPose,
-  setInstructionCameraMirrorX,
+  refreshProjection, setInstructionCameraMirrorX,
 } from "./instruction-camera";
 import { applyInstructionFocus, installInstructionFocus } from "./instruction-focus";
 import { createImportedGroup, createImportedGroupAsync, importedSceneDetail, SceneBudgetExceeded } from "./imported-scene";
@@ -99,7 +98,7 @@ import {
 } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
 import {
-  updateCameraAxisIndicator,
+  initialViewTheta, updateCameraAxisIndicator,
   cameraGroundBasis,
 } from "./camera-views";
 import { CanvasCameraControls } from "./canvas-camera-controls";
@@ -144,7 +143,6 @@ export function BuilderCanvas({
   muteModelLoadSound = false,
   suppressModelLoadAnimation = false,
   viewRotation,
-  mirrorInstructionView = false,
   viewCamera,
   viewStudioCameraScale,
   viewStudioCameraTarget,
@@ -479,8 +477,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    mirrorInstructionView,
-    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
+    viewCamera, viewStepId, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -557,7 +554,7 @@ export function BuilderCanvas({
     rotationAnchorMarkerRef.current?.style.setProperty("display", "none");
 
     const cameraState = cameraStateRef.current;
-    cameraState.theta = DEFAULT_INSTRUCTION_THETA;
+    cameraState.theta = initialViewTheta(propsRef.current.viewStepId);
     cameraState.phi = DEFAULT_INSTRUCTION_PHI;
     const basisRef = propsRef.current.finePositionBasisRef;
     if (basisRef) basisRef.current = cameraGroundBasis(cameraState.theta, cameraState.phi);
@@ -608,8 +605,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    mirrorInstructionView,
-    viewCamera, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
+    viewCamera, viewStepId, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -805,7 +801,6 @@ export function BuilderCanvas({
         makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
         updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
         applyInstructionCameraRotation(camera, state.target, propsRef.current.viewRotation);
-        setInstructionCameraMirrorX(camera, propsRef.current.mirrorInstructionView);
         const activeRenderer = rendererRef.current;
         if (!activeRenderer || (activeRenderer instanceof WebGLRenderer && isFailedRenderer(activeRenderer))) return;
         if (activeRenderer instanceof WebGLRenderer) {
@@ -863,6 +858,8 @@ export function BuilderCanvas({
             propsRef.current.hiddenIds,
           );
         }
+        // Everything below (and pointer picking) works in screen coordinates.
+        setInstructionCameraMirrorX(camera, true);
         let rotationGizmoPivot: Vector3 | null = null;
         const marker = rotationAnchorMarkerRef.current;
         const selectedAnchor = propsRef.current.selectedRotationAnchor;
@@ -1168,7 +1165,7 @@ export function BuilderCanvas({
 
   useEffect(() => {
     invalidatorRef.current?.();
-  }, [viewRotation?.[0], viewRotation?.[1], viewRotation?.[2], mirrorInstructionView]);
+  }, [viewRotation?.[0], viewRotation?.[1], viewRotation?.[2]]);
 
   useEffect(() => {
     invalidatorRef.current?.();
@@ -1325,7 +1322,7 @@ export function BuilderCanvas({
         const rectangle = hostRef.current?.getBoundingClientRect();
         if (rectangle && rectangle.height > 0) {
           camera.aspect = rectangle.width / rectangle.height;
-          camera.updateProjectionMatrix();
+          refreshProjection(camera);
         }
         if (!sameModel) {
           fitBoundsToView(camera, bounds, cameraStateRef.current);
@@ -1923,7 +1920,7 @@ export function BuilderCanvas({
         const deltaY = previous ? currentPoint.y - previous.y : 0;
         const cameraState = cameraStateRef.current;
         updateCamera(
-          cameraState.theta - deltaX * 0.008,
+          cameraState.theta + deltaX * 0.008,
           cameraState.phi - deltaY * 0.006,
           cameraState.distance,
         );

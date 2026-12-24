@@ -34,13 +34,13 @@ export function cameraGesture(
   const visibleHeight = 2 * distance * Math.tan(viewport.fov * Math.PI / 360);
   const dx = ((c.x + d.x - a.x - b.x) / 2) * (visibleHeight * width / height) / width;
   const dy = ((c.y + d.y - a.y - b.y) / 2) * visibleHeight / height;
-  const right = new Vector3(Math.cos(theta), 0, -Math.sin(theta));
+  const right = new Vector3(-Math.cos(theta), 0, Math.sin(theta));
   const up = new Vector3(-Math.cos(phi) * Math.sin(theta), Math.sin(phi), -Math.cos(phi) * Math.cos(theta));
   return {
-    theta: theta + twist,
+    theta: theta - twist,
     phi,
     distance: initialSpan >= 12 ? distance * initialSpan / Math.max(12, span) : distance,
-    // Restore the original horizontal pan; retain the requested vertical direction.
+    // Screen right is reflected (see refreshProjection); vertical stays as requested.
     target: target.clone().addScaledVector(right, -dx).addScaledVector(up, dy),
   };
 }

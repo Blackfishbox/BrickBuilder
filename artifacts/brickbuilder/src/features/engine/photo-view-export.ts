@@ -568,6 +568,8 @@ async function renderPhotoPass(
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d");
+    // Tiles are rendered from the mirrored world; reflect the assembled photo.
+    context?.setTransform(-1, 0, 0, 1, width, 0);
     if (!context) throw new ViewExportError("gpu");
     const lightPosition = key.position.clone();
     const basis = photoLightBasis(lightPosition, center);

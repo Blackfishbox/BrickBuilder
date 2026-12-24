@@ -1,9 +1,9 @@
 import type { StudioRect } from "./studio-objects";
 import type { ProjectedPartBounds } from "./part-projection";
 
-/** Re-anchor a callout to its actual assembly after fitting/mirroring the image. */
+/** Re-anchor a callout to its actual assembly after fitting the image. */
 export function studioCalloutTarget(
-  ids: readonly string[], bounds: ProjectedPartBounds, image: StudioRect, mirrored: boolean,
+  ids: readonly string[], bounds: ProjectedPartBounds, image: StudioRect,
 ): [number, number] | undefined {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const id of ids) {
@@ -14,7 +14,7 @@ export function studioCalloutTarget(
   }
   if (!Number.isFinite(left)) return undefined;
   const x = (left + right) / 2, y = (top + bottom) / 2;
-  return [image[0] + (mirrored ? 1 - x : x) * image[2], image[1] + y * image[3]];
+  return [image[0] + x * image[2], image[1] + y * image[3]];
 }
 
 /** Studio callout leaders have a right-angle bend, chosen by their box edge. */

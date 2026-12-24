@@ -1,3 +1,4 @@
+import { refreshProjection } from "./instruction-camera";
 import { Box3, PerspectiveCamera, Vector3 } from "three";
 
 export interface SelectionPoint {
@@ -159,7 +160,7 @@ export function createSelectionRegionTester(
 ): (bounds: Box3) => boolean {
   if (width <= 0 || height <= 0 || polygon.length < 3) return () => false;
   camera.aspect = width / height;
-  camera.updateProjectionMatrix();
+  refreshProjection(camera);
   camera.updateWorldMatrix(true, false);
   const marqueeBounds = polygonBounds(polygon);
   const near = -camera.near;

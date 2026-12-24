@@ -498,17 +498,13 @@ function studioPages(document: BuilderDocument, input: InstructionPlan, locale: 
   return { pages, size, margins, scale, loadImages, styles: studioStyles(globalStyle, unitScale) };
 }
 
-function fitImage(data: string, x: number, y: number, width: number, height: number, page: jsPDF, flipH = false) {
+function fitImage(data: string, x: number, y: number, width: number, height: number, page: jsPDF) {
   const info = page.getImageProperties(data);
   const ratio = Math.min(width / info.width, height / info.height);
   const renderedWidth = info.width * ratio, renderedHeight = info.height * ratio;
   const imageX = x + (width - renderedWidth) / 2, imageY = y + (height - renderedHeight) / 2;
-  page.saveGraphicsState();
-  if (flipH) page.setCurrentTransformationMatrix(page.Matrix(-1, 0, 0, 1,
-    (2 * imageX + renderedWidth) * page.internal.scaleFactor, 0));
   page.addImage(data, data.startsWith("data:image/png") ? "PNG" : "JPEG",
     imageX, imageY, renderedWidth, renderedHeight, undefined, "FAST");
-  page.restoreGraphicsState();
 }
 
 function placeStudioImage(
@@ -654,7 +650,7 @@ async function renderNativeCallouts(
         studioFrameHeight(orientation?.attributes ?? preview?.attributes, imageRect[3], pdf.internal.pageSize.getHeight()),
         { transparentBackground: true, studioEdges: true, studioDarkPartLift: true, silhouetteHighlight: true,
           highlightNewParts: highlight, fadePreviousParts }),
-        ...imageRect, pdf, renderStep !== calloutStep);
+        ...imageRect, pdf);
       if (showNumber) renderStepNumber(pdf, index + 1,
         [cell.numberX, cell.numberY, cellWidth, cell.numberHeight], font, scale);
       const divider = child(styleNode, "Divider");
@@ -1193,7 +1189,6 @@ export async function exportStudioLayoutPdfChunks(
         }
         const [modelX, modelY, modelWidth, modelHeight] = studioModelRect(slot, occupied);
         let projectedParts: ProjectedPartBounds = new Map();
-        let modelMirrored = false;
         let modelImageRect: StudioRect = [modelX, modelY, modelWidth, modelHeight];
         queuePageObject(modelPreview ?? nativeStep, async () => {
           const modelArrows = nativeStep ? studioBufferExchangeArrows(nativeStep, nodes, true) : [];
@@ -1209,8 +1204,7 @@ export async function exportStudioLayoutPdfChunks(
           const ratio = Math.min(modelWidth / info.width, modelHeight / info.height);
           modelImageRect = [modelX + (modelWidth - info.width * ratio) / 2,
             modelY + (modelHeight - info.height * ratio) / 2, info.width * ratio, info.height * ratio];
-          modelMirrored = renderStep !== step;
-          fitImage(data, modelX, modelY, modelWidth, modelHeight, pdf, modelMirrored);
+          fitImage(data, modelX, modelY, modelWidth, modelHeight, pdf);
         });
         const resolvedStepNumber = Number.isFinite(stepNumber) ? stepNumber : entry.planIndex + 1;
         if (showParts) {
@@ -1272,7 +1266,7 @@ export async function exportStudioLayoutPdfChunks(
                   });
                   renderNativeCalloutArrow(pdf, wrapper, item, arrow,
                     nodes, [x, imageY, cellWidth, previewHeight], calloutStyle, scale,
-                    studioCalloutTarget(ids, projectedParts, modelImageRect, modelMirrored));
+                    studioCalloutTarget(ids, projectedParts, modelImageRect));
                 });
               }
             }

@@ -144,7 +144,6 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
-        const mirrorStudioView = useStudioPreviewCamera && !!step.studioViewRotation;
         const previewRotation = useStudioPreviewCamera
           ? step.studioViewRotation ?? step.rotation ?? [0, 0, 0]
           : step.rotation ?? [0, 0, 0];
@@ -187,10 +186,10 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             modelArrows, center, previewRotation,
           ) : []) fitBounds.expandByPoint(arrowPoint.applyMatrix4(camera.matrixWorldInverse));
           fitStudioCamera(camera, fitBounds, width / height, minimumFrameHeight);
-          setInstructionCameraMirrorX(camera, mirrorStudioView);
+          setInstructionCameraMirrorX(camera, true);
           style?.onPartBounds?.(projectInstructionPartBounds(partBounds, camera));
         }
-        setInstructionCameraMirrorX(camera, mirrorStudioView);
+        setInstructionCameraMirrorX(camera, true);
         const projected: { points: number[]; depth: number; color: string; alpha: number; highlighted: boolean }[] = [];
         const highlighted = new Set<string>();
         for (const face of faces) {

@@ -1,3 +1,4 @@
+import { refreshProjection } from "./instruction-camera";
 import type { MutableRefObject, RefObject } from "react";
 import { PerspectiveCamera } from "three";
 import type { ActiveSelectionGesture } from "./builder-canvas-types";
@@ -57,7 +58,7 @@ export function observeCanvasResize({
     }
     resizeRenderer(width, height);
     camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    refreshProjection(camera);
     // Keep the current camera pose when UI changes resize the canvas.
     invalidate();
   });

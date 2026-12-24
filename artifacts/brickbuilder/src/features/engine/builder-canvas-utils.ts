@@ -1,3 +1,4 @@
+import { refreshProjection } from "./instruction-camera";
 import { Box3, PerspectiveCamera, Vector3 } from "three";
 import type { SceneViewport } from "./imported-scene";
 import type { SoftwareScene } from "./software-scene";
@@ -67,7 +68,7 @@ export function fitBoundsToView(
   const radius = bounds.getSize(new Vector3()).length() / 2;
   state.distance = Math.max(8, radius / Math.sin(Math.min(halfVertical, halfHorizontal)) * 1.08);
   camera.far = Math.max(2000, (state.distance + radius) * 8);
-  camera.updateProjectionMatrix();
+  refreshProjection(camera);
   makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
 }
 

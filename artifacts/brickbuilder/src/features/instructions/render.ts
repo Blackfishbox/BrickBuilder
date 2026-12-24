@@ -229,7 +229,6 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         camera.top = radius * 1.12; camera.bottom = -camera.top;
         applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
-        const mirrorStudioView = useStudioPreviewCamera && !!step.studioViewRotation;
         pivot.position.set(0, 0, 0);
         if (useStudioPreviewCamera) {
           const scale = step.studioCameraScale;
@@ -318,17 +317,24 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
             fitBounds.expandByPoint(arrowPoint.applyMatrix4(camera.matrixWorldInverse));
           }
           fitStudioCamera(camera, fitBounds, renderSize.width / renderSize.height, minimumFrameHeight);
+          setInstructionCameraMirrorX(camera, true);
           style?.onPartBounds?.(projectInstructionPartBounds(partBounds, camera));
         }
-        setInstructionCameraMirrorX(camera, mirrorStudioView);
+        // WebGL renders the mirrored world unreflected so face culling stays
+        // intact; pixels are flipped while compositing.
+        setInstructionCameraMirrorX(camera, false);
         setStudioPartLighting(assembly, style?.studioDarkPartLift ?? false);
         renderer.render(scene, camera);
         checkContext();
         const context = output.getContext("2d");
         if (!context) throw new Error("PDF-Bild konnte nicht zusammengesetzt werden.");
         context.globalCompositeOperation = "copy";
+        context.setTransform(-1, 0, 0, 1, renderSize.width, 0);
         context.drawImage(renderer.domElement, 0, 0);
+        context.setTransform(1, 0, 0, 1, 0, 0);
         context.globalCompositeOperation = "source-over";
+        // Arrows and outlines are projected directly into the reflected image.
+        setInstructionCameraMirrorX(camera, true);
         if (modelArrows.length) {
           drawStudioModelArrows(context, camera, modelArrows, center, rotation, renderSize.width, renderSize.height);
         }
@@ -349,9 +355,12 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
             });
             scene.overrideMaterial = maskMaterial;
             renderer.setClearColor(0xffffff, 0);
+            setInstructionCameraMirrorX(camera, false);
             renderer.render(scene, camera);
             checkContext();
+            context.setTransform(-1, 0, 0, 1, renderSize.width, 0);
             drawHighlightSilhouette(context, renderer.domElement, renderSize.width, renderSize.height);
+            context.setTransform(1, 0, 0, 1, 0, 0);
           } finally {
             scene.overrideMaterial = null;
             renderer.setClearColor(0xffffff, 1);

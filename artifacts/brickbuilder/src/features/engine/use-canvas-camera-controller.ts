@@ -1,17 +1,18 @@
+import { refreshProjection } from "./instruction-camera";
 import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
 import { Box3, Group, PerspectiveCamera, Vector3 } from "three";
 import type { Brick } from "../editor/model";
 import type { ImportedModel } from "../formats/types";
 import type { CameraGroundBasis, StandardCameraView } from "./camera-views";
 import { brickConstructionBounds } from "./construction-floor";
-import { cameraGroundBasis, standardCameraAngles, updateCameraAxisIndicator } from "./camera-views";
+import { cameraGroundBasis, initialViewTheta, standardCameraAngles, updateCameraAxisIndicator } from "./camera-views";
 import { importedSelectionBounds } from "./imported-selection";
 import { fitBoundsToView, makeCameraPosition } from "./builder-canvas-utils";
 import { stackingBounds } from "./stacking";
 import type { SoftwareScene } from "./software-scene";
 import type { ConnectionOverlay } from "../connections/overlay";
 import type { InstructionCamera } from "../instructions/types";
-import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
+import { DEFAULT_INSTRUCTION_PHI } from "./instruction-camera";
 
 interface CameraProps {
   finePositionBasisRef?: MutableRefObject<CameraGroundBasis>;
@@ -22,6 +23,7 @@ interface CameraProps {
   projectId?: string;
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
   viewCamera?: InstructionCamera;
+  viewStepId?: string;
   viewStudioCameraScale?: number;
   viewStudioCameraTarget?: readonly [number, number, number];
 }
@@ -74,7 +76,7 @@ export function useCanvasCameraController({
   invalidate,
 }: CanvasCameraControllerOptions) {
   const cameraStateRef = useRef<CameraState>({
-    theta: DEFAULT_INSTRUCTION_THETA,
+    theta: initialViewTheta(propsRef.current.viewStepId),
     phi: DEFAULT_INSTRUCTION_PHI,
     distance: 17,
     target: new Vector3(0, 0, 0),
@@ -82,7 +84,7 @@ export function useCanvasCameraController({
   const cameraReferenceRef = useRef<CameraReference>({
     distance: 17,
     target: new Vector3(),
-    theta: DEFAULT_INSTRUCTION_THETA,
+    theta: initialViewTheta(propsRef.current.viewStepId),
     phi: DEFAULT_INSTRUCTION_PHI,
   });
 
@@ -191,7 +193,7 @@ export function useCanvasCameraController({
     const rectangle = hostRef.current?.getBoundingClientRect();
     if (rectangle && rectangle.width > 0 && rectangle.height > 0) {
       camera.aspect = rectangle.width / rectangle.height;
-      camera.updateProjectionMatrix();
+      refreshProjection(camera);
     }
     fitBoundsToView(camera, bounds, cameraStateRef.current);
     const state = cameraStateRef.current;
@@ -240,7 +242,7 @@ export function useCanvasCameraController({
     const rectangle = hostRef.current?.getBoundingClientRect();
     if (rectangle && rectangle.width > 0 && rectangle.height > 0) {
       camera.aspect = rectangle.width / rectangle.height;
-      camera.updateProjectionMatrix();
+      refreshProjection(camera);
     }
     fitBoundsToView(camera, bounds, cameraStateRef.current);
     const state = cameraStateRef.current;

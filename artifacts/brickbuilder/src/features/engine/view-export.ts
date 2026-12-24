@@ -3,6 +3,7 @@ import {
   Object3D, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer,
 } from "three";
 import { createBuilderLighting } from "./lighting";
+import { setInstructionCameraMirrorX } from "./instruction-camera";
 import { ViewExportError, type ViewExportOptions } from "./view-export-job";
 import type { ByteSource } from "../../types/byte-source";
 import { requirePhotoExportAccess } from "../premium/photo-export-access";
@@ -46,10 +47,12 @@ export async function renderView(
   camera.matrixAutoUpdate = false;
   camera.matrix.copy(currentCamera.matrixWorld);
   camera.updateMatrixWorld(true);
+  // Render without the screen reflection (face culling), then flip the result.
+  setInstructionCameraMirrorX(camera, false);
   const { width, height } = viewExportSize(camera.aspect);
   if (format === "svg") {
     const { renderSvgView } = await import("./svg-view-export");
-    return renderSvgView(roots, camera, width, height, options);
+    return renderSvgView(roots, camera, width, height, { ...options, mirrorX: true });
   }
   if (!triangleCount(roots)) throw new ViewExportError("empty");
   if (format === "photo") {
@@ -69,8 +72,15 @@ export async function renderView(
     renderer.setSize(width, height, false);
     renderer.setClearColor(0x000000, 0);
     renderer.render(scene, camera);
+    const output = document.createElement("canvas");
+    output.width = width;
+    output.height = height;
+    const context = output.getContext("2d");
+    if (!context) throw new ViewExportError("gpu");
+    context.setTransform(-1, 0, 0, 1, width, 0);
+    context.drawImage(renderer.domElement, 0, 0);
     const blob = await new Promise<Blob>((resolve, reject) => {
-      renderer!.domElement.toBlob(result => result ? resolve(result) : reject(new ViewExportError("gpu")), "image/png");
+      output.toBlob(result => result ? resolve(result) : reject(new ViewExportError("gpu")), "image/png");
     });
     return new Uint8Array(await blob.arrayBuffer());
   } finally {
