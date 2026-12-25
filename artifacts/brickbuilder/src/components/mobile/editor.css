@@ -605,6 +605,8 @@
 .empty-symbol { display: grid; place-items: center; width: 30px; height: 30px; border: 1px dashed #b8c1b6; border-radius: 9px; color: #88978b; }
 .rail-bottom { margin-top: auto; padding-top: 17px; border-top: 1px solid #deded2; }
 .save-status { display: flex; align-items: center; gap: 8px; min-height: 25px; color: #7b887e; font: 10px var(--app-font-mono); }
+.save-retry-button { flex: none; padding: 3px 6px; border: 1px solid currentColor; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.save-retry-button:disabled { opacity: .55; cursor: progress; }
 .save-dot { width: 6px; height: 6px; border-radius: 50%; background: #83a089; flex: none; }
 .save-dot.busy { background: #d78a47; animation: breathe 1s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .3; transform: scale(.7); } }

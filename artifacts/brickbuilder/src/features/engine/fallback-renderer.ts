@@ -26,6 +26,7 @@ export class FallbackRenderer {
   }
 
   setSize(width: number, height: number): void {
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
     this.width = width;
     this.height = height;
     this.domElement.width = Math.max(1, Math.round(width * this.pixelRatio));
@@ -264,13 +265,18 @@ export class FallbackRenderer {
     const orderedBricks = [...bricks, ...(placementBrick ? [placementBrick] : [])].sort((first, second) =>
       camera.position.distanceTo(new Vector3(second.x, second.y, second.z)) -
       camera.position.distanceTo(new Vector3(first.x, first.y, first.z)));
-    let visibleBricks = 0;
+    const selectedBrickIds = new Set(selectedIds ?? []);
+    if (selectedId) selectedBrickIds.add(selectedId);
+    let visibleUnselectedBricks = 0;
+    const brickDrawLimit = interactive ? 300 : 1200;
     for (const brick of orderedBricks) {
       if (hiddenIds?.has(brick.id)) continue;
       const center = project(brick.x, brick.y, brick.z);
       if (center.depth < 0.1 || center.x < -96 || center.x > this.width + 96 ||
           center.y < -96 || center.y > this.height + 96) continue;
-      if (visibleBricks++ >= (interactive ? 300 : 1200) && brick.id !== selectedId) continue;
+      const isSelected = selectedBrickIds.has(brick.id);
+      if (!isSelected && visibleUnselectedBricks >= brickDrawLimit) continue;
+      if (!isSelected) visibleUnselectedBricks++;
       const transform = brickTransformMatrix(brick);
       const color = new Color(brick.color);
       if (instructionFocusIds !== undefined && instructionFadePreviousParts && !instructionFocusIds.has(brick.id)) {

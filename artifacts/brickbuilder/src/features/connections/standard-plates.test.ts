@@ -9,10 +9,20 @@ import { createEmptyDocument } from "../editor/model";
 import { moveImported } from "../editor/ldraw-editing";
 import { createHistory, commit, undo, redo } from "../editor/history";
 import { exportInternal, importInternal } from "../formats/internal/adapter";
+import { reviewedStandardMeta } from "./reviewed-standard";
 
 const plates = JSON.parse(readFileSync(new URL("../../../public/parts/ldraw-plates-2026-10-31.json", import.meta.url), "utf8"));
 const resources = Object.fromEntries(plates.files.map((f: { path: string }) => [f.path, f])) as ImportedModel["resources"];
 const support = readFileSync(new URL("./fixtures/3795.dat", import.meta.url), "utf8");
+const flatPinPlate = readFileSync(new URL("./fixtures/3023a.dat", import.meta.url), "utf8");
+const flatPinPlateResource = {
+  path: "parts/3023a.dat",
+  sourceUrl: "https://library.ldraw.org/library/official/parts/3023a.dat",
+  author: "Rene Rechthaler [Blechtaler]",
+  license: "CC-BY-4.0" as const,
+  content: flatPinPlate,
+  sha256: "f49389ea0cffbc83346724fea5a1718a7e8a2c3d8d664736f8aab75233516659",
+};
 function fixture(part = "3023b", legacy = false) {
   const model = connectionFixture([partLine("3795", 0, -8), partLine(part, 160, -8)].join("\n"));
   model.resources = { ...model.resources, ...resources,
@@ -25,6 +35,37 @@ function fixture(part = "3023b", legacy = false) {
   }
   return model;
 }
+describe("reviewed standard connector metadata", () => {
+  it("provides metadata only for the exact credited 3023a source", () => {
+    const model = fixture();
+    model.resources = { ...model.resources, "parts/3023a.dat": flatPinPlateResource };
+
+    expect(reviewedStandardMeta("parts/3023a.dat", model)).toEqual({
+      text: "0 !LDCAD SNAP_CYL [gender=F] [caps=one] [secs=S 6 4] [pos=0 8 0] [grid=C 2 1 20 0]",
+      sha256: flatPinPlateResource.sha256,
+    });
+  });
+
+  it.each([
+    ["changed content", { content: flatPinPlate.replace("0 Plate", "0 Modified plate") }],
+    ["changed hash", { sha256: "0".repeat(64) }],
+    ["changed author", { author: "Studio user" }],
+    ["changed license", { license: "CC0-1.0" as const }],
+  ])("rejects 3023a metadata for %s", (_change, override) => {
+    const model = fixture();
+    model.resources = { ...model.resources, "parts/3023a.dat": { ...flatPinPlateResource, ...override } };
+
+    expect(reviewedStandardMeta("parts/3023a.dat", model)).toBeUndefined();
+  });
+
+  it("rejects 3023a metadata when its source file is missing", () => {
+    const model = fixture();
+    model.resources = { ...model.resources };
+    delete model.resources["parts/3023a.dat"];
+
+    expect(reviewedStandardMeta("parts/3023a.dat", model)).toBeUndefined();
+  });
+});
 describe("standard plate mating from installed source geometry", () => {
   it("mates a legacy flat 3023 source as well as the current subpart-based source", () => {
     const model = fixture("3023", true);

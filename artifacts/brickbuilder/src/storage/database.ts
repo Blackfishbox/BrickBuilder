@@ -1,6 +1,6 @@
 import Dexie, { type Table } from "dexie";
 
-import type { BuilderDocument } from "@/features/editor/model";
+import { documentPartCount, type BuilderDocument } from "@/features/editor/model";
 import type { InstalledPackage, LibraryPart, StoredLibraryFile } from "@/features/parts/types";
 import type { RetrievalSnapshot } from "@/features/formats/types";
 import { validateInventory } from "@/features/inventory/accounting";
@@ -46,7 +46,7 @@ const SUMMARY_PREFIX = "project-summary:";
 function summaryMetadata(document: BuilderDocument): AppMetadata {
   const summary: ProjectSummary = {
     id: document.id, name: document.name, updatedAt: document.updatedAt,
-    brickCount: document.bricks.length + (document.imported?.instances.length ?? 0),
+    brickCount: documentPartCount(document),
   };
   return { key: SUMMARY_PREFIX + document.id, value: JSON.stringify(summary) };
 }
@@ -93,15 +93,25 @@ export async function saveProject(document: BuilderDocument): Promise<void> {
   });
 }
 
+export async function refreshProjectSummary(document: BuilderDocument): Promise<void> {
+  await builderDatabase.transaction("rw", builderDatabase.metadata, async () => {
+    await builderDatabase.metadata.put(summaryMetadata(document));
+  });
+}
+
 /** Single transaction protects both the previous model and active project pointer. */
 export async function createImportedProject(previous: BuilderDocument, imported: BuilderDocument): Promise<void> {
   validateInventory(previous); validateInventory(imported);
   if (previous.id === imported.id) throw new Error("Import muss ein neues Projekt anlegen.");
   await builderDatabase.transaction("rw", builderDatabase.projects, builderDatabase.metadata, async () => {
     if (await builderDatabase.projects.get(imported.id)) throw new Error("Projekt-ID bereits vorhanden.");
-    await builderDatabase.projects.put(previous);
+    const persistedPrevious = await builderDatabase.projects.get(previous.id);
+    const previousToKeep = persistedPrevious && persistedPrevious.updatedAt.localeCompare(previous.updatedAt) > 0
+      ? persistedPrevious
+      : previous;
+    await builderDatabase.projects.put(previousToKeep);
     await builderDatabase.projects.add(imported);
-    await builderDatabase.metadata.bulkPut([summaryMetadata(previous), summaryMetadata(imported)]);
+    await builderDatabase.metadata.bulkPut([summaryMetadata(previousToKeep), summaryMetadata(imported)]);
     await builderDatabase.metadata.put({ key: "activeProjectId", value: imported.id });
   });
 }

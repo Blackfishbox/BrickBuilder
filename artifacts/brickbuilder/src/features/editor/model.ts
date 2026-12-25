@@ -87,6 +87,10 @@ export function createEmptyDocument(name = "Neues Modell"): BuilderDocument {
   };
 }
 
+export function documentPartCount(document: Pick<BuilderDocument, "bricks" | "imported">): number {
+  return document.bricks.length + (document.imported?.instances.length ?? 0);
+}
+
 export function snapPosition(position: Position3): Position3 {
   const y = Math.max(0, Math.round(position.y / BRICK_HEIGHT) * BRICK_HEIGHT);
   const snapHorizontal = (value: number) => y === 0

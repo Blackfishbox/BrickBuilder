@@ -256,6 +256,7 @@ export function BuilderCanvas({
   const placementSourceMatrixRef = useRef<Affine | null>(null);
   const sceneModelRef = useRef<ImportedModel | undefined>(undefined);
   const sceneProjectRef = useRef<string | undefined>(undefined);
+  const connectionSelectionRef = useRef(selectedId);
   const importedBoundsRef = useRef<Box3 | null>(null);
   const constructionAreaRef = useRef<ConstructionArea>(constructionArea(new Box3()));
   const constructionBoundsRef = useRef(new Box3());
@@ -341,6 +342,7 @@ export function BuilderCanvas({
   const replaceRendererRef = useRef<((profile: GraphicsProfile) => void) | null>(null);
   const pendingPreviewRef = useRef<(() => void) | null>(null);
   const rollbackRef = useRef<(() => void) | null>(null);
+  const cancelActiveGestureRef = useRef<(() => void) | null>(null);
   const previewBrickRef = useRef<Brick | null>(null);
   const attemptRef = useRef(-1);
   const overlayRef = useRef<ConnectionOverlay | null>(null);
@@ -356,7 +358,7 @@ export function BuilderCanvas({
   const [collisionNoticeDismissed, setCollisionNoticeDismissed] = useState(false);
   useEffect(() => {
     setCollisionNoticeDismissed(false);
-  }, [showCollisions, bricks, imported, projectId]);
+  }, [showCollisions, bricks, imported, projectId, toolMode]);
   useEffect(() => {
     if (!showCollisions) return;
     const outside = (event: PointerEvent) => {
@@ -372,8 +374,10 @@ export function BuilderCanvas({
   );
   useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
   const [collisionState, setCollisionState] = useState<{
-    count: number; pairs: CollisionPair[]; uncertain: boolean; uncertainIds: string[]; pending: boolean; failed: boolean; progress: CollisionProgress | null;
-  }>({ count: 0, pairs: [], uncertain: false, uncertainIds: [], pending: false, failed: false, progress: null });
+    run: number; count: number; pairs: CollisionPair[]; uncertain: boolean; uncertainIds: string[];
+    pending: boolean; failed: boolean; progress: CollisionProgress | null;
+  }>({ run: 0, count: 0, pairs: [], uncertain: false, uncertainIds: [], pending: false, failed: false, progress: null });
+  const collisionRunRef = useRef(0);
   const [activeCollisionPairKey, setActiveCollisionPairKey] = useState<string | null>(null);
   const activeCollisionPair = useMemo<CollisionPair | null>(() => {
     if (!showCollisions || collisionState.pending || !activeCollisionPairKey) return null;
@@ -381,9 +385,19 @@ export function BuilderCanvas({
   }, [showCollisions, collisionState.pending, collisionState.pairs, activeCollisionPairKey]);
   const activeCollisionPairRef = useRef<CollisionPair | null>(null);
   activeCollisionPairRef.current = activeCollisionPair;
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const run = ++collisionRunRef.current;
+    if (overlayRef.current) {
+      overlayRef.current.collisions = new Map();
+      overlayRef.current.focusedCollisions = new Set();
+    }
+    setCollisionState({
+      run, count: 0, pairs: [], uncertain: false, uncertainIds: [], pending: showCollisions, failed: false,
+      progress: showCollisions ? { phase: "preparing", percent: 0 } : null,
+    });
     setActiveCollisionPairKey(null);
-  }, [projectId]);
+    invalidatorRef.current?.();
+  }, [showCollisions, bricks, imported, projectId, warningRefreshRevision, buildAttempt, collisionChecker]);
   useEffect(() => {
     if (!showCollisions) setActiveCollisionPairKey(null);
   }, [showCollisions]);
@@ -451,9 +465,10 @@ export function BuilderCanvas({
     setFloatingCount(next.boxes.size);
     invalidatorRef.current?.();
   };
-  const refreshConnections = () => {
+  const refreshConnections = (selectionId?: string | null) => {
     refreshFloating();
-    const overlay = overlayRef.current, model = propsRef.current.imported, id = propsRef.current.selectedId;
+    const overlay = overlayRef.current, model = propsRef.current.imported;
+    const id = selectionId === undefined ? propsRef.current.selectedId : selectionId;
     if (!overlay) return;
     if (model !== sceneModelRef.current || sceneProjectRef.current !== propsRef.current.projectId) {
       overlay.contacts = []; overlay.previews = []; setConnectionStatus(null); return;
@@ -739,6 +754,7 @@ export function BuilderCanvas({
       rendererProfileRef,
       replaceRendererRef,
       buildControllerRef,
+      cancelActiveGesture: () => cancelActiveGestureRef.current?.(),
       createSoftwareRenderer: () => new FallbackRenderer(),
       fallbackAriaLabel: () => translateRef.current("canvas.fallbackAria"),
       setGraphicsProfile,
@@ -1404,10 +1420,16 @@ export function BuilderCanvas({
     };
   }, [imported, buildAttempt, graphicsProfile, projectId]);
 
-  useEffect(() => { rollbackRef.current?.(); }, [projectId, toolMode]);
   useEffect(() => {
+    rollbackRef.current?.();
+    refreshConnections();
+  }, [projectId, toolMode]);
+  useLayoutEffect(() => {
+    const selectionChanged = connectionSelectionRef.current !== selectedId;
+    connectionSelectionRef.current = selectedId;
     if (dragRef.current && (dragRef.current.id !== selectedId || sceneModelRef.current !== imported)) rollbackRef.current?.();
-    if (!dragRef.current) refreshConnections();
+    // Pointer selection starts a drag candidate before React commits the new selection.
+    if (!dragRef.current || selectionChanged) refreshConnections();
     invalidatorRef.current?.();
   }, [imported, selectedId, projectId]);
   useEffect(() => {
@@ -1416,35 +1438,27 @@ export function BuilderCanvas({
   }, [showConnections]);
   useEffect(() => {
     const controller = new AbortController();
-    if (overlayRef.current) {
-      overlayRef.current.collisions = new Map();
-      overlayRef.current.focusedCollisions = new Set();
-    }
-    setCollisionState({
-      count: 0, pairs: [], uncertain: false, uncertainIds: [], pending: showCollisions, failed: false,
-      progress: showCollisions ? { phase: "preparing", percent: 0 } : null,
-    });
-    invalidatorRef.current?.();
+    const run = collisionRunRef.current;
     if (showCollisions) {
       const offset = sceneModelRef.current && sceneProjectRef.current === projectId ? importedOffsetRef.current : undefined;
       void collisionChecker.check(bricks, imported, controller.signal, offset, progress => {
-        if (controller.signal.aborted) return;
-        setCollisionState(current => current.pending ? { ...current, progress } : current);
+        if (controller.signal.aborted || collisionRunRef.current !== run) return;
+        setCollisionState(current => current.run === run && current.pending ? { ...current, progress } : current);
       }).then(result => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || collisionRunRef.current !== run) return;
         if (overlayRef.current) overlayRef.current.collisions = result.boxes;
         setActiveCollisionPairKey(currentKey =>
           currentKey && result.pairs.some(([a, b]) => JSON.stringify([a, b]) === currentKey) ? currentKey : null,
         );
         setCollisionState({
-          count: result.boxes.size, pairs: result.pairs, uncertain: result.uncertain, uncertainIds: result.uncertainIds,
+          run, count: result.boxes.size, pairs: result.pairs, uncertain: result.uncertain, uncertainIds: result.uncertainIds,
           pending: false, failed: false, progress: null,
         });
         invalidatorRef.current?.();
       }).catch(error => {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && collisionRunRef.current === run) {
           setActiveCollisionPairKey(null);
-          setCollisionState({ count: 0, pairs: [], uncertain: true, uncertainIds: [], pending: false, failed: true, progress: null });
+          setCollisionState({ run, count: 0, pairs: [], uncertain: true, uncertainIds: [], pending: false, failed: true, progress: null });
           setToggleToast(translateRef.current("canvas.collisionFailedToast"));
           console.error(error);
         }
@@ -1783,6 +1797,7 @@ export function BuilderCanvas({
               members,
               startingSelection: [...requestedIds],
             };
+            if (!current.multiSelectOnTap) refreshConnections(hit.id);
           }
           if (selectionMember || !current.multiSelectOnTap) {
             const pointerId = event.pointerId;
@@ -1969,7 +1984,10 @@ export function BuilderCanvas({
         } else {
           activeSelectionGesture.points = [activeSelectionGesture.start, end];
         }
-        const moved = Math.hypot(end.x - activeSelectionGesture.start.x, end.y - activeSelectionGesture.start.y) > 5;
+        const moved = activeSelectionGesture.mode === "lasso"
+          ? activeSelectionGesture.points.some(point =>
+            Math.hypot(point.x - activeSelectionGesture.start.x, point.y - activeSelectionGesture.start.y) > 5)
+          : Math.hypot(end.x - activeSelectionGesture.start.x, end.y - activeSelectionGesture.start.y) > 5;
         if (moved) current.onSelectParts?.(selectionIdsInRegion(activeSelectionGesture), activeSelectionGesture.operation);
         else current.onSelect(null);
         selectionGestureRef.current = null;
@@ -2204,6 +2222,31 @@ export function BuilderCanvas({
       if (pointersRef.current.size === 0) cameraOnlyRef.current = false;
       clickRef.current = null;
     };
+    const cancelActiveGesture = () => {
+      const pointerIds = [...pointersRef.current.keys()];
+      clearLongPressTimer();
+      longPressPointerRef.current = null;
+      if (pendingTapActionRef.current) {
+        window.clearTimeout(pendingTapActionRef.current.timer);
+        pendingTapActionRef.current = null;
+      }
+      selectionGestureRef.current = null;
+      hideSelectionMarquee();
+      rollback();
+      pointersRef.current.clear();
+      pointerLastRef.current.clear();
+      gestureStartRef.current = null;
+      gesturePairRef.current = null;
+      cameraOnlyRef.current = false;
+      cameraInteractionStartRef.current = null;
+      clickRef.current = null;
+      previousPartTapRef.current = null;
+      previousEmptyTapRef.current = null;
+      for (const pointerId of pointerIds) {
+        if (host.hasPointerCapture(pointerId)) host.releasePointerCapture(pointerId);
+      }
+    };
+    cancelActiveGestureRef.current = cancelActiveGesture;
     const onKeyDown = createCanvasEscapeHandler({
       host,
       selectionGestureRef,
@@ -2225,17 +2268,7 @@ export function BuilderCanvas({
     const onBlur = () => {
       assemblyAnimationRef.current?.();
       assemblyAnimationRef.current = null;
-      selectionGestureRef.current = null;
-      hideSelectionMarquee();
-      rollback(); pointersRef.current.clear(); pointerLastRef.current.clear();
-      gestureStartRef.current = null; gesturePairRef.current = null; cameraOnlyRef.current = false;
-      cameraInteractionStartRef.current = null;
-      previousPartTapRef.current = null;
-      previousEmptyTapRef.current = null;
-      if (pendingTapActionRef.current) window.clearTimeout(pendingTapActionRef.current.timer);
-      pendingTapActionRef.current = null;
-      clearLongPressTimer();
-      longPressPointerRef.current = null;
+      cancelActiveGesture();
     };
     window.addEventListener("blur", onBlur);
     return () => {
@@ -2247,6 +2280,7 @@ export function BuilderCanvas({
       host.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("blur", onBlur);
+      if (cancelActiveGestureRef.current === cancelActiveGesture) cancelActiveGestureRef.current = null;
       if (pendingTapActionRef.current) window.clearTimeout(pendingTapActionRef.current.timer);
       pendingTapActionRef.current = null;
       clearLongPressTimer();
@@ -2416,7 +2450,7 @@ export function BuilderCanvas({
         {t("sound.enable")}
       </button>
     </div>}
-    {showCollisions && !collisionNoticeDismissed && showConstructionControls && toolMode !== "view" &&
+    {showCollisions && !collisionNoticeDismissed && showConstructionControls && toolMode === "select" &&
       <CanvasCollisionPanel
         state={collisionState}
         confirmedPairs={confirmedPairs}

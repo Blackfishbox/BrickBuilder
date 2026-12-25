@@ -15,6 +15,7 @@ import { connectionFixture, partLine } from "@/features/connections/fixtures";
 import { rotationAnchors } from "@/features/connections/rotation-anchors";
 import { parseInventory } from "@/features/inventory/import";
 import { parseLDraw } from "@/features/formats/ldraw/parser";
+import { importInternal } from "@/features/formats/internal/adapter";
 import { readStudioInstructions } from "@/features/instructions/studio";
 import { sourceInstructionPlan } from "@/features/instructions/model";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
@@ -22,9 +23,16 @@ import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "@/platform/android-back";
 const premium = vi.hoisted(() => ({ active: false, status: "ready" }));
 const pdfExport = vi.hoisted(() => ({ run: vi.fn() }));
+const backupDownload = vi.hoisted(() => ({
+  exportFile: vi.fn(async (..._args: [Uint8Array, string, string]) => undefined),
+}));
 vi.mock("@/features/premium/usePremium", () => ({ usePremium: () => premium }));
 vi.mock("@/platform/instruction-pdf-export", () => ({
   exportInstructionPdfFile: (options: unknown) => pdfExport.run(options),
+}));
+vi.mock("@/platform/export-file", async importOriginal => ({
+  ...await importOriginal<typeof import("@/platform/export-file")>(),
+  exportFile: backupDownload.exportFile,
 }));
 vi.mock("@/features/premium/PremiumDialog", () => ({
   default: ({ onClose, previewMode = false }: { onClose(): void; previewMode?: boolean }) => (
@@ -250,6 +258,8 @@ async function mount(
     isSaving: false,
     savedAt: null,
     saveError: "",
+    saveRetryAvailable: false,
+    newProjectError: null,
     partLoading: false,
     partError: "",
     cancelPartPreparation: vi.fn(),
@@ -264,7 +274,7 @@ async function mount(
     redo: vi.fn(),
     refreshProjects: vi.fn().mockResolvedValue([]),
     rotateSelected: vi.fn(),
-    save: vi.fn(),
+    save: vi.fn().mockResolvedValue(undefined),
     select: vi.fn(),
     selectInventoryPart: vi.fn(),
     selectLibraryPart: vi.fn(),
@@ -303,6 +313,69 @@ async function mount(
   expect(documentRef.documentElement.style.colorScheme).toBe(theme);
   return host;
 }
+
+it("shows a failed blank-project save with a clear retry action", async () => {
+  const container = await mount("light", false, "en");
+  editor.newProjectError = "Could not save the empty project. Your current project is still open; retry to try again.";
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-workshop-menu"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
+
+  expect(container.querySelector('[data-testid="status-new-project-error"]')?.textContent)
+    .toBe(editor.newProjectError);
+  expect(container.querySelector('[data-testid="button-confirm-new"]')?.textContent?.trim()).toBe("Try again");
+  expect(container.querySelector('[data-testid="status-save"]')?.textContent).toContain(editor.newProjectError);
+  expect(container.querySelector('[data-testid="button-retry-save"]')).toBeNull();
+});
+
+it("offers a direct retry for a failed regular save", async () => {
+  const container = await mount("light", false, "en");
+  editor.saveError = "Storage write failed";
+  editor.saveRetryAvailable = true;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+
+  const retry = container.querySelector<HTMLButtonElement>('[data-testid="button-retry-save"]');
+  expect(retry?.textContent?.trim()).toBe("Try again");
+  expect(container.querySelector('[data-testid="status-save"]')?.textContent).toContain("Storage write failed");
+  await act(async () => retry!.click());
+  expect(editor.save).toHaveBeenCalledTimes(1);
+});
+
+it("exports an importable JSON backup of the open document after storage failure", async () => {
+  const container = await mount("light", false, "en");
+  editor.saveError = "Storage write failed";
+  editor.saveRetryAvailable = true;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  const original = editor.document;
+  const backup = container.querySelector<HTMLButtonElement>('[data-testid="button-export-storage-backup"]')!;
+  expect(backup.textContent).toContain("Download backup (JSON)");
+
+  await act(async () => backup.click());
+
+  expect(backupDownload.exportFile).toHaveBeenCalledTimes(1);
+  const [bytes, filename, mime] = backupDownload.exportFile.mock.calls[0];
+  expect(filename).toMatch(/\.json$/);
+  expect(mime).toBe("application/json");
+  const reopened = importInternal(bytes);
+  expect(reopened.bricks).toEqual(original.bricks);
+  expect(reopened.inventory).toEqual(original.inventory);
+  expect(editor.document).toBe(original);
+  expect(container.querySelector('[data-testid="status-storage-backup"]')?.textContent).toContain(filename);
+});
+
+it("reports backup export failures without changing the open document", async () => {
+  const container = await mount("light", false, "en");
+  editor.saveError = "Storage write failed";
+  editor.saveRetryAvailable = true;
+  backupDownload.exportFile.mockRejectedValueOnce(new Error("download unavailable"));
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  const original = editor.document;
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-export-storage-backup"]')!.click());
+
+  expect(container.querySelector('[data-testid="status-storage-backup"]')?.textContent).toBe("Export failed.");
+  expect(container.querySelector('[data-testid="status-storage-backup"]')?.getAttribute("role")).toBe("alert");
+  expect(editor.document).toBe(original);
+});
 
 it("renders and keeps language and theme controls usable when preference storage fails", async () => {
   const container = await mount("light", false, "de", {
@@ -935,36 +1008,134 @@ it("clears the final selection made through submodel controls and closes multi-s
   expect(container.querySelector(".canvas-stage")?.classList.contains("has-selection")).toBe(false);
 });
 
-it("promotes a remaining part after subtracting the selected anchor", async () => {
+it("keeps an unrelated selected part when unchecking the submodel containing the anchor", async () => {
+  premium.active = true;
   const container = await mount("light", true, "en");
+  editor.document.groups = [{
+    id: "anchor-submodel", name: "Anchor submodel", parentId: null, partIds: ["selected-brick"],
+  }];
+  editor.selectedId = null;
   editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
-  await act(async () => {
-    canvasProps.current.onToggleSelection("second-brick");
-    container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click();
-  });
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
 
-  const firstCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+  const checkbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    '[data-testid="checkbox-submodel-anchor-submodel"]',
+  )!;
+  await act(async () => checkbox().click());
+  await act(async () => canvasProps.current.onToggleSelection("second-brick"));
+  expect(canvasProps.current.selectedIds).toEqual(["selected-brick", "second-brick"]);
+
+  await act(async () => checkbox().click());
+
+  expect(editor.select).toHaveBeenLastCalledWith("second-brick");
+  expect(editor.selectedId).toBe("second-brick");
+  expect(canvasProps.current.selectedId).toBe("second-brick");
+  expect(canvasProps.current.selectedIds).toEqual(["second-brick"]);
+  expect(container.querySelector(".canvas-stage")?.classList.contains("has-selection")).toBe(true);
+  expect(checkbox().checked).toBe(false);
+});
+
+it("keeps submodel checkbox states synchronized with canvas selection", async () => {
+  premium.active = true;
+  const container = await mount("light", true, "en");
+  editor.document.groups = [{
+    id: "canvas-selection-submodel", name: "Canvas selection submodel", parentId: null,
+    partIds: ["selected-brick", "second-brick"],
+  }];
+  editor.selectedId = null;
+  editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels"]')!.click());
+
+  const checkbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    '[data-testid="checkbox-submodel-canvas-selection-submodel"]',
+  )!;
+  expect(checkbox().checked).toBe(false);
+  expect(checkbox().indeterminate).toBe(false);
+
+  await act(async () => canvasProps.current.onSelectParts(["selected-brick"], "replace"));
+  expect(checkbox().checked).toBe(false);
+  expect(checkbox().indeterminate).toBe(true);
+
+  await act(async () => canvasProps.current.onSelectParts(["selected-brick", "second-brick"], "replace"));
+  expect(checkbox().checked).toBe(true);
+  expect(checkbox().indeterminate).toBe(false);
+
+  await act(async () => canvasProps.current.onSelectParts([], "replace"));
+  expect(checkbox().checked).toBe(false);
+  expect(checkbox().indeterminate).toBe(false);
+});
+
+it("promotes the first remaining part and syncs controls after subtracting multiple selected parts", async () => {
+  const container = await mount("light", true, "en");
+  const importedPart = {
+    id: "imported-selection-part",
+    reference: "3001.dat",
+    colorCode: "4",
+    matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+    sourcePath: [],
+    part: { ldrawId: "3001", name: "Imported brick", status: "resolved" },
+  };
+  const secondImportedPart = {
+    ...importedPart,
+    id: "second-imported-selection-part",
+    matrix: [1, 0, 0, 120, 0, 1, 0, 0, 0, 0, 1, 0],
+  };
+  const importedModel = {
+    resources: {},
+    sourceText: "",
+    sections: {},
+    instances: [importedPart, secondImportedPart],
+  };
+  editor.document = { ...editor.document, imported: importedModel };
+  editor.imported = importedModel;
+  editor.select.mockImplementation((id: string | null) => {
+    editor.selectedId = id;
+    editor.selectedInstance = importedModel.instances.find(instance => instance.id === id) ?? null;
+  });
+  act(() => root!.render(<I18nProvider><App /></I18nProvider>));
+
+  await act(async () => canvasProps.current.onToggleSelection(importedPart.id));
+  await act(async () => canvasProps.current.onToggleSelection("second-brick"));
+  await act(async () => canvasProps.current.onToggleSelection(secondImportedPart.id));
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+
+  const anchorCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
     '[data-testid="group-selection-item-selected-brick"] input',
   )!;
-  const remainingCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
+  const importedCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    `[data-testid="group-selection-item-${importedPart.id}"] input`,
+  )!;
+  const remainingBrickCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
     '[data-testid="group-selection-item-second-brick"] input',
   )!;
-  expect(canvasProps.current.selectedIds).toEqual(["selected-brick", "second-brick"]);
-  expect(firstCheckbox().checked).toBe(true);
-  expect(remainingCheckbox().checked).toBe(true);
+  const secondImportedCheckbox = () => documentRef.body.querySelector<HTMLInputElement>(
+    `[data-testid="group-selection-item-${secondImportedPart.id}"] input`,
+  )!;
+  expect(canvasProps.current.selectedIds).toEqual([
+    "selected-brick", importedPart.id, "second-brick", secondImportedPart.id,
+  ]);
+  expect(anchorCheckbox().checked).toBe(true);
+  expect(importedCheckbox().checked).toBe(true);
+  expect(remainingBrickCheckbox().checked).toBe(true);
+  expect(secondImportedCheckbox().checked).toBe(true);
 
   await act(async () => {
     (canvasProps.current.onSelectParts as (ids: readonly string[], operation: "replace" | "add" | "subtract") => void)(
-      ["selected-brick"], "subtract",
+      ["selected-brick", importedPart.id], "subtract",
     );
   });
 
   expect(editor.select).toHaveBeenLastCalledWith("second-brick", true);
   expect(editor.selectedId).toBe("second-brick");
   expect(canvasProps.current.selectedId).toBe("second-brick");
-  expect(canvasProps.current.selectedIds).toEqual(["second-brick"]);
-  expect(firstCheckbox().checked).toBe(false);
-  expect(remainingCheckbox().checked).toBe(true);
+  expect(canvasProps.current.selectedIds).toEqual(["second-brick", secondImportedPart.id]);
+  expect(anchorCheckbox().checked).toBe(false);
+  expect(importedCheckbox().checked).toBe(false);
+  expect(remainingBrickCheckbox().checked).toBe(true);
+  expect(secondImportedCheckbox().checked).toBe(true);
+  expect(documentRef.body.querySelector(".rotation-selection-panel")?.textContent).toContain("2 parts selected");
 });
 
 it("opens the English gesture guide from the header after theme and language", async () => {

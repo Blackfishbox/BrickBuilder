@@ -34,6 +34,25 @@ const rolledCamera = () => {
 
 const partBounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
 
+const screenConvexHull = (points: readonly SelectionPoint[]): SelectionPoint[] => {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const turn = (a: SelectionPoint, b: SelectionPoint, c: SelectionPoint) =>
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const lower: SelectionPoint[] = [];
+  for (const point of sorted) {
+    while (lower.length >= 2 && turn(lower.at(-2)!, lower.at(-1)!, point) <= 0) lower.pop();
+    lower.push(point);
+  }
+  const upper: SelectionPoint[] = [];
+  for (const point of sorted.slice().reverse()) {
+    while (upper.length >= 2 && turn(upper.at(-2)!, upper.at(-1)!, point) <= 0) upper.pop();
+    upper.push(point);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+};
+
 describe("spatial selection regions", () => {
   it("selects a projected part when a rectangular marquee crosses its bounds", () => {
     const rectangle: SelectionPoint[] = [
@@ -241,7 +260,78 @@ describe("spatial selection regions", () => {
     expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, nearbyMiss)).toBe(false);
   });
 
-  it("keeps a vertex touch and nearby miss distinct after resizing an in-progress lasso", () => {
+  it.each([0.5, 1, 2, 4])(
+    "selects a lasso edge touching a rotated projected part edge at zoom %s but rejects a nearby miss",
+    zoom => {
+      const view = new PerspectiveCamera(50, 1, 0.1, 100);
+      view.zoom = zoom;
+      view.position.set(8, 3, 10);
+      view.lookAt(new Vector3(0, 0, 0));
+      view.updateProjectionMatrix();
+      view.updateMatrixWorld(true);
+      const bounds = new Box3(
+        new Vector3(-2, -0.2, -0.1),
+        new Vector3(2, 0.2, 0.1),
+      );
+      const projectedCorners = Array.from({ length: 8 }, (_, index) => {
+        const projected = new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).project(view);
+        return {
+          x: (projected.x + 1) * 300,
+          y: (1 - projected.y) * 300,
+        };
+      });
+      const hull = screenConvexHull(projectedCorners);
+      const center = hull.reduce(
+        (sum, point) => ({ x: sum.x + point.x / hull.length, y: sum.y + point.y / hull.length }),
+        { x: 0, y: 0 },
+      );
+      const start = hull[0], end = hull[1];
+      const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+      let normal = { x: -(end.y - start.y), y: end.x - start.x };
+      const normalLength = Math.hypot(normal.x, normal.y);
+      normal = { x: normal.x / normalLength, y: normal.y / normalLength };
+      if (
+        normal.x * (center.x - midpoint.x) +
+        normal.y * (center.y - midpoint.y) > 0
+      ) normal = { x: -normal.x, y: -normal.y };
+      const rounded = (point: SelectionPoint) => ({
+        x: Number(point.x.toFixed(3)),
+        y: Number(point.y.toFixed(3)),
+      });
+      const projectedEdgeTouch = (point: SelectionPoint) => ({
+        x: point.x + normal.x * 0.0008,
+        y: point.y + normal.y * 0.0008,
+      });
+      const touchingLasso = [
+        projectedEdgeTouch(rounded(start)),
+        projectedEdgeTouch(rounded(end)),
+        {
+          x: midpoint.x + normal.x * 8,
+          y: midpoint.y + normal.y * 8,
+        },
+      ];
+      const nearbyMiss = touchingLasso.map(point => ({
+        x: point.x + normal.x * 0.02,
+        y: point.y + normal.y * 0.02,
+      }));
+
+      expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, touchingLasso)).toBe(true);
+      expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, nearbyMiss)).toBe(false);
+    },
+  );
+
+  it.each([
+    { hiddenWidth: 0, hiddenHeight: 420, label: "width" },
+    { hiddenWidth: 960, hiddenHeight: 0, label: "height" },
+    { hiddenWidth: 0, hiddenHeight: 0, label: "both dimensions" },
+  ])("keeps a vertex touch and nearby miss distinct after a zero-$label lasso resize", ({
+    hiddenWidth,
+    hiddenHeight,
+  }) => {
     const view = rotatedCamera();
     const width = 600, height = 600, resizedWidth = 960, resizedHeight = 420;
     const bounds = new Box3(
@@ -279,12 +369,29 @@ describe("spatial selection regions", () => {
     const resize = (polygon: readonly SelectionPoint[]) => polygon.map(point =>
       remapSelectionPoint(point, width, height, resizedWidth, resizedHeight),
     );
+    const throughUnusableViewport = (polygon: readonly SelectionPoint[]) => {
+      const hidden = polygon.map(point =>
+        remapSelectionPoint(point, width, height, hiddenWidth, hiddenHeight),
+      );
+      expect(hidden).toEqual(polygon);
+      // The gesture retains its previous non-zero viewport dimensions while
+      // hidden, so the restored size remaps from the original dimensions.
+      return hidden.map(point =>
+        remapSelectionPoint(point, width, height, resizedWidth, resizedHeight),
+      );
+    };
 
     expect(selectionRegionIntersectsBounds(bounds, view, width, height, lassoAtTouch)).toBe(true);
     expect(selectionRegionIntersectsBounds(bounds, view, resizedWidth, resizedHeight, resize(lassoAtTouch)))
       .toBe(true);
     expect(selectionRegionIntersectsBounds(bounds, view, resizedWidth, resizedHeight, resize(nearbyMiss)))
       .toBe(false);
+    expect(selectionRegionIntersectsBounds(
+      bounds, view, resizedWidth, resizedHeight, throughUnusableViewport(lassoAtTouch),
+    )).toBe(true);
+    expect(selectionRegionIntersectsBounds(
+      bounds, view, resizedWidth, resizedHeight, throughUnusableViewport(nearbyMiss),
+    )).toBe(false);
   });
 
   it.each([
@@ -579,6 +686,99 @@ describe("spatial selection regions", () => {
       crossingFar, view, 600, 600, outsideClippedOutline,
     )).toBe(false);
   });
+
+  it.each(["near", "far"] as const)(
+    "selects a rotated lasso edge touch on the clipped %s-plane edge but rejects a nearby miss",
+    plane => {
+      const view = rotatedCamera();
+      const direction = view.getWorldDirection(new Vector3());
+      const distance = plane === "near" ? 0.12 : 100.02;
+      const center = view.position.clone().addScaledVector(direction, distance);
+      const bounds = new Box3(
+        center.clone().add(new Vector3(-0.025, -0.02, -0.015)),
+        center.clone().add(new Vector3(0.025, 0.02, 0.015)),
+      );
+      const nearZ = -view.near;
+      const farZ = -view.far;
+      const clipZ = plane === "near" ? nearZ : farZ;
+      const cameraCorners = Array.from({ length: 8 }, (_, index) =>
+        new Vector3(
+          index & 1 ? bounds.max.x : bounds.min.x,
+          index & 2 ? bounds.max.y : bounds.min.y,
+          index & 4 ? bounds.max.z : bounds.min.z,
+        ).applyMatrix4(view.matrixWorldInverse),
+      );
+      const clippedScreenPoints: SelectionPoint[] = [];
+      const visibleScreenPoints: SelectionPoint[] = [];
+      const addProjectedPoint = (point: Vector3, target: SelectionPoint[]) => {
+        const projected = point.clone().applyMatrix4(view.projectionMatrix);
+        target.push({
+          x: (projected.x + 1) * 300,
+          y: (1 - projected.y) * 300,
+        });
+      };
+
+      for (let index = 0; index < cameraCorners.length; index++) {
+        const corner = cameraCorners[index];
+        if (corner.z <= nearZ && corner.z >= farZ) {
+          addProjectedPoint(corner, visibleScreenPoints);
+          if (Math.abs(corner.z - clipZ) < 1e-10) addProjectedPoint(corner, clippedScreenPoints);
+        }
+        for (const bit of [1, 2, 4]) {
+          if (index & bit) continue;
+          const other = cameraCorners[index | bit];
+          if ((corner.z - clipZ) * (other.z - clipZ) < 0) {
+            const amount = (clipZ - corner.z) / (other.z - corner.z);
+            const intersection = corner.clone().lerp(other, amount);
+            addProjectedPoint(intersection, visibleScreenPoints);
+            addProjectedPoint(intersection, clippedScreenPoints);
+          }
+        }
+      }
+      const projectedHull = screenConvexHull(visibleScreenPoints);
+      const isClippedPoint = (point: SelectionPoint) => clippedScreenPoints.some(clipped =>
+        Math.hypot(point.x - clipped.x, point.y - clipped.y) < 1e-7,
+      );
+      const clippedEdgeIndex = projectedHull.findIndex((point, index) =>
+        isClippedPoint(point) && isClippedPoint(projectedHull[(index + 1) % projectedHull.length]),
+      );
+      expect(clippedEdgeIndex).toBeGreaterThanOrEqual(0);
+      const start = projectedHull[clippedEdgeIndex];
+      const end = projectedHull[(clippedEdgeIndex + 1) % projectedHull.length];
+      const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+      const centerOnScreen = visibleScreenPoints.reduce(
+        (sum, point) => ({ x: sum.x + point.x / visibleScreenPoints.length, y: sum.y + point.y / visibleScreenPoints.length }),
+        { x: 0, y: 0 },
+      );
+      let outward = { x: end.y - start.y, y: start.x - end.x };
+      const outwardLength = Math.hypot(outward.x, outward.y);
+      outward = { x: outward.x / outwardLength, y: outward.y / outwardLength };
+      if (
+        outward.x * (centerOnScreen.x - midpoint.x) +
+        outward.y * (centerOnScreen.y - midpoint.y) > 0
+      ) outward = { x: -outward.x, y: -outward.y };
+      const tangent = { x: -outward.y, y: outward.x };
+      const touchingLasso: SelectionPoint[] = [
+        midpoint,
+        {
+          x: midpoint.x + outward.x * 5 + tangent.x * 5,
+          y: midpoint.y + outward.y * 5 + tangent.y * 5,
+        },
+        {
+          x: midpoint.x + outward.x * 5 - tangent.x * 5,
+          y: midpoint.y + outward.y * 5 - tangent.y * 5,
+        },
+      ];
+      const nearbyMiss = touchingLasso.map(point => ({
+        x: point.x + outward.x * 0.2,
+        y: point.y + outward.y * 0.2,
+      }));
+
+      expect(clippedScreenPoints.length).toBeGreaterThanOrEqual(3);
+      expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, touchingLasso)).toBe(true);
+      expect(selectionRegionIntersectsBounds(bounds, view, 600, 600, nearbyMiss)).toBe(false);
+    },
+  );
 
   it("keeps bounds beyond the far plane unselected after camera rotation", () => {
     const view = rotatedCamera();

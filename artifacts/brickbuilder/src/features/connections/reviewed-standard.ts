@@ -1,6 +1,9 @@
 import flatPinPlate from "./fixtures/3023a.dat?raw";
 import type { ImportedModel } from "../formats/types";
 
+const FLAT_PIN_PLATE_SHA256 = "f49389ea0cffbc83346724fea5a1718a7e8a2c3d8d664736f8aab75233516659";
+const FLAT_PIN_PLATE_AUTHOR = "Rene Rechthaler [Blechtaler]";
+
 /** First-party supplement, not a modification of the upstream shadow snapshot.
  * Source guards intentionally reject custom meshes sharing a catalog number.
  * The flat pin occupies X [-4,4], Z [-1.5,1.5]. Both X +/-10 openings
@@ -24,10 +27,12 @@ export function reviewedStandardMeta(path: string, model?: ImportedModel): { tex
     };
   }
   if (path !== "parts/3023a.dat" || !model) return;
-  const content = model.resources[path]?.content;
-  if (content?.replace(/\r\n/g, "\n").trimEnd() !== flatPinPlate.trimEnd()) return;
+  const file = model.resources[path];
+  if (!file || (file.sha256 !== undefined && file.sha256 !== FLAT_PIN_PLATE_SHA256) ||
+    file.author !== FLAT_PIN_PLATE_AUTHOR || file.license !== "CC-BY-4.0" ||
+    file.content.replace(/\r\n/g, "\n").trimEnd() !== flatPinPlate.trimEnd()) return;
   return {
     text: "0 !LDCAD SNAP_CYL [gender=F] [caps=one] [secs=S 6 4] [pos=0 8 0] [grid=C 2 1 20 0]",
-    sha256: "f49389ea0cffbc83346724fea5a1718a7e8a2c3d8d664736f8aab75233516659",
+    sha256: FLAT_PIN_PLATE_SHA256,
   };
 }

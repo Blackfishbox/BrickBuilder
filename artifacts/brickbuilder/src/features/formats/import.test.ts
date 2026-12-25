@@ -344,6 +344,31 @@ describe("geometry, formats and storage", () => {
     expect(reopened.imported?.instances[0].colorCode).toBe("987654");
     expect(reopened.imported?.originalBytes).toEqual(doc.imported?.originalBytes);
   });
+  it("rejects duplicate nonempty source occurrence identities in internal JSON", async () => {
+    const line = ref.replace("3001.dat", "11211.dat");
+    const doc = await importIO(writeZip({ "model.ldr": encode(`${line}\n${line}`) }), "duplicate-occurrences.io");
+    const duplicate = JSON.parse(new TextDecoder().decode(exportInternal(doc)));
+    duplicate.imported.instances[1].sourceOccurrence = [...duplicate.imported.instances[0].sourceOccurrence];
+
+    expect(() => importInternal(encode(JSON.stringify(duplicate)))).toThrow(/Vorkommenskennung/);
+  });
+  it("keeps reordered valid source occurrences importable from internal JSON", async () => {
+    const line = ref.replace("3001.dat", "11211.dat");
+    const doc = await importIO(writeZip({ "model.ldr": encode(`${line}\n${line}`) }), "reordered-occurrences.io");
+    const reordered = {
+      ...doc,
+      imported: {
+        ...doc.imported!,
+        instances: [...doc.imported!.instances].reverse(),
+      },
+    };
+    const expectedIds = reordered.imported!.instances.map(instance => instance.id);
+    const reopened = importInternal(exportInternal(reordered));
+
+    expect(new Set(reopened.imported!.instances.map(instance => JSON.stringify(instance.sourceOccurrence))).size)
+      .toBe(2);
+    expect(reopened.imported!.instances.map(instance => instance.id)).toEqual(expectedIds);
+  });
   it("retains conflicting evidence but leaves the BrickLink ID empty independently of geometry", async () => {
     const { BRICKLINK_EVIDENCE } = await import("../parts/bricklink-evidence");
     await builderDatabase.libraryParts.put({

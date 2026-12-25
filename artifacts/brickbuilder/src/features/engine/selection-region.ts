@@ -18,6 +18,8 @@ export function remapSelectionPoint(
   nextWidth: number,
   nextHeight: number,
 ): SelectionPoint {
+  // Keep gesture points unchanged while the canvas has no usable viewport.
+  // Callers can then remap from their last non-zero size when it returns.
   if (previousWidth <= 0 || previousHeight <= 0 || nextWidth <= 0 || nextHeight <= 0) return point;
   const scale = nextHeight / previousHeight;
   return {
@@ -33,7 +35,7 @@ interface ScreenRect {
   maxY: number;
 }
 
-const SCREEN_POINT_EPSILON = 1e-6;
+const SCREEN_POINT_EPSILON = 1e-3;
 
 function pointInPolygon(point: SelectionPoint, polygon: readonly SelectionPoint[]): boolean {
   let inside = false;

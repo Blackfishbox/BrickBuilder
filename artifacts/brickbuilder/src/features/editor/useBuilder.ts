@@ -1,4 +1,5 @@
 import { useBuilderCore } from "./useBuilderCore";
+import { documentPartCount } from "./model";
 import { useBuilderAnalysis } from "./useBuilderAnalysis";
 import { useBuilderProjects } from "./useBuilderProjects";
 import { useBuilderParts } from "./useBuilderParts";
@@ -59,6 +60,8 @@ export function useBuilder() {
     savedAt: projects.savedAt,
     isSaving: projects.isSaving,
     saveError: projects.saveError,
+    saveRetryAvailable: projects.saveRetryAvailable,
+    newProjectError: projects.newProjectError,
     isReady: core.isReady,
     modelAnalysis,
     hasSavedProjectsAtStartup: projects.hasSavedProjectsAtStartup,
@@ -92,7 +95,7 @@ export function useBuilder() {
     openProject: projects.openProject,
     projectName: document.name,
     setProjectName: core.updateProjectName,
-    brickCount: document.bricks.length + (document.imported?.instances.length ?? 0),
+    brickCount: documentPartCount(document),
     startNewProject: projects.startNewProject,
     restoreLastProject: projects.restoreLastProject,
   };

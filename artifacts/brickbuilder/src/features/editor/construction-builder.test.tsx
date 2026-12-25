@@ -9,7 +9,7 @@ import { createGroup, groupViews, setGroupLocked } from "./groups";
 import { createEmptyDocument } from "./model";
 import { prepareLibraryPart, type PreparedPart } from "./ldraw-editing";
 import { parseLDraw } from "../formats/ldraw/parser";
-import type { ImportedModel } from "../formats/types";
+import type { Affine, ImportedModel } from "../formats/types";
 import { parseInventory } from "../inventory/import";
 import { allocatedCounts } from "../inventory/accounting";
 import * as projectStorage from "@/storage/database";
@@ -19,6 +19,7 @@ import { stackingBounds } from "../engine/stacking";
 import { localPartBounds } from "../engine/stacking";
 import { worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections, activeNativeBrickConnections } from "../connections/engine";
+import * as connectionEngine from "../connections/engine";
 import { connectedPartComponent } from "../connections/connected-move";
 import { affine } from "../connections/description";
 import { installPackage, searchLocalParts } from "../parts/library";
@@ -63,7 +64,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
-  root = undefined; await builderDatabase.delete(); vi.unstubAllGlobals(); vi.clearAllMocks();
+  root = undefined; await builderDatabase.delete(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks();
 });
 
 it("starts new projects in Build with the LDraw 3001 part selected by default", async () => {
@@ -225,6 +226,793 @@ it("keeps both project contents and the active project stable when an earlier sa
   expect((await loadProject(earlier.id))?.name).toBe("Earlier project with edit");
   expect((await loadProject(opened.id))?.bricks.map(brick => brick.id)).toEqual(["opened-original"]);
   expect((await loadCurrentProject())?.id).toBe(opened.id);
+});
+
+it("keeps imports safe while an earlier project save is delayed", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const previous = createEmptyDocument("Previous project");
+  previous.bricks.push({ id: "previous-original", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  await saveProject(previous);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => { await editor.openProject(previous.id); });
+  await act(async () => {
+    editor.updateDocument(document => ({
+      ...document,
+      name: "Previous project with edit",
+      bricks: [...document.bricks, {
+        id: "previous-edit", type: "brick-1x2", color: "#008C46", x: 2, y: 0, z: 0, rotation: 0,
+      }],
+    }));
+  });
+
+  let releaseDelayedSave!: () => void;
+  let markDelayedSaveStarted!: () => void;
+  const delayedSave = new Promise<void>(resolve => { releaseDelayedSave = resolve; });
+  const delayedSaveStarted = new Promise<void>(resolve => { markDelayedSaveStarted = resolve; });
+  const saveProjectImplementation = projectStorage.saveProject;
+  let hasDelayedSave = false;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (!hasDelayedSave && document.id === previous.id && document.name === "Previous project with edit") {
+      hasDelayedSave = true;
+      markDelayedSaveStarted();
+      await delayedSave;
+    }
+    await saveProjectImplementation(document);
+  });
+
+  let earlierSave!: Promise<void>;
+  await act(async () => { earlierSave = editor.save(); });
+  await delayedSaveStarted;
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  const imported = createEmptyDocument("Imported project");
+  expect(imported.updatedAt.localeCompare(editor.document.updatedAt)).toBeGreaterThan(0);
+  imported.bricks.push({ id: "imported-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0 });
+  let importingFinished = false;
+  let importProject!: Promise<void>;
+  await act(async () => {
+    importProject = editor.importProject(imported).then(() => { importingFinished = true; });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(importingFinished).toBe(false);
+
+  await new Promise(resolve => setTimeout(resolve, 20));
+  releaseDelayedSave();
+  await act(async () => {
+    await expect(earlierSave).resolves.toBeUndefined();
+    await expect(importProject).resolves.toBeUndefined();
+  });
+
+  expect(editor.document.id).toBe(imported.id);
+  expect((await loadProject(previous.id))?.name).toBe("Previous project with edit");
+  expect((await loadProject(previous.id))?.bricks.map(brick => brick.id)).toEqual([
+    "previous-original", "previous-edit",
+  ]);
+  expect((await loadProject(imported.id))?.bricks.map(brick => brick.id)).toEqual(["imported-brick"]);
+  expect((await loadCurrentProject())?.id).toBe(imported.id);
+  const persistedPrevious = (await loadProject(previous.id))!;
+  const persistedImported = (await loadProject(imported.id))!;
+  const summaries = await projectStorage.listProjectSummaries();
+  expect(persistedPrevious.updatedAt.localeCompare(imported.updatedAt)).toBeGreaterThan(0);
+  expect(summaries.map(project => project.id)).toEqual([previous.id, imported.id]);
+  expect(summaries[0].updatedAt).toBe(persistedPrevious.updatedAt);
+  expect(summaries[1].updatedAt).toBe(persistedImported.updatedAt);
+  expect(summaries).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: previous.id, name: "Previous project with edit", brickCount: 2 }),
+    expect.objectContaining({ id: imported.id, name: "Imported project", brickCount: 1 }),
+  ]));
+});
+
+it("counts placed bricks and imported model instances in refreshed saved-project summaries", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
+  ].join("\n");
+  const imported: ImportedModel = {
+    version: 1,
+    format: "ldr",
+    sourceName: "summary-count.ldr",
+    sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText),
+    resources: {},
+    legalDocuments: [],
+  };
+  const mixedProject = createEmptyDocument("Mixed model");
+  mixedProject.bricks.push({
+    id: "placed-brick", type: "brick-2x4", color: "#FAC80A", x: 0, y: 0, z: 0, rotation: 0,
+  }, {
+    id: "placed-brick-to-delete", type: "brick-2x2", color: "#B40000", x: 2, y: 0, z: 0, rotation: 0,
+  });
+  mixedProject.imported = imported;
+  expect(imported.instances).toHaveLength(2);
+
+  await act(async () => { await editor.importProject(mixedProject); });
+  await act(async () => { await editor.save(); });
+  await act(async () => { await editor.refreshProjects(); });
+
+  expect(editor.projects).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 4 }),
+  ]));
+  expect(await projectStorage.listProjectSummaries()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 4 }),
+  ]));
+
+  await act(async () => {
+    editor.deleteSelected(["placed-brick-to-delete", imported.instances[0].id]);
+  });
+  await act(async () => { await editor.save(); });
+  await act(async () => { await editor.refreshProjects(); });
+
+  expect(editor.document.bricks).toHaveLength(1);
+  expect(editor.imported?.instances).toHaveLength(1);
+  expect(editor.projects).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 2 }),
+  ]));
+  expect(await projectStorage.listProjectSummaries()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 2 }),
+  ]));
+
+  const remainingPartIds = [
+    ...editor.document.bricks.map(brick => brick.id),
+    ...(editor.imported?.instances.map(instance => instance.id) ?? []),
+  ];
+  await act(async () => { editor.deleteSelected(remainingPartIds); });
+  await act(async () => { await editor.save(); });
+  await act(async () => { await editor.refreshProjects(); });
+
+  expect(editor.document.bricks).toHaveLength(0);
+  expect(editor.imported?.instances).toHaveLength(0);
+  expect(editor.projects).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 0 }),
+  ]));
+  expect(await projectStorage.listProjectSummaries()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 0 }),
+  ]));
+  const savedEmptyProject = await loadProject(mixedProject.id);
+  expect(savedEmptyProject?.bricks).toHaveLength(0);
+  expect(savedEmptyProject?.imported?.instances).toHaveLength(0);
+});
+
+it("repairs a mixed project's saved-list total when reopening its refreshed model", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
+    "1 4 40 0 0 1 0 0 0 1 0 0 0 1 3001.dat",
+  ].join("\n");
+  const imported: ImportedModel = {
+    version: 1,
+    format: "ldr",
+    sourceName: "reopened-summary-count.ldr",
+    sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText),
+    resources: {},
+    legalDocuments: [],
+  };
+  const mixedProject = createEmptyDocument("Reopened mixed model");
+  mixedProject.bricks.push({
+    id: "reopened-placed-brick", type: "brick-2x4", color: "#FAC80A", x: 0, y: 0, z: 0, rotation: 0,
+  }, {
+    id: "reopened-placed-brick-2", type: "brick-2x2", color: "#B40000", x: 2, y: 0, z: 0, rotation: 0,
+  });
+  mixedProject.imported = imported;
+  await saveProject(mixedProject);
+  await builderDatabase.metadata.put({
+    key: `project-summary:${mixedProject.id}`,
+    value: JSON.stringify({
+      id: mixedProject.id, name: mixedProject.name, updatedAt: mixedProject.updatedAt, brickCount: 2,
+    }),
+  });
+
+  await act(async () => { await editor.restoreLastProject(); });
+  await act(async () => { await editor.refreshProjects(); });
+
+  expect(editor.document.id).toBe(mixedProject.id);
+  expect(editor.document.bricks).toHaveLength(2);
+  expect(editor.imported?.instances).toHaveLength(2);
+  expect(editor.projects).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, brickCount: 4 }),
+  ]));
+  expect((await loadProject(mixedProject.id))?.updatedAt).toBe(mixedProject.updatedAt);
+  expect(await projectStorage.listProjectSummaries()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, brickCount: 4 }),
+  ]));
+});
+
+it("keeps the previous project open when the imported-project transaction fails", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const previous = createEmptyDocument("Previous project");
+  previous.bricks.push({
+    id: "previous-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+  });
+  await saveProject(previous);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const imported = createEmptyDocument("Imported project");
+  imported.bricks.push({
+    id: "imported-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0,
+  });
+  const storageFailure = new Error("Imported project transaction failed");
+  const bulkPutSpy = vi.spyOn(builderDatabase.metadata, "bulkPut").mockRejectedValue(storageFailure);
+  let importError: unknown;
+  await act(async () => {
+    try {
+      await editor.importProject(imported);
+    } catch (error) {
+      importError = error;
+    }
+  });
+
+  expect(importError).toBe(storageFailure);
+  expect(bulkPutSpy).toHaveBeenCalled();
+  bulkPutSpy.mockRestore();
+  expect(editor.document).toMatchObject({
+    id: previous.id,
+    name: previous.name,
+    bricks: previous.bricks,
+  });
+  expect(editor.toolMode).toBe("view");
+  expect(await loadProject(previous.id)).toMatchObject({
+    id: previous.id,
+    name: previous.name,
+    bricks: previous.bricks,
+  });
+  expect(await loadProject(imported.id)).toBeNull();
+  expect((await loadCurrentProject())?.id).toBe(previous.id);
+});
+
+it("keeps the current project open and offers a retry when saving a blank project fails", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({
+    id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+  });
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const saveProjectImplementation = projectStorage.saveProject;
+  let failBlankSave = true;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (failBlankSave && document.id !== current.id) {
+      failBlankSave = false;
+      throw new Error("Storage write failed");
+    }
+    await saveProjectImplementation(document);
+  });
+
+  await act(async () => {
+    await expect(editor.startNewProject()).rejects.toThrow("Storage write failed");
+  });
+
+  expect(editor.document).toMatchObject({
+    id: current.id,
+    name: current.name,
+    bricks: current.bricks,
+  });
+  expect(editor.newProjectError).toBeTruthy();
+  expect(await loadProject(current.id)).toMatchObject({ id: current.id, bricks: current.bricks });
+  expect((await loadCurrentProject())?.id).toBe(current.id);
+  expect((await projectStorage.listProjectSummaries()).some(project => project.id === current.id)).toBe(true);
+
+  await act(async () => root!.unmount());
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  expect(editor.document).toMatchObject({ id: current.id, name: current.name, bricks: current.bricks });
+
+  await act(async () => { await editor.startNewProject(); });
+  expect(editor.document).toMatchObject({ bricks: [] });
+  expect(editor.document.id).not.toBe(current.id);
+  expect(editor.newProjectError).toBeNull();
+  expect((await loadCurrentProject())?.id).toBe(editor.document.id);
+});
+
+it("retries the latest document after a regular save fails and keeps it open after another failure", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({
+    id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+  });
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const saveProjectImplementation = projectStorage.saveProject;
+  let failuresRemaining = 2;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (document.id === current.id && failuresRemaining > 0) {
+      failuresRemaining -= 1;
+      throw new Error("Storage write failed");
+    }
+    await saveProjectImplementation(document);
+  });
+
+  await act(async () => {
+    editor.setProjectName("First edit");
+    await expect(editor.save()).rejects.toThrow("Storage write failed");
+  });
+  expect(editor.saveError).toBe("Storage write failed");
+  expect(editor.saveRetryAvailable).toBe(true);
+  expect(editor.document.name).toBe("First edit");
+
+  await act(async () => {
+    editor.setProjectName("Latest edit");
+    await expect(editor.save()).rejects.toThrow("Storage write failed");
+  });
+  expect(editor.document.name).toBe("Latest edit");
+  expect(editor.saveError).toBe("Storage write failed");
+  expect(editor.saveRetryAvailable).toBe(true);
+  expect(await loadProject(current.id)).toMatchObject({ id: current.id, name: "Current project" });
+
+  await act(async () => { await editor.save(); });
+  expect(await loadProject(current.id)).toMatchObject({ id: current.id, name: "Latest edit" });
+  expect(editor.document.name).toBe("Latest edit");
+  expect(editor.saveError).toBeNull();
+  expect(editor.saveRetryAvailable).toBe(false);
+});
+
+it("keeps the latest project safe while starting a new project during a delayed save", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({ id: "current-original", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => { await editor.openProject(current.id); });
+  await act(async () => {
+    editor.updateDocument(document => ({
+      ...document,
+      name: "Current project with latest edit",
+      bricks: [...document.bricks, {
+        id: "current-latest", type: "brick-1x2", color: "#008C46", x: 2, y: 0, z: 0, rotation: 0,
+      }],
+    }));
+  });
+
+  let releaseDelayedSave!: () => void;
+  let markDelayedSaveStarted!: () => void;
+  const delayedSave = new Promise<void>(resolve => { releaseDelayedSave = resolve; });
+  const delayedSaveStarted = new Promise<void>(resolve => { markDelayedSaveStarted = resolve; });
+  const saveProjectImplementation = projectStorage.saveProject;
+  let hasDelayedSave = false;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (!hasDelayedSave && document.id === current.id && document.name === "Current project with latest edit") {
+      hasDelayedSave = true;
+      markDelayedSaveStarted();
+      await delayedSave;
+    }
+    await saveProjectImplementation(document);
+  });
+
+  let earlierSave!: Promise<void>;
+  await act(async () => { earlierSave = editor.save(); });
+  await delayedSaveStarted;
+
+  let startingFinished = false;
+  let startNewProject!: Promise<void>;
+  await act(async () => {
+    startNewProject = editor.startNewProject().then(() => { startingFinished = true; });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(editor.document.id).toBe(current.id);
+  expect(startingFinished).toBe(false);
+
+  releaseDelayedSave();
+  await act(async () => {
+    await expect(earlierSave).resolves.toBeUndefined();
+    await expect(startNewProject).resolves.toBeUndefined();
+  });
+
+  const newProjectId = editor.document.id;
+  expect(newProjectId).not.toBe(current.id);
+  expect(editor.document).toMatchObject({ id: newProjectId, bricks: [] });
+  expect((await loadProject(current.id))?.name).toBe("Current project with latest edit");
+  expect((await loadProject(current.id))?.bricks.map(brick => brick.id)).toEqual([
+    "current-original", "current-latest",
+  ]);
+  expect((await loadProject(newProjectId))?.bricks).toEqual([]);
+  expect((await loadCurrentProject())?.id).toBe(newProjectId);
+});
+
+it.each(["open", "import"] as const)(
+  "keeps the requested project active after %s waits behind a failed new-project save",
+  async action => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+    await builderDatabase.open();
+
+    const earlier = createEmptyDocument("Earlier project");
+    earlier.bricks.push({
+      id: "earlier-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+    });
+    const requested = createEmptyDocument(action === "open" ? "Opened project" : "Imported project");
+    requested.bricks.push({
+      id: "requested-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0,
+    });
+    if (action === "open") await saveProject(requested);
+    await saveProject(earlier);
+
+    let editor!: ReturnType<typeof useBuilder>;
+    function Harness() { editor = useBuilder(); return null; }
+    root = createRoot(document.createElement("div"));
+    await act(async () => { root!.render(<Harness />); });
+    await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+    let releaseNewProjectSave!: () => void;
+    let markNewProjectSaveStarted!: () => void;
+    const newProjectSave = new Promise<void>(resolve => { releaseNewProjectSave = resolve; });
+    const newProjectSaveStarted = new Promise<void>(resolve => { markNewProjectSaveStarted = resolve; });
+    const saveProjectImplementation = projectStorage.saveProject;
+    const newProjectSaveError = new Error("New project save failed");
+    let heldNewProjectSave = false;
+    vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+      if (!heldNewProjectSave && document.id !== earlier.id) {
+        heldNewProjectSave = true;
+        markNewProjectSaveStarted();
+        await newProjectSave;
+        throw newProjectSaveError;
+      }
+      await saveProjectImplementation(document);
+    });
+
+    let startingFinished = false;
+    let startError: unknown;
+    let startNewProject!: Promise<void>;
+    await act(async () => {
+      startNewProject = editor.startNewProject().then(
+        () => { startingFinished = true; },
+        error => { startError = error; },
+      );
+      await newProjectSaveStarted;
+    });
+    expect(startingFinished).toBe(false);
+
+    let switchFinished = false;
+    let switchProject!: Promise<unknown>;
+    await act(async () => {
+      switchProject = (action === "open"
+        ? editor.openProject(requested.id)
+        : editor.importProject(requested)).then(result => {
+        switchFinished = true;
+        return result;
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(switchFinished).toBe(false);
+
+    releaseNewProjectSave();
+    await act(async () => {
+      await expect(startNewProject).resolves.toBeUndefined();
+      await expect(switchProject).resolves.toBe(action === "open" ? true : undefined);
+    });
+
+    expect(startError).toBe(newProjectSaveError);
+    expect(editor.newProjectError).toBeTruthy();
+    expect(editor.document.id).toBe(requested.id);
+    expect(editor.document.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    expect((await loadProject(earlier.id))?.bricks.map(brick => brick.id)).toEqual(["earlier-brick"]);
+    expect((await loadProject(requested.id))?.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    expect((await loadCurrentProject())?.id).toBe(requested.id);
+
+    await act(async () => { root!.unmount(); });
+    root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root!.render(<Harness />);
+      await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    });
+    expect(editor.document.id).toBe(requested.id);
+    expect(editor.document.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    expect((await loadProject(earlier.id))?.bricks.map(brick => brick.id)).toEqual(["earlier-brick"]);
+  },
+);
+
+it.each(["open", "import"] as const)(
+  "keeps the new project active when a queued %s write fails, then retries successfully",
+  async action => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+    await builderDatabase.open();
+
+    const current = createEmptyDocument("Current project");
+    current.bricks.push({
+      id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+    });
+    const requested = createEmptyDocument(action === "open" ? "Opened project" : "Imported project");
+    requested.bricks.push({
+      id: "requested-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0,
+    });
+    if (action === "open") await saveProject(requested);
+    await saveProject(current);
+
+    let editor!: ReturnType<typeof useBuilder>;
+    function Harness() { editor = useBuilder(); return null; }
+    root = createRoot(document.createElement("div"));
+    await act(async () => { root!.render(<Harness />); });
+    await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+    let releaseNewProjectSave!: () => void;
+    let markNewProjectSaveStarted!: () => void;
+    const newProjectSave = new Promise<void>(resolve => { releaseNewProjectSave = resolve; });
+    const newProjectSaveStarted = new Promise<void>(resolve => { markNewProjectSaveStarted = resolve; });
+    const saveProjectImplementation = projectStorage.saveProject;
+    const switchWriteError = new Error(`Requested ${action} write failed`);
+    let heldNewProjectSave = false;
+    let failRequestedWrite = true;
+    vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+      if (!heldNewProjectSave && document.id !== current.id && document.name === "Neues Modell") {
+        heldNewProjectSave = true;
+        markNewProjectSaveStarted();
+        await newProjectSave;
+      }
+      if (action === "open" && document.id === requested.id && failRequestedWrite) {
+        failRequestedWrite = false;
+        throw switchWriteError;
+      }
+      await saveProjectImplementation(document);
+    });
+    const createImportedProjectImplementation = projectStorage.createImportedProject;
+    vi.spyOn(projectStorage, "createImportedProject").mockImplementation(async (previous, imported) => {
+      if (action === "import" && failRequestedWrite) {
+        failRequestedWrite = false;
+        throw switchWriteError;
+      }
+      await createImportedProjectImplementation(previous, imported);
+    });
+
+    let startNewProject!: Promise<void>;
+    await act(async () => {
+      startNewProject = editor.startNewProject();
+      await newProjectSaveStarted;
+    });
+
+    let switchError: unknown;
+    let switchProject!: Promise<void>;
+    await act(async () => {
+      switchProject = (action === "open"
+        ? editor.openProject(requested.id)
+        : editor.importProject(requested)).then(
+        () => undefined,
+        error => { switchError = error; },
+      );
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    releaseNewProjectSave();
+    await act(async () => {
+      await expect(startNewProject).resolves.toBeUndefined();
+      await switchProject;
+    });
+
+    expect(switchError).toBe(switchWriteError);
+    const newProjectId = editor.document.id;
+    expect(newProjectId).not.toBe(current.id);
+    expect(editor.document).toMatchObject({ id: newProjectId, bricks: [] });
+    expect((await loadCurrentProject())?.id).toBe(newProjectId);
+    expect(await loadProject(newProjectId)).toMatchObject({ id: newProjectId, bricks: [] });
+
+    await act(async () => { root!.unmount(); });
+    root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root!.render(<Harness />);
+      await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    });
+    expect(editor.document).toMatchObject({ id: newProjectId, bricks: [] });
+
+    failRequestedWrite = false;
+    await act(async () => {
+      if (action === "open") await editor.openProject(requested.id);
+      else await editor.importProject(requested);
+    });
+    expect(editor.document.id).toBe(requested.id);
+    expect(editor.document.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    expect((await loadCurrentProject())?.id).toBe(requested.id);
+
+    await act(async () => { root!.unmount(); });
+    root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root!.render(<Harness />);
+      await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    });
+    expect(editor.document.id).toBe(requested.id);
+    expect(editor.document.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+  },
+);
+
+it("keeps the newest blank project active after overlapping new-project actions", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({ id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  let releaseDelayedSave!: () => void;
+  let markDelayedSaveStarted!: () => void;
+  const delayedSave = new Promise<void>(resolve => { releaseDelayedSave = resolve; });
+  const delayedSaveStarted = new Promise<void>(resolve => { markDelayedSaveStarted = resolve; });
+  const saveProjectImplementation = projectStorage.saveProject;
+  let hasDelayedSave = false;
+  const blankProjectIds: string[] = [];
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (document.id !== current.id && !blankProjectIds.includes(document.id)) blankProjectIds.push(document.id);
+    if (!hasDelayedSave && document.id === current.id) {
+      hasDelayedSave = true;
+      markDelayedSaveStarted();
+      await delayedSave;
+    }
+    await saveProjectImplementation(document);
+  });
+
+  let firstFinished = false;
+  let secondFinished = false;
+  let firstNewProject!: Promise<void>;
+  await act(async () => {
+    firstNewProject = editor.startNewProject().then(() => { firstFinished = true; });
+    await delayedSaveStarted;
+  });
+
+  let secondNewProject!: Promise<void>;
+  await act(async () => {
+    secondNewProject = editor.startNewProject().then(() => { secondFinished = true; });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(editor.document.id).toBe(current.id);
+  expect(firstFinished).toBe(false);
+  expect(secondFinished).toBe(false);
+
+  releaseDelayedSave();
+  await act(async () => {
+    await expect(firstNewProject).resolves.toBeUndefined();
+    await expect(secondNewProject).resolves.toBeUndefined();
+  });
+
+  expect(blankProjectIds).toHaveLength(2);
+  const [firstBlankId, newestBlankId] = blankProjectIds;
+  expect(firstBlankId).not.toBe(newestBlankId);
+  expect(editor.document).toMatchObject({ id: newestBlankId, bricks: [] });
+  expect((await loadProject(current.id))?.bricks.map(brick => brick.id)).toEqual(["current-brick"]);
+  expect((await loadProject(firstBlankId))?.bricks).toEqual([]);
+  expect((await loadProject(newestBlankId))?.bricks).toEqual([]);
+  expect((await loadCurrentProject())?.id).toBe(newestBlankId);
+
+  await act(async () => root!.unmount());
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  expect(editor.document).toMatchObject({ id: newestBlankId, bricks: [] });
+});
+
+it("keeps the first blank project active when the next overlapping save fails", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({ id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  let releaseDelayedSave!: () => void;
+  let markDelayedSaveStarted!: () => void;
+  const delayedSave = new Promise<void>(resolve => { releaseDelayedSave = resolve; });
+  const delayedSaveStarted = new Promise<void>(resolve => { markDelayedSaveStarted = resolve; });
+  const saveProjectImplementation = projectStorage.saveProject;
+  const blankProjectIds: string[] = [];
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (!blankProjectIds.includes(document.id) && document.id !== current.id) {
+      blankProjectIds.push(document.id);
+      if (blankProjectIds.length === 2) throw new Error("Second blank save failed");
+    }
+    if (document.id === current.id && blankProjectIds.length === 0) {
+      markDelayedSaveStarted();
+      await delayedSave;
+    }
+    await saveProjectImplementation(document);
+  });
+
+  let firstNewProject!: Promise<void>;
+  await act(async () => {
+    firstNewProject = editor.startNewProject();
+    await delayedSaveStarted;
+  });
+
+  let secondNewProject!: Promise<void>;
+  await act(async () => {
+    secondNewProject = editor.startNewProject();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(editor.document.id).toBe(current.id);
+
+  releaseDelayedSave();
+  await act(async () => {
+    await expect(firstNewProject).resolves.toBeUndefined();
+    await expect(secondNewProject).rejects.toThrow("Second blank save failed");
+  });
+
+  const [firstBlankId] = blankProjectIds;
+  expect(blankProjectIds).toHaveLength(2);
+  expect(editor.document).toMatchObject({ id: firstBlankId, bricks: [] });
+  expect(editor.newProjectError).toBeTruthy();
+  expect((await loadProject(current.id))?.bricks.map(brick => brick.id)).toEqual(["current-brick"]);
+  expect((await loadProject(firstBlankId))?.bricks).toEqual([]);
+  expect((await loadCurrentProject())?.id).toBe(firstBlankId);
+
+  await act(async () => root!.unmount());
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  expect(editor.document).toMatchObject({ id: firstBlankId, bricks: [] });
+  expect((await loadCurrentProject())?.id).toBe(firstBlankId);
 });
 
 it("does not play the loading sound before the canvas animation starts", async () => {
@@ -452,6 +1240,205 @@ it("reuses the last placed LDraw part when returning to build mode", async () =>
   expect(editor.placementPreview).toBe(prepared);
   expect(editor.selectedPart).toBe(prepared.part);
   expect(prepareLibraryPart).toHaveBeenCalledTimes(1);
+});
+
+it("uses the public connection transform when placing a part in the editor", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => {
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    await vi.waitFor(() => expect(editor.selectedPart?.ldrawId).toBe("3001"));
+  });
+
+  const resources = Object.fromEntries(["bricks", "plates"].flatMap(group =>
+    JSON.parse(readFileSync(resolve(`public/parts/ldraw-${group}-2026-10-31.json`), "utf8")).files,
+  ).map(file => [file.path, file])) as ImportedModel["resources"];
+  const sourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3022.dat";
+  const model: ImportedModel = {
+    version: 1, format: "ldr", sourceName: "placement.ldr", sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText), resources, legalDocuments: [],
+  };
+  model.instances.forEach(instance => { instance.part.status = "resolved"; });
+  const prepared: PreparedPart = {
+    bottom: -0.4,
+    part: {
+      id: "plate", packageId: "test", ldrawId: "3022", name: "Plate 2 x 2",
+      category: "", keywords: [], file: "parts/3022.dat",
+    },
+    model,
+  };
+  vi.mocked(prepareLibraryPart).mockResolvedValue(prepared);
+  const returnedMatrix: Affine = [1, 0, 0, 64, 0, 1, 0, -40, 0, 0, 1, 30];
+  const constructionTransformSpy = vi.spyOn(connectionEngine, "constructionTransform")
+    .mockReturnValue({ matrix: returnedMatrix, contacts: [], status: "no-data" });
+
+  await act(async () => { await editor.selectLibraryPart(prepared.part); });
+  await act(async () => editor.place({ x: 0.28, y: 1.4, z: 0.2 }));
+
+  expect(constructionTransformSpy).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Object),
+    expect.any(String),
+    { x: 0.28, y: 1.8, z: 0.2 },
+    undefined,
+  );
+  expect(editor.imported!.instances.at(-1)!.matrix).toEqual(returnedMatrix);
+});
+
+it("uses connection snapping for inventory placement and restores stock through undo and redo", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => {
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+  });
+
+  const resources = Object.fromEntries(["bricks", "plates"].flatMap(group =>
+    JSON.parse(readFileSync(resolve(`public/parts/ldraw-${group}-2026-10-31.json`), "utf8")).files,
+  ).map(file => [file.path, file])) as ImportedModel["resources"];
+  const sourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3022.dat";
+  const model: ImportedModel = {
+    version: 1, format: "ldr", sourceName: "inventory-placement.ldr", sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText), resources, legalDocuments: [],
+  };
+  model.instances.forEach(instance => { instance.part.status = "resolved"; });
+  const prepared: PreparedPart = {
+    bottom: -0.4,
+    part: {
+      id: "plate", packageId: "test", ldrawId: "3022", name: "Plate 2 x 2",
+      category: "", keywords: [], file: "parts/3022.dat",
+    },
+    model,
+  };
+  vi.mocked(prepareLibraryPart).mockResolvedValue(prepared);
+  const inventory = parseInventory("part_id,color_id,quantity\n3022,5,2", "self-authored.csv");
+  await act(async () => editor.replacePartsInventory(inventory, editor.document.id));
+  const choice = { listId: inventory.id, rowId: inventory.rows[0].id, ldrawId: "3022", colorCode: "4" };
+  await act(async () => { await editor.selectInventoryPart(choice); });
+
+  const returnedMatrix: Affine = [1, 0, 0, 64, 0, 1, 0, -40, 0, 0, 1, 30];
+  const constructionTransformSpy = vi.spyOn(connectionEngine, "constructionTransform")
+    .mockReturnValue({ matrix: returnedMatrix, contacts: [], status: "no-data" });
+  await act(async () => editor.place(
+    { x: 0.28, y: 1.4, z: 0.2 },
+    undefined,
+    { floorSnap: true },
+  ));
+
+  expect(constructionTransformSpy).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Object),
+    expect.any(String),
+    { x: 0.28, y: 1.8, z: 0.2 },
+    true,
+  );
+  expect(editor.imported!.instances.at(-1)!.matrix).toEqual(returnedMatrix);
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id)).toBe(1);
+  expect(inventory.rows[0].quantity - (allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0)).toBe(1);
+
+  await act(async () => editor.undo());
+  expect(editor.imported?.instances ?? []).toHaveLength(0);
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0).toBe(0);
+  expect(inventory.rows[0].quantity - (allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0)).toBe(2);
+
+  await act(async () => editor.redo());
+  expect(editor.imported?.instances).toHaveLength(1);
+  expect(editor.imported!.instances[0].matrix).toEqual(returnedMatrix);
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id)).toBe(1);
+  expect(inventory.rows[0].quantity - (allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0)).toBe(1);
+});
+
+it("rejects placement when the selected inventory row runs out after preparation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+
+  const resources = Object.fromEntries(["bricks", "plates"].flatMap(group =>
+    JSON.parse(readFileSync(resolve(`public/parts/ldraw-${group}-2026-10-31.json`), "utf8")).files,
+  ).map(file => [file.path, file])) as ImportedModel["resources"];
+  const sourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3022.dat";
+  const model: ImportedModel = {
+    version: 1, format: "ldr", sourceName: "stale-inventory-placement.ldr", sourceText,
+    originalBytes: Array.from(new TextEncoder().encode(sourceText)),
+    ...parseLDraw(sourceText), resources, legalDocuments: [],
+  };
+  model.instances.forEach(instance => { instance.part.status = "resolved"; });
+  await act(async () => { await editor.importProject({ ...createEmptyDocument(), imported: model }); });
+
+  const inventory = parseInventory("part_id,color_id,quantity\n3022,5,1", "self-authored.csv");
+  await act(async () => editor.replacePartsInventory(inventory, editor.document.id));
+  const choice = { listId: inventory.id, rowId: inventory.rows[0].id, ldrawId: "3022", colorCode: "4" };
+  const prepared: PreparedPart = {
+    bottom: -0.4,
+    part: {
+      id: "plate", packageId: "test", ldrawId: "3022", name: "Plate 2 x 2",
+      category: "", keywords: [], file: "parts/3022.dat",
+    },
+    model,
+  };
+  vi.mocked(prepareLibraryPart).mockResolvedValue(prepared);
+  await act(async () => { await editor.selectInventoryPart(choice); });
+  expect(editor.placementPreview).toBe(prepared);
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0).toBe(0);
+
+  // Another valid allocation consumes the last unit while the prepared selection remains active.
+  await act(async () => editor.updateDocument(document => ({
+    ...document,
+    imported: {
+      ...document.imported!,
+      instances: document.imported!.instances.map(instance => ({
+        ...instance,
+        allocation: { listId: inventory.id, rowId: inventory.rows[0].id },
+      })),
+    },
+  })));
+  const exhaustedDocument = editor.document;
+  expect(editor.selectedInventory?.rowId).toBe(inventory.rows[0].id);
+  expect(allocatedCounts(exhaustedDocument).get(inventory.rows[0].id)).toBe(1);
+
+  await act(async () => editor.place({ x: 2, y: 0, z: 0 }));
+
+  expect(editor.document).toBe(exhaustedDocument);
+  expect(editor.imported!.instances).toHaveLength(1);
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id)).toBe(1);
+  expect(editor.placementPreview).toBe(prepared);
+  expect(editor.selectedInventory?.rowId).toBe(inventory.rows[0].id);
+  expect(editor.partError).toMatch(/Bestand aufgebraucht/);
+
+  // Returning the existing allocation restores the row without re-preparing the part.
+  await act(async () => editor.updateDocument(document => ({
+    ...document,
+    imported: {
+      ...document.imported!,
+      instances: document.imported!.instances.map(instance => ({
+        ...instance,
+        allocation: undefined,
+      })),
+    },
+  })));
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0).toBe(0);
+  expect(editor.placementPreview).toBe(prepared);
+  expect(editor.selectedInventory?.rowId).toBe(inventory.rows[0].id);
+
+  await act(async () => editor.place({ x: 2, y: 0, z: 0 }));
+
+  expect(editor.imported!.instances).toHaveLength(2);
+  expect(allocatedCounts(editor.document).get(inventory.rows[0].id)).toBe(1);
+  expect(editor.partError).toBeNull();
 });
 
 it("stays in build after double-tap placement, respects stock, and selects the next row", async () => {

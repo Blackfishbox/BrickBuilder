@@ -24,7 +24,8 @@ export function observeCanvasResize({
   invalidate,
 }: CanvasResizeOptions): () => void {
   const resizeObserver = new ResizeObserver(() => {
-    const { width, height } = host.getBoundingClientRect();
+    const rectangle = host.getBoundingClientRect();
+    const { width, height } = rectangle;
     if (width <= 0 || height <= 0) return;
     const selectionGesture = selectionGestureRef.current;
     if (selectionGesture &&
@@ -39,6 +40,8 @@ export function observeCanvasResize({
       );
       selectionGesture.viewportWidth = width;
       selectionGesture.viewportHeight = height;
+      selectionGesture.viewportLeft = rectangle.left;
+      selectionGesture.viewportTop = rectangle.top;
       const path = selectionMarqueePathRef.current;
       if (path) {
         selectionMarqueeSvgRef.current?.setAttribute("viewBox", `0 0 ${width} ${height}`);

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { setInstructionCameraMirrorX } from "./instruction-camera";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Box3, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Plane, Raycaster, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3 } from "three";
+import { Box3, Color, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Plane, Raycaster, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three";
 import { engineFixture } from "./engine-fixtures";
 import type { SoftwareScene } from "./software-scene";
 import * as softwareRendering from "./software-scene";
@@ -35,6 +35,7 @@ import { localPartBounds, stackingBounds } from "./stacking";
 import { contactStack } from "./collision-contact-fixtures";
 import { commit, createHistory, redo, undo } from "../editor/history";
 import type { Affine } from "../formats/types";
+import { createDefaultFlexSpec } from "../flex/presets";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { affine, describeConnections, matrix4, transformConnector } from "../connections/description";
 import { axes, intervals, potentialPair, profileOverlap } from "../connections/profiles";
@@ -102,8 +103,9 @@ vi.mock("@/platform/sound-effects", () => ({
   MODEL_SOUND_AUTOPLAY_CLEARED_EVENT: "brickbuilder:model-sound-autoplay-cleared",
 }));
 let root: Root, element: HTMLDivElement, host: HTMLElement;
+let localeToRestore: string | null | undefined;
 let frames: Map<number, FrameRequestCallback>, nextFrame: number;
-let resizeCallbacks: ResizeObserverCallback[], canvasWidth: number, canvasHeight: number, canvasLeft: number, canvasTop: number;
+let resizeCallbacks: ResizeObserverCallback[], resizeObservedElements: Element[][], canvasWidth: number, canvasHeight: number, canvasLeft: number, canvasTop: number;
 let observedLineWidths: number[];
 let observedStrokes: { width: number; color: string }[], contextLineWidth: number, contextStrokeStyle: string;
 let observedPaints: { fillStyle: string; globalAlpha: number }[], contextFillStyle: string, contextGlobalAlpha: number;
@@ -130,12 +132,22 @@ function flushFrame(): void {
   const callbacks = [...frames.values()]; frames.clear();
   act(() => { callbacks.forEach(callback => callback(performance.now())); });
 }
-function pointer(type: string, x: number, y: number, id = 1): void {
-  pointerOn(host, type, x, y, id);
+type PointerModifiers = Pick<MouseEventInit, "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
+function pointer(type: string, x: number, y: number, id = 1, modifiers: PointerModifiers = {}): void {
+  pointerOn(host, type, x, y, id, modifiers);
 }
-function pointerOn(target: HTMLElement, type: string, x: number, y: number, id = 1): void {
+function pointerOn(
+  target: HTMLElement,
+  type: string,
+  x: number,
+  y: number,
+  id = 1,
+  modifiers: PointerModifiers = {},
+): void {
   act(() => {
-    const event = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true });
+    const event = new MouseEvent(type, {
+      clientX: x, clientY: y, bubbles: true, cancelable: true, ...modifiers,
+    });
     Object.defineProperty(event, "pointerId", { value: id });
     target.dispatchEvent(event);
   });
@@ -189,15 +201,20 @@ beforeEach(() => {
   frames = new Map(); nextFrame = 0; observed.scene = undefined; observed.scene3d = undefined;
   observed.camera = undefined; observed.cameraPose = undefined; observed.webglEnabled = false; observed.preparations = 0;
   observed.prepareGeometry = undefined; observed.prepareGeometryStarted = false;
-  resizeCallbacks = []; canvasWidth = 600; canvasHeight = 600; canvasLeft = 0; canvasTop = 0;
+  resizeCallbacks = []; resizeObservedElements = []; canvasWidth = 600; canvasHeight = 600; canvasLeft = 0; canvasTop = 0;
   observedLineWidths = [];
   observedStrokes = []; contextLineWidth = 1; contextStrokeStyle = "";
   observedPaints = []; contextFillStyle = ""; contextGlobalAlpha = 1;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame; });
   vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
   vi.stubGlobal("ResizeObserver", class {
-    constructor(callback: ResizeObserverCallback) { resizeCallbacks.push(callback); }
-    observe() {}
+    private readonly observedElements: Element[];
+    constructor(callback: ResizeObserverCallback) {
+      resizeCallbacks.push(callback);
+      this.observedElements = [];
+      resizeObservedElements.push(this.observedElements);
+    }
+    observe(target: Element) { this.observedElements.push(target); }
     disconnect() {}
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(((kind: string) =>
@@ -225,7 +242,56 @@ beforeEach(() => {
   HTMLElement.prototype.releasePointerCapture = vi.fn();
   element = document.createElement("div"); document.body.appendChild(element); root = createRoot(element);
 });
-afterEach(() => { act(() => root.unmount()); element.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => {
+  act(() => root.unmount());
+  element.remove();
+  if (localeToRestore !== undefined) {
+    if (localeToRestore === null) localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+    else localStorage.setItem(LANGUAGE_STORAGE_KEY, localeToRestore);
+    localeToRestore = undefined;
+  }
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+it("updates software canvas resolution when display density changes", () => {
+  vi.stubGlobal("devicePixelRatio", 1);
+  const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
+  const props = {
+    projectId: "software-density-change",
+    bricks: [],
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "view" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onPlace: vi.fn(),
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  flushFrame();
+
+  const canvas = element.querySelector<HTMLCanvasElement>("[data-renderer='canvas-fallback']")!;
+  expect(canvas.width).toBe(600);
+  expect(canvas.height).toBe(600);
+  const previousRenderCount = fallbackRender.mock.calls.length;
+
+  vi.stubGlobal("devicePixelRatio", 2);
+  const hostResizeIndex = resizeObservedElements.findIndex(targets => targets.includes(host));
+  expect(hostResizeIndex).toBeGreaterThanOrEqual(0);
+  act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
+  flushFrame();
+
+  expect(canvas.width).toBe(750);
+  expect(canvas.height).toBe(750);
+  expect(canvas.style.width).toBe("600px");
+  expect(canvas.style.height).toBe("600px");
+  expect(canvas.isConnected).toBe(true);
+  expect(fallbackRender.mock.calls.length).toBeGreaterThan(previousRenderCount);
+});
 
 it("does not show the blocked startup sound prompt in the PWA", () => {
   vi.stubEnv("VITE_NATIVE_ANDROID", "false");
@@ -257,10 +323,16 @@ it("keeps the blocked startup sound prompt in the Android app", () => {
   act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT)));
   expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
 });
-it.each(["thin", "thick"] as const)("tries historical WebGL before software and rebuilds it (%s edges)", async (edgeMode) => {
+it.each(["thin", "thick"] as const)("keeps tilted placed bricks visible through graphics recovery (%s edges)", async (edgeMode) => {
+  localeToRestore = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   observed.webglEnabled = true;
   const model = engineFixture(1, 3);
-  const props = { projectId: "graphics-recovery", bricks: [], imported: model, selectedId: null,
+  const brick = {
+    id: "placed-before-context-loss", type: "brick-2x2" as const, color: "#00ff00",
+    x: 1, y: 1, z: -1, rotation: 0, tiltX: 24, tiltZ: -17,
+  };
+  const props = { projectId: "graphics-recovery", bricks: [brick], imported: model, selectedId: null,
     selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
     onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
   const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
@@ -305,6 +377,8 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   expect(edges()).toBeUndefined();
   expect(observed.preparations).toBe(0);
 
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+  act(() => root.render(<BuilderCanvas {...props} edgeMode={edgeMode} />));
   act(() => { third.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); });
   await act(async () => {
     await vi.waitFor(() => expect(observed.scene).toBeDefined());
@@ -313,20 +387,367 @@ it.each(["thin", "thick"] as const)("tries historical WebGL before software and 
   const fallbackCanvas = element.querySelector<HTMLCanvasElement>("[data-renderer='canvas-fallback']");
   expect(fallbackCanvas).not.toBeNull();
   expect(fallbackCanvas!.isConnected).toBe(true);
+  expect(fallbackCanvas!.getAttribute("role")).toBe("application");
+  expect(fallbackCanvas!.getAttribute("aria-label")).toBe("3D-Kompatibilitätsansicht");
   expect(fallbackCanvas!.width).toBeGreaterThan(0);
   expect(fallbackCanvas!.height).toBeGreaterThan(0);
   expect(fallbackCanvas!.style.width).toBe("600px");
   expect(fallbackCanvas!.style.height).toBe("600px");
   expect(fallbackRender).toHaveBeenCalled();
+  const fallbackArgs = fallbackRender.mock.lastCall!;
+  expect(fallbackArgs[2]).toContainEqual(brick);
+  expect(fallbackArgs[2][0]).toMatchObject({ tiltX: 24, tiltZ: -17 });
+  const fallbackRenderer = fallbackRender.mock.contexts.at(-1)!;
+  const withoutBricks = [...fallbackArgs] as Parameters<FallbackRenderer["render"]>;
+  withoutBricks[2] = [];
+  observedPaints = [];
+  fallbackRenderer.render(...withoutBricks);
+  const paintsWithoutBrick = observedPaints.length;
+  observedPaints = [];
+  fallbackRenderer.render(...fallbackArgs);
+  const faceDrawsWithBrick = observedPaints.length - paintsWithoutBrick;
+  expect(faceDrawsWithBrick).toBeGreaterThan(0);
+
+  const rendersBeforeResize = fallbackRender.mock.calls.length;
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  canvasWidth = 840;
+  canvasHeight = 460;
+  const hostResizeIndex = resizeObservedElements.findIndex(targets => targets.includes(host));
+  expect(hostResizeIndex).toBeGreaterThanOrEqual(0);
+  act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
+  flushFrame();
+  expect(fallbackRender.mock.lastCall?.[2]).toContainEqual(brick);
+  expect(fallbackCanvas!.width).toBe(840);
+  expect(fallbackCanvas!.height).toBe(460);
+  expect(fallbackCanvas!.style.width).toBe("840px");
+  expect(fallbackCanvas!.style.height).toBe("460px");
+  expect(fallbackRender.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
   const retry = [...element.querySelectorAll("button")].find(button => button.textContent === "Darstellung neu aufbauen")!;
   expect(retry).toBeDefined();
   act(() => retry.click());
   await waitForModel();
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d?.getObjectByName("brick-group-brick-2x2")).toBeDefined());
+  });
   expect(gpuCanvas()).not.toBe(third);
   expect(gpuCanvas().dataset.webglProfile).toBe("standard");
   expect(edges()?.userData.legacyEdges).toBeFalsy();
   expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
   expect(observed.cameraPose).toEqual(initialCamera);
+  const rebuiltBrick = observed.scene3d!.getObjectByName("brick-group-brick-2x2") as InstancedMesh;
+  const rebuiltTransform = new Matrix4();
+  rebuiltBrick.getMatrixAt(0, rebuiltTransform);
+  const committedTransform = brickTransformMatrix(brick);
+  rebuiltTransform.elements.forEach((value, index) =>
+    expect(value).toBeCloseTo(committedTransform.elements[index], 5));
+});
+
+it("keeps native brick edits made in software mode after retrying WebGL", async () => {
+  localeToRestore = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const model = engineFixture(1, 3);
+  const initialBrick: Brick = {
+    id: "software-edited-native-brick", type: "brick-2x2", color: "#00ff00",
+    x: 1, y: 1, z: -1, rotation: 0, tiltX: 24, tiltZ: -17,
+  };
+  const editedBrick: Brick = {
+    ...initialBrick, x: 4, y: 2, z: -3, rotation: 90, tiltX: -13, tiltZ: 28,
+  };
+  const props = {
+    projectId: "software-edit-webgl-retry", bricks: [initialBrick], imported: model, selectedId: null,
+    selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+  };
+  const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
+  const waitForSoftwareScene = async () => {
+    await act(async () => {
+      await vi.waitFor(() => {
+        expect(observed.scene).toBeDefined();
+        expect(element.querySelector("[data-renderer='canvas-fallback']")).not.toBeNull();
+      }, { timeout: 5_000 });
+    });
+    flushFrame();
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  await waitForSoftwareScene();
+  expect(element.querySelector("[data-renderer='webgl']")).toBeNull();
+  expect(fallbackRender.mock.lastCall?.[2]).toContainEqual(initialBrick);
+
+  act(() => root.render(<BuilderCanvas {...props} bricks={[editedBrick]} />));
+  flushFrame();
+  expect(element.querySelector("[data-renderer='canvas-fallback']")).not.toBeNull();
+  expect(fallbackRender.mock.lastCall?.[2]).toContainEqual(editedBrick);
+
+  observed.webglEnabled = true;
+  const retry = [...element.querySelectorAll("button")].find(button => button.textContent === "Rebuild display")!;
+  expect(retry).toBeDefined();
+  act(() => retry.click());
+  await act(async () => {
+    await vi.waitFor(() =>
+      expect(observed.scene3d?.getObjectByName("brick-group-brick-2x2")).toBeDefined(),
+      { timeout: 5_000 },
+    );
+  });
+
+  expect(element.querySelector("[data-renderer='webgl']")).not.toBeNull();
+  expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
+  const rebuiltBrick = observed.scene3d!.getObjectByName("brick-group-brick-2x2") as InstancedMesh;
+  const rebuiltTransform = new Matrix4();
+  rebuiltBrick.getMatrixAt(0, rebuiltTransform);
+  const committedTransform = brickTransformMatrix(editedBrick);
+  rebuiltTransform.elements.forEach((value, index) =>
+    expect(value).toBeCloseTo(committedTransform.elements[index], 5));
+});
+
+it("cancels an active part drag and releases capture before renderer recovery", async () => {
+  observed.webglEnabled = true;
+  const brick: Brick = {
+    id: "drag-during-recovery", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+  };
+  const onMove = vi.fn();
+  const props = {
+    projectId: "drag-during-recovery",
+    bricks: [brick],
+    selectedId: brick.id,
+    selectedType: "brick-2x2" as const,
+    selectedColor: "#B40000",
+    toolMode: "select" as const,
+    onMove,
+    onSelect: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector("[data-testid='canvas-3d']")!;
+  flushFrame();
+  observed.camera!.updateMatrixWorld(true);
+  const project = (x: number, y: number, z: number) => {
+    const point = new Vector3(x, y, z).project(observed.camera!);
+    return { x: (point.x + 1) * 300, y: (1 - point.y) * 300 };
+  };
+  const start = project(0, 1.11, 0);
+  const end = project(-50, 0, 0);
+  const canvas = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
+  const releaseCapture = vi.mocked(host.releasePointerCapture);
+  vi.spyOn(host, "hasPointerCapture").mockReturnValue(true);
+
+  pointer("pointerdown", start.x, start.y, 41);
+  pointer("pointermove", end.x, end.y, 41);
+  flushFrame();
+  expect(host.setPointerCapture).toHaveBeenCalledWith(41);
+  expect(onMove).not.toHaveBeenCalled();
+
+  act(() => canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  await act(async () => {
+    await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+      "[data-renderer='webgl']",
+    )?.dataset.webglProfile).toBe("legacy"));
+  });
+  flushFrame();
+
+  expect(releaseCapture).toHaveBeenCalledWith(41);
+  pointer("pointerup", end.x, end.y, 41);
+  expect(onMove).not.toHaveBeenCalled();
+
+  const replacementCanvas = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
+  pointer("pointerdown", start.x, start.y, 42);
+  pointer("pointermove", end.x, end.y, 42);
+  pointer("pointerup", end.x, end.y, 42);
+  expect(onMove).toHaveBeenCalledOnce();
+  expect(onMove.mock.calls[0][0]).toBe(brick.id);
+  expect(replacementCanvas.isConnected).toBe(true);
+});
+
+it("clears an active two-finger camera gesture before renderer recovery", async () => {
+  observed.webglEnabled = true;
+  const props = {
+    projectId: "camera-gesture-during-recovery",
+    bricks: [],
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "view" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const gesture = vi.spyOn(cameraGestures, "cameraGesture");
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  flushFrame();
+  const releaseCapture = vi.mocked(host.releasePointerCapture);
+  vi.spyOn(host, "hasPointerCapture").mockReturnValue(true);
+
+  pointer("pointerdown", 240, 300, 51);
+  pointer("pointerdown", 290, 300, 52);
+  pointer("pointermove", 340, 300, 52);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledOnce();
+  const cameraDuringGesture = { ...observed.cameraPose! };
+  expect(cameraDuringGesture.distance).toBeLessThan(gesture.mock.calls[0][0].camera.distance);
+
+  const failedCanvas = element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']")!;
+  act(() => failedCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  await act(async () => {
+    await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+      "canvas[data-renderer='webgl']",
+    )?.dataset.webglProfile).toBe("legacy"));
+  });
+  flushFrame();
+
+  expect(releaseCapture).toHaveBeenCalledWith(51);
+  expect(releaseCapture).toHaveBeenCalledWith(52);
+  expect(observed.cameraPose).toEqual(cameraDuringGesture);
+
+  // Delayed events from the recovered gesture cannot recreate its camera state.
+  pointer("pointermove", 500, 500, 51);
+  pointer("pointermove", 600, 600, 52);
+  pointer("pointerup", 500, 500, 51);
+  pointer("pointerup", 600, 600, 52);
+  expect(gesture).toHaveBeenCalledOnce();
+  expect(observed.cameraPose).toEqual(cameraDuringGesture);
+
+  // Late events from the old pair must not interfere with a new gesture either.
+  pointer("pointerdown", 240, 300, 61);
+  pointer("pointerdown", 290, 300, 62);
+  pointer("pointermove", 510, 510, 51);
+  pointer("pointerup", 510, 510, 51);
+  expect(gesture).toHaveBeenCalledOnce();
+
+  pointer("pointermove", 340, 300, 62);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledTimes(2);
+  expect(gesture.mock.calls[1][0].camera.distance).toBeCloseTo(cameraDuringGesture.distance);
+  expect(gesture.mock.results[1].value.distance).toBeLessThan(cameraDuringGesture.distance);
+});
+
+it("cancels two-finger camera gestures when rendering throws and recovers", async () => {
+  observed.webglEnabled = true;
+  const props = {
+    projectId: "camera-gesture-render-exception",
+    bricks: [],
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "view" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const gesture = vi.spyOn(cameraGestures, "cameraGesture");
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  flushFrame();
+  const releaseCapture = vi.mocked(host.releasePointerCapture);
+  vi.spyOn(host, "hasPointerCapture").mockReturnValue(true);
+
+  pointer("pointerdown", 240, 300, 91);
+  pointer("pointerdown", 290, 300, 92);
+  pointer("pointermove", 340, 300, 92);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledOnce();
+
+  const failedRender = vi.spyOn(WebGLRenderer.prototype, "render")
+    .mockImplementationOnce(() => { throw new Error("simulated render failure"); });
+  pointer("pointermove", 390, 300, 92);
+  flushFrame();
+  expect(failedRender).toHaveBeenCalledOnce();
+  const gestureCallsAtFailure = gesture.mock.calls.length;
+  const cameraAfterFailure = { ...observed.cameraPose! };
+
+  await act(async () => {
+    await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+      "canvas[data-renderer='webgl']",
+    )?.dataset.webglProfile).toBe("legacy"));
+  });
+  flushFrame();
+  expect(releaseCapture).toHaveBeenCalledWith(91);
+  expect(releaseCapture).toHaveBeenCalledWith(92);
+
+  pointer("pointermove", 500, 500, 91);
+  pointer("pointermove", 600, 600, 92);
+  pointer("pointerup", 500, 500, 91);
+  pointer("pointerup", 600, 600, 92);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledTimes(gestureCallsAtFailure);
+  expect(observed.cameraPose).toEqual(cameraAfterFailure);
+
+  pointer("pointerdown", 240, 300, 93);
+  pointer("pointerdown", 290, 300, 94);
+  pointer("pointermove", 340, 300, 94);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledTimes(gestureCallsAtFailure + 1);
+  expect(gesture.mock.calls.at(-1)![0].camera.distance).toBeCloseTo(cameraAfterFailure.distance);
+  expect(gesture.mock.results.at(-1)!.value.distance).toBeLessThan(cameraAfterFailure.distance);
+});
+
+it("keeps fresh two-finger camera gestures working after software renderer fallback", async () => {
+  observed.webglEnabled = true;
+  const props = {
+    projectId: "camera-gesture-software-fallback",
+    bricks: [],
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "view" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const gesture = vi.spyOn(cameraGestures, "cameraGesture");
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  flushFrame();
+
+  pointer("pointerdown", 240, 300, 71);
+  pointer("pointerdown", 290, 300, 72);
+  pointer("pointermove", 340, 300, 72);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledOnce();
+  const cameraBeforeRecovery = { ...observed.cameraPose! };
+  expect(cameraBeforeRecovery.distance).toBeLessThan(gesture.mock.calls[0][0].camera.distance);
+
+  for (const profile of ["legacy", "legacy-faces"] as const) {
+    const failedCanvas = element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']")!;
+    act(() => failedCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await act(async () => {
+      await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+        "canvas[data-renderer='webgl']",
+      )?.dataset.webglProfile).toBe(profile));
+    });
+    flushFrame();
+    expect(observed.cameraPose).toEqual(cameraBeforeRecovery);
+  }
+
+  const finalFailedCanvas = element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']")!;
+  act(() => finalFailedCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  await act(async () => {
+    await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+      "canvas[data-renderer='canvas-fallback']",
+    )).not.toBeNull());
+  });
+  flushFrame();
+  expect(observed.cameraPose).toEqual(cameraBeforeRecovery);
+
+  // Events arriving late from the gesture canceled during recovery stay inert.
+  pointer("pointermove", 500, 500, 71);
+  pointer("pointermove", 600, 600, 72);
+  pointer("pointerup", 500, 500, 71);
+  pointer("pointerup", 600, 600, 72);
+  expect(gesture).toHaveBeenCalledOnce();
+  expect(observed.cameraPose).toEqual(cameraBeforeRecovery);
+
+  // A new pair starts from the recovered camera and can still change its zoom.
+  pointer("pointerdown", 240, 300, 81);
+  pointer("pointerdown", 290, 300, 82);
+  pointer("pointermove", 340, 300, 82);
+  flushFrame();
+  expect(gesture).toHaveBeenCalledTimes(2);
+  expect(gesture.mock.calls[1][0].camera.distance).toBeCloseTo(cameraBeforeRecovery.distance);
+  expect(gesture.mock.results[1].value.distance).toBeLessThan(cameraBeforeRecovery.distance);
+  expect(observed.cameraPose!.distance).toBeLessThan(cameraBeforeRecovery.distance);
+  pointer("pointerup", 340, 300, 82);
+  pointer("pointerup", 240, 300, 81);
 });
 
 it("keeps canvas gesture listeners singular across renderer changes and removes them on unmount", async () => {
@@ -399,6 +820,294 @@ it("keeps canvas gesture listeners singular across renderer changes and removes 
     expect(countTargetCalls(addHostListener, rendererCanvas, "webglcontextlost")).toBe(1);
     expect(countTargetCalls(removeHostListener, rendererCanvas, "webglcontextlost")).toBe(1);
   }
+});
+
+it("cancels marquee selections with Escape after repeated renderer recovery", async () => {
+  observed.webglEnabled = true;
+  const model = engineFixture(1, 3);
+  const props = {
+    projectId: "renderer-recovery-escape",
+    bricks: [],
+    imported: model,
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "select" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onSelectParts: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const addWindowListener = vi.spyOn(window, "addEventListener");
+  const removeWindowListener = vi.spyOn(window, "removeEventListener");
+  const canvas = () => element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']");
+  const marquee = () => element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+  const waitForProfile = async (profile: string) => {
+    await act(async () => {
+      await vi.waitFor(() => expect(canvas()?.dataset.webglProfile).toBe(profile));
+    });
+    flushFrame();
+  };
+  const startMarquee = (pointerId: number) => {
+    pointer("pointerdown", 5, 5, pointerId);
+    pointer("pointermove", 595, 595, pointerId);
+    expect(marquee().style.display).toBe("block");
+  };
+  const cancelMarqueeWithEscape = (pointerId: number) => {
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => window.dispatchEvent(escape));
+
+    expect(escape.defaultPrevented).toBe(true);
+    expect(marquee().style.display).toBe("none");
+
+    const repeatedEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => window.dispatchEvent(repeatedEscape));
+    expect(repeatedEscape.defaultPrevented).toBe(false);
+
+    pointer("pointerup", 595, 595, pointerId);
+    expect(props.onSelectParts).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  const capturedPointers = new Set<number>();
+  const releaseCapture = vi.spyOn(host, "releasePointerCapture").mockImplementation(pointerId => {
+    capturedPointers.delete(pointerId);
+  });
+  vi.spyOn(host, "hasPointerCapture").mockImplementation(pointerId => capturedPointers.has(pointerId));
+  vi.spyOn(host, "setPointerCapture").mockImplementation(pointerId => {
+    capturedPointers.add(pointerId);
+  });
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+  });
+  flushFrame();
+  act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+
+  startMarquee(51);
+  expect(capturedPointers.has(51)).toBe(true);
+  act(() => canvas()!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  expect(marquee().style.display).toBe("none");
+  await waitForProfile("legacy");
+  expect(releaseCapture.mock.calls.filter(([pointerId]) => pointerId === 51)).toHaveLength(1);
+  expect(capturedPointers.has(51)).toBe(false);
+
+  startMarquee(52);
+  expect(capturedPointers.has(52)).toBe(true);
+  cancelMarqueeWithEscape(52);
+  expect(releaseCapture.mock.calls.filter(([pointerId]) => pointerId === 52)).toHaveLength(1);
+  expect(capturedPointers.has(52)).toBe(false);
+
+  startMarquee(53);
+  act(() => canvas()!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  expect(marquee().style.display).toBe("none");
+  await waitForProfile("legacy-faces");
+  startMarquee(54);
+  cancelMarqueeWithEscape(54);
+
+  expect(addWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
+  act(() => root.render(null));
+  expect(removeWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
+});
+
+it("cancels lasso selections with Escape after repeated renderer recovery", async () => {
+  observed.webglEnabled = true;
+  const imported = engineFixture(2, 3);
+  imported.instances[1].matrix[3] = 240;
+  const props = {
+    projectId: "renderer-recovery-lasso-escape",
+    bricks: [],
+    imported,
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "select" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onSelectParts: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const addWindowListener = vi.spyOn(window, "addEventListener");
+  const removeWindowListener = vi.spyOn(window, "removeEventListener");
+  const canvas = () => element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']");
+  const lasso = () => element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+  const waitForProfile = async (profile: string) => {
+    await act(async () => {
+      await vi.waitFor(() => expect(canvas()?.dataset.webglProfile).toBe(profile));
+    });
+    flushFrame();
+  };
+  const startLasso = (pointerId: number) => {
+    pointer("pointerdown", 5, 5, pointerId);
+    pointer("pointermove", 595, 5, pointerId);
+    pointer("pointermove", 595, 595, pointerId);
+    pointer("pointermove", 5, 595, pointerId);
+    expect(lasso().style.display).toBe("block");
+    expect(lasso().getAttribute("d")?.match(/L/g)?.length).toBeGreaterThan(1);
+  };
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  const capturedPointers = new Set<number>();
+  const releaseCapture = vi.spyOn(host, "releasePointerCapture").mockImplementation(pointerId => {
+    capturedPointers.delete(pointerId);
+  });
+  vi.spyOn(host, "hasPointerCapture").mockImplementation(pointerId => capturedPointers.has(pointerId));
+  vi.spyOn(host, "setPointerCapture").mockImplementation(pointerId => {
+    capturedPointers.add(pointerId);
+  });
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+  });
+  flushFrame();
+  const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+  act(() => regionMode.click());
+  act(() => regionMode.click());
+  expect(regionMode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+
+  startLasso(61);
+  expect(capturedPointers.has(61)).toBe(true);
+  act(() => canvas()!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  expect(lasso().style.display).toBe("none");
+  await waitForProfile("legacy");
+  expect(releaseCapture.mock.calls.filter(([pointerId]) => pointerId === 61)).toHaveLength(1);
+  expect(capturedPointers.has(61)).toBe(false);
+
+  startLasso(62);
+  expect(capturedPointers.has(62)).toBe(true);
+  act(() => canvas()!.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  expect(lasso().style.display).toBe("none");
+  await waitForProfile("legacy-faces");
+
+  startLasso(63);
+  expect(capturedPointers.has(63)).toBe(true);
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  act(() => window.dispatchEvent(escape));
+  expect(escape.defaultPrevented).toBe(true);
+  expect(lasso().style.display).toBe("none");
+  expect(releaseCapture.mock.calls.filter(([pointerId]) => pointerId === 63)).toHaveLength(1);
+  expect(capturedPointers.has(63)).toBe(false);
+
+  const repeatedEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  act(() => window.dispatchEvent(repeatedEscape));
+  expect(repeatedEscape.defaultPrevented).toBe(false);
+
+  // A delayed release from the canceled pointer must not commit the lasso.
+  pointer("pointerup", 5, 595, 63);
+  expect(props.onSelectParts).not.toHaveBeenCalled();
+  expect(props.onSelect).not.toHaveBeenCalled();
+
+  const targetId = imported.instances[0].id;
+  const modelRoot = observed.scene3d!.children.find(child => instanceIndex(child as Group)) as Group;
+  const targetBounds = instanceIndex(modelRoot)!.bounds(targetId)!;
+  observed.camera!.updateMatrixWorld(true);
+  const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+    index & 1 ? targetBounds.max.x : targetBounds.min.x,
+    index & 2 ? targetBounds.max.y : targetBounds.min.y,
+    index & 4 ? targetBounds.max.z : targetBounds.min.z,
+  ).project(observed.camera!));
+  const region = {
+    minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 6,
+    maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 6,
+    minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 6,
+    maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 6,
+  };
+  pointer("pointerdown", region.minX, region.minY, 64);
+  const freshPathStart = lasso().getAttribute("d")!.match(/^M ([\d.-]+) ([\d.-]+)(?: |$)/);
+  expect(freshPathStart).not.toBeNull();
+  expect(Number(freshPathStart![1])).toBeCloseTo(region.minX);
+  expect(Number(freshPathStart![2])).toBeCloseTo(region.minY);
+  expect(lasso().getAttribute("d")?.match(/L/g)).toBeNull();
+  pointer("pointermove", region.maxX, region.minY, 64);
+  pointer("pointermove", region.maxX, region.maxY, 64);
+  pointer("pointermove", region.minX, region.maxY, 64);
+  pointer("pointerup", region.minX, region.minY, 64);
+  expect(props.onSelectParts).toHaveBeenCalledOnce();
+  expect(props.onSelectParts).toHaveBeenCalledWith([targetId], "replace");
+  expect(props.onSelect).not.toHaveBeenCalled();
+
+  expect(addWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
+  act(() => root.render(null));
+  expect(removeWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
+});
+
+it("cancels lasso selections with Escape after software renderer fallback", async () => {
+  observed.webglEnabled = true;
+  const props = {
+    projectId: "renderer-recovery-lasso-software-escape",
+    bricks: [],
+    imported: engineFixture(1, 3),
+    selectedId: null,
+    selectedType: "brick-2x4" as const,
+    selectedColor: "#B40000",
+    toolMode: "select" as const,
+    onMove: vi.fn(),
+    onSelect: vi.fn(),
+    onSelectParts: vi.fn(),
+    onPlace: vi.fn(),
+  };
+  const addWindowListener = vi.spyOn(window, "addEventListener");
+  const removeWindowListener = vi.spyOn(window, "removeEventListener");
+  const lasso = () => element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+
+  act(() => root.render(<BuilderCanvas {...props} />));
+  host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+  await act(async () => {
+    await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
+  });
+  flushFrame();
+
+  const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+  act(() => regionMode.click());
+  act(() => regionMode.click());
+  expect(regionMode.getAttribute("aria-label")?.toLowerCase()).toContain("lasso");
+
+  for (const profile of ["legacy", "legacy-faces"] as const) {
+    const failedCanvas = element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']")!;
+    act(() => failedCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await act(async () => {
+      await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+        "canvas[data-renderer='webgl']",
+      )?.dataset.webglProfile).toBe(profile));
+    });
+    flushFrame();
+  }
+
+  const finalFailedCanvas = element.querySelector<HTMLCanvasElement>("canvas[data-renderer='webgl']")!;
+  act(() => finalFailedCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+  await act(async () => {
+    await vi.waitFor(() => expect(element.querySelector<HTMLCanvasElement>(
+      "canvas[data-renderer='canvas-fallback']",
+    )).not.toBeNull());
+  });
+  flushFrame();
+  expect(element.querySelector("canvas[data-renderer='webgl']")).toBeNull();
+
+  pointer("pointerdown", 5, 5, 71);
+  pointer("pointermove", 595, 5, 71);
+  pointer("pointermove", 595, 595, 71);
+  pointer("pointermove", 5, 595, 71);
+  expect(lasso().style.display).toBe("block");
+  expect(lasso().getAttribute("d")?.match(/L/g)?.length).toBeGreaterThan(1);
+
+  const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  act(() => window.dispatchEvent(escape));
+  expect(escape.defaultPrevented).toBe(true);
+  expect(lasso().style.display).toBe("none");
+
+  const repeatedEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  act(() => window.dispatchEvent(repeatedEscape));
+  expect(repeatedEscape.defaultPrevented).toBe(false);
+
+  // A delayed release from the canceled pointer must not commit the lasso.
+  pointer("pointerup", 5, 595, 71);
+  expect(props.onSelectParts).not.toHaveBeenCalled();
+  expect(props.onSelect).not.toHaveBeenCalled();
+
+  expect(addWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
+  act(() => root.render(null));
+  expect(removeWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
 });
 
 it("animates a newly loaded model and restores it before the first canvas gesture", async () => {
@@ -2208,6 +2917,7 @@ describe("frame-coalesced drag transactions", () => {
       onmessage: ((event: MessageEvent) => void) | null;
       terminated: boolean;
     }[] = [];
+    const drawOverlay = vi.spyOn(ConnectionOverlay.prototype, "draw");
     class WorkerStub {
       onmessage: ((event: MessageEvent) => void) | null = null;
       onerror: ((event: ErrorEvent) => void) | null = null;
@@ -2218,7 +2928,7 @@ describe("frame-coalesced drag transactions", () => {
       terminate() { this.terminated = true; }
     }
     vi.stubGlobal("Worker", WorkerStub);
-    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
+    const props = { projectId: "first-project", bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
       toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
     act(() => root.render(<BuilderCanvas {...props} />));
     const toggle = element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!;
@@ -2259,15 +2969,58 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-pair']")?.getAttribute("data-collision-pair-a")).toBe("new");
     expect(element.querySelector("[data-testid='collision-pair']")?.getAttribute("data-collision-pair-b")).toBe("peer");
     expect(element.querySelector("[data-testid='uncertain-collision-part']")?.getAttribute("data-uncertain-part-id")).toBe("new");
-    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="another-project" />));
+    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="second-project"
+      warningRefreshRevision={1} toolMode="view" />));
     expect(workers).toHaveLength(2);
     expect(workers[0].terminated).toBe(true);
     expect(element.querySelector("[data-testid='collision-pair']")).toBeNull();
     expect(element.querySelector("[data-testid='uncertain-collision-part']")).toBeNull();
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
     sendProgress(workers[0], 87, 3);
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
     sendProgress(workers[1], 25);
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("25 %");
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    await act(async () => workers[1].onmessage?.({ data: {
+      requestId: 1, boxes: bricks.map(part => [part.id, [-0.5, 0, -1], [0.5, 1.2, 1]]),
+      pairs: [["new", "peer"]], uncertain: false, uncertainIds: [],
+    } } as MessageEvent));
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    flushFrame();
+    const overlay = drawOverlay.mock.contexts.at(-1) as ConnectionOverlay;
+    expect(overlay.collisions.has("new")).toBe(true);
+    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="second-project"
+      warningRefreshRevision={1} toolMode="select" />));
+    expect(element.querySelector("[data-testid='collision-warning']")).not.toBeNull();
+    expect(element.querySelector("[data-testid='collision-pair']")).not.toBeNull();
+    pointerOn(document.body, "pointerdown", 10, 10);
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="second-project"
+      warningRefreshRevision={1} toolMode="view" />));
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="second-project"
+      warningRefreshRevision={1} toolMode="select" />));
+    expect(element.querySelector("[data-testid='collision-warning']")).not.toBeNull();
+    expect(element.querySelector("[data-testid='collision-pair']")).not.toBeNull();
+
+    const thirdProject: Brick[] = [{ ...bricks[0], id: "third-project-part" }];
+    act(() => root.render(<BuilderCanvas {...props} bricks={thirdProject} projectId="third-project"
+      warningRefreshRevision={2} toolMode="view" />));
+    expect(workers).toHaveLength(3);
+    expect(workers[1].terminated).toBe(true);
+    expect(element.querySelector("[data-testid='collision-pair']")).toBeNull();
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    sendProgress(workers[1], 99);
+    await act(async () => workers[1].onmessage?.({ data: {
+      requestId: 1, boxes: bricks.map(part => [part.id, [-0.5, 0, -1], [0.5, 1.2, 1]]),
+      pairs: [["new", "peer"]], uncertain: true, uncertainIds: ["new"],
+    } } as MessageEvent));
+    expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    expect(element.querySelector("[data-testid='collision-pair']")).toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} bricks={thirdProject} projectId="third-project"
+      warningRefreshRevision={2} toolMode="select" />));
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("0 %");
+    sendProgress(workers[2], 40);
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("40 %");
   });
   it("restarts enabled collision and floating warnings when a project canvas is recreated", async () => {
     const workers: {
@@ -3462,6 +4215,155 @@ describe("frame-coalesced drag transactions", () => {
       expect.arrayContaining([model.instances[0].id]), "add",
     );
   });
+  it.each(["add", "subtract"] as const)(
+    "keeps a closed lasso selection when using %s",
+    async operation => {
+      const model = engineFixture(3, 2);
+      model.instances.forEach((instance, index) => {
+        instance.matrix[3] = (index - 1) * 240;
+      });
+      const target = model.instances[0];
+      const targetId = target.id;
+      const outsideId = model.instances[2].id;
+      let selectedIds = operation === "add" ? [outsideId] : [targetId, outsideId];
+      const onSelectParts = vi.fn((requestedIds: readonly string[], requestedOperation: SelectionOperation) => {
+        selectedIds = applySelectionOperation(selectedIds, requestedIds, requestedOperation);
+      });
+      const props = {
+        projectId: `closed-lasso-${operation}`,
+        bricks: [],
+        imported: model,
+        selectedId: selectedIds[0],
+        selectedIds,
+        selectedType: "brick-2x4" as const,
+        selectedColor: "#B40000",
+        toolMode: "select" as const,
+        onMove: vi.fn(),
+        onSelect: vi.fn(),
+        onSelectParts,
+        onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+      });
+      host = element.querySelector("[data-testid='canvas-3d']")!;
+      flushFrame();
+
+      const bounds = observed.scene!.instanceBounds.get(targetId)!.clone();
+      bounds.translate(new Vector3(0, Math.max(0, -observed.scene!.bounds.min.y), 0));
+      observed.camera!.updateMatrixWorld(true);
+      const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+        index & 1 ? bounds.max.x : bounds.min.x,
+        index & 2 ? bounds.max.y : bounds.min.y,
+        index & 4 ? bounds.max.z : bounds.min.z,
+      ).project(observed.camera!));
+      const region = {
+        minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 6,
+        maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 6,
+        minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 6,
+        maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 6,
+      };
+
+      const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => regionMode.click());
+      act(() => regionMode.click());
+      const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+      if (operation === "add") {
+        act(() => operationButton.click());
+      } else {
+        act(() => operationButton.click());
+        act(() => operationButton.click());
+      }
+
+      pointer("pointerdown", region.minX, region.minY);
+      pointer("pointermove", region.maxX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      pointer("pointermove", region.minX, region.maxY);
+      pointer("pointerup", region.minX, region.minY);
+
+      expect(onSelectParts).toHaveBeenCalledOnce();
+      expect(onSelectParts).toHaveBeenCalledWith([targetId], operation);
+      expect(selectedIds.sort()).toEqual(
+        (operation === "add" ? [outsideId, targetId] : [outsideId]).sort(),
+      );
+      expect(props.onSelect).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    ["rectangle", "Shift", { shiftKey: true }, "add"],
+    ["rectangle", "Ctrl", { ctrlKey: true }, "add"],
+    ["rectangle", "Meta", { metaKey: true }, "add"],
+    ["rectangle", "Alt", { altKey: true }, "subtract"],
+    ["lasso", "Shift", { shiftKey: true }, "add"],
+    ["lasso", "Ctrl", { ctrlKey: true }, "add"],
+    ["lasso", "Meta", { metaKey: true }, "add"],
+    ["lasso", "Alt", { altKey: true }, "subtract"],
+  ] as const)(
+    "%s marquee gestures map %s to %s",
+    async (mode, modifier, modifiers, operation) => {
+      const model = engineFixture(2, 2);
+      model.instances[0].matrix[3] = -160;
+      model.instances[1].matrix[3] = 160;
+      const targetId = model.instances[0].id;
+      const outsideId = model.instances[1].id;
+      let selectedIds = operation === "add" ? [outsideId] : [targetId, outsideId];
+      const onSelectParts = vi.fn((requestedIds: readonly string[], requestedOperation: SelectionOperation) => {
+        selectedIds = applySelectionOperation(selectedIds, requestedIds, requestedOperation);
+      });
+      const props = {
+        projectId: `marquee-modifier-${mode}-${modifier}`,
+        bricks: [],
+        imported: model,
+        selectedId: selectedIds[0],
+        selectedIds,
+        selectedType: "brick-2x4" as const,
+        selectedColor: "#B40000",
+        toolMode: "select" as const,
+        onMove: vi.fn(),
+        onSelect: vi.fn(),
+        onSelectParts,
+        onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+      });
+      host = element.querySelector("[data-testid='canvas-3d']")!;
+      flushFrame();
+
+      const bounds = observed.scene!.instanceBounds.get(targetId)!.clone();
+      bounds.translate(new Vector3(0, Math.max(0, -observed.scene!.bounds.min.y), 0));
+      observed.camera!.updateMatrixWorld(true);
+      const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+        index & 1 ? bounds.max.x : bounds.min.x,
+        index & 2 ? bounds.max.y : bounds.min.y,
+        index & 4 ? bounds.max.z : bounds.min.z,
+      ).project(observed.camera!));
+      const region = {
+        minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 8,
+        maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 8,
+        minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 8,
+        maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 8,
+      };
+
+      const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => regionMode.click());
+      if (mode === "lasso") act(() => regionMode.click());
+      pointer("pointerdown", region.minX, region.minY, 1, modifiers);
+      pointer("pointermove", region.maxX, region.minY);
+      pointer("pointermove", region.maxX, region.maxY);
+      if (mode === "lasso") pointer("pointermove", region.minX, region.maxY);
+      pointer("pointerup", mode === "lasso" ? region.minX : region.maxX, region.maxY);
+
+      expect(onSelectParts).toHaveBeenCalledOnce();
+      expect(onSelectParts).toHaveBeenCalledWith([targetId], operation);
+      expect([...selectedIds].sort()).toEqual(
+        (operation === "add" ? [outsideId, targetId] : [outsideId]).sort(),
+      );
+      expect(props.onSelect).not.toHaveBeenCalled();
+    },
+  );
   it("discards an active lasso when the region-selection mode changes", async () => {
     const { props } = await mount("select");
     const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
@@ -3590,6 +4492,158 @@ describe("frame-coalesced drag transactions", () => {
     expect(selectedIds).toEqual(outsideIds);
     expect(selectedId).toBe(outsideIds[0]);
     act(() => root.render(<BuilderCanvas {...props} selectedId={selectedId} selectedIds={selectedIds} />));
+  });
+  it("removes every selected part inside a subtractive lasso and promotes the first remaining ID", async () => {
+    const model = engineFixture(4, 2);
+    model.instances.forEach((instance, index) => {
+      instance.matrix[3] = index * 160;
+    });
+    const initialSelection = model.instances.map(instance => instance.id);
+    let selectedIds = [...initialSelection];
+    let selectedId: string | null = initialSelection[0];
+    const onSelectParts = vi.fn((requestedIds: readonly string[], operation: SelectionOperation) => {
+      selectedIds = applySelectionOperation(selectedIds, requestedIds, operation);
+      selectedId = selectedIds[0] ?? null;
+    });
+    const props = {
+      projectId: "subtract-lasso-removes-multiple-selected-parts",
+      bricks: [],
+      imported: model,
+      selectedId,
+      selectedIds,
+      selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const bounds = observed.scene!.instanceBounds.get(initialSelection[0])!.clone()
+      .union(observed.scene!.instanceBounds.get(initialSelection[1])!);
+    bounds.translate(new Vector3(0, Math.max(0, -observed.scene!.bounds.min.y), 0));
+    observed.camera!.updateMatrixWorld(true);
+    const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+      index & 1 ? bounds.max.x : bounds.min.x,
+      index & 2 ? bounds.max.y : bounds.min.y,
+      index & 4 ? bounds.max.z : bounds.min.z,
+    ).project(observed.camera!));
+    const region = {
+      minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 8,
+      maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 8,
+      minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 8,
+      maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 8,
+    };
+
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+    const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+    act(() => operationButton.click());
+    act(() => operationButton.click());
+    pointer("pointerdown", region.minX, region.minY);
+    pointer("pointermove", region.maxX, region.minY);
+    pointer("pointermove", region.maxX, region.maxY);
+    pointer("pointermove", region.minX, region.maxY);
+    pointer("pointerup", region.minX, region.maxY);
+
+    const remainingIds = initialSelection.slice(2);
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith(initialSelection.slice(0, 2), "subtract");
+    expect(selectedIds).toEqual(remainingIds);
+    expect(selectedId).toBe(remainingIds[0]);
+    act(() => root.render(<BuilderCanvas {...props} selectedId={selectedId} selectedIds={selectedIds} />));
+    expect(selectedIds).toEqual(remainingIds);
+  });
+  it("keeps mixed built and imported parts selected after subtracting a lassoed anchor", async () => {
+    const model = engineFixture(2, 2);
+    model.instances[0].matrix[3] = -240;
+    model.instances[1].matrix[3] = 240;
+    const anchorBrick: Brick = {
+      id: "mixed-subtract-anchor",
+      type: "brick-2x2",
+      color: "#B40000",
+      x: 0,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    const remainingBrick: Brick = {
+      id: "mixed-subtract-remaining-brick",
+      type: "brick-2x2",
+      color: "#1E5AA8",
+      x: 80,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    };
+    let selectedIds = [anchorBrick.id, model.instances[0].id, remainingBrick.id, model.instances[1].id];
+    let selectedId: string | null = anchorBrick.id;
+    const onSelectParts = vi.fn((requestedIds: readonly string[], operation: SelectionOperation) => {
+      selectedIds = applySelectionOperation(selectedIds, requestedIds, operation);
+      selectedId = selectedIds[0] ?? null;
+    });
+    const props = {
+      projectId: "subtract-lasso-preserves-mixed-selection",
+      bricks: [anchorBrick, remainingBrick],
+      imported: model,
+      selectedId,
+      selectedIds,
+      selectedType: "brick-2x2" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onSelectParts,
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+
+    const bounds = brickConstructionBounds(anchorBrick);
+    const projected = Array.from({ length: 8 }, (_, index) => new Vector3(
+      index & 1 ? bounds.max.x : bounds.min.x,
+      index & 2 ? bounds.max.y : bounds.min.y,
+      index & 4 ? bounds.max.z : bounds.min.z,
+    ).project(observed.camera!));
+    const region = {
+      minX: Math.min(...projected.map(point => (point.x + 1) * 300)) - 8,
+      maxX: Math.max(...projected.map(point => (point.x + 1) * 300)) + 8,
+      minY: Math.min(...projected.map(point => (1 - point.y) * 300)) - 8,
+      maxY: Math.max(...projected.map(point => (1 - point.y) * 300)) + 8,
+    };
+
+    const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+    act(() => regionMode.click());
+    act(() => regionMode.click());
+    const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+    act(() => operationButton.click());
+    act(() => operationButton.click());
+    pointer("pointerdown", region.minX, region.minY);
+    pointer("pointermove", region.maxX, region.minY);
+    pointer("pointermove", region.maxX, region.maxY);
+    pointer("pointermove", region.minX, region.maxY);
+    pointer("pointerup", region.minX, region.maxY);
+
+    const remainingIds = [model.instances[0].id, remainingBrick.id, model.instances[1].id];
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith([anchorBrick.id], "subtract");
+    expect(selectedIds).toEqual(remainingIds);
+    expect(selectedId).toBe(model.instances[0].id);
+    act(() => root.render(<BuilderCanvas {...props} selectedId={selectedId} selectedIds={selectedIds} />));
+    expect(selectedIds).toEqual(remainingIds);
   });
   it("keeps multiple selected parts after a subtractive lasso hits empty space", async () => {
     const model = engineFixture(3, 2);
@@ -4274,24 +5328,79 @@ describe("frame-coalesced drag transactions", () => {
       expect(marquee.style.display).toBe("none");
     },
   );
+  it.each([
+    ["pointercancel", 11, 12],
+    ["pointercancel", 12, 11],
+    ["lostpointercapture", 11, 12],
+    ["lostpointercapture", 12, 11],
+  ] as const)(
+    "recovers rectangle selection after %s cancels camera pointer %s",
+    async (interruption, canceledPointerId, remainingPointerId) => {
+      const { model, props } = await mount("select");
+      const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => mode.click());
+      const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+      const cameraBefore = observed.camera!.position.clone();
+
+      pointer("pointerdown", 5, 5, 11);
+      pointer("pointermove", 595, 595, 11);
+      expect(marquee.style.display).toBe("block");
+      pointer("pointerdown", 200, 300, 12);
+      expect(marquee.style.display).toBe("none");
+      pointer("pointermove", 240, 340, 12);
+      expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+
+      pointer(interruption, 240, 340, canceledPointerId);
+      pointer("pointerup", 250, 350, remainingPointerId);
+
+      expect(props.onSelectParts).not.toHaveBeenCalled();
+      expect(props.onSelect).not.toHaveBeenCalled();
+      expect(marquee.style.display).toBe("none");
+
+      pointer("pointerdown", 20, 20, 13);
+      pointer("pointermove", 580, 580, 13);
+      expect(marquee.style.display).toBe("block");
+      pointer("pointerup", 580, 580, 13);
+
+      expect(props.onSelectParts).toHaveBeenCalledOnce();
+      expect(props.onSelectParts).toHaveBeenCalledWith([model.instances[0].id], "replace");
+      expect(marquee.style.display).toBe("none");
+    },
+  );
   it("starts and commits a fresh rectangle after window blur cancels a moved rectangle", async () => {
     const { model, props } = await mount("select");
     const mode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
     act(() => mode.click());
     const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    const capturedPointers = new Set<number>();
+    const setCapture = vi.spyOn(host, "setPointerCapture").mockImplementation(pointerId => {
+      capturedPointers.add(pointerId);
+    });
+    const hasCapture = vi.spyOn(host, "hasPointerCapture").mockImplementation(pointerId =>
+      capturedPointers.has(pointerId));
+    const releaseCapture = vi.spyOn(host, "releasePointerCapture").mockImplementation(pointerId => {
+      capturedPointers.delete(pointerId);
+    });
 
-    pointer("pointerdown", 5, 5);
-    pointer("pointermove", 595, 595);
+    pointer("pointerdown", 5, 5, 13);
+    pointer("pointermove", 595, 595, 13);
     expect(marquee.style.display).toBe("block");
+    expect(setCapture).toHaveBeenCalledOnce();
+    expect(setCapture).toHaveBeenCalledWith(13);
 
     act(() => window.dispatchEvent(new Event("blur")));
 
+    expect(hasCapture).toHaveBeenCalledWith(13);
+    expect(releaseCapture).toHaveBeenCalledOnce();
+    expect(releaseCapture).toHaveBeenCalledWith(13);
+    expect(capturedPointers.has(13)).toBe(false);
     expect(marquee.style.display).toBe("none");
     expect(props.onSelectParts).not.toHaveBeenCalled();
     expect(props.onSelect).not.toHaveBeenCalled();
 
     // A delayed release from the canceled pointer must not commit its rectangle.
-    pointer("pointerup", 595, 595);
+    pointer("pointerup", 595, 595, 13);
+    expect(releaseCapture).toHaveBeenCalledOnce();
     expect(props.onSelectParts).not.toHaveBeenCalled();
 
     pointer("pointerdown", 20, 20);
@@ -4514,6 +5623,78 @@ describe("frame-coalesced drag transactions", () => {
     });
     expect(onSelectParts).toHaveBeenLastCalledWith([], "replace");
   });
+  it("keeps an active rectangle stable while the canvas is temporarily hidden", async () => {
+    const model = engineFixture(2, 2), onSelectParts = vi.fn();
+    model.instances[0].matrix[3] = -240;
+    model.instances[1].matrix[3] = 240;
+    const targetId = model.instances[0].id;
+    const outsideId = model.instances[1].id;
+    const props = {
+      projectId: "rectangle-through-hidden-canvas", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateWorldMatrix(true, false);
+
+    const offset = Math.max(0, -observed.scene!.bounds.min.y);
+    const bounds = observed.scene!.instanceBounds.get(targetId)!.clone()
+      .translate(new Vector3(0, offset, 0));
+    const projected = Array.from({ length: 8 }, (_, index) => {
+      const point = new Vector3(
+        index & 1 ? bounds.max.x : bounds.min.x,
+        index & 2 ? bounds.max.y : bounds.min.y,
+        index & 4 ? bounds.max.z : bounds.min.z,
+      ).project(observed.camera!);
+      return { x: (point.x + 1) * canvasWidth / 2, y: (1 - point.y) * canvasHeight / 2 };
+    });
+    const start = {
+      x: Math.min(...projected.map(point => point.x)) - 10,
+      y: Math.min(...projected.map(point => point.y)) - 10,
+    };
+    const end = {
+      x: Math.max(...projected.map(point => point.x)) + 10,
+      y: Math.max(...projected.map(point => point.y)) + 10,
+    };
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!.click());
+    pointer("pointerdown", start.x, start.y);
+    pointer("pointermove", end.x, end.y);
+    const marquee = element.querySelector<SVGPathElement>("[data-testid='selection-marquee'] path")!;
+    const originalPath = marquee.getAttribute("d");
+    expect(marquee.style.display).toBe("block");
+
+    const hostResizeIndex = resizeObservedElements.findIndex(targets => targets.includes(host));
+    expect(hostResizeIndex).toBeGreaterThanOrEqual(0);
+    const previousWidth = canvasWidth, previousHeight = canvasHeight;
+    canvasWidth = 0;
+    canvasHeight = 0;
+    act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
+    expect(marquee.getAttribute("d")).toBe(originalPath);
+    expect(marquee.style.display).toBe("block");
+
+    const nextWidth = 900, nextHeight = 400;
+    const remap = (point: { x: number; y: number }) => ({
+      x: nextWidth / 2 + (point.x - previousWidth / 2) * nextHeight / previousHeight,
+      y: nextHeight / 2 + (point.y - previousHeight / 2) * nextHeight / previousHeight,
+    });
+    const restoredEnd = remap(end);
+    canvasWidth = nextWidth;
+    canvasHeight = nextHeight;
+    canvasLeft = 55;
+    canvasTop = 90;
+    act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
+    expect(marquee.getAttribute("d")).not.toBe(originalPath);
+
+    pointer("pointerup", restoredEnd.x + canvasLeft, restoredEnd.y + canvasTop);
+    expect(onSelectParts).toHaveBeenCalledOnce();
+    expect(onSelectParts).toHaveBeenCalledWith([targetId], "replace");
+    expect(onSelectParts.mock.calls[0][0]).not.toContain(outsideId);
+  });
   it("keeps lasso selection aligned with the camera view from pointer-down after zooming", async () => {
     const model = engineFixture(2, 2), onSelectParts = vi.fn();
     const props = {
@@ -4673,7 +5854,7 @@ describe("frame-coalesced drag transactions", () => {
     ["lasso", "add"],
     ["lasso", "subtract"],
   ] as const)(
-    "keeps an active %s %s selection aligned through height-only resizes",
+    "keeps an active %s %s selection aligned when height and canvas position change",
     async (mode, operation) => {
       const model = engineFixture(1, 2);
       const targetId = model.instances[0].id;
@@ -4724,15 +5905,16 @@ describe("frame-coalesced drag transactions", () => {
       let upperRight = { x: center.x + 45, y: center.y - 45 };
       let lowerRight = { x: center.x + 45, y: center.y + 45 };
       let lowerLeft = { x: center.x - 45, y: center.y + 45 };
-      pointer("pointerdown", start.x, start.y);
+      canvasTop = 120;
+      pointer("pointerdown", start.x, start.y + canvasTop);
       if (mode === "rectangle") {
-        pointer("pointermove", lowerRight.x, lowerRight.y);
+        pointer("pointermove", lowerRight.x, lowerRight.y + canvasTop);
       } else {
-        pointer("pointermove", upperRight.x, upperRight.y);
-        pointer("pointermove", lowerRight.x, lowerRight.y);
+        pointer("pointermove", upperRight.x, upperRight.y + canvasTop);
+        pointer("pointermove", lowerRight.x, lowerRight.y + canvasTop);
       }
 
-      const resizeViewport = (width: number, height: number) => {
+      const resizeViewport = (width: number, height: number, top: number) => {
         const previousWidth = canvasWidth, previousHeight = canvasHeight;
         start = remap(start, previousWidth, previousHeight, width, height);
         upperRight = remap(upperRight, previousWidth, previousHeight, width, height);
@@ -4740,6 +5922,7 @@ describe("frame-coalesced drag transactions", () => {
         lowerLeft = remap(lowerLeft, previousWidth, previousHeight, width, height);
         canvasWidth = width;
         canvasHeight = height;
+        canvasTop = top;
         act(() => resizeCallbacks[0]([], {} as ResizeObserver));
 
         const firstPoint = element.querySelector<SVGPathElement>(
@@ -4748,15 +5931,90 @@ describe("frame-coalesced drag transactions", () => {
         expect(Number(firstPoint[1])).toBeCloseTo(start.x);
         expect(Number(firstPoint[2])).toBeCloseTo(start.y);
       };
-      resizeViewport(600, 900);
-      resizeViewport(600, 400);
+      resizeViewport(600, 900, 80);
+      resizeViewport(600, 400, 0);
       if (mode === "rectangle") {
-        pointer("pointermove", lowerRight.x, lowerRight.y);
-        pointer("pointerup", lowerRight.x, lowerRight.y);
+        pointer("pointermove", lowerRight.x, lowerRight.y + canvasTop);
+        pointer("pointerup", lowerRight.x, lowerRight.y + canvasTop);
       } else {
-        pointer("pointermove", lowerLeft.x, lowerLeft.y);
-        pointer("pointerup", lowerLeft.x, lowerLeft.y);
+        pointer("pointermove", lowerLeft.x, lowerLeft.y + canvasTop);
+        pointer("pointerup", lowerLeft.x, lowerLeft.y + canvasTop);
       }
+
+      expect(onSelectParts).toHaveBeenCalledOnce();
+      expect(onSelectParts).toHaveBeenCalledWith([targetId], operation);
+      const expectedSelectedIds = operation === "add" ? [outsideId, targetId] : [outsideId];
+      expect([...selectedIds].sort()).toEqual([...expectedSelectedIds].sort());
+    },
+  );
+  it.each([
+    ["rectangle", "add"],
+    ["rectangle", "subtract"],
+    ["lasso", "add"],
+    ["lasso", "subtract"],
+  ] as const)(
+    "finishes an active %s %s selection against the resized height on release",
+    async (mode, operation) => {
+      const model = engineFixture(1, 2);
+      const targetId = model.instances[0].id;
+      const outsideId = "already-selected-outside";
+      let selectedIds = operation === "add" ? [outsideId] : [targetId, outsideId];
+      const onSelectParts = vi.fn((requestedIds: readonly string[], requestedOperation: SelectionOperation) => {
+        selectedIds = applySelectionOperation(selectedIds, requestedIds, requestedOperation);
+      });
+      const props = {
+        projectId: `resize-release-${mode}-${operation}`, bricks: [], imported: model,
+        selectedId: selectedIds[0] ?? null, selectedIds,
+        selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
+        onMove: vi.fn(), onSelect: vi.fn(), onSelectParts, onPlace: vi.fn(),
+      };
+      act(() => root.render(<BuilderCanvas {...props} />));
+      await act(async () => {
+        await vi.waitFor(() => expect(observed.scene).toBeDefined(), { timeout: 5_000 });
+      });
+      host = element.querySelector("[data-testid='canvas-3d']")!;
+      flushFrame();
+
+      const modeButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;
+      act(() => modeButton.click());
+      if (mode === "lasso") act(() => modeButton.click());
+      const operationButton = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-operation']")!;
+      if (operation === "subtract") {
+        act(() => operationButton.click());
+        act(() => operationButton.click());
+      } else {
+        act(() => operationButton.click());
+      }
+
+      const previousHeight = canvasHeight;
+      const remapForHeight = (point: { x: number; y: number }, nextHeight: number) => ({
+        x: canvasWidth / 2 + (point.x - canvasWidth / 2) * nextHeight / previousHeight,
+        y: nextHeight / 2 + (point.y - previousHeight / 2) * nextHeight / previousHeight,
+      });
+      const center = catalogProjection()(0.25, -0.25, 0);
+      const start = { x: center.x - 45, y: center.y - 45 };
+      const upperRight = { x: center.x + 45, y: center.y - 45 };
+      const lowerRight = { x: center.x + 45, y: center.y + 45 };
+      const lowerLeft = { x: center.x - 45, y: center.y + 45 };
+      canvasTop = 120;
+      pointer("pointerdown", start.x, start.y + canvasTop);
+      if (mode === "rectangle") {
+        pointer("pointermove", lowerRight.x, lowerRight.y + canvasTop);
+      } else {
+        pointer("pointermove", upperRight.x, upperRight.y + canvasTop);
+        pointer("pointermove", lowerRight.x, lowerRight.y + canvasTop);
+      }
+
+      const resizedHeight = 400;
+      const resizedLowerRight = remapForHeight(lowerRight, resizedHeight);
+      const resizedLowerLeft = remapForHeight(lowerLeft, resizedHeight);
+      canvasHeight = resizedHeight;
+      canvasTop = 0;
+      act(() => resizeCallbacks[0]([], {} as ResizeObserver));
+
+      pointer("pointerup",
+        mode === "rectangle" ? resizedLowerRight.x : resizedLowerLeft.x,
+        mode === "rectangle" ? resizedLowerRight.y : resizedLowerLeft.y);
 
       expect(onSelectParts).toHaveBeenCalledOnce();
       expect(onSelectParts).toHaveBeenCalledWith([targetId], operation);
@@ -5119,6 +6377,87 @@ describe("frame-coalesced drag transactions", () => {
     expect(props.onPlace).toHaveBeenCalledOnce();
     expect(props.onPlace.mock.calls[0][2]).toEqual({ stayInBuildMode: true });
   });
+  it("cancels a delayed build-mode part placement during renderer recovery", async () => {
+    observed.webglEnabled = true;
+    const brick: Brick = {
+      id: "part-tap-during-recovery", type: "brick-2x2", color: "#B40000",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const props = {
+      projectId: "part-tap-during-recovery",
+      bricks: [brick],
+      selectedId: null,
+      selectedType: "brick-2x2" as const,
+      selectedColor: "#B40000",
+      toolMode: "build" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+    const projectedTap = new Vector3(0, 1.11, 0).project(observed.camera!);
+    const point = { x: (projectedTap.x + 1) * 300, y: (1 - projectedTap.y) * 300 };
+    const originalCanvas = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointerup", point.x, point.y);
+    expect(props.onPlace).not.toHaveBeenCalled();
+
+    act(() => originalCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await act(async () => {
+      await vi.waitFor(() => {
+        const replacement = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']");
+        expect(replacement).not.toBeNull();
+        expect(replacement).not.toBe(originalCanvas);
+        expect(replacement?.dataset.webglProfile).toBe("legacy");
+      });
+    });
+    expect(props.onPlace).not.toHaveBeenCalled();
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 620)); });
+
+    expect(props.onPlace).not.toHaveBeenCalled();
+  });
+  it("cancels a delayed empty-space placement during renderer recovery", async () => {
+    observed.webglEnabled = true;
+    const props = {
+      projectId: "empty-tap-during-recovery",
+      bricks: [],
+      selectedId: null,
+      selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000",
+      toolMode: "build" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onPlace: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    const emptyPoint = { x: 8, y: 8 };
+    const originalCanvas = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
+    pointer("pointerdown", emptyPoint.x, emptyPoint.y);
+    pointer("pointerup", emptyPoint.x, emptyPoint.y);
+    expect(props.onPlace).not.toHaveBeenCalled();
+
+    act(() => originalCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await act(async () => {
+      await vi.waitFor(() => {
+        const replacement = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']");
+        expect(replacement).not.toBeNull();
+        expect(replacement).not.toBe(originalCanvas);
+        expect(replacement?.dataset.webglProfile).toBe("legacy");
+      });
+    });
+    expect(props.onPlace).not.toHaveBeenCalled();
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 620)); });
+
+    expect(props.onPlace).not.toHaveBeenCalled();
+  });
   it("opens rotation controls on a double tap only in selection mode", async () => {
     expectGestureGuideLine("gesture.select.rotate.title");
     const { props, point, model } = await mount("select");
@@ -5191,6 +6530,51 @@ describe("frame-coalesced drag transactions", () => {
     expect(props.onMove).not.toHaveBeenCalled();
     expect(observed.camera!.position.equals(cameraBefore)).toBe(true);
     pointer("pointerup", point.x, point.y);
+  });
+  it("cancels a selected-part long press during renderer recovery", async () => {
+    observed.webglEnabled = true;
+    const brick: Brick = {
+      id: "long-press-during-recovery", type: "brick-2x2", color: "#B40000",
+      x: 0, y: 0, z: 0, rotation: 0,
+    };
+    const props = {
+      projectId: "long-press-during-recovery",
+      bricks: [brick],
+      selectedId: brick.id,
+      selectedType: "brick-2x2" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onPlace: vi.fn(),
+      onLongPressSelected: vi.fn(),
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    flushFrame();
+    observed.camera!.updateMatrixWorld(true);
+    const projected = new Vector3(0, 1.11, 0).project(observed.camera!);
+    const point = { x: (projected.x + 1) * 300, y: (1 - projected.y) * 300 };
+    const originalCanvas = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
+
+    pointer("pointerdown", point.x, point.y);
+    expect(props.onLongPressSelected).not.toHaveBeenCalled();
+
+    act(() => originalCanvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await act(async () => {
+      await vi.waitFor(() => {
+        const replacement = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']");
+        expect(replacement).not.toBeNull();
+        expect(replacement).not.toBe(originalCanvas);
+        expect(replacement?.dataset.webglProfile).toBe("legacy");
+      });
+    });
+
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, SELECT_LONG_PRESS_DELAY_MS + 30));
+    });
+
+    expect(props.onLongPressSelected).not.toHaveBeenCalled();
   });
   it("cancels the select-mode long press when the finger moves", async () => {
     const { props, point } = await mount("select");
@@ -5437,7 +6821,103 @@ describe("frame-coalesced drag transactions", () => {
     expect(observed.scene!.positions).toEqual(original);
     expect(observed.preparations).toBe(1);
   });
-  it("coalesces connection searches and commits the exact off-grid live preview", async () => {
+  it("keeps the established connection operations on the public engine entry point", () => {
+    expect(snapping).toMatchObject({
+      MAGNET_CAPTURE_STUDS: 0.75,
+      MAGNET_RELEASE_STUDS: 0.95,
+      CONNECTION_PREVIEW_STUDS: 1.5,
+      activeConnections: expect.any(Function),
+      activeNativeBrickConnections: expect.any(Function),
+      carryPreviousConnections: expect.any(Function),
+      constructionTransform: expect.any(Function),
+      diagnosticMatingRegions: expect.any(Function),
+      hasPreviousConnectionNear: expect.any(Function),
+      hasUsableConnections: expect.any(Function),
+      magneticConstructionTransform: expect.any(Function),
+      previewConnections: expect.any(Function),
+      rememberExistingConnection: expect.any(Function),
+      restoreExistingConnection: expect.any(Function),
+      settledDragPosition: expect.any(Function),
+      snapConnection: expect.any(Function),
+      snapFlexEndpoint: expect.any(Function),
+    });
+  });
+  it("routes flex endpoint drags through the public snap export and applies its result", async () => {
+    const model = engineFixture(1, 2);
+    const flexId = model.instances[0].id;
+    model.instances[0].flex = createDefaultFlexSpec();
+    const onMoveFlexAnchor = vi.fn();
+    const onSelectFlexAnchor = vi.fn();
+    const props = {
+      projectId: "flex-endpoint-public-snap",
+      bricks: [],
+      imported: model,
+      selectedId: flexId,
+      selectedType: "brick-2x4" as const,
+      selectedColor: "#B40000",
+      toolMode: "select" as const,
+      flexEditingActive: true,
+      onMove: vi.fn(),
+      onSelect: vi.fn(),
+      onPlace: vi.fn(),
+      onSelectFlexAnchor,
+      onMoveFlexAnchor,
+    };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene).toBeDefined());
+    });
+    host = element.querySelector("[data-testid='canvas-3d']")!;
+    flushFrame();
+
+    canvasLeft = 31;
+    canvasTop = 27;
+    canvasWidth = 840;
+    canvasHeight = 460;
+    const hostResizeIndex = resizeObservedElements.findIndex(targets => targets.includes(host));
+    expect(hostResizeIndex).toBeGreaterThanOrEqual(0);
+    act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
+    flushFrame();
+    const initialCameraPosition = observed.camera!.position.clone();
+    wheel(-120, canvasLeft + 410, canvasTop + 210);
+    flushFrame();
+    const activeCamera = observed.camera!;
+    expect(activeCamera.position.equals(initialCameraPosition)).toBe(false);
+
+    const snapResult = {
+      worldScene: [2, 10, 3] as [number, number, number],
+      axisWorldScene: [1, 0, 0] as [number, number, number],
+      targetId: "target-stud",
+      connectorId: "target:stud",
+    };
+    const snap = vi.spyOn(snapping, "snapFlexEndpoint").mockReturnValue(snapResult);
+    const endpoint = element.querySelector<HTMLButtonElement>("[data-testid='flex-anchor-handle-2']")!;
+    expect(endpoint).not.toBeNull();
+
+    pointerOn(endpoint, "pointerdown", 500, 200);
+    pointerOn(endpoint, "pointermove", 520, 230);
+    flushFrame();
+
+    expect(snap).toHaveBeenCalledOnce();
+    expect(snap.mock.calls[0][2]).toBe(flexId);
+    expect(snap.mock.calls[0][7]).toMatchObject({
+      camera: activeCamera,
+      width: 840,
+      height: 460,
+      screenX: 489,
+      screenY: 203,
+    });
+    expect(onSelectFlexAnchor).toHaveBeenCalledWith(2);
+    const importedOffset = snap.mock.calls[0][4];
+    expect(onMoveFlexAnchor).toHaveBeenCalledWith(
+      flexId,
+      2,
+      [40, -(snapResult.worldScene[1] - importedOffset) * 20, 60],
+      [1, 0, 0],
+    );
+    pointerOn(endpoint, "pointerup", 520, 230);
+  });
+  it("routes canvas connection searches through spyable public engine exports", async () => {
     const { onMove, point } = await mount();
     const preview = vi.spyOn(softwareRendering, "previewSoftware");
     const snap = vi.spyOn(snapping, "magneticConstructionTransform").mockReturnValue({ transform: { matrix: [1, 0, 0, 4.6, 0, 1, 0, -48, 0, 0, 1, 3.4], contacts: [], status: "candidate" } });
@@ -5570,6 +7050,94 @@ describe("frame-coalesced drag transactions", () => {
     await act(async () => root.render(<BuilderCanvas {...props} imported={changed} selectedId={null} />));
     expect(element.querySelector("[data-testid='connection-status']")).toBeNull();
     expect(active).toHaveBeenCalled();
+  });
+  it("shows verified connections after a stationary pointer selection without model edits", async () => {
+    const model = connectionFixture([
+      partLine("3001", 0, -24), partLine("3003", 0, -48),
+      partLine("3001", 160, -24), partLine("3003", 160, -48),
+    ].join("\n"));
+    const overlayDraw = vi.spyOn(ConnectionOverlay.prototype, "draw");
+    const selectedId = model.instances[1].id;
+    const otherId = model.instances[3].id;
+    const onSelect = vi.fn<(id: string | null) => void>();
+    const props = {
+      projectId: "select-connected-part-immediately", viewStepId: "reference-orbit", bricks: [], imported: model, selectedId: null,
+      selectedType: "brick-2x2" as const, selectedColor: "#B40000", toolMode: "select" as const,
+      onMove: vi.fn(), onPlace: vi.fn(),
+    };
+    function StatefulCanvas() {
+      const [selection, setSelection] = useState<string | null>(null);
+      return <BuilderCanvas {...props} selectedId={selection} onSelect={id => {
+        onSelect(id);
+        setSelection(id);
+      }} />;
+    }
+    act(() => root.render(<StatefulCanvas />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene?.model).toBe(model));
+    });
+    host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    flushFrame();
+    expect(element.querySelector("[data-testid='connection-status']")).toBeNull();
+    const before = model.instances.map(instance => [...instance.matrix]);
+    const selectAt = (id: string, x: number) => {
+      const projected = new Vector3(x, 2.5, 0).project(observed.camera!);
+      const point = { x: (projected.x + 1) * 300, y: (1 - projected.y) * 300 };
+      pointer("pointerdown", point.x, point.y);
+      expect(onSelect).toHaveBeenLastCalledWith(id);
+      flushFrame();
+      expect(element.querySelector("[data-testid='connection-status']")?.textContent)
+        .toContain("geprüfte Verbindung");
+      expect(overlayDraw.mock.contexts.some(context =>
+        (context as ConnectionOverlay).contacts.some(value => value.movingId === id && value.state === "verified"))).toBe(true);
+      pointer("pointerup", point.x, point.y);
+    };
+    selectAt(selectedId, 0);
+    selectAt(otherId, 8);
+    selectAt(selectedId, 0);
+    expect(model.instances.map(instance => [...instance.matrix])).toEqual(before);
+    expect(element.querySelector("[data-testid='connection-status']")?.textContent)
+      .toContain("geprüfte Verbindung");
+  });
+  it("keeps verified connections when a view-mode tap switches into selection mode", async () => {
+    const model = connectionFixture([partLine("3001", 0, -24), partLine("3003", 0, -48)].join("\n"));
+    const overlayDraw = vi.spyOn(ConnectionOverlay.prototype, "draw");
+    const selectedId = model.instances[1].id;
+    const onViewPartTap = vi.fn();
+    const props = {
+      projectId: "view-tap-select-connected-part", bricks: [], imported: model,
+      selectedType: "brick-2x2" as const, selectedColor: "#B40000",
+      onMove: vi.fn(), onPlace: vi.fn(),
+    };
+    function StatefulCanvas() {
+      const [selection, setSelection] = useState<string | null>(null);
+      const [toolMode, setToolMode] = useState<ToolMode>("view");
+      return <BuilderCanvas {...props} selectedId={selection} toolMode={toolMode}
+        onSelect={id => setSelection(id)}
+        onViewPartTap={id => {
+          onViewPartTap(id);
+          setToolMode("select");
+          setSelection(id);
+        }} />;
+    }
+    act(() => root.render(<StatefulCanvas />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene?.model).toBe(model));
+    });
+    host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const before = model.instances.map(instance => [...instance.matrix]);
+    const projected = new Vector3(0, 2.5, 0).project(observed.camera!);
+    const point = { x: (projected.x + 1) * 300, y: (1 - projected.y) * 300 };
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointerup", point.x, point.y);
+
+    expect(onViewPartTap).toHaveBeenCalledWith(selectedId);
+    expect(model.instances.map(instance => [...instance.matrix])).toEqual(before);
+    expect(element.querySelector("[data-testid='connection-status']")?.textContent)
+      .toContain("geprüfte Verbindung");
+    expect(overlayDraw.mock.contexts.some(context =>
+      (context as ConnectionOverlay).contacts.some(value => value.movingId === selectedId && value.state === "verified"))).toBe(true);
   });
   it("recenters and fits imported and local parts from the visible control", async () => {
     const { props } = await mount("view");

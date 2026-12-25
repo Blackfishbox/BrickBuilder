@@ -15,6 +15,7 @@ interface CanvasRendererControllerOptions<SoftwareRenderer extends CanvasRendere
   rendererProfileRef: MutableRefObject<GraphicsProfile>;
   replaceRendererRef: MutableRefObject<((profile: GraphicsProfile) => void) | null>;
   buildControllerRef: MutableRefObject<AbortController | null>;
+  cancelActiveGesture(): void;
   createSoftwareRenderer(): SoftwareRenderer;
   fallbackAriaLabel(): string;
   setGraphicsProfile(profile: GraphicsProfile): void;
@@ -27,6 +28,7 @@ export function createCanvasRendererController<SoftwareRenderer extends CanvasRe
   rendererProfileRef,
   replaceRendererRef,
   buildControllerRef,
+  cancelActiveGesture,
   createSoftwareRenderer,
   fallbackAriaLabel,
   setGraphicsProfile,
@@ -37,6 +39,7 @@ export function createCanvasRendererController<SoftwareRenderer extends CanvasRe
   const recover = (renderer: WebGLRenderer) => {
     if (rendererRef.current !== renderer || failedRenderer === renderer) return;
     failedRenderer = renderer;
+    cancelActiveGesture();
     buildControllerRef.current?.abort();
     setGraphicsProfile(nextGraphicsProfile(rendererProfileRef.current));
   };

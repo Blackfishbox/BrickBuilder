@@ -30,6 +30,7 @@ import {
   Settings2,
   Star,
   Moon,
+  Download,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -74,7 +75,8 @@ import { applySelectionOperation, invertedSelectionIds, matchingPartIds, type Se
 import { displayColorName } from '@/features/catalog/color-evidence';
 import type { InstructionPart } from '@/features/instructions/parts';
 import type { PreparedExport } from '@/platform/export-file';
-import { sharePreparedExport } from '@/platform/export-file';
+import { exportFile, sharePreparedExport } from '@/platform/export-file';
+import { exportModel } from '@/features/formats/adapters';
 import { watchForOpenedIOFiles } from '@/platform/io-file-open';
 import { importFileAccept } from '@/platform/import-file';
 import { useAndroidBackLayer } from '@/platform/android-back';
@@ -203,7 +205,6 @@ function App() {
   };
   const [confirmNew, setConfirmNew] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState('');
-  const [saveMessage, setSaveMessage] = useState('');
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [externalImportFile, setExternalImportFile] = useState<File | null>(null);
   const [menuImportFile, setMenuImportFile] = useState<File | null>(null);
@@ -224,6 +225,9 @@ function App() {
   const rotationMenuGestureRef = useRef<RotationMenuGesture | null>(null);
   const rotationMenuPreviewFrameRef = useRef<number | null>(null);
   const [storageOpen, setStorageOpen] = useState(false);
+  const [backupExporting, setBackupExporting] = useState(false);
+  const [backupExportMessage, setBackupExportMessage] = useState<string | null>(null);
+  const [backupExportFailed, setBackupExportFailed] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [gestureHelpOpen, setGestureHelpOpen] = useState(false);
   const [gettingStartedInitialState] = useState(readGettingStartedState);
@@ -242,6 +246,22 @@ function App() {
   } | null>(null);
   const [rotationTargetQuery, setRotationTargetQuery] = useState("");
   const selectionMenuAnchorUpdateRef = useRef(false);
+  const exportStorageFailureBackup = async () => {
+    if (backupExporting) return;
+    setBackupExporting(true);
+    setBackupExportMessage(null);
+    setBackupExportFailed(false);
+    try {
+      const { bytes, filename, mime } = await exportModel(editor.document, "json");
+      await exportFile(bytes, filename, mime);
+      setBackupExportMessage(t("storage.backupReady", { file: filename }));
+    } catch {
+      setBackupExportFailed(true);
+      setBackupExportMessage(t("storage.exportError"));
+    } finally {
+      setBackupExporting(false);
+    }
+  };
   useEffect(
     () => installAndroidExitSave(() => editor.save(), editor.isReady),
     [editor.isReady, editor.save],
@@ -1066,9 +1086,7 @@ function App() {
       await editor.startNewProject();
       setConfirmNew(false);
       setProjectMenu(false);
-    } catch {
-      setSaveMessage(t("save.previousFailed"));
-    }
+    } catch { /* The project hook reports the failure and keeps this dialog open for retry. */ }
   };
 
   const openProject = async (id: string) => {
@@ -1709,10 +1727,25 @@ function App() {
           <div className="rail-bottom">
             <div className="save-status" role="status" data-testid="status-save">
               <span className={`save-dot ${editor.isSaving ? 'busy' : ''}`} />
-              <span>{editor.saveError || saveMessage || (editor.isSaving ? t("save.inProgress") : editor.savedAt
+              <span>{editor.newProjectError || editor.saveError || (editor.isSaving ? t("save.inProgress") : editor.savedAt
                 ? t("save.savedAt", { time: new Date(editor.savedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })
                 : t("save.localNotice"))}</span>
+              {editor.saveRetryAvailable && !editor.newProjectError && (
+                <button type="button" className="save-retry-button" onClick={() => void editor.save().catch(() => undefined)}
+                  disabled={editor.isSaving} data-testid="button-retry-save">
+                  {t(editor.isSaving ? "save.retrying" : "save.retry")}
+                </button>
+              )}
+              {(editor.saveRetryAvailable || editor.newProjectError) && (
+                <button type="button" className="save-retry-button" onClick={() => void exportStorageFailureBackup()}
+                  disabled={backupExporting} data-testid="button-export-storage-backup">
+                  <Download size={13} aria-hidden="true" />
+                  {t(backupExporting ? "storage.running" : "storage.backupJson")}
+                </button>
+              )}
             </div>
+            {backupExportMessage && <p className="toast-note" role={backupExportFailed ? "alert" : "status"}
+              data-testid="status-storage-backup">{backupExportMessage}</p>}
             {restoreMessage && <div className="toast-note" role="status" data-testid="status-restore">{restoreMessage}</div>}
             <button
               type="button"
@@ -1857,9 +1890,12 @@ function App() {
             <div className="confirm-icon"><CONTROL_SYMBOLS.newProject size={21} /></div>
             <h2 id="new-project-title">{t("editor.chooseNew")}</h2>
             <p>{t("editor.keepEditing")}</p>
+            {editor.newProjectError && <p role="alert" data-testid="status-new-project-error">{editor.newProjectError}</p>}
             <div className="confirm-actions">
               <button type="button" className="cancel-button" onClick={() => setConfirmNew(false)} data-testid="button-cancel-new">{t("editor.cancelNew")}</button>
-              <button type="button" className="confirm-button" onClick={() => void startProject()} data-testid="button-confirm-new">{t("editor.confirmNew")}</button>
+              <button type="button" className="confirm-button" onClick={() => void startProject()} data-testid="button-confirm-new">
+                {editor.newProjectError ? t("project.retryNew") : t("editor.confirmNew")}
+              </button>
             </div>
             <DialogCloseButton className="confirm-dialog-close" onClick={() => setConfirmNew(false)} label={t("editor.closeNew")} data-testid="button-close-new" />
           </section>
@@ -1958,7 +1994,6 @@ function App() {
       {!formatsOpen && (
         <ImportPartNotification key={editor.document.id} model={editor.imported} floating />
       )}
-      <span className="sr-only" data-testid="status-save-message">{saveMessage}</span>
     </main>
   );
 }

@@ -146,6 +146,13 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
     if (new Set(parsed.imported.instances.map(instance => instance.id)).size !== parsed.imported.instances.length) {
       throw new Error("Doppelte importierte Teile-IDs.");
     }
+    const sourceOccurrences = parsed.imported.instances
+      .map(instance => instance.sourceOccurrence)
+      .filter((occurrence): occurrence is number[] => Boolean(occurrence?.length))
+      .map(occurrence => JSON.stringify(occurrence));
+    if (new Set(sourceOccurrences).size !== sourceOccurrences.length) {
+      throw new Error("Doppelte Vorkommenskennungen importierter Teile.");
+    }
     if (parsed.imported.instances.some(instance => parsed.bricks.some(brick => brick.id === instance.id))) {
       throw new Error("Doppelte Teile-IDs.");
     }
