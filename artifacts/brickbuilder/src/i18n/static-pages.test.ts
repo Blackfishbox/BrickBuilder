@@ -47,6 +47,49 @@ it.each(pages)("defaults to English and switches $file to German", ({ file, engl
   }
 });
 
+it("shows all eight localized screenshots in the landing-page gallery", () => {
+  const dom = new JSDOM(readFileSync(new URL("../../../../landing-page/index.html", import.meta.url), "utf8"), {
+    runScripts: "dangerously",
+    url: "https://brickbuilder.test/?lang=en",
+  });
+  try {
+    const { document } = dom.window;
+    const heroImage = document.querySelector<HTMLImageElement>(".hero-screen")!;
+    const processImage = document.querySelector<HTMLImageElement>(".process-image")!;
+    const screenshots = [...document.querySelectorAll<HTMLImageElement>(".gallery-item img")];
+    expect(screenshots).toHaveLength(8);
+    expect(heroImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-01.webp");
+    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-07.webp");
+    expect(screenshots.map(image => image.getAttribute("src"))).toEqual(
+      Array.from({ length: 8 }, (_, index) =>
+        `images/brickbuilder-gallery-en-${String(index + 1).padStart(2, "0")}.webp`,
+      ),
+    );
+    expect(document.querySelector('[data-copy="gallery.8.title"]')?.textContent).toBe("Open bigger builds");
+    for (const locale of ["en", "de"]) {
+      for (let index = 1; index <= 8; index += 1) {
+        const assetPath = `images/brickbuilder-gallery-${locale}-${String(index).padStart(2, "0")}.webp`;
+        expect(readFileSync(new URL(`../../../../landing-page/${assetPath}`, import.meta.url)).byteLength).toBeGreaterThan(0);
+      }
+    }
+
+    document.querySelector<HTMLButtonElement>("#language-toggle")!.click();
+
+    expect(document.documentElement.lang).toBe("de");
+    expect(heroImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-01.webp");
+    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-07.webp");
+    expect(screenshots.map(image => image.getAttribute("src"))).toEqual(
+      Array.from({ length: 8 }, (_, index) =>
+        `images/brickbuilder-gallery-de-${String(index + 1).padStart(2, "0")}.webp`,
+      ),
+    );
+    expect(document.querySelector('[data-copy="gallery.8.title"]')?.textContent).toBe("Große Modelle öffnen");
+    expect(screenshots[6].alt).toBe("Ein ausgewähltes Modellteil mit vier bestätigten Verbindungen.");
+  } finally {
+    dom.window.close();
+  }
+});
+
 it("defaults the standalone app privacy policy to the browser language", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     runScripts: "dangerously",

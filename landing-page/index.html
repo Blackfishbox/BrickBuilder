@@ -144,11 +144,9 @@
     .gallery-head .eyebrow { color: #b18cff; }
     .gallery h2 { max-width: 570px; margin: 0; font-size: clamp(2.6rem,5vw,4.4rem); line-height: .98; letter-spacing: -.065em; }
     .gallery-head > p { max-width: 320px; margin: 0 0 4px; color: var(--muted); font-size: 14px; }
-    .gallery-grid { display: grid; grid-template-columns: 1fr 1.22fr 1fr; gap: 18px; align-items: start; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: start; }
     .gallery-item { margin: 0; }
-    .gallery-item:nth-child(2) { margin-top: 58px; }
     .gallery-frame { position: relative; display: grid; place-items: center; overflow: hidden; min-height: 350px; padding: 18px; border: 1px solid #273454; border-radius: 18px; background: #101a33; }
-    .gallery-item:nth-child(2) .gallery-frame { min-height: 410px; background: #192243; }
     .gallery-frame img { display: block; width: 100%; max-height: 510px; object-fit: contain; border-radius: 9px; }
     .gallery-caption { display: flex; align-items: start; gap: 12px; padding: 15px 2px 0; }
     .gallery-number { color: #b18cff; font: 11px var(--mono); padding-top: 3px; }
@@ -175,8 +173,8 @@
       .feature-grid { grid-template-columns: repeat(3,1fr); }
       .feature { min-height: 250px; padding: 20px; }
       .process-inner { gap: 38px; }
+      .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .gallery-frame { min-height: 290px; padding: 13px; }
-      .gallery-item:nth-child(2) .gallery-frame { min-height: 350px; }
     }
     @media (max-width: 650px) {
       html { scroll-padding-top: 65px; }
@@ -221,11 +219,9 @@
       .gallery-head .eyebrow { margin-bottom: 15px; }
       .gallery h2 { margin-bottom: 12px; font-size: clamp(2.7rem,12vw,3.8rem); }
       .gallery-head > p { font-size: 13px; }
-      .gallery-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
-      .gallery-item:nth-child(2) { margin-top: 34px; }
-      .gallery-item:nth-child(3) { margin-top: -34px; }
-      .gallery-frame, .gallery-item:nth-child(2) .gallery-frame { min-height: 0; aspect-ratio: .72; padding: 9px; border-radius: 14px; }
-      .gallery-frame img { max-height: 420px; }
+      .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .gallery-frame { min-height: 0; padding: 9px; border-radius: 14px; }
+      .gallery-frame img { max-height: none; }
       .gallery-caption { gap: 7px; padding-top: 10px; }
       .gallery-caption h3 { font-size: 13px; }
       .gallery-caption p { font-size: 10px; }
@@ -242,7 +238,7 @@
       h1 { font-size: 3rem; }
       .hero-meta { gap: 5px 8px; }
       .gallery-grid { gap: 8px; }
-      .gallery-frame, .gallery-item:nth-child(2) .gallery-frame { padding: 6px; }
+      .gallery-frame { padding: 6px; }
     }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
@@ -280,7 +276,7 @@
         <div class="hero-art">
           <div class="floating-chip one" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8.5 12 4l8 4.5-8 4.5-8-4.5Z"/><path d="M4 8.5v7L12 20l8-4.5v-7M12 13v7"/></svg></div>
           <div class="floating-chip two" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M4 7h16M7 4v6m10-6v6M5 12h14v8H5z"/></svg></div>
-          <img class="hero-screen" src="images/brickbuilder-showcase-en-01.webp" data-en-src="images/brickbuilder-showcase-en-01.webp" data-de-src="images/brickbuilder-showcase-de-01.webp" data-alt-key="image.hero.alt" alt="A detailed 3D car model inside the BrickBuilder mobile studio." width="576" height="1024" fetchpriority="high">
+          <img class="hero-screen" src="images/brickbuilder-gallery-en-01.webp" data-en-src="images/brickbuilder-gallery-en-01.webp" data-de-src="images/brickbuilder-gallery-de-01.webp" data-alt-key="image.hero.alt" alt="A smiling blue-and-white astronaut model displayed in BrickBuilder." width="864" height="1809" fetchpriority="high">
           <span class="art-index" aria-hidden="true">BUILDER / 01—06</span>
         </div>
       </div>
@@ -321,7 +317,7 @@
           </ol>
         </div>
         <div class="process-image-wrap">
-          <img class="process-image" src="images/brickbuilder-showcase-en-03.webp" data-en-src="images/brickbuilder-showcase-en-03.webp" data-de-src="images/brickbuilder-showcase-de-03.webp" data-alt-key="image.process.alt" alt="BrickBuilder connection guides highlight precise placement across a row of parts." width="576" height="1024" loading="lazy" decoding="async">
+          <img class="process-image" src="images/brickbuilder-gallery-en-07.webp" data-en-src="images/brickbuilder-gallery-en-07.webp" data-de-src="images/brickbuilder-gallery-de-07.webp" data-alt-key="image.process.alt" alt="Four verified connections are shown on a selected car part." width="864" height="1809" loading="lazy" decoding="async">
         </div>
       </div>
     </section>
@@ -333,16 +329,36 @@
         </div>
         <div class="gallery-grid">
           <figure class="gallery-item">
-            <div class="gallery-frame"><img src="images/brickbuilder-showcase-en-04.webp" data-en-src="images/brickbuilder-showcase-en-04.webp" data-de-src="images/brickbuilder-showcase-de-04.webp" data-alt-key="image.light.alt" alt="Bright BrickBuilder workspace with a brick model and connection controls." width="576" height="1024" loading="lazy" decoding="async"></div>
-            <figcaption class="gallery-caption"><span class="gallery-number">01</span><span><h3 data-copy="gallery.1.title">Choose your light</h3><p data-copy="gallery.1.copy">A workspace that feels right.</p></span></figcaption>
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-01.webp" data-en-src="images/brickbuilder-gallery-en-01.webp" data-de-src="images/brickbuilder-gallery-de-01.webp" data-alt-key="image.model.alt" alt="A complete brick model shown in the 3D view." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">01</span><span><h3 data-copy="gallery.1.title">Explore the model</h3><p data-copy="gallery.1.copy">View a complete model in the 3D workspace.</p></span></figcaption>
           </figure>
           <figure class="gallery-item">
-            <div class="gallery-frame"><img src="images/brickbuilder-showcase-en-05.webp" data-en-src="images/brickbuilder-showcase-en-05.webp" data-de-src="images/brickbuilder-showcase-de-05.webp" data-alt-key="image.parts.alt" alt="Part selection panel with searchable categories and installed brick options." width="576" height="1024" loading="lazy" decoding="async"></div>
-            <figcaption class="gallery-caption"><span class="gallery-number">02</span><span><h3 data-copy="gallery.2.title">Your parts, at hand</h3><p data-copy="gallery.2.copy">Search, browse, select.</p></span></figcaption>
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-02.webp" data-en-src="images/brickbuilder-gallery-en-02.webp" data-de-src="images/brickbuilder-gallery-de-02.webp" data-alt-key="image.parts.alt" alt="Part selection panel with searchable categories and installed brick options." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">02</span><span><h3 data-copy="gallery.2.title">Find your parts</h3><p data-copy="gallery.2.copy">Search the catalog and place pieces.</p></span></figcaption>
           </figure>
           <figure class="gallery-item">
-            <div class="gallery-frame"><img src="images/brickbuilder-showcase-en-06.webp" data-en-src="images/brickbuilder-showcase-en-06.webp" data-de-src="images/brickbuilder-showcase-de-06.webp" data-alt-key="image.export.alt" alt="Export panel showing project, BrickLink, LDraw, Studio, and image formats." width="576" height="1024" loading="lazy" decoding="async"></div>
-            <figcaption class="gallery-caption"><span class="gallery-number">03</span><span><h3 data-copy="gallery.3.title">Take it with you</h3><p data-copy="gallery.3.copy">LDraw, Studio, BrickLink, and more.</p></span></figcaption>
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-03.webp" data-en-src="images/brickbuilder-gallery-en-03.webp" data-de-src="images/brickbuilder-gallery-de-03.webp" data-alt-key="image.selection.alt" alt="A selected part with editing tools in the 3D build area." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">03</span><span><h3 data-copy="gallery.3.title">Edit with precision</h3><p data-copy="gallery.3.copy">Selection tools and part editing.</p></span></figcaption>
+          </figure>
+          <figure class="gallery-item">
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-04.webp" data-en-src="images/brickbuilder-gallery-en-04.webp" data-de-src="images/brickbuilder-gallery-de-04.webp" data-alt-key="image.instructions.alt" alt="Building instructions editor with step navigation and parts list." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">04</span><span><h3 data-copy="gallery.4.title">Create instructions</h3><p data-copy="gallery.4.copy">Organize and review model-building steps.</p></span></figcaption>
+          </figure>
+          <figure class="gallery-item">
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-05.webp" data-en-src="images/brickbuilder-gallery-en-05.webp" data-de-src="images/brickbuilder-gallery-de-05.webp" data-alt-key="image.color.alt" alt="Color picker with searchable colors and category filters." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">05</span><span><h3 data-copy="gallery.5.title">Choose a color</h3><p data-copy="gallery.5.copy">Browse and apply the color palette.</p></span></figcaption>
+          </figure>
+          <figure class="gallery-item">
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-06.webp" data-en-src="images/brickbuilder-gallery-en-06.webp" data-de-src="images/brickbuilder-gallery-de-06.webp" data-alt-key="image.export.alt" alt="Export panel with BrickLink, LDraw, Studio, project, and image formats." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">06</span><span><h3 data-copy="gallery.6.title">Export your work</h3><p data-copy="gallery.6.copy">Save projects, parts lists, models, and renders.</p></span></figcaption>
+          </figure>
+          <figure class="gallery-item">
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-07.webp" data-en-src="images/brickbuilder-gallery-en-07.webp" data-de-src="images/brickbuilder-gallery-de-07.webp" data-alt-key="image.connections.alt" alt="A selected model part with four verified connections." width="864" height="1809" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">07</span><span><h3 data-copy="gallery.7.title">Check connections</h3><p data-copy="gallery.7.copy">See verified connections for the selected part.</p></span></figcaption>
+          </figure>
+          <figure class="gallery-item">
+            <div class="gallery-frame"><img src="images/brickbuilder-gallery-en-08.webp" data-en-src="images/brickbuilder-gallery-en-08.webp" data-de-src="images/brickbuilder-gallery-de-08.webp" data-alt-key="image.castle.alt" alt="A detailed castle model displayed in the 3D view." width="1080" height="2225" loading="lazy" decoding="async"></div>
+            <figcaption class="gallery-caption"><span class="gallery-number">08</span><span><h3 data-copy="gallery.8.title">Open bigger builds</h3><p data-copy="gallery.8.copy">Explore a detailed model with thousands of parts.</p></span></figcaption>
           </figure>
         </div>
       </div>
@@ -389,15 +405,25 @@
           "step.2.title": "Place with confidence", "step.2.copy": "Use connection guides and inspect collisions.",
           "step.3.title": "Keep your progress", "step.3.copy": "Projects save locally, with autosave and recovery.",
           "gallery.eyebrow": "A peek inside", "gallery.title": "The build, from every angle.",
-          "gallery.copy": "A few moments from the studio: the bright workspace, your parts shelf, and the files you can take with you.",
-          "gallery.1.title": "Choose your light", "gallery.1.copy": "A workspace that feels right.",
-          "gallery.2.title": "Your parts, at hand", "gallery.2.copy": "Search, browse, select.",
-          "gallery.3.title": "Take it with you", "gallery.3.copy": "LDraw, Studio, BrickLink, and more.",
-          "image.hero.alt": "A detailed 3D car model inside the BrickBuilder mobile studio.",
-          "image.process.alt": "Connection guides highlight precise placement across a row of parts.",
-          "image.light.alt": "Bright BrickBuilder workspace with a brick model and connection controls.",
+          "gallery.copy": "A closer look at the model view, parts catalog, selection tools, instructions, colors, exports, connections, and larger builds.",
+          "gallery.1.title": "Explore the model", "gallery.1.copy": "View a complete model in the 3D workspace.",
+          "gallery.2.title": "Find your parts", "gallery.2.copy": "Search the catalog and place pieces.",
+          "gallery.3.title": "Edit with precision", "gallery.3.copy": "Selection tools and part editing.",
+          "gallery.4.title": "Create instructions", "gallery.4.copy": "Organize and review model-building steps.",
+          "gallery.5.title": "Choose a color", "gallery.5.copy": "Browse and apply the color palette.",
+          "gallery.6.title": "Export your work", "gallery.6.copy": "Save projects, parts lists, models, and renders.",
+          "gallery.7.title": "Check connections", "gallery.7.copy": "See verified connections for the selected part.",
+          "gallery.8.title": "Open bigger builds", "gallery.8.copy": "Explore a detailed model with thousands of parts.",
+          "image.hero.alt": "A smiling blue-and-white astronaut model displayed in BrickBuilder.",
+          "image.process.alt": "Four verified connections are shown on a selected car part.",
+          "image.model.alt": "A complete brick model shown in the 3D view.",
           "image.parts.alt": "Part selection panel with searchable categories and installed brick options.",
-          "image.export.alt": "Export panel showing project, BrickLink, LDraw, Studio, and image formats.",
+          "image.selection.alt": "A selected part with editing tools in the 3D build area.",
+          "image.instructions.alt": "Building instructions editor with step navigation and parts list.",
+          "image.color.alt": "Color picker with searchable colors and category filters.",
+          "image.export.alt": "Export panel with BrickLink, LDraw, Studio, project, and image formats.",
+          "image.connections.alt": "A selected model part with four verified connections.",
+          "image.castle.alt": "A detailed castle model displayed in the 3D view.",
           "install.title": "Explore BrickBuilder on Android",
           "image.store.alt": "BrickBuilder promotional artwork with a colorful 3D brick tower.",
           "install.note": "Some IO and other model files may import differently depending on their contents and additional data. Compatibility with unsupported content is not guaranteed.",
@@ -421,15 +447,25 @@
           "step.2.title": "Sicher platzieren", "step.2.copy": "Verbindungshilfen nutzen und Kollisionen prüfen.",
           "step.3.title": "Fortschritt behalten", "step.3.copy": "Projekte lokal speichern – mit Autosave und Wiederherstellung.",
           "gallery.eyebrow": "Ein Blick hinein", "gallery.title": "Dein Modell. Aus jedem Blickwinkel.",
-          "gallery.copy": "Ein paar Momente aus BrickBuilder: die helle Baufläche, deine Teilesammlung und Dateien zum Mitnehmen.",
-          "gallery.1.title": "Dein Licht, deine Wahl", "gallery.1.copy": "Eine Oberfläche, die zu dir passt.",
-          "gallery.2.title": "Teile griffbereit", "gallery.2.copy": "Suchen, stöbern, auswählen.",
-          "gallery.3.title": "Zum Mitnehmen", "gallery.3.copy": "LDraw, Studio, BrickLink und mehr.",
-          "image.hero.alt": "Ein detailliertes 3D-Automodell in der mobilen BrickBuilder-App.",
-          "image.process.alt": "Verbindungshilfen zeigen die präzise Platzierung einer Reihe von Bauteilen.",
-          "image.light.alt": "Helle BrickBuilder-Arbeitsfläche mit Modell und Verbindungskontrollen.",
+          "gallery.copy": "Ansichten von Modell, Teilekatalog, Auswahlwerkzeugen, Anleitungen, Farben, Export, Verbindungen und großen Bauwerken.",
+          "gallery.1.title": "Modell ansehen", "gallery.1.copy": "Ein ganzes Modell in der 3D-Ansicht prüfen.",
+          "gallery.2.title": "Teile finden", "gallery.2.copy": "Katalog durchsuchen und Teile platzieren.",
+          "gallery.3.title": "Präzise bearbeiten", "gallery.3.copy": "Auswahlwerkzeuge und Teilebearbeitung.",
+          "gallery.4.title": "Anleitungen erstellen", "gallery.4.copy": "Bauschritte ordnen und kontrollieren.",
+          "gallery.5.title": "Farbe auswählen", "gallery.5.copy": "Farben durchsuchen und auf Teile anwenden.",
+          "gallery.6.title": "Dateien exportieren", "gallery.6.copy": "Projekte, Teilelisten, Modelle und Ansichten speichern.",
+          "gallery.7.title": "Verbindungen prüfen", "gallery.7.copy": "Bestätigte Verbindungen des ausgewählten Teils.",
+          "gallery.8.title": "Große Modelle öffnen", "gallery.8.copy": "Detaillierte Bauwerke mit Tausenden Teilen ansehen.",
+          "image.hero.alt": "Ein lächelndes Astronautenmodell in blau-weißer Kleidung in BrickBuilder.",
+          "image.process.alt": "Vier bestätigte Verbindungen an einem ausgewählten Autoteil.",
+          "image.model.alt": "Ein vollständiges Klemmbausteinmodell in der 3D-Ansicht.",
           "image.parts.alt": "Teileauswahl mit durchsuchbaren Kategorien und installierten Bausteinen.",
-          "image.export.alt": "Exportansicht mit Projekt-, BrickLink-, LDraw-, Studio- und Bildformaten.",
+          "image.selection.alt": "Ein ausgewähltes Teil mit Bearbeitungswerkzeugen im Baubereich.",
+          "image.instructions.alt": "Anleitungseditor mit Bauschritten und Teileliste.",
+          "image.color.alt": "Farbauswahl mit durchsuchbaren Farben und Filtern.",
+          "image.export.alt": "Exportansicht mit BrickLink-, LDraw-, Studio-, Projekt- und Bildformaten.",
+          "image.connections.alt": "Ein ausgewähltes Modellteil mit vier bestätigten Verbindungen.",
+          "image.castle.alt": "Ein detailliertes Burgmodell in der 3D-Ansicht.",
           "install.title": "BrickBuilder auf Android entdecken",
           "image.store.alt": "BrickBuilder-Werbegrafik mit einem farbenfrohen 3D-Bauwerk.",
           "install.note": "IO- und andere Modelldateien können je nach Inhalt und Zusatzdaten unterschiedlich importiert werden. Für nicht unterstützte Inhalte ist die Kompatibilität nicht garantiert.",
