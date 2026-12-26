@@ -1933,6 +1933,12 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(entry.querySelector("strong")?.textContent?.trim()).toBe(label);
     expect(entry.querySelector("p")?.textContent?.toLocaleLowerCase()).toContain(actionPhrase.toLocaleLowerCase());
   }
+  const colorHelp = readButtonHelpEntry("editor.colorMode").querySelector("p")?.textContent?.toLocaleLowerCase() ?? "";
+  for (const phrase of language === "en"
+    ? ["pipette", "sample a part's color", "tap other parts"]
+    : ["pipette", "farbe eines teils aufnehmen", "per fingertipp auf andere teile"]) {
+    expect(colorHelp).toContain(phrase);
+  }
 
   const selectedControls = [
     ["fine.title", "button-fine-adjustment", "title", language === "en" ? "Open fine positioning" : "Öffnet die Feinjustierung"],
