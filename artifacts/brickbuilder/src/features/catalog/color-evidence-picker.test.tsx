@@ -92,6 +92,16 @@ it("lets part 4162 deliberately select an unproven Dark Green color", async () =
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Dark Green auswählen"]')!.click());
   expect(onChange).toHaveBeenCalledWith(colors[1], true);
 });
+it("starts the sampled-color tool from the color picker", async () => {
+  const onStartColorSampling = vi.fn();
+  await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["base"]}
+    locked={false} current={[]} onChange={() => {}} onStartColorSampling={onStartColorSampling} />));
+
+  const button = container.querySelector<HTMLButtonElement>('[data-testid="button-color-pipette"]')!;
+  expect(button.textContent).toContain("Farbe aufnehmen und Teile färben");
+  await act(async () => button.click());
+  expect(onStartColorSampling).toHaveBeenCalledOnce();
+});
 it("leaves unknown and ambiguous selections unrestricted with an explicit explanation", async () => {
   await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["unknown", "ambiguous"]}
     locked={false} current={[palette[0]]} onChange={() => {}} />));

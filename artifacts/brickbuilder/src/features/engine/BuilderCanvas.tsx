@@ -165,6 +165,9 @@ export function BuilderCanvas({
   selectedType,
   selectedColor,
   selectedColorCode,
+  colorToolMode = null,
+  colorToolControls,
+  onColorToolTap,
   placementPreview,
   edgeMode = "off",
   toolMode,
@@ -520,6 +523,8 @@ export function BuilderCanvas({
     selectedType,
     selectedColor,
     selectedColorCode,
+    colorToolMode,
+    onColorToolTap,
     placementPreview,
     edgeMode,
     toolMode,
@@ -648,6 +653,8 @@ export function BuilderCanvas({
     selectedType,
     selectedColor,
     selectedColorCode,
+    colorToolMode,
+    onColorToolTap,
     placementPreview,
     edgeMode,
     toolMode,
@@ -1721,6 +1728,19 @@ export function BuilderCanvas({
       cameraInteractionStartRef.current = { theta: cameraState.theta, phi: cameraState.phi };
       clickRef.current = { id: event.pointerId, start: point, moved: false, startedAt: performance.now() };
       const current = propsRef.current;
+      if (current.colorToolMode) {
+        dragRef.current = null;
+        selectionGestureRef.current = null;
+        hideSelectionMarquee();
+        clearLongPressTimer();
+        previousPartTapRef.current = null;
+        previousEmptyTapRef.current = null;
+        if (pendingTapActionRef.current) {
+          window.clearTimeout(pendingTapActionRef.current.timer);
+          pendingTapActionRef.current = null;
+        }
+        return;
+      }
       const hit = current.toolMode === "view" ? null : findBrick(point);
       if (current.toolMode === "build") {
         resetPlacementLatch();
@@ -1835,7 +1855,7 @@ export function BuilderCanvas({
 
     const onPointerMove = (event: PointerEvent) => {
       if (!pointersRef.current.has(event.pointerId)) {
-        if (propsRef.current.toolMode === "build") {
+        if (propsRef.current.toolMode === "build" && !propsRef.current.colorToolMode) {
           updatePlacementPreview(placementTarget({ x: event.clientX, y: event.clientY }));
         }
         return;
@@ -1895,7 +1915,7 @@ export function BuilderCanvas({
       }
       // A single finger belongs exclusively to the part in build mode.
       // Camera navigation remains available through two-finger gestures.
-      if (propsRef.current.toolMode === "build") {
+      if (propsRef.current.toolMode === "build" && !propsRef.current.colorToolMode) {
         updatePlacementPreview(placementTarget(currentPoint));
         return;
       }
@@ -1997,13 +2017,19 @@ export function BuilderCanvas({
         !longPressHandled && !!click && !click.moved &&
         performance.now() - click.startedAt < VIEW_TAP_MAX_DURATION_MS;
       const physicalTapHit = stationaryTap ? findBrick(point) : null;
-      const tapHit = stationaryTap && (current.toolMode !== "view" || autoSelectOnTapRef.current)
+      const tapHit = !current.colorToolMode && stationaryTap &&
+        (current.toolMode !== "view" || autoSelectOnTapRef.current)
         ? physicalTapHit : null;
       let suppressTapAction = longPressHandled || Boolean(isSelectionGesture);
       const emptyTapActionsEnabled = current.emptyDoubleTapZoomEnabled !== false;
       const emptyZoomMode = EMPTY_DOUBLE_TAP_ZOOM_MODES.has(current.toolMode);
       const buildEmptyTap = current.toolMode === "build" && emptyTapActionsEnabled;
-      if (
+      if (current.colorToolMode) {
+        if (stationaryTap && physicalTapHit) current.onColorToolTap?.(physicalTapHit.id);
+        previousPartTapRef.current = null;
+        previousEmptyTapRef.current = null;
+        suppressTapAction = true;
+      } else if (
         stationaryTap &&
         !physicalTapHit &&
         emptyTapActionsEnabled &&
@@ -2443,6 +2469,7 @@ export function BuilderCanvas({
       <span style={{ width: 4, height: 4, borderRadius: "50%", background: "white" }} />
     </div>
     {toggleToast && <div role="status" className="canvas-toggle-toast" data-testid="construction-toggle-toast">{toggleToast}</div>}
+    {colorToolControls}
     {isAndroidBuild() && !muteModelLoadSound && showStartupSoundPrompt && <div className="model-sound-prompt" role="status" aria-live="polite" data-testid="model-sound-prompt">
       <span>{t("sound.startupBlocked")}</span>
       <button type="button" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}

@@ -159,6 +159,10 @@ export function useBuilderCore() {
     const checked = instructionPlanSchema.parse(plan);
     updateDocument(document => updateInstructions(document, checked));
   }, [updateDocument]);
+  const setColorDraft = useCallback((color: string, code?: string) => {
+    setSelectedColorValue(color);
+    setSelectedColorCode(code);
+  }, []);
   const setSelectedColor = useCallback(
     (color: string, code?: string, selectedIds?: string[], bypassEvidence = false) => {
       const document = historyRef.current.document;
@@ -218,7 +222,7 @@ export function useBuilderCore() {
     defaultBuildPartRequest, setDefaultBuildPartRequest, partControllerRef, spreadControllerRef,
     rotationEditRef, toolMode, setToolMode, setToolModeState, isReady, setIsReady,
     replaceDocument, setLocksEnabled, rejectLocked, isLocked, updateDocument, setInstructionPlan,
-    setSelectedColor, undoChange, redoChange, updateProjectName,
+    setColorDraft, setSelectedColor, undoChange, redoChange, updateProjectName,
   };
 }
 

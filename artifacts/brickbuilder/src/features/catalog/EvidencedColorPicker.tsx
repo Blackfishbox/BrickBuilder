@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Check, Search } from "lucide-react";
+import { Check, Pipette, Search } from "lucide-react";
 import { ensureCatalog, ensureColorEvidence, useCatalog, useColorEvidence } from "./client";
 import {
   COLOR_FAMILIES, displayColorName, evidencePalette, filterColorPalette,
@@ -16,9 +16,14 @@ interface Props {
   locked: boolean;
   mobile?: boolean;
   highlightFirstColor?: boolean;
+  colorToolMode?: "sample" | "paint" | null;
+  onStartColorSampling?: () => void;
   onChange(color: EvidenceSwatch, bypassEvidence: boolean): void;
 }
-export default function EvidencedColorPicker({ palette, current, references, locked, mobile, highlightFirstColor = false, onChange }: Props) {
+export default function EvidencedColorPicker({
+  palette, current, references, locked, mobile, highlightFirstColor = false,
+  colorToolMode = null, onStartColorSampling, onChange,
+}: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ColorFamily>("all");
@@ -58,6 +63,16 @@ export default function EvidencedColorPicker({ palette, current, references, loc
         {t(showAllColors ? "color.showProvenOnly" : "color.showAll")}
       </button>
       {showAllColors && <span role="status" data-testid="color-override-notice">{t("color.overrideNotice")}</span>}
+    </div>}
+    {onStartColorSampling && <div className="color-tool-picker">
+      <button type="button" aria-pressed={colorToolMode !== null}
+        data-testid="button-color-pipette" onClick={onStartColorSampling}>
+        <Pipette size={15} aria-hidden="true" />
+        {t(colorToolMode === "paint" ? "color.toolResample" : "color.toolStart")}
+      </button>
+      {colorToolMode && <span role="status">
+        {t(colorToolMode === "sample" ? "color.toolPickPrompt" : "color.toolPaintPrompt")}
+      </span>}
     </div>}
     <div className={`color-picker-controls ${mobile ? "mobile" : ""}`}>
       <label className="color-picker-search">

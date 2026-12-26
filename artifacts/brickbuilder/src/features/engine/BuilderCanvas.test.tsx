@@ -4186,6 +4186,30 @@ describe("frame-coalesced drag transactions", () => {
     expect(observed.scene).toBeDefined();
     return { model, onMove, props, point: pickPoint() };
   }
+  it.each([
+    { toolMode: "view" as const, colorToolMode: "sample" as const },
+    { toolMode: "select" as const, colorToolMode: "paint" as const },
+    { toolMode: "build" as const, colorToolMode: "paint" as const },
+  ])("routes a stationary $colorToolMode tap to the color tool without a normal canvas action", async ({ toolMode, colorToolMode }) => {
+    const { model, props, point } = await mount(toolMode);
+    const onColorToolTap = vi.fn();
+    act(() => root.render(<BuilderCanvas {...props} colorToolMode={colorToolMode} onColorToolTap={onColorToolTap} />));
+    flushFrame();
+
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointerup", point.x, point.y);
+
+    expect(onColorToolTap).toHaveBeenCalledWith(model.instances[0].id);
+    expect(onColorToolTap).toHaveBeenCalledOnce();
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(props.onMove).not.toHaveBeenCalled();
+    expect(props.onPlace).not.toHaveBeenCalled();
+
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointermove", point.x + 20, point.y);
+    pointer("pointerup", point.x + 20, point.y);
+    expect(onColorToolTap).toHaveBeenCalledOnce();
+  });
   it("selects projected parts with rectangular and lasso gestures", async () => {
     const { model, props, point } = await mount("select");
     const regionMode = element.querySelector<HTMLButtonElement>("[data-testid='button-selection-region-mode']")!;

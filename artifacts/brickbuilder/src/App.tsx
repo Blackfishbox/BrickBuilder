@@ -54,6 +54,7 @@ import {
 import { areSoundEffectsEnabled, setSoundEffectsEnabled } from '@/platform/sound-effects';
 import EvidencedColorPicker from '@/features/catalog/EvidencedColorPicker';
 import { resolveColor } from '@/features/formats/colors';
+import { appearanceCode } from '@/features/editor/ldraw-editing';
 import {
   applyColorTheme,
   nextColorThemePreference,
@@ -167,6 +168,8 @@ function App() {
   const [warningRefreshRevision, setWarningRefreshRevision] = useState(0);
   const [partsOpen, setPartsOpen] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
+  const [colorToolMode, setColorToolMode] = useState<"sample" | "paint" | null>(null);
+  const [sampledColor, setSampledColor] = useState<{ name: string; value: string; ldrawCode: string } | null>(null);
   const [projectMenu, setProjectMenu] = useState(false);
   const projectMenuOpenerRef = useRef<HTMLButtonElement | null>(null);
   const menuImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -870,6 +873,10 @@ function App() {
     if (!editor.selectedInstance || !editor.imported) return null;
     return { ...editor.imported, instances: [editor.selectedInstance] };
   }, [editor.imported, editor.selectedInstance]);
+  useEffect(() => {
+    setColorToolMode(null);
+    setSampledColor(null);
+  }, [editor.document.id]);
   const colorReferences = [
     ...colorInstances.map(instance => instance.part.ldrawId),
     ...colorBricks.map(brick => BRICK_DEFINITIONS[brick.type].ldrawId),
@@ -887,6 +894,7 @@ function App() {
     })),
   ] : [{ name: resolveColor(editor.selectedColorCode ?? "")?.name ?? t("color.custom"),
     value: editor.selectedColor, ldrawCode: editor.selectedColorCode ?? "" }];
+  const pickerCurrentColors = colorToolMode && sampledColor ? [sampledColor] : currentColors;
   const closeColorDrawer = () => {
     setColorsOpen(false);
     colorDrawerOpenerRef.current?.focus();
@@ -895,11 +903,62 @@ function App() {
     colorDrawerOpenerRef.current = opener;
     setColorsOpen(true);
   };
-  const colorPicker = (mobile = false) => <EvidencedColorPicker palette={COLORS} current={currentColors}
+  const handleColorToolTap = (id: string) => {
+    if (colorToolMode === "sample") {
+      const instance = editor.document.imported?.instances.find(item => item.id === id);
+      const brick = editor.document.bricks.find(item => item.id === id);
+      const value = instance
+        ? instance.color?.hex ?? resolveColor(instance.colorCode)?.hex
+        : brick?.color;
+      if (!value) return;
+      const code = instance
+        ? instance.colorCode
+        : appearanceCode(value, COLORS.find(color => color.value.toLowerCase() === value.toLowerCase())?.ldrawCode);
+      const name = instance
+        ? instance.color?.name ?? resolveColor(code)?.name ?? `LDraw ${code}`
+        : displayColorName(COLORS.find(color => color.value.toLowerCase() === value.toLowerCase())?.name ?? t("color.custom"));
+      const nextColor = { name, value, ldrawCode: code };
+      editor.setColorDraft(value, code);
+      setSampledColor(nextColor);
+      setColorToolMode("paint");
+      return;
+    }
+    if (colorToolMode === "paint" && sampledColor) {
+      editor.setSelectedColor(sampledColor.value, sampledColor.ldrawCode, [id], true);
+    }
+  };
+  const colorToolControls = colorToolMode && <div
+    className="canvas-color-tool-controls"
+    data-canvas-overlay
+    data-testid="color-tool-status"
+  >
+    {colorToolMode === "paint" && sampledColor &&
+      <span className="canvas-color-tool-swatch" style={{ background: sampledColor.value }} aria-hidden="true" />}
+    <span className="canvas-color-tool-copy" role="status" aria-live="polite">
+      <strong>{t(colorToolMode === "sample" ? "color.toolPickPrompt" : "color.toolPaintPrompt")}</strong>
+      <small>{t("color.toolEvidenceNote")}</small>
+    </span>
+    {colorToolMode === "paint" && <button type="button" onClick={() => {
+      setSampledColor(null);
+      setColorToolMode("sample");
+    }}>
+      {t("color.toolResample")}
+    </button>}
+    <button type="button" onClick={() => setColorToolMode(null)}>{t("color.toolStop")}</button>
+  </div>;
+  const colorPicker = (mobile = false) => <EvidencedColorPicker palette={COLORS} current={pickerCurrentColors}
     references={colorReferences} locked={false} mobile={mobile}
+    colorToolMode={colorToolMode}
+    onStartColorSampling={() => {
+      setSampledColor(null);
+      setColorToolMode("sample");
+      if (mobile) closeColorDrawer();
+    }}
     highlightFirstColor={tourStep === 6 && mobile === mobileTourLayout}
     onChange={(color, bypassEvidence) => {
       if (tourStep === 6 && currentColors.every(current => current.ldrawCode === color.ldrawCode)) return;
+      setColorToolMode(null);
+      setSampledColor(null);
       if (bypassEvidence) editor.setSelectedColor(color.value, color.ldrawCode, rotationTargetIds, true);
       else editor.setSelectedColor(color.value, color.ldrawCode, rotationTargetIds);
       if (tourStep === 6) advanceTour();
@@ -1489,6 +1548,9 @@ function App() {
                 selectedType={editor.selectedType}
                 selectedColor={editor.selectedColor}
                  selectedColorCode={editor.selectedColorCode}
+                colorToolMode={colorToolMode}
+                colorToolControls={colorToolControls}
+                onColorToolTap={handleColorToolTap}
                  placementPreview={editor.placementPreview}
                 toolMode={editor.toolMode}
                 onPlace={editor.place}

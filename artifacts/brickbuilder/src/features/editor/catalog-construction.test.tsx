@@ -79,6 +79,10 @@ it("prepares actual catalog geometry and commits catalog/inventory plates throug
   expect(recoloredMixed.imported!.instances.find(instance => instance.id === placed.id)!.colorCode).toBe("0");
   await act(async () => editor.select(placed.id));
   expect(editor.imported!.instances.map(instance => instance.colorCode)).toEqual(beforeColors);
+  await act(async () => editor.setColorDraft("#abcdef", "0x2ABCDEF"));
+  expect(editor.selectedColor).toBe("#abcdef");
+  expect(editor.selectedColorCode).toBe("0x2ABCDEF");
+  expect(editor.imported!.instances.map(instance => instance.colorCode)).toEqual(beforeColors);
   await act(async () => editor.setSelectedColor("#abcdef", "0x2ABCDEF", [placed.id, editor.imported!.instances[0].id]));
   expect(editor.imported!.instances.map(instance => instance.colorCode)).toEqual(beforeColors);
   await act(async () => editor.setSelectedColor("#1B2A34", "0", [placed.id, editor.imported!.instances[0].id]));

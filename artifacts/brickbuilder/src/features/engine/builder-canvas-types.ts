@@ -70,6 +70,9 @@ export interface BuilderCanvasProps {
   selectedType: BrickType;
   selectedColor: string;
   selectedColorCode?: string;
+  colorToolMode?: "sample" | "paint" | null;
+  colorToolControls?: ReactNode;
+  onColorToolTap?: (id: string) => void;
   placementPreview?: PreparedPart | null;
   toolMode: ToolMode;
   onPlace: (position: Position3, transform?: Affine, options?: { stayInBuildMode?: boolean; floorSnap?: boolean }) => void;

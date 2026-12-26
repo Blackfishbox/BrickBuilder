@@ -41,6 +41,7 @@ export function useBuilder() {
     selectedType,
     selectedColor,
     selectedColorCode,
+    setColorDraft: core.setColorDraft,
     getConstructionGround: core.constructionGround,
     selectedPart: preparedPart?.part ?? null,
     placementPreview: preparedPart,
