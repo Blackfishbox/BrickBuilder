@@ -330,11 +330,11 @@ test("every landing-page copy key exists in both language catalogs", () => {
 
 function expectedImagePaths(language) {
   return [
-    `images/brickbuilder-showcase-${language}-01.webp`,
-    `images/brickbuilder-showcase-${language}-03.webp`,
-    `images/brickbuilder-showcase-${language}-04.webp`,
-    `images/brickbuilder-showcase-${language}-05.webp`,
-    `images/brickbuilder-showcase-${language}-06.webp`,
+    `images/brickbuilder-gallery-${language}-01.webp`,
+    `images/brickbuilder-gallery-${language}-07.webp`,
+    ...Array.from({ length: 8 }, (_, index) =>
+      `images/brickbuilder-gallery-${language}-${String(index + 1).padStart(2, "0")}.webp`,
+    ),
     `images/brickbuilder-play-store-${language}.webp`,
   ];
 }

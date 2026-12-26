@@ -220,8 +220,8 @@
       .gallery h2 { margin-bottom: 12px; font-size: clamp(2.7rem,12vw,3.8rem); }
       .gallery-head > p { font-size: 13px; }
       .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-      .gallery-frame { min-height: 0; padding: 9px; border-radius: 14px; }
-      .gallery-frame img { max-height: none; }
+      .gallery-frame { display: block; min-height: 0; padding: 4px; border-radius: 14px; }
+      .gallery-frame img { height: auto; max-height: none; object-fit: contain; }
       .gallery-caption { gap: 7px; padding-top: 10px; }
       .gallery-caption h3 { font-size: 13px; }
       .gallery-caption p { font-size: 10px; }

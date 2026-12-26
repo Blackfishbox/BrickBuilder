@@ -18,8 +18,8 @@ on:
         required: false
         type: string
 
-# Every main push builds a signed release, then waits for approval from the
-# protected production environment before uploading directly to production.
+# Main pushes marked No-Android-Release skip the Android build and publishing.
+# Other main pushes build a release; publishing waits for protected approval.
 # Manual runs can still override the displayed version and localized notes.
 permissions:
   contents: read
@@ -27,6 +27,7 @@ permissions:
 # Every run keeps its own downloadable build artifacts.
 jobs:
   android:
+    if: "${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'No-Android-Release: true') }}"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
