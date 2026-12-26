@@ -77,7 +77,9 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
     : "Downloading parts requires consent under Privacy & settings.");
   expect(dialog.textContent).not.toMatch(/10 content pages|10 Inhaltsseiten|Privacy & settings\\. Your models|Deine Modelle bleiben/i);
   expect(dialog.textContent).toContain(locale === "de" ? "Anleitungs-PDFs ohne Seitenlimit" : "Unlimited instruction PDFs");
-  expect(dialog.textContent).toContain(locale === "de" ? "Untermodelle ansehen" : "Preview, select, hide, or isolate submodels");
+  expect(dialog.textContent).toContain(locale === "de"
+    ? "Untermodelle erstellen, bearbeiten, organisieren und sperren."
+    : "Create, edit, organize and lock submodels.");
   const price = dialog.querySelector<HTMLElement>('[data-testid="text-premium-price"]')!;
   expect(price.textContent).toContain("€6.49");
   expect(price.classList.contains("premium-price")).toBe(true);
