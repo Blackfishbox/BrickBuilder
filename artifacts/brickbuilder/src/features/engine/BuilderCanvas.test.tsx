@@ -279,7 +279,8 @@ it("shows the restart notice instead of a visible software view when WebGL is un
   expect(canvas.width).toBe(600);
   expect(canvas.height).toBe(600);
   expect(canvas.style.visibility).toBe("hidden");
-  expect(notice.textContent).toContain("WebGL ist nicht verfügbar");
+  expect(notice.textContent).toContain("3D-Ansicht ausgefallen");
+  expect(notice.textContent).toContain("Grafikspeicher kann überlastet sein");
   expect(notice.textContent?.toLowerCase()).toContain("manuell neu");
   expect(notice.style.pointerEvents).not.toBe("none");
   const previousRenderCount = fallbackRender.mock.calls.length;
