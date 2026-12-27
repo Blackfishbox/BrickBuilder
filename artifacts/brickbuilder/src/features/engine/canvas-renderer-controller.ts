@@ -80,6 +80,7 @@ export function createCanvasRendererController<SoftwareRenderer extends CanvasRe
     const canvas = renderer.domElement;
     canvas.className = "builder-webgl-canvas";
     canvas.setAttribute("data-renderer", renderer instanceof WebGLRenderer ? "webgl" : "canvas-fallback");
+    if (!(renderer instanceof WebGLRenderer)) canvas.style.visibility = "hidden";
     if (renderer instanceof WebGLRenderer) canvas.dataset.webglProfile = activeProfile;
     canvas.setAttribute("aria-label", renderer instanceof WebGLRenderer
       ? "Interactive 3D brick building area" : fallbackAriaLabel());

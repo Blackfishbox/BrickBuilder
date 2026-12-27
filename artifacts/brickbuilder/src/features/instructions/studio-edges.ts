@@ -83,7 +83,6 @@ export function configureStudioEdges(root: Group, width: number, height: number,
     material.uniforms.pdfStudioEdges.value = enabled;
     if (enabled) {
       material.uniforms.lineWidth.value = Math.max(1, width / 500);
-      material.uniforms.blackLineWidth.value = 0;
       setWideLineResolution(material, width, height);
     }
   });

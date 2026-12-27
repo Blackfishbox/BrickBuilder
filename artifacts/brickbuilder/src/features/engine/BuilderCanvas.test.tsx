@@ -255,7 +255,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("updates software canvas resolution when display density changes", () => {
+it("shows the restart notice instead of a visible software view when WebGL is unavailable", () => {
   vi.stubGlobal("devicePixelRatio", 1);
   const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
   const props = {
@@ -275,8 +275,13 @@ it("updates software canvas resolution when display density changes", () => {
   flushFrame();
 
   const canvas = element.querySelector<HTMLCanvasElement>("[data-renderer='canvas-fallback']")!;
+  const notice = element.querySelector<HTMLElement>("[data-testid='webgl-restart-notice']")!;
   expect(canvas.width).toBe(600);
   expect(canvas.height).toBe(600);
+  expect(canvas.style.visibility).toBe("hidden");
+  expect(notice.textContent).toContain("WebGL ist nicht verfügbar");
+  expect(notice.textContent?.toLowerCase()).toContain("manuell neu");
+  expect(notice.style.pointerEvents).not.toBe("none");
   const previousRenderCount = fallbackRender.mock.calls.length;
 
   vi.stubGlobal("devicePixelRatio", 2);
@@ -290,6 +295,7 @@ it("updates software canvas resolution when display density changes", () => {
   expect(canvas.style.width).toBe("600px");
   expect(canvas.style.height).toBe("600px");
   expect(canvas.isConnected).toBe(true);
+  expect(canvas.style.visibility).toBe("hidden");
   expect(fallbackRender.mock.calls.length).toBeGreaterThan(previousRenderCount);
 });
 
@@ -397,6 +403,9 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   expect(fallbackCanvas!.height).toBeGreaterThan(0);
   expect(fallbackCanvas!.style.width).toBe("600px");
   expect(fallbackCanvas!.style.height).toBe("600px");
+  expect(fallbackCanvas!.style.visibility).toBe("hidden");
+  expect(element.querySelector("[data-testid='webgl-restart-notice']")?.textContent)
+    .toMatch(/manuell neu/i);
   expect(fallbackRender).toHaveBeenCalled();
   const fallbackArgs = fallbackRender.mock.lastCall!;
   expect(fallbackArgs[2]).toContainEqual(brick);
@@ -426,36 +435,19 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   expect(fallbackCanvas!.style.width).toBe("840px");
   expect(fallbackCanvas!.style.height).toBe("460px");
   expect(fallbackRender.mock.calls.length).toBeGreaterThan(rendersBeforeResize);
-  const retry = [...element.querySelectorAll("button")].find(button => button.textContent === "Darstellung neu aufbauen")!;
-  expect(retry).toBeDefined();
-  act(() => retry.click());
-  await waitForModel();
-  await act(async () => {
-    await vi.waitFor(() => expect(observed.scene3d?.getObjectByName("brick-group-brick-2x2")).toBeDefined());
-  });
-  expect(gpuCanvas()).not.toBe(third);
-  expect(gpuCanvas().dataset.webglProfile).toBe("standard");
-  expect(edges()?.userData.legacyEdges).toBeFalsy();
-  expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
+  expect([...element.querySelectorAll("button")].some(button => /Darstellung neu aufbauen|Rebuild display/.test(button.textContent ?? "")))
+    .toBe(false);
+  expect(element.querySelector("[data-renderer='webgl']")).toBeNull();
   expect(observed.cameraPose).toEqual(initialCamera);
-  const rebuiltBrick = observed.scene3d!.getObjectByName("brick-group-brick-2x2") as InstancedMesh;
-  const rebuiltTransform = new Matrix4();
-  rebuiltBrick.getMatrixAt(0, rebuiltTransform);
-  const committedTransform = brickTransformMatrix(brick);
-  rebuiltTransform.elements.forEach((value, index) =>
-    expect(value).toBeCloseTo(committedTransform.elements[index], 5));
 });
 
-it("keeps native brick edits made in software mode after retrying WebGL", async () => {
+it("shows the manual-restart notice when WebGL is unavailable at startup", async () => {
   localeToRestore = localStorage.getItem(LANGUAGE_STORAGE_KEY);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   const model = engineFixture(1, 3);
   const initialBrick: Brick = {
     id: "software-edited-native-brick", type: "brick-2x2", color: "#00ff00",
     x: 1, y: 1, z: -1, rotation: 0, tiltX: 24, tiltZ: -17,
-  };
-  const editedBrick: Brick = {
-    ...initialBrick, x: 4, y: 2, z: -3, rotation: 90, tiltX: -13, tiltZ: 28,
   };
   const props = {
     projectId: "software-edit-webgl-retry", bricks: [initialBrick], imported: model, selectedId: null,
@@ -467,7 +459,7 @@ it("keeps native brick edits made in software mode after retrying WebGL", async 
     await act(async () => {
       await vi.waitFor(() => {
         expect(observed.scene).toBeDefined();
-        expect(element.querySelector("[data-renderer='canvas-fallback']")).not.toBeNull();
+        expect(element.querySelector("[data-testid='webgl-restart-notice']")).not.toBeNull();
       }, { timeout: 5_000 });
     });
     flushFrame();
@@ -476,32 +468,13 @@ it("keeps native brick edits made in software mode after retrying WebGL", async 
   act(() => root.render(<BuilderCanvas {...props} />));
   await waitForSoftwareScene();
   expect(element.querySelector("[data-renderer='webgl']")).toBeNull();
+  expect(element.querySelector<HTMLCanvasElement>("[data-renderer='canvas-fallback']")?.style.visibility)
+    .toBe("hidden");
+  expect(element.querySelector("[data-testid='webgl-restart-notice']")?.textContent)
+    .toMatch(/manuell neu|restart the app/i);
   expect(fallbackRender.mock.lastCall?.[2]).toContainEqual(initialBrick);
-
-  act(() => root.render(<BuilderCanvas {...props} bricks={[editedBrick]} />));
-  flushFrame();
-  expect(element.querySelector("[data-renderer='canvas-fallback']")).not.toBeNull();
-  expect(fallbackRender.mock.lastCall?.[2]).toContainEqual(editedBrick);
-
-  observed.webglEnabled = true;
-  const retry = [...element.querySelectorAll("button")].find(button => button.textContent === "Rebuild display")!;
-  expect(retry).toBeDefined();
-  act(() => retry.click());
-  await act(async () => {
-    await vi.waitFor(() =>
-      expect(observed.scene3d?.getObjectByName("brick-group-brick-2x2")).toBeDefined(),
-      { timeout: 5_000 },
-    );
-  });
-
-  expect(element.querySelector("[data-renderer='webgl']")).not.toBeNull();
-  expect(element.querySelector("[data-renderer='canvas-fallback']")).toBeNull();
-  const rebuiltBrick = observed.scene3d!.getObjectByName("brick-group-brick-2x2") as InstancedMesh;
-  const rebuiltTransform = new Matrix4();
-  rebuiltBrick.getMatrixAt(0, rebuiltTransform);
-  const committedTransform = brickTransformMatrix(editedBrick);
-  rebuiltTransform.elements.forEach((value, index) =>
-    expect(value).toBeCloseTo(committedTransform.elements[index], 5));
+  expect([...element.querySelectorAll("button")].some(button => /Rebuild display|Darstellung neu aufbauen/.test(button.textContent ?? "")))
+    .toBe(false);
 });
 
 it("cancels an active part drag and releases capture before renderer recovery", async () => {
@@ -685,7 +658,7 @@ it("cancels two-finger camera gestures when rendering throws and recovers", asyn
   expect(gesture.mock.results.at(-1)!.value.distance).toBeLessThan(cameraAfterFailure.distance);
 });
 
-it("keeps fresh two-finger camera gestures working after software renderer fallback", async () => {
+it("requires a manual restart after all WebGL recovery profiles fail", async () => {
   observed.webglEnabled = true;
   const props = {
     projectId: "camera-gesture-software-fallback",
@@ -732,26 +705,17 @@ it("keeps fresh two-finger camera gestures working after software renderer fallb
   });
   flushFrame();
   expect(observed.cameraPose).toEqual(cameraBeforeRecovery);
+  const notice = element.querySelector<HTMLElement>("[data-testid='webgl-restart-notice']")!;
+  expect(notice.textContent).toMatch(/manuell neu|restart the app/i);
+  expect(element.querySelector<HTMLCanvasElement>("canvas[data-renderer='canvas-fallback']")?.style.visibility)
+    .toBe("hidden");
 
-  // Events arriving late from the gesture canceled during recovery stay inert.
-  pointer("pointermove", 500, 500, 71);
-  pointer("pointermove", 600, 600, 72);
-  pointer("pointerup", 500, 500, 71);
-  pointer("pointerup", 600, 600, 72);
+  pointerOn(notice, "pointerdown", 240, 300, 81);
+  pointerOn(notice, "pointerdown", 290, 300, 82);
+  pointerOn(notice, "pointermove", 340, 300, 82);
+  flushFrame();
   expect(gesture).toHaveBeenCalledOnce();
   expect(observed.cameraPose).toEqual(cameraBeforeRecovery);
-
-  // A new pair starts from the recovered camera and can still change its zoom.
-  pointer("pointerdown", 240, 300, 81);
-  pointer("pointerdown", 290, 300, 82);
-  pointer("pointermove", 340, 300, 82);
-  flushFrame();
-  expect(gesture).toHaveBeenCalledTimes(2);
-  expect(gesture.mock.calls[1][0].camera.distance).toBeCloseTo(cameraBeforeRecovery.distance);
-  expect(gesture.mock.results[1].value.distance).toBeLessThan(cameraBeforeRecovery.distance);
-  expect(observed.cameraPose!.distance).toBeLessThan(cameraBeforeRecovery.distance);
-  pointer("pointerup", 340, 300, 82);
-  pointer("pointerup", 240, 300, 81);
 });
 
 it("keeps canvas gesture listeners singular across renderer changes and removes them on unmount", async () => {
@@ -1036,7 +1000,7 @@ it("cancels lasso selections with Escape after repeated renderer recovery", asyn
   expect(removeWindowListener.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(1);
 });
 
-it("cancels lasso selections with Escape after software renderer fallback", async () => {
+it("blocks canvas gestures behind the manual-restart notice after WebGL recovery fails", async () => {
   observed.webglEnabled = true;
   const props = {
     projectId: "renderer-recovery-lasso-software-escape",
@@ -1088,24 +1052,24 @@ it("cancels lasso selections with Escape after software renderer fallback", asyn
   flushFrame();
   expect(element.querySelector("canvas[data-renderer='webgl']")).toBeNull();
 
-  pointer("pointerdown", 5, 5, 71);
-  pointer("pointermove", 595, 5, 71);
-  pointer("pointermove", 595, 595, 71);
-  pointer("pointermove", 5, 595, 71);
-  expect(lasso().style.display).toBe("block");
-  expect(lasso().getAttribute("d")?.match(/L/g)?.length).toBeGreaterThan(1);
+  const notice = element.querySelector<HTMLElement>("[data-testid='webgl-restart-notice']")!;
+  expect(notice.textContent).toMatch(/manuell neu|restart the app/i);
+  pointerOn(notice, "pointerdown", 5, 5, 71);
+  pointerOn(notice, "pointermove", 595, 5, 71);
+  pointerOn(notice, "pointermove", 595, 595, 71);
+  pointerOn(notice, "pointermove", 5, 595, 71);
+  expect(lasso().style.display).toBe("none");
 
   const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
   act(() => window.dispatchEvent(escape));
-  expect(escape.defaultPrevented).toBe(true);
+  expect(escape.defaultPrevented).toBe(false);
   expect(lasso().style.display).toBe("none");
 
   const repeatedEscape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
   act(() => window.dispatchEvent(repeatedEscape));
   expect(repeatedEscape.defaultPrevented).toBe(false);
 
-  // A delayed release from the canceled pointer must not commit the lasso.
-  pointer("pointerup", 5, 595, 71);
+  pointerOn(notice, "pointerup", 5, 595, 71);
   expect(props.onSelectParts).not.toHaveBeenCalled();
   expect(props.onSelect).not.toHaveBeenCalled();
 

@@ -1230,7 +1230,9 @@ export function BuilderCanvas({
     attemptRef.current = buildAttempt;
     const changedProject = renderingProjectRef.current !== projectId;
     renderingProjectRef.current = projectId;
-    if (changedProject && !retry && graphicsProfile !== "standard") {
+    if (changedProject && !retry &&
+      (graphicsProfile !== "standard" || rendererProfileRef.current === "software")) {
+      if (rendererProfileRef.current === "software") return;
       setGraphicsProfile("standard");
       return;
     }
@@ -2442,6 +2444,25 @@ export function BuilderCanvas({
       alignCamera={alignCameraToView}
       t={t}
     />}
+    {rendererProfileRef.current === "software" && <div
+      className={`webgl-restart-notice${darkMode ? " is-dark" : ""}`}
+      role="alert"
+      aria-live="assertive"
+      data-testid="webgl-restart-notice"
+      data-canvas-overlay
+      onPointerDown={event => event.stopPropagation()}
+      onPointerMove={event => event.stopPropagation()}
+      onPointerUp={event => event.stopPropagation()}
+      onPointerCancel={event => event.stopPropagation()}
+      onClick={event => event.stopPropagation()}
+      onWheel={event => event.stopPropagation()}
+      onContextMenu={event => event.stopPropagation()}
+    >
+      <div className="webgl-restart-notice-card">
+        <strong>{t("canvas.webglUnavailableTitle")}</strong>
+        <p>{t("canvas.webglUnavailableRestart")}</p>
+      </div>
+    </div>}
     <div className="absolute bottom-2 right-2 z-10">
       <button type="button" data-testid="button-fit-model"
         className={`canvas-control-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
@@ -2527,7 +2548,7 @@ export function BuilderCanvas({
       setToggleToast={setToggleToast}
       t={t}
     />
-    <CanvasStatus
+    {rendererProfileRef.current !== "software" && <CanvasStatus
       sceneStatus={sceneStatus}
       renderWarning={renderWarning}
       compatibilityHint={compatibilityHint}
@@ -2541,7 +2562,7 @@ export function BuilderCanvas({
         setGraphicsProfile("standard");
         setBuildAttempt(value => value + 1);
       }}
-    />
+    />}
   </div>;
 }
 

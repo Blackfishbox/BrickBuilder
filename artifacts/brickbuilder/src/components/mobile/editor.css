@@ -352,6 +352,19 @@
   box-shadow: inset 0 0 0 1px rgba(183,107,82,.2);
 }
 .thick-edges-sample { width: 16px; height: 2px; border-radius: 3px; background: currentColor; }
+.webgl-restart-notice {
+  position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
+  background: rgba(238,241,236,.97); color: #263b32; text-align: center; pointer-events: auto;
+}
+.webgl-restart-notice-card {
+  width: min(100%, 380px); padding: 22px 20px; border: 1px solid #d7ddd7; border-radius: 16px;
+  background: #fff; box-shadow: 0 12px 36px rgba(26,43,35,.14);
+}
+.webgl-restart-notice-card strong { display: block; font-size: 16px; }
+.webgl-restart-notice-card p { margin: 10px 0 0; color: #58645d; font-size: 14px; line-height: 1.55; }
+.webgl-restart-notice.is-dark { background: rgba(17,26,24,.97); color: #f3f6f4; }
+.webgl-restart-notice.is-dark .webgl-restart-notice-card { border-color: #46534d; background: #202a26; }
+.webgl-restart-notice.is-dark .webgl-restart-notice-card p { color: #c2cbc6; }
 .context-label { font: 500 9px var(--app-font-mono); letter-spacing: .17em; color: #85918a; }
 .context-divider { width: 1px; height: 13px; background: #d4d4c8; }
 .brick-count { color: #41534b; font: 500 11px var(--app-font-mono); }
