@@ -127,7 +127,7 @@ function addFaces(root: Group, surfaces: Surface[], instances: ImportedInstance[
 function compactLineMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { instructionFocusEnabled: { value: false } },
+    uniforms: { instructionFocusEnabled: { value: false }, whiteEdges: { value: false } },
     vertexShader: FOCUS_VERTEX_HEADER + `
       attribute vec4 instanceRow0;
       attribute vec4 instanceRow1;
@@ -141,8 +141,9 @@ function compactLineMaterial(): ShaderMaterial {
       }`,
     fragmentShader: FOCUS_FRAGMENT_HEADER + `
       uniform bool instructionFocusEnabled;
+      uniform bool whiteEdges;
       void main() {
-        gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+        gl_FragColor = whiteEdges ? vec4(1.0) : vec4(0.0, 0.0, 0.0, 1.0);
         if (instructionFocusEnabled) {
           gl_FragColor = vInstructionFocus > 1.5
             ? vec4(0.6, 0.015, 0.01, 0.95)

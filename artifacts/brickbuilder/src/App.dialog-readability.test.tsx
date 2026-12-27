@@ -2089,7 +2089,7 @@ it("shows every mode's gesture help in German", async () => {
   expect(editorCss).toContain(".dark .app-dialog-surface");
 });
 
-it("cycles the edge control through off, thin, and thick, then persists off", async () => {
+it("cycles the edge control through off, thin black, and thin white, then persists off", async () => {
   localStorage.removeItem("brickbuilder-thick-edges");
   const container = await mount("light");
   const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-thick-edges"]')!;
@@ -2110,11 +2110,11 @@ it("cycles the edge control through off, thin, and thick, then persists off", as
   expect(localStorage.getItem("brickbuilder-thick-edges")).toBe("thin");
 
   act(() => toggle.click());
-  expect(toggle.dataset.edgeMode).toBe("thick");
+  expect(toggle.dataset.edgeMode).toBe("thin-white");
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(toggle.getAttribute("aria-label")).toBe("Dicke Kanten");
-  expect(canvasProps.current.edgeMode).toBe("thick");
-  expect(localStorage.getItem("brickbuilder-thick-edges")).toBe("thick");
+  expect(toggle.getAttribute("aria-label")).toBe("Dünne weiße Kanten");
+  expect(canvasProps.current.edgeMode).toBe("thin-white");
+  expect(localStorage.getItem("brickbuilder-thick-edges")).toBe("thin-white");
 
   act(() => toggle.click());
   expect(toggle.dataset.edgeMode).toBe("off");

@@ -4,8 +4,6 @@ import {
 } from "./instruction-focus";
 import { BUILDER_LIGHTING } from "./lighting";
 
-/** A deliberately obvious outline width when the user enables thick edges. */
-export const THICK_EDGE_WIDTH_PX = 5.5;
 /** Black standard-width edges keep touching pieces visibly separated, independent of part color or lighting. */
 export const NORMAL_EDGE_CONTRAST = 0;
 /** Thin but readable in CSS pixels, including high-density mobile canvases. */
@@ -167,7 +165,7 @@ export function wideLineMaterial(): ShaderMaterial {
     uniforms: {
       lineWidth: { value: 1 },
       edgeContrast: { value: 1 },
-      blackLineWidth: { value: 0 },
+      whiteEdges: { value: false },
       resolution: { value: new Vector2(1, 1) },
       instructionFocusEnabled: { value: false },
       hemisphereGround: { value: ground.r },
@@ -248,7 +246,7 @@ export function wideLineMaterial(): ShaderMaterial {
       uniform bool instructionFocusEnabled;
       uniform float edgeContrast;
       uniform float lineWidth;
-      uniform float blackLineWidth;
+      uniform bool whiteEdges;
       uniform float hemisphereGround;
       uniform float hemisphereIntensity;
       uniform vec3 sunDirection;
@@ -270,14 +268,8 @@ export function wideLineMaterial(): ShaderMaterial {
         vec3 baseColor = mix(vEdgeColor, vInstanceEdgeColor, vEdgeUseInstanceColor);
         float edgeWidth = max(fwidth(vLineSide), 0.0001);
         float coverage = 1.0 - smoothstep(1.0 - edgeWidth, 1.0, abs(vLineSide));
-        gl_FragColor = vec4(baseColor * (hemisphere + sunlight) * edgeContrast, coverage);
-        if (blackLineWidth > 0.0) {
-          float coreWidth = clamp(blackLineWidth / max(lineWidth, 0.0001), 0.0, 1.0);
-          float coreCoverage = 1.0 - smoothstep(
-            max(0.0, coreWidth - edgeWidth * 0.5),
-            coreWidth + edgeWidth * 0.5, abs(vLineSide));
-          gl_FragColor.rgb *= 1.0 - coreCoverage;
-        }
+        vec3 edgeColor = whiteEdges ? vec3(1.0) : baseColor * (hemisphere + sunlight) * edgeContrast;
+        gl_FragColor = vec4(edgeColor, coverage);
         if (instructionFocusEnabled) {
           if (vInstructionFocus > 1.5) gl_FragColor = vec4(0.6, 0.015, 0.01, 0.95);
           else if (vInstructionFocus > 0.5) gl_FragColor = vec4(vec3(0.45), 0.12);

@@ -9,7 +9,7 @@ import { worldMatrix } from "./ldraw-geometry";
 import { INTERACTIVE_TRIANGLE_BUDGET, type SoftwareScene } from "./software-scene";
 import { constructionArea, type ConstructionArea } from "./construction-floor";
 import {
-  deriveLineNormals, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX, THICK_EDGE_WIDTH_PX,
+  deriveLineNormals, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
 } from "./wide-lines";
 import { fillPolygon, polygonPath, type ProjectedPoint } from "./builder-canvas-utils";
 import type { PlacementPreviewGeometry } from "./builder-canvas-types";
@@ -194,11 +194,11 @@ export class FallbackRenderer {
         const second = project(b.x, b.y + yOffset, b.z);
         if (first.depth < 0.1 || second.depth < 0.1) continue;
         normal.fromArray(normals, index).transformDirection(transform);
-        const shade = (ambient + direct * Math.abs(normal.dot(light))) *
-          (edgeMode === "thick" ? 1 : NORMAL_EDGE_CONTRAST);
         const base = new Color(colorForSegment(index / 6));
         if (focused !== undefined) instructionDisplayColor(base, focused);
-        const color = base.multiplyScalar(shade).getStyle();
+        const color = edgeMode === "thin-white"
+          ? "#ffffff"
+          : base.multiplyScalar((ambient + direct * Math.abs(normal.dot(light))) * NORMAL_EDGE_CONTRAST).getStyle();
         const segments = strokes.get(color) ?? [];
         segments.push([first, second]);
         strokes.set(color, segments);
@@ -211,16 +211,9 @@ export class FallbackRenderer {
         }
         context.strokeStyle = color;
         context.stroke();
-        if (edgeMode === "thick") {
-          const previousWidth = context.lineWidth;
-          context.lineWidth = NORMAL_EDGE_WIDTH_PX;
-          context.strokeStyle = "#000000";
-          context.stroke();
-          context.lineWidth = previousWidth;
-        }
       }
     };
-    context.lineWidth = edgeMode === "thick" ? THICK_EDGE_WIDTH_PX : NORMAL_EDGE_WIDTH_PX;
+    context.lineWidth = NORMAL_EDGE_WIDTH_PX;
     if (edgeMode !== "off" && imported) {
       const light = new Vector3(-0.4, 0.8, 0.5).normalize();
       for (const record of imported.edgeRecords) {

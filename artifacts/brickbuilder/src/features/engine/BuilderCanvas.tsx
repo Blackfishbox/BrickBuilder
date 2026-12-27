@@ -27,7 +27,7 @@ import {
   refreshProjection, setInstructionCameraMirrorX,
 } from "./instruction-camera";
 import { applyInstructionFocus, installInstructionFocus } from "./instruction-focus";
-import { createImportedGroup, createImportedGroupAsync, importedSceneDetail, SceneBudgetExceeded } from "./imported-scene";
+import { createImportedGroup, createImportedGroupAsync, SceneBudgetExceeded } from "./imported-scene";
 import { prepareGeometry } from "./prepare-geometry";
 import { compilePart, reuseGeometryCache, worldMatrix } from "./ldraw-geometry";
 import { createLocalBrickEdgeBatches } from "./local-brick-edge-batches";
@@ -52,7 +52,7 @@ import { SelectionRotationGizmo, type RotationAngles, type RotationHandleLabels 
 import { FlexAnchorGizmo } from "./flex-anchor-gizmo";
 import { resolveFlexSpecForInstance } from "../flex/detect";
 import {
-  setWideLineResolution, THICK_EDGE_WIDTH_PX, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
+  setWideLineResolution, NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX,
 } from "./wide-lines";
 import {
   fitBoundsToView, makeCameraPosition, nextGraphicsProfile,
@@ -849,21 +849,23 @@ export function BuilderCanvas({
             // meshes. Keep these optional edges under the same mode control.
             if (object instanceof LineSegments && object.name === "ldraw:instanced-edges") {
               object.visible = propsRef.current.edgeMode !== "off";
+              if (object.material instanceof ShaderMaterial && object.material.uniforms.whiteEdges) {
+                object.material.uniforms.whiteEdges.value = propsRef.current.edgeMode === "thin-white";
+              }
               return;
             }
             if (!(object instanceof Mesh) || !object.userData.isWideEdgeMesh ||
               !(object.material instanceof ShaderMaterial)) return;
             const mode = propsRef.current.edgeMode;
-            const thick = mode === "thick";
             if (object.userData.legacyEdges && profile === "legacy") {
-              object.material.uniforms.lineWidth.value = thick ? 18 : NORMAL_EDGE_WIDTH_PX;
+              object.material.uniforms.lineWidth.value = NORMAL_EDGE_WIDTH_PX;
               object.material.uniforms.edgeOpacity.value = 1;
-              object.material.uniforms.edgeColor.value.set("#000000");
-              object.visible = mode !== "off" && (!interactive || thick);
+              object.material.uniforms.edgeColor.value.set(mode === "thin-white" ? "#ffffff" : "#000000");
+              object.visible = mode !== "off" && !interactive;
             } else if (!object.userData.legacyEdges && profile === "standard") {
-              object.material.uniforms.lineWidth.value = thick ? THICK_EDGE_WIDTH_PX : NORMAL_EDGE_WIDTH_PX * ratio;
-              object.material.uniforms.edgeContrast.value = thick ? 1 : NORMAL_EDGE_CONTRAST;
-              object.material.uniforms.blackLineWidth.value = thick ? NORMAL_EDGE_WIDTH_PX * ratio : 0;
+              object.material.uniforms.lineWidth.value = NORMAL_EDGE_WIDTH_PX * ratio;
+              object.material.uniforms.edgeContrast.value = NORMAL_EDGE_CONTRAST;
+              object.material.uniforms.whiteEdges.value = mode === "thin-white";
               object.visible = mode !== "off";
             } else {
               object.visible = false; // A renderer swap can precede rebuilding local draw batches.
@@ -2342,10 +2344,6 @@ export function BuilderCanvas({
   const compatibilityHint = rendererRef.current instanceof FallbackRenderer && bricks.length > 1200
     ? t("canvas.compatibilityLarge")
     : null;
-  const edgeStyle = importedRootRef.current && importedSceneDetail(importedRootRef.current).edges;
-  const edgeDetailHint = edgeMode === "thick" && (edgeStyle === "thin" || edgeStyle === "none")
-    ? t("canvas.reducedEdges")
-    : null;
   const bricksById = useMemo(() => new Map(bricks.map(part => [part.id, part])), [bricks]);
   const instancesById = useMemo(
     () => new Map((imported?.instances ?? []).map(part => [part.id, part])),
@@ -2436,7 +2434,7 @@ export function BuilderCanvas({
       darkMode={darkMode}
       toolMode={toolMode}
       cameraControlsOffset={cameraControlsOffset}
-      statusVisible={Boolean(sceneStatus || renderWarning || compatibilityHint || edgeDetailHint || showStartupSoundPrompt)}
+      statusVisible={Boolean(sceneStatus || renderWarning || compatibilityHint || showStartupSoundPrompt)}
       panelId={cameraViewsPanelId}
       open={cameraViewsOpen}
       setOpen={setCameraViewsOpen}
@@ -2496,7 +2494,7 @@ export function BuilderCanvas({
       />}
     {showFloating && floatingCount > 0 && <div role="status" aria-live="polite" data-testid="floating-warning"
       className="absolute left-2 right-2 top-2 z-10 rounded-lg border border-red-300 bg-red-50/95 p-3 text-xs text-red-900 shadow"
-      style={{ pointerEvents: "none", top: sceneStatus || renderWarning || compatibilityHint || edgeDetailHint ? 100 : 8 }}>
+      style={{ pointerEvents: "none", top: sceneStatus || renderWarning || compatibilityHint ? 100 : 8 }}>
       <strong>{t(floatingCount === 1 ? "canvas.floatingOne" : "canvas.floatingMany", { count: floatingCount })}</strong>
       <p>{t("canvas.floatingInfo")}</p>
     </div>}
@@ -2533,7 +2531,6 @@ export function BuilderCanvas({
       sceneStatus={sceneStatus}
       renderWarning={renderWarning}
       compatibilityHint={compatibilityHint}
-      edgeDetailHint={edgeDetailHint}
       t={t}
       onCancelBuild={() => {
         buildControllerRef.current?.abort();

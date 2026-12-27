@@ -10,7 +10,7 @@ import * as softwareRendering from "./software-scene";
 import * as cameraGestures from "./camera-gesture";
 import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, SELECT_LONG_PRESS_DELAY_MS } from "./gesture-guide";
 import * as instructionOutlines from "../instructions/outlines";
-import { NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX, THICK_EDGE_WIDTH_PX } from "./wide-lines";
+import { NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX } from "./wide-lines";
 import BuilderCanvas, { FallbackRenderer, fitBoundsToView } from "./BuilderCanvas";
 import { constructionArea, createStudGridGeometry, brickConstructionBounds, MAX_STUD_GRID_LINES } from "./construction-floor";
 import { instanceIndex } from "./instance-index";
@@ -323,7 +323,7 @@ it("keeps the blocked startup sound prompt in the Android app", () => {
   act(() => window.dispatchEvent(new Event(MODEL_SOUND_AUTOPLAY_CLEARED_EVENT)));
   expect(element.querySelector('[data-testid="model-sound-prompt"]')).toBeNull();
 });
-it.each(["thin", "thick"] as const)("keeps tilted placed bricks visible through graphics recovery (%s edges)", async (edgeMode) => {
+it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible through graphics recovery (%s edges)", async (edgeMode) => {
   localeToRestore = localStorage.getItem(LANGUAGE_STORAGE_KEY);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   observed.webglEnabled = true;
@@ -352,7 +352,9 @@ it.each(["thin", "thick"] as const)("keeps tilted placed bricks visible through 
   act(() => root.render(<BuilderCanvas {...props} edgeMode={edgeMode} />));
   flushFrame();
   expect((edges() as Mesh<never, ShaderMaterial>).material.uniforms.edgeContrast.value)
-    .toBe(edgeMode === "thick" ? 1 : NORMAL_EDGE_CONTRAST);
+    .toBe(NORMAL_EDGE_CONTRAST);
+  expect((edges() as Mesh<never, ShaderMaterial>).material.uniforms.whiteEdges.value)
+    .toBe(edgeMode === "thin-white");
   const initialCamera = observed.cameraPose;
   const first = gpuCanvas();
   act(() => { first.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); });
@@ -365,7 +367,9 @@ it.each(["thin", "thick"] as const)("keeps tilted placed bricks visible through 
   expect(second.dataset.webglProfile).toBe("legacy");
   expect(edges()?.userData.legacyEdges).toBe(true);
   expect((edges() as Mesh<never, ShaderMaterial>).material.uniforms.lineWidth.value)
-    .toBe(edgeMode === "thick" ? 18 : NORMAL_EDGE_WIDTH_PX);
+    .toBe(NORMAL_EDGE_WIDTH_PX);
+  expect((edges() as Mesh<never, ShaderMaterial>).material.uniforms.edgeColor.value.getHexString())
+    .toBe(edgeMode === "thin-white" ? "ffffff" : "000000");
   expect(vi.mocked(HTMLCanvasElement.prototype.getContext).mock.calls.filter(([kind]) => kind === "webgl2").at(-1))
     .toEqual(["webgl2", expect.objectContaining({ antialias: false })]);
 
@@ -1962,10 +1966,12 @@ it("hides compact large-model edges when off, including after rebuilding and swi
   expect(edges.type).toBe("LineSegments");
   expect(edges.visible).toBe(false);
   const geometry = (edges as import("three").LineSegments).geometry;
-  for (const edgeMode of ["thin", "thick", "off"] as const) {
+  for (const edgeMode of ["thin", "thin-white", "off"] as const) {
     await act(async () => root.render(<BuilderCanvas {...props} edgeMode={edgeMode} />));
     flushFrame();
     expect(edges.visible).toBe(edgeMode !== "off");
+    expect(((edges as import("three").LineSegments).material as ShaderMaterial).uniforms.whiteEdges.value)
+      .toBe(edgeMode === "thin-white");
     expect((edges as import("three").LineSegments).geometry).toBe(geometry);
   }
   const canvas = element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
@@ -1984,11 +1990,11 @@ it("hides compact large-model edges when off, including after rebuilding and swi
   expect(observed.scene3d!.getObjectByName("ldraw:instanced-edges")!.visible).toBe(false);
 });
 
-it("toggles screen-space edge width without rebuilding imported or local model geometry", async () => {
+it("switches thin edge colors without rebuilding imported or local model geometry", async () => {
   observed.webglEnabled = true;
   const imported = engineFixture(1, 1);
   const brick: Brick = { id: "local-edge", type: "brick-2x2", color: "#B40000", x: 3, y: 0, z: 0, rotation: 0 };
-  const props = { projectId: "thick-edges", bricks: [brick], imported, selectedId: null,
+  const props = { projectId: "edge-color-toggle", bricks: [brick], imported, selectedId: null,
     selectedType: "brick-2x2" as const, selectedColor: "#B40000", toolMode: "view" as const,
     onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(), edgeMode: "off" as const };
   await act(async () => root.render(<BuilderCanvas {...props} />));
@@ -2027,7 +2033,7 @@ it("toggles screen-space edge width without rebuilding imported or local model g
   const originalEdgeColor = [...importedEdge.geometry.getAttribute("instanceEdgeColor").array];
   expect(localEdge.visible).toBe(false);
   expect(edgeMaterial.uniforms.edgeContrast.value).toBe(NORMAL_EDGE_CONTRAST);
-  expect(edgeMaterial.uniforms.blackLineWidth.value).toBe(0);
+  expect(edgeMaterial.uniforms.whiteEdges.value).toBe(false);
   expect(importedEdge.visible).toBe(false);
 
   await act(async () => root.render(<BuilderCanvas {...props} edgeMode="thin" />));
@@ -2036,16 +2042,13 @@ it("toggles screen-space edge width without rebuilding imported or local model g
   expect(localEdge.visible).toBe(true);
   expect(edgeMaterial.uniforms.lineWidth.value).toBe(NORMAL_EDGE_WIDTH_PX);
   expect(edgeMaterial.uniforms.edgeContrast.value).toBe(NORMAL_EDGE_CONTRAST);
-  expect(edgeMaterial.uniforms.blackLineWidth.value).toBe(0);
+  expect(edgeMaterial.uniforms.whiteEdges.value).toBe(false);
 
-  await act(async () => root.render(<BuilderCanvas {...props} edgeMode="thick" />));
+  await act(async () => root.render(<BuilderCanvas {...props} edgeMode="thin-white" />));
   flushFrame();
-  expect(THICK_EDGE_WIDTH_PX).toBe(5.5);
-  expect(edgeMaterial.uniforms.lineWidth.value).toBe(THICK_EDGE_WIDTH_PX);
-  expect(edgeMaterial.uniforms.edgeContrast.value).toBe(1);
-  expect(edgeMaterial.uniforms.blackLineWidth.value).toBe(NORMAL_EDGE_WIDTH_PX);
-  expect(edgeMaterial.uniforms.lineWidth.value).toBeGreaterThan(1);
-  expect(edgeMaterial.uniforms.lineWidth.value).toBeLessThan(7);
+  expect(edgeMaterial.uniforms.lineWidth.value).toBe(NORMAL_EDGE_WIDTH_PX);
+  expect(edgeMaterial.uniforms.edgeContrast.value).toBe(NORMAL_EDGE_CONTRAST);
+  expect(edgeMaterial.uniforms.whiteEdges.value).toBe(true);
   expect([...importedEdge.geometry.getAttribute("instanceEdgeColor").array]).toEqual(originalEdgeColor);
   expect(edgeMaterial.fragmentShader).toContain("vec3 baseColor = mix(vEdgeColor, vInstanceEdgeColor, vEdgeUseInstanceColor);");
   expect(edgeMaterial.fragmentShader).toContain("smoothstep(1.0 - edgeWidth, 1.0, abs(vLineSide))");
@@ -2063,25 +2066,26 @@ it("toggles screen-space edge width without rebuilding imported or local model g
   moved[3] += 40;
   instanceIndex(modelRoot)!.preview(imported.instances[0].id, moved);
   expect(transformRows.array[3]).not.toBe(beforeMove);
-  await act(async () => root.render(<BuilderCanvas {...props} edgeMode="thick" darkMode />));
+  await act(async () => root.render(<BuilderCanvas {...props} edgeMode="thin-white" darkMode />));
   flushFrame();
+  expect(edgeMaterial.uniforms.whiteEdges.value).toBe(true);
   expect([...importedEdge.geometry.getAttribute("instanceEdgeColor").array]).toEqual(originalEdgeColor);
 
   await act(async () => root.render(<BuilderCanvas {...props} edgeMode="off" />));
   flushFrame();
   expect(edgeMaterial.uniforms.lineWidth.value).toBe(NORMAL_EDGE_WIDTH_PX);
   expect(edgeMaterial.uniforms.edgeContrast.value).toBe(NORMAL_EDGE_CONTRAST);
-  expect(edgeMaterial.uniforms.blackLineWidth.value).toBe(0);
+  expect(edgeMaterial.uniforms.whiteEdges.value).toBe(false);
   expect(localEdge.visible).toBe(false);
   expect(importedEdge.visible).toBe(false);
 });
 
-it("draws the enabled thick edges on the current local brick preview", async () => {
+it("draws thin white edges on the current local brick preview", async () => {
   observed.webglEnabled = true;
   const props = {
-    projectId: "thick-edge-preview", bricks: [], imported: undefined, selectedId: null,
+    projectId: "white-edge-preview", bricks: [], imported: undefined, selectedId: null,
     selectedType: "brick-2x2" as const, selectedColor: "#B40000", toolMode: "build" as const,
-    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(), edgeMode: "thick" as const,
+    onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(), edgeMode: "thin-white" as const,
   };
   await act(async () => root.render(<BuilderCanvas {...props} />));
   flushFrame();
@@ -2094,7 +2098,8 @@ it("draws the enabled thick edges on the current local brick preview", async () 
   expect(edges.geometry.getAttribute("edgeNormal").count).toBe(edges.geometry.getAttribute("position").count);
   expect(edges.geometry.getAttribute("edgeAlternateNormal").count).toBe(edges.geometry.getAttribute("position").count);
   expect((edges.material as ShaderMaterial).transparent).toBe(true);
-  expect((edges.material as ShaderMaterial).uniforms.lineWidth.value).toBe(THICK_EDGE_WIDTH_PX);
+  expect((edges.material as ShaderMaterial).uniforms.lineWidth.value).toBe(NORMAL_EDGE_WIDTH_PX);
+  expect((edges.material as ShaderMaterial).uniforms.whiteEdges.value).toBe(true);
   expect((preview.material as MeshLambertMaterial).opacity).toBe(1);
   expect((preview.material as MeshLambertMaterial).transparent).toBe(false);
   const previewColor = edges.geometry.getAttribute("instanceEdgeColor").array;
@@ -2105,7 +2110,7 @@ it("draws the enabled thick edges on the current local brick preview", async () 
   expect(previewColor[2] / 255).toBeCloseTo((encoded & 0xff) / 255);
 });
 
-it("draws bounded thicker source edges in the compatibility renderer", async () => {
+it("draws bounded thin white source edges in the compatibility renderer", async () => {
   const model = engineFixture(1, 1);
   const software = await softwareRendering.createSoftwareScene(model);
   expect([...software.records.values()].some(record => record.localEdges.length > 0)).toBe(true);
@@ -2121,17 +2126,14 @@ it("draws bounded thicker source edges in the compatibility renderer", async () 
   camera.position.set(10, 10, 10);
   camera.lookAt(0, 0, 0);
   renderer.render(camera, new Vector3(), [local], null, software, 0, false, undefined,
-    constructionArea(new Box3()), false, null, null, "thick");
-  expect(observedLineWidths).toContain(THICK_EDGE_WIDTH_PX);
-  expect(observedStrokes.some(stroke => stroke.width === NORMAL_EDGE_WIDTH_PX && stroke.color === "#000000")).toBe(true);
-  expect(observedStrokes.some(stroke =>
-    stroke.width === THICK_EDGE_WIDTH_PX && stroke.color.startsWith("rgb(") && stroke.color !== "#B40000",
-  )).toBe(true);
+    constructionArea(new Box3()), false, null, null, "thin-white");
+  expect(observedLineWidths).toContain(NORMAL_EDGE_WIDTH_PX);
+  expect(observedStrokes.some(stroke => stroke.width === NORMAL_EDGE_WIDTH_PX && stroke.color === "#ffffff")).toBe(true);
   expect(observedPaints.some(item => item.globalAlpha === 1 && item.fillStyle.startsWith("rgb("))).toBe(true);
   expect(software.records.size).toBe(1);
 });
 
-it("omits hidden submodel faces and thick edges in the compatibility renderer", async () => {
+it("omits hidden submodel faces and white edges in the compatibility renderer", async () => {
   const model = engineFixture(1, 1);
   const software = await softwareRendering.createSoftwareScene(model);
   const renderer = new FallbackRenderer();
@@ -2143,10 +2145,10 @@ it("omits hidden submodel faces and thick edges in the compatibility renderer", 
     observedStrokes.length = 0;
     observedPaints.length = 0;
     renderer.render(camera, new Vector3(), [], null, software, 0, false, undefined,
-      constructionArea(new Box3()), false, null, null, "thick", undefined, true, hiddenIds);
+      constructionArea(new Box3()), false, null, null, "thin-white", undefined, true, hiddenIds);
     return {
       faces: observedPaints.filter(item => item.globalAlpha === 1 && item.fillStyle.startsWith("rgb(")).length,
-      edges: observedStrokes.filter(item => item.width === THICK_EDGE_WIDTH_PX).length,
+      edges: observedStrokes.filter(item => item.width === NORMAL_EDGE_WIDTH_PX && item.color === "#ffffff").length,
     };
   };
   const visible = draw();
@@ -2156,7 +2158,7 @@ it("omits hidden submodel faces and thick edges in the compatibility renderer", 
   expect(draw()).toEqual(visible);
 });
 
-it("omits hidden local bricks and their thick edges in the compatibility renderer", () => {
+it("omits hidden local bricks and their white edges in the compatibility renderer", () => {
   const brick: Brick = { id: "hidden-local", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 };
   const renderer = new FallbackRenderer();
   renderer.setSize(600, 600);
@@ -2167,10 +2169,10 @@ it("omits hidden local bricks and their thick edges in the compatibility rendere
     observedStrokes.length = 0;
     observedPaints.length = 0;
     renderer.render(camera, new Vector3(), [brick], null, undefined, 0, false, undefined,
-      constructionArea(new Box3()), false, null, null, "thick", undefined, true, hiddenIds);
+      constructionArea(new Box3()), false, null, null, "thin-white", undefined, true, hiddenIds);
     return {
       faces: observedPaints.filter(item => item.globalAlpha === 1 && item.fillStyle.startsWith("rgb(")).length,
-      edges: observedStrokes.filter(item => item.width === THICK_EDGE_WIDTH_PX).length,
+      edges: observedStrokes.filter(item => item.width === NORMAL_EDGE_WIDTH_PX && item.color === "#ffffff").length,
     };
   };
   expect(draw().faces).toBeGreaterThan(0);
