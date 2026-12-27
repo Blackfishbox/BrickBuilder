@@ -6,6 +6,7 @@ import { worldMatrix } from "../engine/ldraw-geometry";
 import { nativeBrickLinks } from "./connected-move";
 import { activeConnections } from "./engine";
 import { indexFor } from "./engine-spatial";
+import { splitAssembly } from "./joint-assembly";
 import { axes, intervals } from "./profiles";
 import type { Connector, Contact } from "./types";
 
@@ -38,6 +39,8 @@ export interface JointView {
   angle: number;
   side: string[];
   other: string[];
+  /** Assembled part that has to be split into its halves before turning. */
+  split?: string;
 }
 
 const engaged = (a: Connector, b: Connector) => {
@@ -53,7 +56,11 @@ const engaged = (a: Connector, b: Connector) => {
   }));
 };
 
-/** How a single contact can turn; null means it holds rigidly. */
+/**
+ * How a single contact can turn; null means it holds rigidly. Only real joints
+ * count: studs, bars in holes and similar press fits can spin, but they are not
+ * hinges or joints.
+ */
 export function contactKind(a: Connector, b: Connector): JointKind | null {
   if (a.family === "clip" || b.family === "clip") return "clip";
   if (a.family === "fingers") return "hinge";
@@ -64,9 +71,18 @@ export function contactKind(a: Connector, b: Connector): JointKind | null {
   // Axle in axle hole or square in square cannot turn.
   if (engaged(a, b)) return null;
   const male = a.gender === "M" ? a : b;
-  if (male.group.startsWith("hg")) return "hinge";
-  if (male.length === 4 && male.sections[0]?.radius === 6) return "stud";
-  return male.sections.some(section => section.shape === "A") ? "axle" : "pin";
+  if (male.group.startsWith("hg") || male.group === "turnTablePin") return "hinge";
+  const has = (radius: number) => male.sections.some(section => section.radius === radius);
+  const clicks = male.sections.some(section => section.shape === "_L");
+  // Technic pins and axles are longer than a stud of the same radius.
+  if (male.length > 4 && has(6)) {
+    return male.sections.some(section => section.shape === "A") ? "axle" : "pin";
+  }
+  // The short click pin of swivel hinges.
+  if (clicks && male.length <= 5 && male.sections[0]?.radius === 4) return "hinge";
+  // Minifigure shoulder and wrist.
+  if (clicks && male.sections[0]?.radius === 5 || male.sections[0]?.radius === 2.5) return "pin";
+  return null;
 }
 
 interface Line { kind: JointKind; point: Vector3; axis: Vector3 }
@@ -202,21 +218,8 @@ export function detectJoints(
     found.pairs.add(key);
   }
 
-  // Stacked studs share an axis but each turns on its own. Keep them together
-  // only if no single one separates anything (a part pivoting between two studs).
-  const candidates = lines.flatMap(line => {
-    if (line.kind !== "stud" || line.pairs.size < 2) return [line];
-    const single = [...line.pairs].filter(key => {
-      const [a, b] = key.split("\n");
-      return !reach(graph, a, new Set([key])).has(b);
-    });
-    return single.length
-      ? single.map(key => ({ ...line, point: graph.turning.get(key)!.point, pairs: new Set([key]) }))
-      : [line];
-  });
-
   const joints: Joint[] = [];
-  for (const line of candidates) {
+  for (const line of lines) {
     const side = reach(graph, selectedId, line.pairs);
     const pairs = [...line.pairs].map(key => key.split("\n"));
     const crossing = pairs.filter(([a, b]) => side.has(a) !== side.has(b));
@@ -284,12 +287,18 @@ export function jointAngle(setting: JointSetting, first: Matrix4, second: Matrix
 const viewKey = (setting: JointSetting) =>
   `${setting.first}|${setting.second}|${setting.axis.map(value => Math.round(value * 100) || 0)}`;
 
-/** Joints for the selected part, merged with what was saved for them. */
-export function jointViews(
+/** Joints at the selected part, merged with what was saved for them. */
+function placedJointViews(
   document: Pick<BuilderDocument, "bricks" | "imported" | "joints">, selectedId: string,
 ): JointView[] {
-  const { joints, component } = detectJoints(document, selectedId);
-  const saved = document.joints ?? [];
+  const saved = (document.joints ?? []).filter(setting => setting.kind !== "stud");
+  // Cheap check first: most selected parts do not sit at any joint.
+  const touching = turnableNeighbours(document, selectedId);
+  const atSelected = (setting: JointSetting) => [setting.first, setting.second]
+    .some(id => id === selectedId || touching.has(id));
+  if (!touching.size && !saved.some(atSelected)) return [];
+  const { joints: all, component } = detectJoints(document, selectedId);
+  const joints = all.filter(joint => joint.distance === 0);
   const used = new Set<JointSetting>();
   const complement = (side: ReadonlySet<string>) => component.filter(id => !side.has(id));
   const matrices = new Map<string, Matrix4 | null>();
@@ -322,7 +331,6 @@ export function jointViews(
         point: joint.point.clone().applyMatrix4(inverse).toArray(),
         axis: joint.axis.clone().transformDirection(inverse).toArray(),
         zero: inverse.clone().multiply(matrix(joint.first)!).toArray(),
-        min: -180, max: 180,
         side: side.has(joint.first) ? joint.side : complement(side),
       };
     }
@@ -336,7 +344,7 @@ export function jointViews(
   // detectable. The saved setting keeps it available for turning back.
   const connected = new Set(component);
   for (const setting of saved) {
-    if (used.has(setting)) continue;
+    if (used.has(setting) || !atSelected(setting)) continue;
     const first = matrix(setting.first), second = matrix(setting.second);
     if (!first || !second || !(connected.has(setting.first) || connected.has(setting.second))) continue;
     const angle = jointAngle(setting, first, second);
@@ -350,4 +358,34 @@ export function jointViews(
     views.push({ key: viewKey(setting), kind: setting.kind, point, axis, setting, saved: true, angle, side, other });
   }
   return views;
+}
+
+function turnableNeighbours(document: Pick<BuilderDocument, "imported">, id: string): Set<string> {
+  const model = document.imported;
+  const result = new Set<string>();
+  if (!model) return result;
+  const entries = indexFor(model).entries;
+  for (const contact of activeConnections(model, id)) {
+    const source = entries.get(contact.movingId)?.connectors.find(c => c.id === contact.movingConnectorId);
+    const target = entries.get(contact.targetId)?.connectors.find(c => c.id === contact.targetConnectorId);
+    if (source && target && contactKind(source, target)) result.add(contact.targetId);
+  }
+  return result;
+}
+
+/**
+ * Joints to offer for the selected part. A hinge delivered as one assembled part
+ * (e.g. 73983) is judged by its halves, which become separate parts once turned.
+ */
+export function jointViews(
+  document: Pick<BuilderDocument, "bricks" | "imported" | "joints">, selectedId: string,
+): JointView[] {
+  const placed = placedJointViews(document, selectedId);
+  const split = splitAssembly(document, selectedId);
+  if (!split) return placed;
+  const halves = new Set(split.ids);
+  const internal = placedJointViews(split.document, selectedId)
+    .filter(view => halves.has(view.setting.first) && halves.has(view.setting.second))
+    .map(view => ({ ...view, split: selectedId }));
+  return [...internal, ...placed];
 }

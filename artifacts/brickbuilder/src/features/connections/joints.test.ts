@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument, normalizeDocument, type BuilderDocument } from "../editor/model";
 import { commit, createHistory, undo } from "../editor/history";
-import { jointScopeIds, setJointAngle, setJointLimits } from "../editor/joint-edit";
-import { detectJointLimits } from "../engine/joint-limits";
+import { jointScopeIds, setJointAngle } from "../editor/joint-edit";
 import { exportInternal, importInternal } from "../formats/internal/adapter";
+import { hierarchyRecords } from "./dataset";
+import { detectJointLimits } from "../engine/joint-limits";
 import { activeConnections } from "./engine";
 import { connectionFixture, partLine } from "./fixtures";
 import { contactKind, detectJoints, jointViews } from "./joints";
@@ -25,23 +26,18 @@ const matrixOf = (document: BuilderDocument, id: string) =>
   document.imported!.instances.find(instance => instance.id === id)!.matrix;
 
 describe("joint detection", { timeout: 30_000 }, () => {
-  it("turns a single stud but not two bricks held by several studs", () => {
-    const one = build(partLine("3005"), partLine("3005", 0, -24));
-    const joints = detectJoints(one.document, one.ids[1]).joints;
-    expect(joints).toHaveLength(1);
-    expect(joints[0]).toMatchObject({ kind: "stud", side: [one.ids[1]] });
-    expect(joints[0].axis.toArray()).toEqual([0, 1, 0]);
-    const many = build(partLine("3001"), partLine("3001", 0, -24));
-    expect(detectJoints(many.document, many.ids[1]).joints).toHaveLength(0);
+  it("does not treat studs as joints", () => {
+    const stack = build(partLine("3005"), partLine("3005", 0, -24), partLine("3005", 0, -48));
+    for (const id of stack.ids) {
+      expect(detectJoints(stack.document, id).joints).toHaveLength(0);
+      expect(jointViews(stack.document, id)).toHaveLength(0);
+    }
   });
 
-  it("keeps stacked single studs as separate joints", () => {
-    const stack = build(partLine("3005"), partLine("3005", 0, -24), partLine("3005", 0, -48));
-    const [bottom, middle, top] = stack.ids;
-    const sides = detectJoints(stack.document, middle).joints.map(joint => [...joint.side].sort());
-    expect(sides).toHaveLength(2);
-    expect(sides).toContainEqual([middle, top].sort());
-    expect(sides).toContainEqual([middle, bottom].sort());
+  it("offers a joint only to the parts that sit at it", () => {
+    const hinge = build(partLine("3937"), partLine("3938"), partLine("3024", 0, -8));
+    expect(jointViews(hinge.document, hinge.ids[1])).toHaveLength(1);
+    expect(jointViews(hinge.document, hinge.ids[2])).toHaveLength(0);
   });
 
   it("recognizes hinge fingers, pins and axles in round holes", () => {
@@ -101,41 +97,54 @@ describe("turning a joint", { timeout: 60_000 }, () => {
     expect(Math.abs(jointViews(turned, ids[1])[0].angle)).toBe(30);
   });
 
-  it("applies, keeps and saves limits", () => {
+  it("stops the movement where parts would collide", async () => {
+    const signal = new AbortController().signal;
+    const open = pinned();
+    const [free] = jointViews(open.document, open.ids[0]);
+    expect(await detectJointLimits(open.document, free, [open.ids[0]], signal)).toMatchObject({ min: -180, max: 180 });
+    // A brick just beside the turning one stops it in both directions.
+    const blocked = pinned(partLine("3700", 42, 0, 0));
+    const [view] = jointViews(blocked.document, blocked.ids[0]);
+    const limits = await detectJointLimits(blocked.document, view, view.side, signal);
+    expect(limits.min).toBeGreaterThan(-90);
+    expect(limits.max).toBeLessThan(90);
+    // Turned to a stop, the same range is found and 0° stays reachable.
+    const atStop = setJointAngle(blocked.document, view, view.side, limits.max);
+    const [again] = jointViews(atStop, blocked.ids[0]);
+    const after = await detectJointLimits(atStop, again, again.side, signal);
+    expect(after.min).toBeLessThanOrEqual(0);
+    expect(after.max).toBe(limits.max);
+  });
+
+  it("saves the turned joint with the project", () => {
     const { document, ids } = pinned();
     const [view] = jointViews(document, ids[0]);
-    const limited = setJointLimits(document, view, -20, 45);
-    expect(matrixOf(limited, ids[0])).toEqual(matrixOf(document, ids[0]));
-    const [bounded] = jointViews(limited, ids[0]);
-    expect(bounded.setting).toMatchObject({ min: -20, max: 45 });
-    const turned = setJointAngle(limited, bounded, bounded.side, 120);
-    expect(jointViews(turned, ids[0])[0].angle).toBe(45);
-    // A limit may never exclude the current pose.
-    const [current] = jointViews(turned, ids[0]);
-    expect(setJointLimits(turned, current, -20, 10).joints![0].max).toBe(45);
+    const turned = setJointAngle(document, view, view.side, 45);
     expect(normalizeDocument(turned).joints).toEqual(turned.joints);
     expect(importInternal(exportInternal(turned)).joints).toEqual(turned.joints);
   });
 
-  it("detects the range up to the first collision", async () => {
-    const open = pinned();
-    const free = await detectJointLimits(open.document, jointViews(open.document, open.ids[0])[0],
-      [open.ids[0]], new AbortController().signal);
-    expect(free).toMatchObject({ min: -180, max: 180 });
-    // Searching from a turned pose must still cover the whole angle scale.
-    const single = build(partLine("3005"), partLine("3005", 0, -24));
-    const [stud] = jointViews(single.document, single.ids[1]);
-    const turned = setJointAngle(single.document, stud, stud.side, 45);
-    const [again] = jointViews(turned, single.ids[1]);
-    expect(await detectJointLimits(turned, again, again.side, new AbortController().signal))
-      .toMatchObject({ min: -180, max: 180 });
-    // A brick just beside the turning one stops it in both directions.
-    const blocked = pinned(partLine("3700", 42, 0, 0));
-    const [view] = jointViews(blocked.document, blocked.ids[0]);
-    const limits = await detectJointLimits(blocked.document, view, [blocked.ids[0]], new AbortController().signal);
-    expect(limits.min).toBeGreaterThan(-90);
-    expect(limits.min).toBeLessThanOrEqual(0);
-    expect(limits.max).toBeLessThan(90);
-    expect(limits.max).toBeGreaterThanOrEqual(0);
+  it.each(["73983", "2429c01"])("turns the hinge inside the assembled part %s", part => {
+    const { document, ids } = build(partLine(part));
+    // Installed files of the assembled part, with their original references.
+    const hierarchy = hierarchyRecords();
+    for (const name of ["73983", "2429c01", "2429", "2430"]) {
+      const path = `parts/${name}.dat`;
+      document.imported!.resources[path] = { ...Object.values(document.imported!.resources)[0],
+        path, content: hierarchy[path].refs.join("\n"), sha256: hierarchy[path].sha256 };
+    }
+    const [view, ...more] = jointViews(document, ids[0]);
+    expect(more).toHaveLength(0);
+    expect(view).toMatchObject({ kind: "hinge", split: ids[0], angle: 0 });
+    expect(setJointAngle(document, view, view.side, 0)).toBe(document);
+    const turned = setJointAngle(document, view, view.side, 90);
+    expect(turned.imported!.instances.map(instance => instance.reference)).toEqual(["2429.dat", "2430.dat"]);
+    expect(turned.imported!.instances[1].id).toBe(ids[0]);
+    const [after] = jointViews(turned, ids[0]);
+    expect(Math.abs(after.angle)).toBe(90);
+    expect(after.split).toBeUndefined();
+    // The fixture has no render geometry, so only the structure is validated.
+    turned.imported!.instances.forEach(instance => { instance.part.status = "missing"; });
+    expect(importInternal(exportInternal(turned)).imported!.instances).toHaveLength(2);
   });
 });

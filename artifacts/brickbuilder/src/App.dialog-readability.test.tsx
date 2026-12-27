@@ -2362,11 +2362,7 @@ it.each([390, 1200])("isolates exact submodel placements from the part controls 
 
 it("locks the hinge tool behind Android Premium and keeps it free in the PWA", async () => {
   const container = await mount("dark");
-  const sourceText = [partLine("3005"), partLine("3005")].join("\n");
-  const imported = {
-    ...parseLDraw(sourceText), sourceText, resources: {}, legalDocuments: [],
-    version: 1 as const, format: "ldr" as const, sourceName: "synthetic.ldr", originalBytes: [],
-  };
+  const imported = connectionFixture([partLine("3937"), partLine("3938")].join("\n"));
   editor.imported = imported;
   editor.document = { ...editor.document, imported };
   editor.selectedId = imported.instances[0].id;
@@ -2385,7 +2381,19 @@ it("locks the hinge tool behind Android Premium and keeps it free in the PWA", a
   await rerender();
   expect(button().hasAttribute("data-premium-locked")).toBe(false);
   await act(async () => button().click());
-  expect(documentRef.body.querySelector('[data-testid="joint-none"]')).not.toBeNull();
+  expect(documentRef.body.querySelector('[data-testid="joint-panel"]')).not.toBeNull();
+  // The collision search enables the slider once it has found the stops.
+  const slider = () => documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-joint-angle"]')!;
+  await act(async () => { await vi.waitFor(() => expect(slider().disabled).toBe(false), { timeout: 4000 }); });
+  expect(documentRef.body.querySelector('[data-testid="joint-checking"]')).toBeNull();
+  // Stacked studs are no joint, so the button disappears.
+  const studs = connectionFixture([partLine("3005"), partLine("3005", 0, -24)].join("\n"));
+  editor.imported = studs;
+  editor.document = { ...editor.document, imported: studs };
+  editor.selectedId = studs.instances[1].id;
+  editor.selectedInstance = studs.instances[1];
+  await rerender();
+  expect(documentRef.body.querySelector('[data-testid="button-joint-controls"]')).toBeNull();
 });
 
 it("gates Android submodel controls, restores visibility on revocation and keeps the PWA free", async () => {

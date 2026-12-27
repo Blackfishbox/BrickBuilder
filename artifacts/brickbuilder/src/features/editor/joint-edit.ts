@@ -1,6 +1,7 @@
 import type { BuilderDocument } from "./model";
 import type { JointSetting } from "./joint-types";
-import { jointAngle, partMatrix, type JointView } from "../connections/joints";
+import type { JointView } from "../connections/joints";
+import { splitAssembly } from "../connections/joint-assembly";
 import { rotateMembersAroundLine } from "./ldraw-editing";
 
 /** Which parts turn: the selected part's side, the opposite side, or the part alone. */
@@ -24,26 +25,16 @@ function withSetting(document: BuilderDocument, setting: JointSetting): BuilderD
   return { ...document, updatedAt: new Date().toISOString(), joints: [...joints, setting] };
 }
 
-export const clampAngle = (angle: number, min: number, max: number) => Math.max(min, Math.min(max, angle));
+export const clampAngle = (angle: number, min = -180, max = 180) => Math.max(min, Math.min(max, angle));
 
 /** Turn the joint to an absolute angle, starting from the unchanged `document`. */
 export function setJointAngle(
   document: BuilderDocument, view: JointView, ids: readonly string[], angle: number,
 ): BuilderDocument {
   if (!Number.isFinite(angle) || !ids.length) return document;
-  const target = clampAngle(angle, view.setting.min, view.setting.max);
-  const degrees = (target - view.angle) * jointSign(view, ids);
+  const degrees = (clampAngle(angle) - view.angle) * jointSign(view, ids);
   if (Math.abs(degrees) < 1e-9) return document;
-  const rotated = rotateMembersAroundLine(document, ids, view.point, view.axis, degrees);
-  return rotated === document ? document : withSetting(rotated, view.setting);
-}
-
-/** Limits always include the current angle, so saving limits never moves parts. */
-export function setJointLimits(document: BuilderDocument, view: JointView, min: number, max: number): BuilderDocument {
-  if (![min, max].every(Number.isFinite)) return document;
-  const first = partMatrix(document, view.setting.first), second = partMatrix(document, view.setting.second);
-  const angle = (first && second ? jointAngle(view.setting, first, second) : null) ?? view.angle;
-  const next = { ...view.setting, min: clampAngle(min, -180, angle), max: clampAngle(max, angle, 180) };
-  if (next.min === view.setting.min && next.max === view.setting.max) return document;
-  return withSetting(document, next);
+  const source = view.split ? splitAssembly(document, view.split)?.document ?? document : document;
+  const rotated = rotateMembersAroundLine(source, ids, view.point, view.axis, degrees);
+  return rotated === source ? document : withSetting(rotated, view.setting);
 }

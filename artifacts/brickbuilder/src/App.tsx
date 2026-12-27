@@ -317,11 +317,13 @@ function App() {
   const joints = useJoints({
     document: editor.document,
     selectedId: editor.selectedId,
+    enabled: editor.toolMode !== "view" && !instructionsOpen,
     open: jointOpen && jointAccess && editor.toolMode !== "view",
     onBegin: editor.beginSelectedRotationEdit,
     onApply: editor.applyJointEdit,
     onEnd: editor.endSelectedRotationEdit,
   });
+  useEffect(() => { if (!joints.view) setJointOpen(false); }, [joints.view]);
   const jointControls = (portalOnMobile: boolean) => <JointControls
     key={portalOnMobile ? "mobile-joints" : "desktop-joints"}
     joints={joints} open={jointOpen} darkMode={theme === 'dark'} portalOnMobile={portalOnMobile}

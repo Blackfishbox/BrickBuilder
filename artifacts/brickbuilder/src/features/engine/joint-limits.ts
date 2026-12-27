@@ -85,10 +85,14 @@ export async function detectJointLimits(
     return null;
   };
 
-  const existing = new Set<string>();
-  for (let key = await collision(0, existing); key; key = await collision(0, existing)) existing.add(key);
-
   const sign = jointSign(view, ids);
+  // Overlaps of the current and of the original 0° pose are part of the model,
+  // so they never block the way back.
+  const existing = new Set<string>();
+  for (const pose of new Set([0, -sign * view.angle])) {
+    for (let key = await collision(pose, existing); key; key = await collision(pose, existing)) existing.add(key);
+  }
+
   const sweep = async (direction: 1 | -1) => {
     // Search up to the end of the angle scale, which may be more than half a turn away.
     const end = Math.max(0, Math.floor(180 - direction * sign * view.angle));
@@ -109,6 +113,14 @@ export async function detectJointLimits(
   };
   const forward = await sweep(1), backward = await sweep(-1);
   const a = view.angle + sign * forward, b = view.angle - sign * backward;
-  const clamp = (value: number) => Math.round(Math.max(-180, Math.min(180, value)));
-  return { min: clamp(Math.min(a, b)), max: clamp(Math.max(a, b)), uncertain };
+  // Contact tolerance can add a degree: 91° is the 90° stop of a real hinge.
+  const tidy = (value: number) => {
+    const detent = Math.round(value / 15) * 15;
+    return Math.round(Math.max(-180, Math.min(180, Math.abs(value - detent) <= 1 ? detent : value)));
+  };
+  return {
+    min: Math.min(tidy(Math.min(a, b)), view.angle),
+    max: Math.max(tidy(Math.max(a, b)), view.angle),
+    uncertain,
+  };
 }

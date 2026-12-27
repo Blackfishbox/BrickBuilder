@@ -81,8 +81,8 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
     ? "Untermodelle erstellen, bearbeiten, organisieren und sperren."
     : "Create, edit, organize and lock submodels.");
   expect(dialog.textContent).toContain(locale === "de"
-    ? "Scharniere und Gelenke mit Winkelgrenzen bewegen."
-    : "Turn hinges and joints, with angle limits.");
+    ? "Scharniere und Gelenke bewegen."
+    : "Turn hinges and joints.");
   const price = dialog.querySelector<HTMLElement>('[data-testid="text-premium-price"]')!;
   expect(price.textContent).toContain("€6.49");
   expect(price.classList.contains("premium-price")).toBe(true);
