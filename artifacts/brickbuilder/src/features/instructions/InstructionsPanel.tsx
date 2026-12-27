@@ -24,6 +24,20 @@ import { usePremium } from "../premium/usePremium";
 import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
 import { matchesPartSearchText } from "@/features/parts/search-normalize";
 
+interface ExportOptions { highlight: boolean; fadePreviousParts: boolean; showBranding: boolean }
+const exportOptionsKey = (projectId: string) => `brickbuilder:instruction-options:${projectId}`;
+
+function readExportOptions(projectId: string): ExportOptions {
+  let stored: Partial<ExportOptions> | null = null;
+  try { stored = JSON.parse(localStorage.getItem(exportOptionsKey(projectId)) ?? "null"); }
+  catch { /* Unavailable or damaged storage falls back to the defaults. */ }
+  return {
+    highlight: stored?.highlight === true,
+    fadePreviousParts: stored?.fadePreviousParts === true,
+    showBranding: stored?.showBranding !== false,
+  };
+}
+
 interface Props {
   document: BuilderDocument;
   darkMode?: boolean;
@@ -50,7 +64,16 @@ export default function InstructionsPanel({
   const { t } = useI18n();
   const premium = usePremium();
   const canCustomizeBranding = import.meta.env.VITE_NATIVE_ANDROID !== "true" || premium.active;
-  const [showBranding, setShowBranding] = useState(true);
+  // Highlight and fade change the rendered pixels. They must survive a restart,
+  // otherwise the saved PDF render progress no longer matches and is discarded.
+  const [exportOptions, setExportOptions] = useState(() => readExportOptions(document.id));
+  const { highlight, fadePreviousParts, showBranding } = exportOptions;
+  const toggleExportOption = (name: keyof ExportOptions) => {
+    const next = { ...exportOptions, [name]: !exportOptions[name] };
+    setExportOptions(next);
+    try { localStorage.setItem(exportOptionsKey(document.id), JSON.stringify(next)); }
+    catch { /* The switches still work for this session. */ }
+  };
   const [showHelp, setShowHelp] = useState(false);
   const plan = useMemo(() => {
     const source = effectiveInstructions(document);
@@ -67,8 +90,6 @@ export default function InstructionsPanel({
   const planRef = useRef(plan);
   planRef.current = plan;
   const [index, setIndex] = useState(0);
-  const [highlight, setHighlight] = useState(false);
-  const [fadePreviousParts, setFadePreviousParts] = useState(false);
   const current = Math.min(index, plan.steps.length - 1);
   const step = plan.steps[current];
   const focusIds = useMemo(
@@ -414,19 +435,19 @@ export default function InstructionsPanel({
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
             aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
             title={t("instruction.highlightLabel")}
-            onClick={() => setHighlight(value => !value)} data-testid="button-instructions-highlight">
+            onClick={() => toggleExportOption("highlight")} data-testid="button-instructions-highlight">
             <ScanSquare size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
             aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
             title={t("instruction.fadePreviousLabel")}
-            onClick={() => setFadePreviousParts(value => !value)} data-testid="button-instructions-fade">
+            onClick={() => toggleExportOption("fadePreviousParts")} data-testid="button-instructions-fade">
             <EyeDashed size={18} aria-hidden="true" />
             <i className="ins-switch-track" aria-hidden="true"><i /></i>
           </button>
           <button className="ins-ghost ins-highlight" role="switch" aria-checked={showBranding}
-            disabled={!!exporting || !canCustomizeBranding} onClick={() => setShowBranding(value => !value)}
+            disabled={!!exporting || !canCustomizeBranding} onClick={() => toggleExportOption("showBranding")}
             aria-label={t("instruction.footerBranding", { state: showBranding ? t("instruction.on") : t("instruction.off") })}
             title={t(canCustomizeBranding ? "instruction.footerBrandingLabel" : "instruction.footerBrandingPremium")}
             data-testid="button-instructions-footer-branding">

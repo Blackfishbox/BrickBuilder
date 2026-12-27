@@ -80,8 +80,29 @@ it("uses Android back to close instruction help before leaving the instruction v
 afterEach(() => {
   resume.native = false; resume.ids.clear(); resume.checks.clear();
   if (root) act(() => root!.unmount());
-  host?.remove(); localStorage.removeItem(LANGUAGE_STORAGE_KEY); vi.unstubAllGlobals(); vi.clearAllMocks();
+  host?.remove(); localStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks();
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+});
+
+it("keeps the export switches per project across an app restart", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument("Export switches");
+  const pressed = () => ["highlight", "fade"].map(name =>
+    host.querySelector(`[data-testid="button-instructions-${name}"]`)!.getAttribute("aria-checked"));
+  const open = (project: BuilderDocument) => {
+    if (root) act(() => root!.unmount());
+    host?.remove();
+    host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+    act(() => root!.render(<InstructionsPanel document={project} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
+  };
+  open(source);
+  for (const name of ["highlight", "fade"]) {
+    act(() => host.querySelector<HTMLButtonElement>(`[data-testid="button-instructions-${name}"]`)!.click());
+  }
+  open(source);
+  expect(pressed()).toEqual(["true", "true"]);
+  open(createEmptyDocument("Other project"));
+  expect(pressed()).toEqual(["false", "false"]);
 });
 
 it("keeps restart consent specific to each cached Android project", async () => {

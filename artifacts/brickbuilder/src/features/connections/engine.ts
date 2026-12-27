@@ -14,6 +14,7 @@ export {
 export {
   activeConnections,
   diagnosticMatingRegions,
+  diagnoseConnectionPair,
   hasUsableConnections,
   previewConnections,
 } from "./engine-contacts";

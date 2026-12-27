@@ -11,10 +11,12 @@ import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import com.getcapacitor.BridgeActivity;
+import java.lang.ref.WeakReference;
 
 public class MainActivity extends BridgeActivity {
     private static final long EXIT_SAVE_TIMEOUT_MS = 30_000;
     private static final long EXIT_SAVE_POLL_MS = 250;
+    private static WeakReference<MainActivity> running = new WeakReference<>(null);
     private View insetContent;
     private final BackPressGate backPressGate = new BackPressGate();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -29,6 +31,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(IOFileOpenPlugin.class);
         registerPlugin(ModelSoundPlugin.class);
         super.onCreate(savedInstanceState);
+        running = new WeakReference<>(this);
         SeasonalAppIcon.refresh(this);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
@@ -63,6 +66,18 @@ public class MainActivity extends BridgeActivity {
         });
         insetContent = findViewById(android.R.id.content);
         NativeInsets.install(getWindow(), insetContent);
+    }
+
+    /** Task of the live app window, or -1 when none exists. */
+    static int runningTaskId() {
+        MainActivity activity = running.get();
+        return activity == null || activity.isFinishing() || activity.isDestroyed() ? -1 : activity.getTaskId();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (running.get() == this) running.clear();
+        super.onDestroy();
     }
 
     private void saveBeforeExit(boolean english) {

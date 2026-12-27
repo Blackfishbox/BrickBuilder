@@ -1,3 +1,5 @@
+import { equivalentInstalledPart, primitiveFeatures } from "./geometry-evidence";
+import { meshFeatures } from "./mesh-evidence";
 import { Matrix4, Vector3 } from "three";
 import { candidates } from "@workspace/ldraw-source";
 import { IDENTITY, multiply, referenceLine } from "../formats/ldraw/parser";
@@ -25,11 +27,29 @@ const caches = new WeakMap<ImportedModel["resources"], Map<string, Description>>
 const snapshotCache = new Map<string, Description>();
 const FAMILY: Record<string, Family> = { SNAP_CYL: "cylinder", SNAP_CLP: "clip", SNAP_FGR: "fingers", SNAP_GEN: "generic" };
 
+// A number of assembly records use three-decimal rotations. Only repair a
+// mixed basis within one last-place unit of an orthogonal rotation.
+// Never normalize an axis-aligned scale or arbitrary shear into a rotation.
+function roundedBasis(parent: Affine): Affine {
+  if (![0,1,2,4,5,6,8,9,10].some(i => Math.abs(parent[i]) > 0.01 && Math.abs(parent[i]) < 0.99)) return parent;
+  const m = matrix4(parent), elements = m.elements;
+  const basis = [0,1,2,4,5,6,8,9,10];
+  if (!basis.every(i => Math.abs(elements[i]*10000 - Math.round(elements[i]*10000)) < 1e-8) ||
+      Math.abs(Math.abs(m.determinant())-1) > 0.002) return parent;
+  const inverseTranspose = m.clone().invert().transpose().elements;
+  for (const i of basis) {
+    const correction = (inverseTranspose[i]-elements[i])/2;
+    if (Math.abs(correction) > 0.001) return parent;
+    elements[i] += correction;
+  }
+  return affine(m);
+}
+
 /** Transform a connector in its own axes, honoring documented scale/mirror policy.
  * Shear is never reinterpreted as a cylinder. ID remains tied to the source path.
  */
 export function transformConnector(source: Connector, parent: Affine): Connector | null {
-  const frame = multiply(parent, source.frame), m = matrix4(frame);
+  const frame = multiply(roundedBasis(parent), source.frame), m = matrix4(frame);
   const axes = [new Vector3().setFromMatrixColumn(m, 0), new Vector3().setFromMatrixColumn(m, 1), new Vector3().setFromMatrixColumn(m, 2)];
   const [x, y, z] = axes.map(a => a.length());
   if (![x, y, z].every(n => Number.isFinite(n) && n > 1e-8)) return null;
@@ -41,7 +61,7 @@ export function transformConnector(source: Connector, parent: Affine): Connector
   if (!unitR || !unitY) {
     if (!(source.scale === "YOnly" && unitR ||
       source.scale === "ROnly" && radial && unitY ||
-      source.scale === "YandR" && radial && (unitR || unitY))) return null;
+      source.scale === "YandR" && radial)) return null;
   }
   if (m.determinant() < 0) {
     if (source.mirror === "none") return null;
@@ -120,7 +140,13 @@ export function describeConnections(reference: string, model?: ImportedModel): D
     const installed = model?.resources[path];
     const aliasSource = installed && resourceAliasReferences(path, installed.content)
       .find(candidate => shadows[candidate] || hierarchy[candidate]);
-    const sourcePath = aliasSource ?? path;
+    const primitive = path.replace(/^p\/(?:8|48)\//, "p/").replace(/^(p\/stud2?)-logo[2-5]?\.dat$/, "$1.dat");
+    const primitiveSource = !shadows[path] && hierarchy[path] && shadows[primitive] &&
+      (!installed || installed.sha256 === hierarchy[path].sha256) ? primitive : undefined;
+    const variant = model && installed && !aliasSource && !shadows[path] && !directOnly && (!stack.length || !hierarchy[path]) &&
+      !reviewedStandardMeta(path, model) ? equivalentInstalledPart(model, path) : undefined;
+    const sourcePath = aliasSource ?? primitiveSource ?? variant ?? path;
+    if (variant) issue(path, "equivalent-geometry", variant);
     const record = reviewedStandardMeta(sourcePath, model) ?? shadows[sourcePath] ??
       reviewedStandardMeta(path, model) ?? shadows[path];
     const graph = hierarchy[path] ?? hierarchy[sourcePath];
@@ -128,17 +154,42 @@ export function describeConnections(reference: string, model?: ImportedModel): D
       if (model && !installed) issue(path, "geometry-not-installed", "Metadata is available but this geometry dependency is not installed");
       const refs = installed ? installed.content.split(/\r?\n/).filter(l => /^\s*1\s/.test(l)) : graph?.refs;
       if (!refs && !record) issue(path, "missing-reference", "Neither geometry hierarchy nor shadow record exists");
+      let complete = true;
+      const shapes: { path: string; matrix: Affine }[] = [];
       for (const [i, line] of (refs ?? []).entries()) {
         try {
           const ref = referenceLine(line), child = resolve(ref.reference);
-          if (!child) { issue(path, "missing-reference", ref.reference, i + 1); continue; }
+          if (!child) { complete = false; issue(path, "missing-reference", ref.reference, i + 1); continue; }
+          if (!record && /^p\/(4-4cyli|4-4disc|peghole)\.dat$/.test(child) &&
+              (!model?.resources[child] || model.resources[child].sha256 === hierarchy[child]?.sha256)) {
+            shapes.push({ path: child, matrix: ref.matrix });
+          }
           for (const connector of visit(child, [...stack, path])) {
             const transformed = transformConnector(connector, ref.matrix);
             if (transformed) result.push({ ...transformed, id: `${path}/${i}/${connector.id}` });
             else issue(path, "transform-policy", connector.id, i + 1);
           }
-        } catch (error) { issue(path, "hierarchy", String(error), i + 1); }
+        } catch (error) { complete = false; issue(path, "hierarchy", String(error), i + 1); }
         if (result.length > 8192) { issue(path, "connector-budget", "More than 8192 expanded connectors"); return []; }
+      }
+      if (complete && !record && path.startsWith("parts/")) {
+        const features = primitiveFeatures(shapes);
+        if (installed && !graph && !refs?.length && !stack.length) features.push(...meshFeatures(installed.content));
+        for (const [i, feature] of features.entries()) {
+          const template = feature.primitive === "bar" ? "parts/30374.dat" : `p/${feature.primitive}.dat`;
+          const base = visit(template, [...stack, path], true)[0];
+          if (!base) continue;
+          const connector = transformConnector({ ...base, frame: IDENTITY }, feature.frame);
+          if (!connector) continue;
+          if (feature.primitive === "bar") {
+            connector.length = feature.length;
+            connector.sections[0].length = feature.length;
+          }
+          if (result.length >= 8192) { issue(path, "connector-budget", "More than 8192 expanded connectors"); return []; }
+          result.push({ ...connector, id: `${path}/geometry/${i}/${base.id}`,
+            evidence: { ...base.evidence, inferredFrom: path } });
+          issue(path, "geometry-feature", feature.primitive);
+        }
       }
     }
     const lines = record?.text.split(/\r?\n/) ?? [];
@@ -252,17 +303,15 @@ export function describeConnections(reference: string, model?: ImportedModel): D
   const connectors = root ? visit(root, []) : [];
   if (!root) issue(reference, "missing-reference", "Exact reference absent from installed and pinned libraries");
   if (model && root) {
-    const isStudSocket = (c: Connector) => c.family === "cylinder" && c.gender === "F" && c.caps === "one" &&
-      !c.centered && !c.slide && c.sections.length === 1 && ["R", "S"].includes(c.sections[0].shape) &&
-      c.sections[0].radius === 6 && c.sections[0].length === 4;
-    const canonical = describeConnections(reference).connectors.filter(isStudSocket);
-    const socketKey = (c: Connector) => JSON.stringify([c.frame, c.sections, c.group]);
-    const present = new Set(connectors.filter(isStudSocket).map(socketKey));
-    const missing = canonical.filter(c => !present.has(socketKey(c)));
+    const canonical = describeConnections(reference).connectors;
+    const portKey = (c: Connector) => JSON.stringify([c.family, c.gender, c.frame, c.group]);
+    const present = new Set(connectors.map(portKey));
+    const ids = new Set(connectors.map(c => c.id));
+    const missing = canonical.filter(c => !present.has(portKey(c)) && !ids.has(c.id));
     if (missing.length && equivalentPrimitiveHierarchy(reference, model)) {
       connectors.push(...missing);
-      issue(root, "equivalent-hierarchy-sockets",
-        "Recovered pinned standard stud sockets after verifying identical transformed primitive references in the installed hierarchy");
+      issue(root, "equivalent-hierarchy",
+        "Recovered pinned connector profiles after verifying identical transformed primitive references in the installed hierarchy");
     }
   }
   // Duplicate inherited contacts describe one physical socket, not extra capacity.

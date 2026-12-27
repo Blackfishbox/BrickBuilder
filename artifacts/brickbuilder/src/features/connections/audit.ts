@@ -17,20 +17,21 @@ for (const path of Object.keys(records).sort()) {
   if (result.connectors.length) { usable++; expanded += result.connectors.length; }
   for (const family of families) familyParts[family] = (familyParts[family] ?? 0) + 1;
   for (const diagnostic of result.diagnostics) {
+    if (diagnostic.code === "geometry-feature") continue;
     const key = JSON.stringify(diagnostic);
     if (!rejected.has(key)) {
       rejected.set(key, diagnostic);
       diagnostics[diagnostic.code] = (diagnostics[diagnostic.code] ?? 0) + 1;
     }
   }
-  parts[path] = { connectors: result.connectors.length, families, diagnostics: result.diagnostics.length };
+  parts[path] = { connectors: result.connectors.length, families, diagnostics: result.diagnostics.filter(d => d.code !== "geometry-feature").length };
 }
 const report = {
   version: 1, shadowRevision: "9b1131fb1991f8c0bfc072325e4e12f6271aba35",
   sourceRecords: Object.keys(shadowRecords()).length, hierarchyRecords: Object.keys(hierarchyRecords()).length,
   expandedPartRecords: Object.keys(parts).length, partsWithParsedConnectors: usable,
   expandedConnectorDescriptions: expanded, familyParts, uniqueDiagnostics: diagnostics,
-  meaning: "Parsed connectors are not certified part-pair connections. Geometry must be installed, transforms and profile constraints must match, contacts must be free and obstruction checks must pass.",
+  meaning: "Parsed connectors are not certified part-pair connections. Transforms and profiles must match and contacts must be free. Placement checks obstructions where geometry is available.",
   testedExamples: {
     cylinder: ["3001/3003", "2780/3700", "3705/32064", "p/confric5.dat/3700"],
     clip: ["30374/4085a"], fingers: ["p/h1.dat/p/h2.dat"],

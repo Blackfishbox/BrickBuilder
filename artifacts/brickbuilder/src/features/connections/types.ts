@@ -21,7 +21,7 @@ export interface Connector {
   placement: string;
   scale: string;
   mirror: string;
-  evidence: { path: string; line: number; sha256: string };
+  evidence: { path: string; line: number; sha256: string; inferredFrom?: string };
 }
 export interface Diagnostic { path: string; line?: number; code: string; detail: string }
 export interface Description { connectors: Connector[]; diagnostics: Diagnostic[] }

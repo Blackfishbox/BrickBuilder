@@ -3,7 +3,7 @@ import type { Affine, ImportedModel } from "../formats/types";
 import { stackingBounds, localPartBounds } from "../engine/stacking";
 import { importedCollisionQuery, importedDragCollisionQuery } from "../engine/imported-collision";
 import { worldMatrix } from "../engine/ldraw-geometry";
-import { affine, matrix4, transformConnector } from "./description";
+import { affine, describeConnections, matrix4, transformConnector } from "./description";
 import { localConnections } from "./local-connections";
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import type { Connector, Contact } from "./types";
@@ -19,25 +19,41 @@ const lduPoint = (point: Vector3): [number, number, number] => [
 ];
 const withinCaptureReach = (distance: number, reach = CAPTURE_REACH_LDU) => distance <= reach;
 
+// Accommodate serialized poses, not clearance between incompatible profiles.
+// Limit angular drift more tightly for long inserts than for short clips.
+function alignment(a: Connector, b: Connector) {
+  const clip = a.family === "clip" || b.family === "clip";
+  const stud = a.family === "cylinder" && b.family === "cylinder" &&
+    [a, b].some(c => c.length === 4 && c.sections[0]?.radius === 6);
+  const pin = a.clearId === "connhole" || b.clearId === "connhole";
+  const tolerance = clip ? 0.1 : stud ? 0.08 : pin ? 0.06 : CONTACT_POSITION_TOLERANCE;
+  return { tolerance, minDot: clip ? Math.cos(0.018) : stud ? Math.cos(0.016) : 1 - EPS };
+}
+
+type Rejection = "family-or-group" | "position" | "axis" | "profile-or-depth" | "roll";
+
 export function contact(
   a: Connector,
   b: Connector,
   movingId: string,
   targetId: string,
   state: Contact["state"],
+  explain?: (reason: Rejection) => void,
 ): Contact | null {
-  if (!potentialPair(a, b)) return null;
+  const reject = (reason: Rejection) => { explain?.(reason); return null; };
+  if (!potentialPair(a, b)) return reject("family-or-group");
+  const { tolerance, minDot } = alignment(a, b);
   const aa = axes(a), bb = axes(b), delta = aa.position.clone().sub(bb.position);
   const offset = delta.dot(bb.y), direction = aa.y.dot(bb.y);
   if (a.family === "generic" && a.placement === "free" && b.placement === "free") {
-    if (delta.length() > CONTACT_POSITION_TOLERANCE) return null;
+    if (delta.length() > tolerance) return reject("position");
   } else {
-    if (Math.abs(direction) < 1 - EPS ||
-      delta.addScaledVector(bb.y, -offset).length() > CONTACT_POSITION_TOLERANCE ||
-      !profileOverlap(a, b, offset, direction > 0 ? 1 : -1, aa.x.dot(bb.x), CONTACT_POSITION_TOLERANCE)) {
-      return null;
+    if (Math.abs(direction) < minDot) return reject("axis");
+    if (delta.addScaledVector(bb.y, -offset).length() > tolerance) return reject("position");
+    if (!profileOverlap(a, b, offset, direction > 0 ? 1 : -1, aa.x.dot(bb.x), tolerance)) {
+      return reject("profile-or-depth");
     }
-    if (a.family === "generic" && aa.x.dot(bb.x) < 1 - EPS) return null;
+    if (a.family === "generic" && aa.x.dot(bb.x) < 1 - EPS) return reject("roll");
   }
   const ai = intervals(a), bi = intervals(b);
   const center = bb.position.clone();
@@ -210,34 +226,54 @@ export function allContacts(
   for (const entry of nearby) for (const a of moving) for (const b of entry.connectors) {
     const matched = contact(a, b, id, entry.id, state);
     if (matched) result.push(matched);
-    if (result.length >= MAX_CONTACTS) return result;
+    if (state === "candidate" && result.length >= MAX_CONTACTS) return result;
   }
   return result;
 }
 
 /** Committed contacts are derived from current transforms, never a last-snap flag. */
 export function activeConnections(model: ImportedModel, id: string): Contact[] {
+  const index = indexFor(model);
   const cache = selectedCache.get(model) ??
     new Map<string, { resources: ImportedModel["resources"]; contacts: Contact[] }>();
   selectedCache.set(model, cache);
   const old = cache.get(id);
   if (old?.resources === model.resources) return old.contacts;
   if (old) cache.delete(id);
-  const index = indexFor(model), entry = index.entries.get(id);
+  const entry = index.entries.get(id);
   if (!entry || !entry.connectors.length) return [];
   const near = neighbours(index, entry.box.clone().expandByScalar(CAPTURE_REACH_LDU), id);
-  const matched = allContacts(entry.connectors, near, id, "verified");
-  const result = matched.filter(candidate => {
-    const target = near.find(value => value.id === candidate.targetId)!.connectors
-      .find(value => value.id === candidate.targetConnectorId)!;
-    const source = entry.connectors.find(value => value.id === candidate.movingConnectorId)!;
-    return !occupied(index, target, candidate.targetId, id, source);
-  });
-  const instance = entry.instance;
-  if (instance && result.length && stackingBounds(model).has(id) &&
-    obstructed(model, id, instance.matrix, result, entry.connectors, near)) result.length = 0;
+  const result: Contact[] = [];
+  for (const other of near) for (const source of entry.connectors) for (const target of other.connectors) {
+    const matched = contact(source, target, id, other.id, "verified");
+    if (matched && !occupied(index, target, other.id, id, source)) result.push(matched);
+  }
+  // A committed joint is local evidence. Whole-body obstructions belong to
+  // placement and collision diagnostics, not selection of an existing part.
   cache.set(id, { resources: model.resources, contacts: result });
   return result;
+}
+
+/** On-demand only: aggregate rejections rather than retaining every tested pair. */
+export function diagnoseConnectionPair(model: ImportedModel, id: string, other: string) {
+  const index = indexFor(model);
+  const source = index.entries.get(id), target = index.entries.get(other);
+  const describe = (entry?: Entry) => entry && ({
+    reference: entry.instance.reference, usable: entry.connectors.length,
+    local: localConnections(model, entry.instance.reference).length,
+    diagnostics: describeConnections(entry.instance.reference, model).diagnostics,
+  });
+  const rejected: Record<string, number> = {};
+  const count = (reason: string) => { rejected[reason] = (rejected[reason] ?? 0) + 1; };
+  const verified = source && target ? activeConnections(model, id).filter(c => c.targetId === other) : [];
+  const accepted = new Set(verified.map(c => c.id));
+  if (!source || !target || id === other) count("invalid-pair");
+  else if (!source.connectors.length || !target.connectors.length) count("no-usable-connectors");
+  else for (const a of source.connectors) for (const b of target.connectors) {
+    const match = contact(a, b, id, other, "verified", count);
+    if (match && !accepted.has(match.id)) count(occupied(index, b, other, id, a) ? "occupied" : "outside-index");
+  }
+  return { source: describe(source), target: describe(target), rejected, verified };
 }
 
 export function diagnosticMatingRegions(model: ImportedModel) {

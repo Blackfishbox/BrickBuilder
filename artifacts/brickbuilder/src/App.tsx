@@ -1979,7 +1979,7 @@ function App() {
       {tourStep !== null && !instructionsOpen && !partsOpen && !colorsOpen &&
         <GettingStartedTour step={tourStep} onPause={pauseTour} onSkip={skipTour} onFinish={skipTour} />}
       {instructionsOpen && <Suspense fallback={<div role="status" className="canvas-loading">{t("editor.instructionsLoading")}</div>}>
-        <InstructionsPanel document={editor.document} darkMode={theme === 'dark'} onChange={editor.setInstructionPlan}
+        <InstructionsPanel key={editor.document.id} document={editor.document} darkMode={theme === 'dark'} onChange={editor.setInstructionPlan}
           tourNode={tourStep !== null
             ? <GettingStartedTour placement="inline" step={tourStep} onPause={pauseTour} onSkip={skipTour} onFinish={skipTour} />
             : undefined}

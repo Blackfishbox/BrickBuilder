@@ -63,7 +63,8 @@ describe("Android .io file association", () => {
   it("declares Android file-open filters and registers the native reader plugin", () => {
     const manifestText = readFileSync(new URL("../../android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
     const manifest = new XMLParser({ ignoreAttributes: false }).parse(manifestText).manifest;
-    const filters = manifest.application.activity["intent-filter"];
+    const filters = [manifest.application.activity].flat()
+      .find((entry: Record<string, unknown>) => entry["@_android:name"] === ".MainActivity")["intent-filter"];
     const viewFilters = filters.filter((filter: Record<string, unknown>) =>
       filter.action?.["@_android:name"] === "android.intent.action.VIEW");
     expect(viewFilters).toHaveLength(3);

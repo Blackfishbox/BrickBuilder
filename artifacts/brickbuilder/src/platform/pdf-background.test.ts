@@ -35,6 +35,12 @@ it("declares a non-exported, user-started Android file-processing service with b
     "android.permission.WAKE_LOCK", "android.permission.POST_NOTIFICATIONS",
   ]));
   expect(permissions).not.toContain("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
+  // Opening MainActivity directly from a notification creates a second instance beside the launcher alias.
+  expect(readFileSync(new URL("../../android/app/src/main/java/brickbuilder/blackfishbox/de/PdfExportService.java", import.meta.url), "utf8"))
+    .toContain("new Intent(this, NotificationOpenActivity.class)");
+  expect([manifest.application.activity].flat().find((entry: Record<string, string>) =>
+    entry["@_android:name"] === ".NotificationOpenActivity")).toMatchObject({ "@_android:exported": "false" });
+  expect(permissions).toContain("android.permission.REORDER_TASKS");
   expect(manifest.application.service).toMatchObject({
     "@_android:name": ".PdfExportService", "@_android:exported": "false",
     "@_android:foregroundServiceType": "dataSync", "@_android:stopWithTask": "true",

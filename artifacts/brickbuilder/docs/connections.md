@@ -62,22 +62,22 @@ The reproducible coverage report records:
 | Original shadow `.dat` records | 4,285 |
 | Audited LDraw hierarchy records | 37,150 |
 | Examined top-level part references | 25,024 |
-| Parts with parsed connector descriptions | 19,067 |
-| Expanded, deduplicated connector descriptions | 346,340 |
-| Parts containing cylinders | 18,477 |
-| Parts containing clips | 1,594 |
+| Parts with parsed connector descriptions | 19,138 |
+| Expanded, deduplicated connector descriptions | 348,040 |
+| Parts containing cylinders | 18,548 |
+| Parts containing clips | 1,590 |
 | Parts containing generic connections | 1,264 |
 | Parts containing finger connections | 898 |
 
 Families overlap: these columns must not be added to obtain a part total.
 **None of these counts certifies that every part pair works.** A working
-connection also requires installed geometry, supported transforms, compatible
-profiles, valid insertion depth, free contacts and successful obstruction
-checks. The report includes per-part counts and all distinct expansion
+connection also requires supported transforms, compatible profiles, valid
+insertion depth and free contacts. New placements must also pass obstruction
+checks where geometry is available. The report includes per-part counts and all distinct expansion
 diagnostics, rather than labeling a downloaded record as supported.
 
-The snapshot currently reports 2,424 distinct transform-policy rejections,
-50 unsupported/incomplete metadata records and two missing geometry references
+The snapshot currently reports 852 distinct transform-policy rejections,
+62 unsupported/incomplete metadata records and two missing geometry references
 (`6177973fc01.dat`, `6177973hc01.dat`). These are not fabricated into ports.
 Remaining rejected metadata includes ambiguous generic records without a
 matching group/explicit size policy, unsupported extra parameters, and invalid
@@ -114,6 +114,25 @@ frames. See `coverage.json` for exact source paths and lines.
 - Expansion has cycle/depth/visit/grid/connector budgets. Exceeding a budget
   produces a diagnostic, not a working connector.
 
+## Additional offline evidence
+
+- Use pinned stud-logo and resolution variants of known primitives. An installed
+  replacement must match the pinned revision to qualify for this mapping.
+- For unannotated installed variants, compare geometry lines (including winding,
+  transforms and surfaces, excluding colors) with installed, hash-matched Shadow
+  donors. Ambiguous donors do not qualify. The index lives with the resource map.
+- A rearranged hierarchy with the same transformed primitive leaves can recover
+  missing canonical profiles of all families, not just stud sockets.
+- For unannotated parts and subparts, look for matching pairs of counterbores
+  with a complete central bore, or full cylinders with matching caps for studs
+  and bars. Respect parent clears. Mesh-only custom parts can supply a regular
+  cap fan with a complete wall (12–48 segments, at most 4096 faces and 512 kB).
+  This is deliberately not general shape recognition. Uncertain geometry such
+  as arbitrary holes, generic balls or a single disc is insufficient.
+- Geometry-derived contacts identify their profile template and `inferredFrom`
+  path. The coverage audit counts inferred connectors, not positive diagnostic
+  messages as rejections. Project-local examples are not in the snapshot.
+
 ## Matching and collision limits
 
 The bounds below apply to interactive snapping/placement. The optional
@@ -144,7 +163,16 @@ uneven bridge into a verified connection.
 
 Occupied contacts are checked against real current transforms. Separate
 non-overlapping regions of a long sliding connector may be used independently.
-Third-party bounds remain conservative obstacles. For mating counterparts,
+Selection checks current connector pairs independently of whole-body placement:
+a third-party collision does not erase the part's established contacts. The
+internal `diagnoseConnectionPair(model, id, other)` reports local and transformed
+counts, expansion diagnostics, rejection categories and accepted contacts without
+persisting or uploading model data. Alignment allows 0.08 LDU for stud seating,
+0.06 for standard pin bores, 0.10 for clips and 0.05 otherwise. Axis deviation
+limits for studs and clips are 0.016 and 0.018 radians respectively. Neither
+profile dimensions nor capture/release distances use this allowance.
+
+For placement, third-party bounds remain conservative obstacles. For mating counterparts,
 overlap is allowed only in the insertion slab/radial envelope; if a whole-part
 AABB is inconclusive, bounded source-triangle crossing tests check actual
 surfaces outside the declared mating region. Generic bounds define the
@@ -192,7 +220,8 @@ The selected counterpart receives a thin projected outline. A touch-sized
 German toggle shows/hides the shared, non-interactive overlay in both GPU
 instancing and the reduced software renderer.
 
-At most 64 contacts are retained per result and 32 marker locations are drawn.
+Placement candidates retain at most 64 contacts; existing contacts are not
+truncated at the preview limit. At most 32 marker locations are drawn.
 Cancellation, pointer loss, camera takeover, selection/project changes and
 unmount clear temporary markers. The last valid scene stays visible while a
 replacement prepares; markers are withheld until that scene matches the
