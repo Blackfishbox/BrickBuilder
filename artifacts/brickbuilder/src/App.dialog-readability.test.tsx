@@ -2384,7 +2384,11 @@ it("locks the hinge tool behind Android Premium and keeps it free in the PWA", a
   expect(documentRef.body.querySelector('[data-testid="joint-panel"]')).not.toBeNull();
   // The collision search enables the slider once it has found the stops.
   const slider = () => documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-joint-angle"]')!;
-  await act(async () => { await vi.waitFor(() => expect(slider().disabled).toBe(false), { timeout: 4000 }); });
+  // One act per poll, so state updates from the search are rendered in between.
+  for (let poll = 0; poll < 80 && slider().disabled; poll++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  }
+  expect(slider().disabled).toBe(false);
   expect(documentRef.body.querySelector('[data-testid="joint-checking"]')).toBeNull();
   // Stacked studs are no joint, so the button disappears.
   const studs = connectionFixture([partLine("3005"), partLine("3005", 0, -24)].join("\n"));

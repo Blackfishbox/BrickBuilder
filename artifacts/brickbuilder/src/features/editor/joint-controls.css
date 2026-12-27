@@ -7,3 +7,9 @@
 .joint-panel .joint-steps { flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
 .joint-panel .joint-steps button { min-width: 44px; flex: 1; padding: 0 4px; }
 .joint-panel .joint-steps button:disabled, .joint-panel input[type="range"]:disabled { opacity: .45; cursor: default; }
+.joint-checking {
+  display: grid; grid-column: 1 / -1; gap: 4px; padding: 8px;
+  border: 2px solid var(--floating-open-border); border-radius: 8px;
+  background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 11px; line-height: 1.35;
+}
+.joint-checking progress { width: 100%; height: 8px; accent-color: var(--floating-open-border); }

@@ -151,7 +151,9 @@ async function launchChromium() {
     "--headless=new",
     "--no-sandbox",
     "--disable-dev-shm-usage",
-    "--disable-gpu",
+    // The editor needs WebGL; render it in software on machines without a GPU.
+    "--use-angle=swiftshader",
+    "--enable-unsafe-swiftshader",
     "--no-first-run",
     "--no-default-browser-check",
     "--remote-allow-origins=*",

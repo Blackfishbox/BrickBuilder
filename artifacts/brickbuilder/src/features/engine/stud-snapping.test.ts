@@ -140,13 +140,12 @@ describe("reviewed standard stud connections", () => {
       { part: "3003", y: 2.4 },
       { part: "3003", x: 8 },
     ]);
-    // Reflections are now supported according to the source mirror policy.
-    // Use real flattened source triangles with no connection hierarchy instead.
-    const triangles = geometry.compilePart(model, "3003.dat", "16").flatMap(surface => {
-      const lines: string[] = [];
-      for (let i = 0; i < surface.positions.length; i += 9) lines.push(`3 16 ${[...surface.positions.slice(i, i + 9)].join(" ")}`);
-      return lines;
-    }).join("\n");
+    // Flattened real triangles would be recognized by their studs, so the
+    // obstacle is a plain box filling the space of the body and its studs.
+    const corner = (i: number) => `${i & 1 ? 20 : -20} ${i & 2 ? 24 : -4} ${i & 4 ? 20 : -20}`;
+    const triangles = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
+      .flatMap(([a, b, c, d]) => [[a, b, c], [a, c, d]])
+      .map(face => `3 16 ${face.map(corner).join(" ")}`).join("\n");
     model.resources = { ...model.resources, "parts/obstacle.dat": { ...model.resources["parts/3003.dat"], path: "parts/obstacle.dat", content: triangles } };
     model.instances[1] = { ...model.instances[1], reference: "obstacle.dat" };
     expect(snapStudConnection(model, model.instances[2].id, { x: 0.05, y: 1.2, z: 0.05 })).toBeNull();

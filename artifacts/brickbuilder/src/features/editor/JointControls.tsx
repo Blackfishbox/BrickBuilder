@@ -38,6 +38,7 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const gesture = useRef<{ view: JointView; ids: string[] } | null>(null);
   const cache = useRef<JointView[]>([]);
   const [limits, setLimits] = useState<{ key: string; min: number; max: number } | null>(null);
+  const [progress, setProgress] = useState(0);
   /** The last document change was a turn of the shown joint. */
   const turned = useRef(false);
 
@@ -69,11 +70,13 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
       if (!controller.signal.aborted) setLimits({ key: limitKey, min, max });
     };
     setLimits(null);
-    // Let the panel appear before the first heavy check.
+    setProgress(0);
+    // Let the waiting notice appear before the first heavy check.
     const timer = setTimeout(() => {
-      detectJointLimits(source, view, ids, controller.signal)
-        .then(found => done(found.min, found.max), () => done(-180, 180));
-    });
+      detectJointLimits(source, view, ids, controller.signal, fraction => {
+        if (!controller.signal.aborted) setProgress(Math.round(fraction * 100));
+      }).then(found => done(found.min, found.max), () => done(-180, 180));
+    }, 30);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [limitKey, document.imported, document.bricks]);
   useEffect(() => { setScope("side"); setChosenKey(null); }, [selectedId]);
@@ -106,7 +109,7 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const marker = useMemo<JointAxisMarker | null>(() => point && axis ? { point, axis } : null, [markerKey]);
 
   return {
-    views, view, marker, ids, partAvailable, range,
+    views, view, marker, ids, partAvailable, range, progress,
     scope: activeScope,
     angle: draft ?? view?.angle ?? 0,
     choose: (key: string) => { finish(); setChosenKey(key); },
@@ -144,6 +147,8 @@ export default function JointControls({
   </div>;
 
   const degrees = Math.round(joints.angle * 10) / 10;
+  // Parts in the way on both sides: there is nothing to adjust.
+  const blocked = !!range && range.max - range.min < 1;
   return <div className="tilt-controls joint-controls" data-open={open}>
     <button type="button" className={`tilt-controls-toggle joint-controls-toggle${open ? " is-open" : ""}`}
       aria-label={t("joint.open")} title={t("joint.title")} aria-expanded={open} aria-controls={`joint-panel-${id}`}
@@ -174,7 +179,14 @@ export default function JointControls({
             {joints.partAvailable && <option value="part">{t("joint.scope.part")}</option>}
           </select>
         </label>
-        <div className="tilt-axis-control">
+        {!range && <div className="joint-checking" role="status" data-testid="joint-checking">
+          <strong>{t("joint.checking", { percent: joints.progress })}</strong>
+          <progress max={100} value={joints.progress} aria-label={t("joint.checking", { percent: joints.progress })} />
+          <span>{t("joint.checking.wait")}</span>
+        </div>}
+        {blocked ? <div className="joint-checking" role="status" data-testid="joint-blocked">
+          <strong>{t("joint.blocked")}</strong>
+        </div> : <div className="tilt-axis-control" aria-busy={!range}>
           <label htmlFor={`${id}-angle`}>{t("joint.angle")}</label>
           <input id={`${id}-angle`} type="range" step="1" disabled={!range}
             min={range?.min ?? -180} max={range?.max ?? 180}
@@ -184,14 +196,16 @@ export default function JointControls({
             onChange={event => { joints.begin(); joints.turn(Number(event.currentTarget.value)); }} />
           <output htmlFor={`${id}-angle`} data-testid="value-joint-angle">{degrees}°</output>
           <div className="tilt-rotation-detents joint-steps">
-            {[-15, -1, 1, 15].map(step => <button key={step} type="button" data-testid={`button-joint-step-${step}`}
+            {[-15, -1, 1, 15]
+              // A step wider than the joint can swing from 0° is pointless.
+              .filter(step => !range || Math.abs(step) <= Math.max(-range.min, range.max))
+              .map(step => <button key={step} type="button" data-testid={`button-joint-step-${step}`}
               aria-label={t("joint.step", { degrees: step })}
               disabled={!range || (step > 0 ? joints.angle >= range.max : joints.angle <= range.min)}
               onClick={() => joints.set(joints.angle + step)}>{step > 0 ? `+${step}` : step}°</button>)}
             <button type="button" data-testid="button-joint-zero" disabled={!range} onClick={() => joints.set(0)}>0°</button>
           </div>
-        </div>
-        {!range && <small role="status" data-testid="joint-checking">{t("joint.checking")}</small>}
+        </div>}
       </>}
     </DraggablePanel>
   </div>;

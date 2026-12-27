@@ -105,7 +105,10 @@ describe("turning a joint", { timeout: 60_000 }, () => {
     // A brick just beside the turning one stops it in both directions.
     const blocked = pinned(partLine("3700", 42, 0, 0));
     const [view] = jointViews(blocked.document, blocked.ids[0]);
-    const limits = await detectJointLimits(blocked.document, view, view.side, signal);
+    const progress: number[] = [];
+    const limits = await detectJointLimits(blocked.document, view, view.side, signal, value => progress.push(value));
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+    expect(progress.at(-1)).toBe(1);
     expect(limits.min).toBeGreaterThan(-90);
     expect(limits.max).toBeLessThan(90);
     // Turned to a stop, the same range is found and 0° stays reachable.

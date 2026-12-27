@@ -121,6 +121,11 @@
   --floating-action-hover: hsl(var(--accent));
 }
 
+.tilt-panel.is-dark .tilt-anchor-control,
+.dark .tilt-panel .tilt-anchor-control {
+  color: var(--floating-panel-color);
+}
+
 .tilt-panel.is-dark .tilt-anchor-control select,
 .tilt-panel.is-dark .tilt-anchor-control select option {
   border-color: var(--floating-panel-border) !important;

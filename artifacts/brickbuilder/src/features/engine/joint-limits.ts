@@ -24,6 +24,7 @@ export interface JointLimits {
  */
 export async function detectJointLimits(
   document: BuilderDocument, view: JointView, ids: readonly string[], signal: AbortSignal,
+  onProgress?: (fraction: number) => void,
 ): Promise<JointLimits> {
   const moving = new Set(ids);
   const model = document.imported;
@@ -93,9 +94,12 @@ export async function detectJointLimits(
     for (let key = await collision(pose, existing); key; key = await collision(pose, existing)) existing.add(key);
   }
 
+  // Search up to the end of the angle scale, which may be more than half a turn away.
+  const reachable = (direction: 1 | -1) => Math.max(0, Math.floor(180 - direction * sign * view.angle));
+  const total = reachable(1) + reachable(-1) || 1;
+  let searched = 0;
   const sweep = async (direction: 1 | -1) => {
-    // Search up to the end of the angle scale, which may be more than half a turn away.
-    const end = Math.max(0, Math.floor(180 - direction * sign * view.angle));
+    const end = reachable(direction);
     let clear = 0;
     while (clear < end) {
       const degrees = Math.min(end, clear + STEP);
@@ -104,11 +108,15 @@ export async function detectJointLimits(
           if (await collision(direction * fine, existing)) break;
           clear = fine;
         }
-        return clear;
+        break;
       }
       clear = degrees;
+      onProgress?.((searched + clear) / total);
       await pause();
     }
+    // An early stop settles this direction as a whole.
+    searched += end;
+    onProgress?.(searched / total);
     return clear;
   };
   const forward = await sweep(1), backward = await sweep(-1);
