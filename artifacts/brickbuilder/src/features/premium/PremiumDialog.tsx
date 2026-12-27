@@ -112,6 +112,7 @@ export default function PremiumDialog({ onClose, previewMode = false }: {
           <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.photo")}</span></li>
           <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.submodels")}</span></li>
           <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.flex")}</span></li>
+          <li><Check aria-hidden="true" className="premium-benefit-check" size={18} /><span>{t("premium.joints")}</span></li>
         </ul>
         <p id="premium-parts-footnote" className="premium-benefit-footnote">
           <span aria-hidden="true">*</span>{t("premium.partsFootnote")}

@@ -67,6 +67,8 @@ export interface BuilderCanvasProps {
   onToggleGroupSelection?: () => void;
   /** Temporary display-only local LDU position for the selected imported part. */
   selectedRotationAnchor?: [number, number, number] | null;
+  /** Axis of the joint being edited, in model studs; drawn on top of the parts. */
+  jointAxis?: { point: [number, number, number]; axis: [number, number, number] } | null;
   selectedType: BrickType;
   selectedColor: string;
   selectedColorCode?: string;

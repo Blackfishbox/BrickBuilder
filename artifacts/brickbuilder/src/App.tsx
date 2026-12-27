@@ -6,6 +6,7 @@ import { useBuilder } from '@/features/editor/useBuilder';
 import { matchesPartSearchText } from '@/features/parts/search-normalize';
 import FinePositionControls from '@/features/editor/FinePositionControls';
 import TiltControls from '@/features/editor/TiltControls';
+import JointControls, { useJoints } from '@/features/editor/JointControls';
 import DraggablePanel from '@/features/editor/DraggablePanel';
 import SubmodelControls from '@/features/editor/SubmodelControls';
 import FlexControls from '@/features/flex/FlexControls';
@@ -140,6 +141,9 @@ function App() {
   const premium = usePremium();
   const submodelAccess = !isAndroidBuild() || premium.active;
   const flexAccess = !isAndroidBuild() || premium.active;
+  const jointAccess = !isAndroidBuild() || premium.active;
+  const [jointOpen, setJointOpen] = useState(false);
+  const [premiumReturnToJoints, setPremiumReturnToJoints] = useState(false);
   const [mobileTourLayout, setMobileTourLayout] = useState(readMobileTourLayout);
   const [premiumOpen, setPremiumOpen] = useState(false);
   const [premiumPreviewMode, setPremiumPreviewMode] = useState(false);
@@ -283,6 +287,7 @@ function App() {
   useAndroidBackLayer(groupSelectionOpen, () => setGroupSelectionOpen(false));
   useAndroidBackLayer(tiltControlsOpen, () => setTiltControlsOpen(false));
   useAndroidBackLayer(submodelsOpen, () => setSubmodelsOpen(false));
+  useAndroidBackLayer(jointOpen, () => setJointOpen(false));
   useAndroidBackLayer(!!selectionContextMenu, () => setSelectionContextMenu(null));
   useAndroidBackLayer(confirmNew, () => setConfirmNew(false), 10);
   // Also cover the lazy panel's loading state, before its own handler mounts.
@@ -304,6 +309,28 @@ function App() {
     }
     setTiltControlsOpen(false);
   }, [editor.selectedId, editor.toolMode]);
+  // The joint panel stays open while the user picks another part in select mode.
+  useEffect(() => { if (!editor.selectedId || editor.toolMode === "view") setJointOpen(false); },
+    [editor.selectedId, editor.toolMode]);
+  useEffect(() => { if (tiltControlsOpen || finePositionOpen || flexOpen || submodelsOpen) setJointOpen(false); },
+    [tiltControlsOpen, finePositionOpen, flexOpen, submodelsOpen]);
+  const joints = useJoints({
+    document: editor.document,
+    selectedId: editor.selectedId,
+    open: jointOpen && jointAccess && editor.toolMode !== "view",
+    onBegin: editor.beginSelectedRotationEdit,
+    onApply: editor.applyJointEdit,
+    onEnd: editor.endSelectedRotationEdit,
+  });
+  const jointControls = (portalOnMobile: boolean) => <JointControls
+    key={portalOnMobile ? "mobile-joints" : "desktop-joints"}
+    joints={joints} open={jointOpen} darkMode={theme === 'dark'} portalOnMobile={portalOnMobile}
+    onOpenChange={next => {
+      if (next) { setTiltControlsOpen(false); setFinePositionOpen(false); setGroupSelectionOpen(false); setFlexOpen(false); setSubmodelsOpen(false); }
+      setJointOpen(next);
+    }}
+    locked={!jointAccess}
+    onLocked={() => { setPremiumReturnToJoints(true); setPremiumPreviewMode(false); setPremiumOpen(true); }} />;
   useEffect(() => { setAdditionalSelectionIds([]); setRotationTargetQuery(""); }, [editor.document.id]);
   // Submodel visibility is view-local: never persisted, reset when the project changes.
   useEffect(() => { setHiddenSubmodelIds(new Set()); setIsolatedHiddenPartIds(new Set()); setSubmodelsOpen(false); }, [editor.document.id]);
@@ -1316,6 +1343,7 @@ function App() {
                 <button type="button" className="popover-action" onClick={() => {
                   setPremiumReturnToSubmodels(false);
                   setPremiumReturnToFlex(false);
+                  setPremiumReturnToJoints(false);
                   setPremiumReturnToExport(false);
                   setPremiumPreviewMode(true);
                   setPremiumOpen(true);
@@ -1482,7 +1510,7 @@ function App() {
               <Suspense fallback={<div className="canvas-loading">{t("canvas.loading")}</div>}>
               {!instructionsOpen && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
-                showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen}
+                showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen && !jointOpen}
                 showCollisionWarnings={showCollisionWarnings}
                 onShowCollisionWarningsChange={setShowCollisionWarnings}
                 showFloatingWarnings={showFloatingWarnings}
@@ -1492,7 +1520,7 @@ function App() {
                 cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
                 emptyDoubleTapZoomEnabled={!gestureHelpOpen && !projectMenu && !languageMenuOpen && !partsOpen && !colorsOpen &&
                   !formatsOpen && !instructionsOpen && !storageOpen && !privacyOpen && !premiumOpen && !confirmNew &&
-                  !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen}
+                  !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen && !jointOpen}
                 projectId={editor.document.id}
                 finePositionBasisRef={finePositionBasisRef}
                 hiddenIds={hiddenPartIds}
@@ -1505,6 +1533,7 @@ function App() {
                 groupSelectionOpen={groupSelectionOpen}
                 onToggleGroupSelection={() => setGroupSelectionOpen(value => !value)}
                 selectedRotationAnchor={rotationPivot}
+                jointAxis={joints.marker}
                 rotationPreviewControllerRef={rotationPreviewControllerRef}
                 onStartSelectionRotation={() => {
                   selectionRotationGestureRef.current = null;
@@ -1671,6 +1700,7 @@ function App() {
                 open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                  portalOnMobile
                 anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
+              {jointControls(true)}
               <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
             </div>
           )}
@@ -1774,6 +1804,7 @@ function App() {
                     onRotateStart={beginRotationMenuEdit} onRotateEnd={finishRotationMenuEdit}
                     open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
                     anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
+                  {jointControls(false)}
                   <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={nudgeSelection}
                     onOpenChange={setFinePositionOpen} open={finePositionOpen} />
                 </div>
@@ -2044,6 +2075,10 @@ function App() {
         if (premiumReturnToFlex) {
           setPremiumReturnToFlex(false);
           if (flexAccess) setFlexOpen(true);
+        }
+        if (premiumReturnToJoints) {
+          setPremiumReturnToJoints(false);
+          if (jointAccess && editor.selectedId) setJointOpen(true);
         }
         if (premiumReturnToExport) {
           setPremiumReturnToExport(false); setFormatsMode('export'); setFormatsOpen(true);

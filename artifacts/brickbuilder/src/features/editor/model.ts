@@ -4,6 +4,7 @@ import type { Inventory } from "../inventory/types";
 import { validateInventory } from "../inventory/accounting";
 import type { InstructionPlan } from "../instructions/types";
 import type { AssemblyGroup } from "./groups";
+import type { JointSetting } from "./joint-types";
 
 export type BrickType = "brick-2x4" | "brick-2x2" | "brick-1x2";
 export type ToolMode = "view" | "build" | "select" | "delete";
@@ -39,6 +40,7 @@ export interface BuilderDocument {
   instructions?: InstructionPlan;
   /** Absent until the user changes the groups; imported submodels apply until then. */
   groups?: AssemblyGroup[];
+  joints?: JointSetting[];
 }
 
 export interface BrickDefinition {
@@ -133,5 +135,6 @@ export function normalizeDocument(
     ...(document.inventory ? { inventory: document.inventory } : {}),
     ...(document.instructions ? { instructions: document.instructions } : {}),
     ...(Array.isArray(document.groups) ? { groups: document.groups } : {}),
+    ...(Array.isArray(document.joints) ? { joints: document.joints } : {}),
   };
 }

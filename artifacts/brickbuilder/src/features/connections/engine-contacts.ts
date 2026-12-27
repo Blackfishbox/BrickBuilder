@@ -53,7 +53,8 @@ export function contact(
     if (!profileOverlap(a, b, offset, direction > 0 ? 1 : -1, aa.x.dot(bb.x), tolerance)) {
       return reject("profile-or-depth");
     }
-    if (a.family === "generic" && aa.x.dot(bb.x) < 1 - EPS) return reject("roll");
+    // Generic hinge halves (hg…) turn around their axis and stay engaged.
+    if (a.family === "generic" && !a.group.startsWith("hg") && aa.x.dot(bb.x) < 1 - EPS) return reject("roll");
   }
   const ai = intervals(a), bi = intervals(b);
   const center = bb.position.clone();

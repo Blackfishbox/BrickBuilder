@@ -4,6 +4,7 @@ import { type CollisionPair, type CollisionProgress } from "./collision-warning"
 import { createCollisionChecker } from "./collision-checker";
 import {
   Box3,
+  BufferGeometry,
   Color,
   Group,
   InstancedMesh,
@@ -11,12 +12,14 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
   PerspectiveCamera,
   Raycaster,
   Scene,
   ShaderMaterial,
+  SphereGeometry,
   Vector3,
   WebGLRenderer,
 } from "three";
@@ -162,6 +165,7 @@ export function BuilderCanvas({
   groupSelectionOpen = false,
   onToggleGroupSelection,
   selectedRotationAnchor = null,
+  jointAxis = null,
   selectedType,
   selectedColor,
   selectedColorCode,
@@ -243,6 +247,7 @@ export function BuilderCanvas({
   const flexGizmoRef = useRef<FlexAnchorGizmo | null>(null);
   const rotationPreviewRef = useRef<SelectionRotationPreview | null>(null);
   const sceneRef = useRef<Scene | null>(null);
+  const jointMarkerRef = useRef<Group | null>(null);
   const cameraRef = useRef<PerspectiveCamera | null>(null);
   const rendererRef = useRef<WebGLRenderer | FallbackRenderer | null>(null);
   const brickRootRef = useRef<Group | null>(null);
@@ -873,6 +878,8 @@ export function BuilderCanvas({
             setWideLineResolution(object.material, activeRenderer.domElement.width, activeRenderer.domElement.height);
           });
           syncHiddenImported();
+          // The model may be lifted above the floor for display.
+          if (jointMarkerRef.current) jointMarkerRef.current.position.y = importedOffsetRef.current;
           try { activeRenderer.render(scene, camera); }
           catch { recover(activeRenderer); }
         } else {
@@ -1203,6 +1210,31 @@ export function BuilderCanvas({
   useEffect(() => {
     invalidatorRef.current?.();
   }, [viewRotation?.[0], viewRotation?.[1], viewRotation?.[2]]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !jointAxis) return;
+    const point = new Vector3(...jointAxis.point), half = new Vector3(...jointAxis.axis).setLength(3);
+    const material = new LineBasicMaterial({ color: "#e0446b", depthTest: false, transparent: true });
+    const geometry = new BufferGeometry().setFromPoints([point.clone().sub(half), point.clone().add(half)]);
+    const dot = new SphereGeometry(0.18, 12, 8);
+    const dotMaterial = new MeshBasicMaterial({ color: "#e0446b", depthTest: false, transparent: true });
+    const line = new LineSegments(geometry, material), pivot = new Mesh(dot, dotMaterial);
+    pivot.position.copy(point);
+    line.renderOrder = pivot.renderOrder = 20;
+    const marker = new Group();
+    marker.name = "joint-axis";
+    marker.add(line, pivot);
+    scene.add(marker);
+    jointMarkerRef.current = marker;
+    invalidatorRef.current?.();
+    return () => {
+      scene.remove(marker);
+      jointMarkerRef.current = null;
+      geometry.dispose(); material.dispose(); dot.dispose(); dotMaterial.dispose();
+      invalidatorRef.current?.();
+    };
+  }, [jointAxis, rendererVersion]);
 
   useEffect(() => {
     invalidatorRef.current?.();

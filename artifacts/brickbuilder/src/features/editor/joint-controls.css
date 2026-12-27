@@ -1,0 +1,33 @@
+.joint-controls-toggle { position: relative; }
+/* Keep the panel short so the turning parts stay visible. */
+.joint-panel { gap: 5px; padding: 8px; }
+.joint-panel .tilt-anchor-control { gap: 2px; }
+.joint-panel .tilt-anchor-control select, .joint-panel .joint-limits input, .joint-panel .joint-limits button { min-height: 34px; }
+.joint-panel .joint-close {
+  margin-left: auto; min-height: 36px; padding: 0 10px; border: 1px solid #dcded3; border-radius: 8px;
+  background: #f0eee4; color: #536c5f; font: inherit; font-weight: 800; cursor: pointer;
+}
+.joint-panel .joint-steps { flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
+.joint-panel .joint-steps button { min-width: 44px; flex: 1; padding: 0 4px; }
+.joint-limits {
+  display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 8px;
+  min-width: 0; margin: 0; padding: 0; border: 0;
+}
+.joint-limits legend { padding: 0; margin-bottom: 4px; color: #536c5f; font-weight: 800; }
+.joint-limits label { display: grid; gap: 4px; min-width: 0; }
+.joint-limits input {
+  width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 8px;
+  border: 1px solid #dcded3; border-radius: 8px; background: #fffef9; color: #30463d; font: inherit;
+}
+.joint-limits button {
+  min-height: 40px; padding: 0 6px; border: 1px solid #dcded3; border-radius: 8px;
+  background: #f0eee4; color: #536c5f; font: inherit; font-weight: 800; cursor: pointer;
+}
+.joint-limits button:disabled { opacity: .6; cursor: progress; }
+.dark .joint-panel .joint-close, .joint-panel.is-dark .joint-close,
+.dark .joint-limits button, .joint-panel.is-dark .joint-limits button,
+.dark .joint-limits input, .joint-panel.is-dark .joint-limits input {
+  background: #26362e !important; color: #d5e4da !important; border-color: #43574b !important;
+}
+.dark .joint-limits legend, .joint-panel.is-dark .joint-limits legend,
+.dark .joint-limits label, .joint-panel.is-dark .joint-limits label { color: #d5e4da; }

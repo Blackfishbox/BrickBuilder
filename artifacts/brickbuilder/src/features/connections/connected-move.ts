@@ -60,6 +60,32 @@ function nativePartsAbove(
   });
 }
 
+/** Connections that involve a native brick: brick on brick and brick on imported part. */
+export function nativeBrickLinks(
+  imported: ImportedModel | undefined,
+  bricks: readonly Brick[],
+): Map<string, Set<string>> {
+  const links = new Map<string, Set<string>>();
+  const link = (a: string, b: string) => {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const set = links.get(from) ?? new Set<string>();
+      set.add(to);
+      links.set(from, set);
+    }
+  };
+  if (!bricks.length) return links;
+  const nativeIndex = new Map<string, Set<string>>();
+  const bricksById = new Map(bricks.map(brick => [brick.id, brick]));
+  for (const brick of bricks) addNativePartToIndex(nativeIndex, brick);
+  for (const brick of bricks) {
+    for (const aboveId of nativePartsAbove(brick, bricksById, nativeIndex)) link(brick.id, aboveId);
+  }
+  for (const instance of imported?.instances ?? []) {
+    for (const brickId of activeNativeBrickConnections(imported!, instance.id, bricks)) link(instance.id, brickId);
+  }
+  return links;
+}
+
 /** Returns the full connected assembly, regardless of which part is selected. */
 export function connectedPartComponent(
   imported: ImportedModel | undefined,
@@ -72,41 +98,12 @@ export function connectedPartComponent(
   const result = new Set([...roots].filter(id => validIds.has(id)));
   if (!result.size) return result;
 
-  const nativeIndex = new Map<string, Set<string>>();
-  const bricksById = new Map(bricks.map(brick => [brick.id, brick]));
-  for (const brick of bricks) addNativePartToIndex(nativeIndex, brick);
-  const nativeNeighbors = new Map<string, Set<string>>();
-  for (const brick of bricks) {
-    for (const aboveId of nativePartsAbove(brick, bricksById, nativeIndex)) {
-      const from = nativeNeighbors.get(brick.id) ?? new Set<string>();
-      from.add(aboveId);
-      nativeNeighbors.set(brick.id, from);
-      const to = nativeNeighbors.get(aboveId) ?? new Set<string>();
-      to.add(brick.id);
-      nativeNeighbors.set(aboveId, to);
-    }
-  }
-  const crossNeighbors = new Map<string, Set<string>>();
-  if (imported) {
-    for (const instance of imported.instances) {
-      for (const brickId of activeNativeBrickConnections(imported, instance.id, bricks)) {
-        const from = crossNeighbors.get(instance.id) ?? new Set<string>();
-        from.add(brickId);
-        crossNeighbors.set(instance.id, from);
-        const to = crossNeighbors.get(brickId) ?? new Set<string>();
-        to.add(instance.id);
-        crossNeighbors.set(brickId, to);
-      }
-    }
-  }
+  const links = nativeBrickLinks(imported, bricks);
 
   const queue = [...result];
   for (let cursor = 0; cursor < queue.length; cursor++) {
     const id = queue[cursor];
-    const neighbors = new Set([
-      ...(nativeNeighbors.get(id) ?? []),
-      ...(crossNeighbors.get(id) ?? []),
-    ]);
+    const neighbors = new Set(links.get(id));
     if (imported && instanceIds.has(id)) {
       for (const contact of activeConnections(imported, id)) neighbors.add(contact.targetId);
     }

@@ -2360,6 +2360,34 @@ it.each([390, 1200])("isolates exact submodel placements from the part controls 
   expect(JSON.stringify(editor.document)).toBe(original);
 });
 
+it("locks the hinge tool behind Android Premium and keeps it free in the PWA", async () => {
+  const container = await mount("dark");
+  const sourceText = [partLine("3005"), partLine("3005")].join("\n");
+  const imported = {
+    ...parseLDraw(sourceText), sourceText, resources: {}, legalDocuments: [],
+    version: 1 as const, format: "ldr" as const, sourceName: "synthetic.ldr", originalBytes: [],
+  };
+  editor.imported = imported;
+  editor.document = { ...editor.document, imported };
+  editor.selectedId = imported.instances[0].id;
+  editor.selectedInstance = imported.instances[0];
+  editor.toolMode = "select";
+  const rerender = () => act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  premium.status = "ready";
+  await rerender();
+  const button = () => documentRef.body.querySelector<HTMLButtonElement>('[data-testid="button-joint-controls"]')!;
+  expect(button().getAttribute("data-premium-locked")).toBe("true");
+  await act(async () => button().click());
+  expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="close-mock-premium-dialog"]')!.click());
+  expect(documentRef.body.querySelector('[data-testid="joint-panel"]')).toBeNull();
+  vi.stubEnv("VITE_NATIVE_ANDROID", "false");
+  await rerender();
+  expect(button().hasAttribute("data-premium-locked")).toBe(false);
+  await act(async () => button().click());
+  expect(documentRef.body.querySelector('[data-testid="joint-none"]')).not.toBeNull();
+});
+
 it("gates Android submodel controls, restores visibility on revocation and keeps the PWA free", async () => {
   const container = await mount("dark");
   const sourceText = [

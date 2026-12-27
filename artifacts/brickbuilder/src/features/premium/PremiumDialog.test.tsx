@@ -66,7 +66,7 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
   expect(dialog.textContent).toContain(locale === "de" ? "Kein Abonnement" : "No subscription");
   expect(dialog.textContent).not.toMatch(/\bPWA\b/i);
   const benefits = [...dialog.querySelectorAll(".premium-benefit-list li")];
-  expect(benefits).toHaveLength(5);
+  expect(benefits).toHaveLength(6);
   expect(benefits.every(item => item.querySelector(".premium-benefit-check"))).toBe(true);
   expect(benefits[0].textContent).toContain("*");
   expect(benefits[0].getAttribute("aria-describedby")).toBe("premium-parts-footnote");
@@ -80,6 +80,9 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
   expect(dialog.textContent).toContain(locale === "de"
     ? "Untermodelle erstellen, bearbeiten, organisieren und sperren."
     : "Create, edit, organize and lock submodels.");
+  expect(dialog.textContent).toContain(locale === "de"
+    ? "Scharniere und Gelenke mit Winkelgrenzen bewegen."
+    : "Turn hinges and joints, with angle limits.");
   const price = dialog.querySelector<HTMLElement>('[data-testid="text-premium-price"]')!;
   expect(price.textContent).toContain("€6.49");
   expect(price.classList.contains("premium-price")).toBe(true);

@@ -175,7 +175,24 @@ export function useBuilderRotation(core: BuilderCore) {
     updateDocument(() => nextDocument);
   }, [constructionGround, updateDocument, rotationEditRef, historyRef, documentRef, setHistory, rejectLocked]);
 
+  /** Joint edits start from the document at the beginning of the gesture. */
+  const applyJointEdit = useCallback((edit: (start: BuilderDocument) => BuilderDocument) => {
+    const transaction = rotationEditRef.current;
+    const document = transaction?.document ?? historyRef.current.document;
+    const nextDocument = edit(document);
+    if (rejectLocked(document, nextDocument)) return;
+    if (transaction) {
+      const next = { ...transaction, document: nextDocument };
+      historyRef.current = next;
+      documentRef.current = nextDocument;
+      setHistory(next);
+      return;
+    }
+    if (nextDocument !== document) updateDocument(() => nextDocument);
+  }, [updateDocument, rotationEditRef, historyRef, documentRef, setHistory, rejectLocked]);
+
   return {
+    applyJointEdit,
     rotateSelected, setSelectedTilt, beginSelectedRotationEdit, endSelectedRotationEdit,
     setSelectedRotation, setSelectedImportedControlAngle, rotateSelectedAroundAxis,
   };

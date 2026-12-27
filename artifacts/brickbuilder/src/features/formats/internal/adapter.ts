@@ -6,6 +6,7 @@ import { inventorySchema, allocationSchema } from "@/features/inventory/types";
 import { validateInventory } from "@/features/inventory/accounting";
 import { instructionPlanSchema } from "@/features/instructions/types";
 import { assemblyGroupSchema } from "@/features/editor/groups";
+import { jointSettingSchema } from "@/features/editor/joint-types";
 import { IO_GEOMETRY_LIMITS } from "../io/assemblies";
 import { isKnownGeometryRemapping } from "../geometry-fallback";
 
@@ -29,6 +30,7 @@ const schema = z.object({
   instructions: instructionPlanSchema.optional(),
   inventory: inventorySchema.optional(),
   groups: z.array(assemblyGroupSchema).max(10000).optional(),
+  joints: z.array(jointSettingSchema).max(10000).optional(),
   schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().max(256),
   createdAt: z.string(), updatedAt: z.string(), metadata: z.record(z.string(), z.unknown()),
   bricks: z.array(z.object({

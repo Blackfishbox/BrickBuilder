@@ -643,6 +643,56 @@ export function rotateSelectionMembersAroundAxis(
   return { bricks, ...(imported ? { imported } : {}) };
 }
 
+/** Turn parts around any line (world studs). Nothing is lifted: a joint must stay joined. */
+export function rotateMembersAroundLine(
+  document: BuilderDocument,
+  ids: Iterable<string>,
+  point: Vector3,
+  axis: Vector3,
+  degrees: number,
+): BuilderDocument {
+  const selected = new Set(ids);
+  if (!selected.size || !Number.isFinite(degrees) || Math.abs(degrees) < 1e-9) return document;
+  const turn = new Matrix4().makeTranslation(point.x, point.y, point.z)
+    .multiply(new Matrix4().makeRotationAxis(axis.clone().normalize(), degrees * Math.PI / 180))
+    .multiply(new Matrix4().makeTranslation(-point.x, -point.y, -point.z));
+  // Keep repeated turns from drifting off the stud grid by floating-point noise.
+  const tidy = (value: number) => Math.round(value * 1e7) / 1e7 || 0;
+  let changed = false;
+  const bricks = document.bricks.map(brick => {
+    if (!selected.has(brick.id)) return brick;
+    changed = true;
+    const position = new Vector3(), quaternion = new Quaternion(), scale = new Vector3();
+    turn.clone().multiply(brickTransformMatrix(brick)).decompose(position, quaternion, scale);
+    const euler = new Euler().setFromQuaternion(quaternion, "XYZ");
+    return {
+      ...brick,
+      x: tidy(position.x), y: tidy(position.y), z: tidy(position.z),
+      rotation: ((tidy(euler.y * 180 / Math.PI) % 360) + 360) % 360,
+      tiltX: normalizeTiltAngle(tidy(euler.x * 180 / Math.PI)) || undefined,
+      tiltZ: normalizeTiltAngle(tidy(euler.z * 180 / Math.PI)) || undefined,
+    };
+  });
+  const instances = document.imported?.instances.map(instance => {
+    if (!selected.has(instance.id)) return instance;
+    changed = true;
+    const {
+      rotationY: _rotationY, rotationBaseMatrix: _rotationBase, rotationPivot: _rotationPivot,
+      tiltBaseMatrix: _tiltBase, tiltX: _tiltX, tiltZ: _tiltZ, controlRotation: _controlRotation, ...rest
+    } = instance;
+    const matrix = affineFromWorldMatrix(turn.clone().multiply(worldMatrix(instance.matrix))).map(tidy) as Affine;
+    return withMatrixControlAngles({ ...rest, matrix });
+  });
+  if (!changed) return document;
+  return {
+    ...document,
+    updatedAt: new Date().toISOString(),
+    bricks,
+    ...(document.imported && instances
+      ? { imported: { ...document.imported, edited: true, instances } } : {}),
+  };
+}
+
 /** Apply a live, absolute axis drag to a rigid selection around the shown pivot. */
 export function rotateSelectionAroundAxis(
   document: BuilderDocument,

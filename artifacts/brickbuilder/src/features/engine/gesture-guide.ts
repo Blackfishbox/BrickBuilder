@@ -83,6 +83,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
       { icon: CONTROL_SYMBOLS.selectionRegion, title: "help.selection.region", description: "help.selection.region.description" },
       { icon: CONTROL_SYMBOLS.selectionOperation, title: "help.selection.operation", description: "help.selection.operation.description" },
       { icon: CONTROL_SYMBOLS.tilt, title: "tilt.title", description: "help.button.rotation.description" },
+      { icon: CONTROL_SYMBOLS.joint, title: "joint.title", description: "help.button.joint.description" },
       { icon: CONTROL_SYMBOLS.removePart, title: "editor.remove", description: "help.button.delete.description" },
       { icon: CONTROL_SYMBOLS.buildSwitch, title: "help.button.buildSwitch", description: "help.button.buildSwitch.description" },
       { icon: CONTROL_SYMBOLS.directMultiSelect, title: "help.button.directMultiSelect", description: "help.button.directMultiSelect.description" },
