@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Vector3 } from "three";
 import { expect, it, vi } from "vitest";
@@ -613,5 +613,60 @@ it("shows each pivot's angle and applies a quick angle only to the chosen joint"
     vi.mocked(detectJointLimits).mockReset();
     if (previousLanguage === null) localStorage.removeItem("brickbuilder-language");
     else localStorage.setItem("brickbuilder-language", previousLanguage);
+  }
+});
+
+it("keeps the slider usable without a new collision search while it is dragged", async () => {
+  const imported = connectionFixture([partLine("3937"), partLine("3938")].join("\n"));
+  const initialDocument = { ...createEmptyDocument(), imported };
+  const selectedId = imported.instances[1].id;
+  vi.mocked(detectJointLimits).mockReset();
+  vi.mocked(detectJointLimits).mockResolvedValue({ min: -90, max: 90, uncertain: false });
+
+  let joints!: Joints;
+  let replace!: (document: BuilderDocument) => void;
+  function Harness() {
+    const [document, setDocument] = useState<BuilderDocument>(initialDocument);
+    const start = useRef(document);
+    replace = setDocument;
+    joints = useJoints({
+      document, selectedId, enabled: true, open: true,
+      onBegin: () => { start.current = document; },
+      onApply: edit => setDocument(edit(start.current)),
+      onEnd: vi.fn(),
+    });
+    return <I18nProvider>
+      <JointControls joints={joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
+    </I18nProvider>;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const settleCheck = () => new Promise<void>(resolve => setTimeout(resolve, 45));
+  const slider = () => container.querySelector<HTMLInputElement>('[data-testid="slider-joint-angle"]')!;
+  try {
+    await act(async () => root.render(<Harness />));
+    await act(async () => settleCheck());
+    expect(detectJointLimits).toHaveBeenCalledTimes(1);
+
+    await act(async () => joints.begin());
+    for (const angle of [10, 20, 0, 30]) {
+      await act(async () => joints.turn(angle));
+      expect(slider().disabled).toBe(false);
+      expect(slider().value).toBe(String(angle));
+    }
+    await act(async () => joints.finish());
+    await act(async () => settleCheck());
+    expect(slider().disabled).toBe(false);
+    expect(detectJointLimits).toHaveBeenCalledTimes(1);
+
+    // Any other change to the model still needs a new search.
+    await act(async () => replace({ ...initialDocument, imported: { ...imported } }));
+    await act(async () => settleCheck());
+    expect(detectJointLimits).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.mocked(detectJointLimits).mockReset();
   }
 });

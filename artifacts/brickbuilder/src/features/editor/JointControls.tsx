@@ -47,8 +47,8 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     max: number;
   } | null>(null);
   const [progress, setProgress] = useState(0);
-  /** The last document change was a turn of the shown joint. */
-  const turned = useRef(false);
+  /** Geometry produced by turning the shown joint; turning it does not move its stops. */
+  const turned = useRef<Pick<BuilderDocument, "bricks" | "imported"> | null>(null);
 
   const views = useMemo(() => {
     // Keep the joint fixed while dragging; its own rotation must not move the axis.
@@ -68,12 +68,19 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     ? [document.id, selectedId, view.key, activeScope].join("|") : "";
   // Invalidate the previous result during render, before the recalculation
   // effect runs. Otherwise a preset from the old geometry can still be used.
-  const range = limits?.key === limitKey && limits.bricks === document.bricks &&
-    limits.imported === document.imported ? limits : null;
+  // The own turn must stay valid in this very render: a slider that is disabled
+  // even briefly loses the drag.
+  const ownTurn = turned.current?.bricks === document.bricks &&
+    turned.current.imported === document.imported;
+  const range = limits?.key === limitKey && (ownTurn ||
+    limits.bricks === document.bricks && limits.imported === document.imported) ? limits : null;
   useEffect(() => {
-    const own = turned.current;
-    turned.current = false;
-    if (!limitKey || !view || own && range) return;
+    turned.current = null;
+    if (!limitKey || !view) return;
+    if (ownTurn && range) {
+      setLimits({ ...range, bricks: document.bricks, imported: document.imported });
+      return;
+    }
     const controller = new AbortController();
     const source = view.split ? splitAssembly(document, view.split)?.document ?? document : document;
     const done = (min: number, max: number) => {
@@ -111,9 +118,8 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     const current = gesture.current;
     if (!current || !range || !Number.isFinite(angle)) return;
     const next = clampAngle(angle, range.min, range.max);
-    turned.current = true;
     setDraft(next);
-    onApply(start => setJointAngle(start, current.view, current.ids, next));
+    onApply(start => turned.current = setJointAngle(start, current.view, current.ids, next));
   };
 
   const point = view?.point.toArray(), axis = view?.axis.toArray();
