@@ -368,6 +368,14 @@ async function assertImagesExist(paths) {
   }
 }
 
+test("hero and process screenshots stay clipped inside their frames", () => {
+  assert.match(html, /<div class="hero-screen-frame">\s*<img class="hero-screen"/);
+  assert.match(html, /\.hero-screen-frame\s*\{[^}]*overflow:\s*hidden/s);
+  assert.match(html, /<div class="process-image-frame">\s*<img class="process-image"/);
+  assert.match(html, /\.process-image-frame\s*\{[^}]*overflow:\s*hidden/s);
+  assert.doesNotMatch(html, /class="art-index"|BUILDER\s*\/\s*01[—-]06/);
+});
+
 test("landing-page images follow the selected language and all referenced files exist", async () => {
   const storage = new Map();
   const page = createPage({ storage });
@@ -393,11 +401,19 @@ test("landing-page images follow the selected language and all referenced files 
   };
 
   assert.equal(page.language(), "en", "English should be the default language");
+  assert.deepEqual(
+    ["feature.index.1", "feature.index.2", "feature.index.3"].map(page.copyText),
+    ["01 — SHAPE", "02 — FIND", "03 — SHARE"],
+  );
   assertLanguageAccessibility(page, "en");
   await assertSelectedImages(page, "en", english);
 
   page.switchLanguage();
   assert.equal(page.language(), "de");
+  assert.deepEqual(
+    ["feature.index.1", "feature.index.2", "feature.index.3"].map(page.copyText),
+    ["01 — FORMEN", "02 — FINDEN", "03 — TEILEN"],
+  );
   assertLanguageAccessibility(page, "de");
   await assertSelectedImages(page, "de", german);
 

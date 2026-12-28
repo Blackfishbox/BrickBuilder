@@ -93,13 +93,14 @@
       background: radial-gradient(circle,#175d9d82 0%,#682dc243 42%,transparent 70%);
       filter: blur(18px);
     }
-    .hero-screen {
-      position: relative; z-index: 1; display: block; width: min(73%, 410px); max-height: 610px;
-      object-fit: contain; border: 1px solid #b5caff47; border-radius: 23px; background: #0b1025;
+    .hero-screen-frame {
+      position: relative; z-index: 1; display: block; width: min(73%, 290px);
+      aspect-ratio: 864 / 1809; overflow: hidden; border: 1px solid #b5caff47;
+      border-radius: 23px; background: #0b1025;
       box-shadow: 0 35px 100px #030617a6, 0 0 0 9px #ffffff08;
       transform: rotate(2deg); animation: arrive .8s cubic-bezier(.2,.8,.2,1) both;
     }
-    .art-index { position: absolute; z-index: 2; right: 0; bottom: 62px; color: #b0bddb; font: 11px var(--mono); letter-spacing: .15em; writing-mode: vertical-rl; }
+    .hero-screen { display: block; width: 100%; height: 100%; object-fit: contain; }
     .floating-chip { position: absolute; z-index: 2; display: grid; place-items: center; border: 1px solid #ffffff30; box-shadow: 0 14px 35px #05091c77; }
     .floating-chip.one { top: 49px; right: 5%; width: 76px; height: 76px; border-radius: 19px; color: #10152c; background: var(--orange); transform: rotate(11deg); }
     .floating-chip.two { left: 0; bottom: 100px; width: 56px; height: 56px; border-radius: 17px; background: var(--violet); transform: rotate(-12deg); }
@@ -136,9 +137,13 @@
     .step-no { color: var(--cyan); font: 12px var(--mono); padding-top: 2px; }
     .steps strong { display: block; margin-bottom: 2px; color: white; font-size: 14px; }
     .steps span:last-child { color: #aeb7d0; font-size: 13px; }
-    .process-image-wrap { position: relative; padding: 0 18px 20px 0; }
-    .process-image-wrap:before { content: ""; position: absolute; inset: 28px 0 0 30px; border: 1px solid #ffffff28; border-radius: 18px; }
-    .process-image { position: relative; display: block; width: 100%; max-height: 670px; object-fit: contain; border-radius: 16px; box-shadow: 0 25px 70px #03061788; }
+    .process-image-wrap { position: relative; display: grid; place-items: center; }
+    .process-image-frame {
+      position: relative; z-index: 1; width: min(100%, 320px);
+      aspect-ratio: 864 / 1809; overflow: hidden; border: 1px solid #ffffff28;
+      border-radius: 18px; background: #0b1025; box-shadow: 0 25px 70px #03061788, 0 0 0 9px #ffffff08;
+    }
+    .process-image { display: block; width: 100%; height: 100%; object-fit: contain; }
     .gallery { padding: 100px 0 116px; }
     .gallery-head { display: flex; justify-content: space-between; align-items: end; gap: 35px; margin-bottom: 42px; }
     .gallery-head .eyebrow { color: #b18cff; }
@@ -169,7 +174,7 @@
     @media (max-width: 900px) {
       .hero-inner { grid-template-columns: .95fr 1.05fr; gap: 15px; min-height: 690px; }
       .hero-art { min-height: 440px; }
-      .hero-screen { width: min(78%,360px); }
+      .hero-screen-frame { width: min(78%, 260px); }
       .feature-grid { grid-template-columns: repeat(3,1fr); }
       .feature { min-height: 250px; padding: 20px; }
       .process-inner { gap: 38px; }
@@ -194,10 +199,9 @@
       .hero .button { min-height: 52px; }
       .hero-meta { justify-content: center; gap: 7px 12px; font-size: 10px; }
       .hero-art { min-height: 400px; margin-top: 12px; }
-      .hero-screen { width: min(65%, 290px); max-height: 440px; border-radius: 18px; }
+      .hero-screen-frame { width: min(65%, 220px); border-radius: 18px; }
       .floating-chip.one { top: 25px; right: 5%; width: 61px; height: 61px; border-radius: 16px; }
       .floating-chip.two { left: 3%; bottom: 59px; width: 48px; height: 48px; border-radius: 14px; }
-      .art-index { right: 2px; bottom: 45px; font-size: 9px; }
       .intro { padding: 74px 0 76px; }
       .intro-head { display: block; margin-bottom: 29px; }
       .intro-head .eyebrow { margin-bottom: 15px; }
@@ -212,8 +216,8 @@
       .process h2 { max-width: 420px; font-size: clamp(2.8rem,12vw,4rem); }
       .process-copy > p:not(.eyebrow) { font-size: 14px; }
       .steps li { grid-template-columns: 37px 1fr; }
-      .process-image-wrap { margin: 0 4px; padding: 0 12px 14px 0; }
-      .process-image-wrap:before { inset: 20px 0 0 20px; }
+      .process-image-wrap { margin: 0 4px; }
+      .process-image-frame { width: min(100%, 230px); }
       .gallery { padding: 73px 0 78px; }
       .gallery-head { display: block; margin-bottom: 27px; }
       .gallery-head .eyebrow { margin-bottom: 15px; }
@@ -276,8 +280,9 @@
         <div class="hero-art">
           <div class="floating-chip one" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8.5 12 4l8 4.5-8 4.5-8-4.5Z"/><path d="M4 8.5v7L12 20l8-4.5v-7M12 13v7"/></svg></div>
           <div class="floating-chip two" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M4 7h16M7 4v6m10-6v6M5 12h14v8H5z"/></svg></div>
-          <img class="hero-screen" src="images/brickbuilder-gallery-en-01.webp" data-en-src="images/brickbuilder-gallery-en-01.webp" data-de-src="images/brickbuilder-gallery-de-01.webp" data-alt-key="image.hero.alt" alt="A smiling blue-and-white astronaut model displayed in BrickBuilder." width="864" height="1809" fetchpriority="high">
-          <span class="art-index" aria-hidden="true">BUILDER / 01—06</span>
+          <div class="hero-screen-frame">
+            <img class="hero-screen" src="images/brickbuilder-gallery-en-01.webp" data-en-src="images/brickbuilder-gallery-en-01.webp" data-de-src="images/brickbuilder-gallery-de-01.webp" data-alt-key="image.hero.alt" alt="A smiling blue-and-white astronaut model displayed in BrickBuilder." width="864" height="1809" fetchpriority="high">
+          </div>
         </div>
       </div>
       <div class="hero-foot" aria-hidden="true"></div>
@@ -290,15 +295,15 @@
         </div>
         <div class="feature-grid">
           <article class="feature">
-            <span class="feature-index">01 — SHAPE</span><span class="feature-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.2V21"/></svg></span>
+            <span class="feature-index" data-copy="feature.index.1">01 — SHAPE</span><span class="feature-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.2V21"/></svg></span>
             <h3 data-copy="feature.1.title">Build with your hands</h3><p data-copy="feature.1.copy">Place, move, rotate, tilt, recolor, and refine parts in a live 3D workspace.</p>
           </article>
           <article class="feature">
-            <span class="feature-index">02 — FIND</span><span class="feature-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.4 4.4M8 10.8h5.6"/></svg></span>
+            <span class="feature-index" data-copy="feature.index.2">02 — FIND</span><span class="feature-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.4 4.4M8 10.8h5.6"/></svg></span>
             <h3 data-copy="feature.2.title">Find just the part</h3><p data-copy="feature.2.copy">Search installed LDraw parts by name or number, browse previews, then choose a color.</p>
           </article>
           <article class="feature">
-            <span class="feature-index">03 — SHARE</span><span class="feature-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v5h14v-5"/></svg></span>
+            <span class="feature-index" data-copy="feature.index.3">03 — SHARE</span><span class="feature-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v5h14v-5"/></svg></span>
             <h3 data-copy="feature.3.title">Take it further</h3><p data-copy="feature.3.copy">Bring in LDraw, Studio, or BrickLink lists. Make instructions and export your work.</p>
           </article>
         </div>
@@ -317,7 +322,9 @@
           </ol>
         </div>
         <div class="process-image-wrap">
-          <img class="process-image" src="images/brickbuilder-gallery-en-07.webp" data-en-src="images/brickbuilder-gallery-en-07.webp" data-de-src="images/brickbuilder-gallery-de-07.webp" data-alt-key="image.process.alt" alt="Four verified connections are shown on a selected car part." width="864" height="1809" loading="lazy" decoding="async">
+          <div class="process-image-frame">
+            <img class="process-image" src="images/brickbuilder-gallery-en-07.webp" data-en-src="images/brickbuilder-gallery-en-07.webp" data-de-src="images/brickbuilder-gallery-de-07.webp" data-alt-key="image.process.alt" alt="Four verified connections are shown on a selected car part." width="864" height="1809" loading="lazy" decoding="async">
+          </div>
         </div>
       </div>
     </section>
@@ -396,6 +403,7 @@
           "hero.cta": "Get BrickBuilder on Google Play", "hero.meta1": "Made for Android", "hero.meta2": "Projects stay on your device", "hero.meta3": "No account needed",
           "studio.eyebrow": "Made to make things", "studio.title": "A real workshop. In your pocket.",
           "studio.copy": "A building surface designed around your hands: direct controls, a searchable parts library, and room to see what you’re making.",
+          "feature.index.1": "01 — SHAPE", "feature.index.2": "02 — FIND", "feature.index.3": "03 — SHARE",
           "feature.1.title": "Build with your hands", "feature.1.copy": "Place, move, rotate, tilt, recolor, and refine parts in a live 3D workspace.",
           "feature.2.title": "Find just the part", "feature.2.copy": "Search installed LDraw parts by name or number, browse previews, then choose a color.",
           "feature.3.title": "Take it further", "feature.3.copy": "Bring in LDraw, Studio, or BrickLink lists. Make instructions and export your work.",
@@ -438,6 +446,7 @@
           "hero.cta": "BrickBuilder bei Google Play", "hero.meta1": "Für Android", "hero.meta2": "Projekte bleiben auf deinem Gerät", "hero.meta3": "Kein Konto nötig",
           "studio.eyebrow": "Zum Selberbauen gemacht", "studio.title": "Dein Baubereich. Immer dabei.",
           "studio.copy": "Eine Baufläche, die sich nach deinen Händen richtet: direkte Steuerung, ein durchsuchbarer Teilekatalog und freie Sicht auf dein Modell.",
+          "feature.index.1": "01 — FORMEN", "feature.index.2": "02 — FINDEN", "feature.index.3": "03 — TEILEN",
           "feature.1.title": "Mit den Händen bauen", "feature.1.copy": "Teile im 3D-Arbeitsbereich platzieren, verschieben, drehen, neigen, umfärben und verfeinern.",
           "feature.2.title": "Das richtige Teil finden", "feature.2.copy": "Installierte LDraw-Teile nach Name oder Nummer suchen, Vorschauen ansehen und eine Farbe wählen.",
           "feature.3.title": "Mehr daraus machen", "feature.3.copy": "LDraw, Studio oder BrickLink-Listen importieren. Anleitungen erstellen und deine Arbeit exportieren.",
