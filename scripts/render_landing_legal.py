@@ -139,14 +139,23 @@ def render_web_privacy(template: str) -> str:
         '        document.querySelector(".toolbar").setAttribute("aria-label", language === "en" ? "Page navigation" : "Seitennavigation");\n'
         "      };",
     )
-    result = result.replace(
+    android_language_block = (
         '      let language = "en";\n'
-        '      try { const stored = localStorage.getItem(key); if (stored === "de" || stored === "en") language = stored; } catch {}',
+        "      try {\n"
+        '        const preferred = navigator.language || navigator.languages?.[0] || "";\n'
+        '        language = preferred.trim().replaceAll("_", "-").split("-", 1)[0].toLowerCase() === "de" ? "de" : "en";\n'
+        "      } catch {}\n"
+        '      try { const stored = localStorage.getItem(key); if (stored === "de" || stored === "en") language = stored; } catch {}'
+    )
+    if result.count(android_language_block) != 1:
+        raise ValueError("Android privacy template language selection changed unexpectedly.")
+    result = result.replace(
+        android_language_block,
         '      const requestedLanguage = new URLSearchParams(window.location.search).get("lang");\n'
-        '      const browserLanguage = navigator.language || "";\n'
+        '      const browserLanguage = navigator.language || navigator.languages?.[0] || "";\n'
         '      let language = requestedLanguage === "de" || requestedLanguage === "en"\n'
         '        ? requestedLanguage\n'
-        '        : (/^de(?:-|$)/i.test(browserLanguage) ? "de" : "en");\n'
+        '        : (/^de(?:-|$)/i.test(browserLanguage.trim().replaceAll("_", "-")) ? "de" : "en");\n'
         '      if (requestedLanguage !== "de" && requestedLanguage !== "en") {\n'
         '        try { const stored = localStorage.getItem(key); if (stored === "de" || stored === "en") language = stored; } catch {}\n'
         "      }",
