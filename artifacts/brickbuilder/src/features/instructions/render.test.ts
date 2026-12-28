@@ -10,6 +10,8 @@ import { exportInstructionPDF } from "./pdf";
 import { instructionDisplayColor } from "./highlight-color";
 import { NORMAL_EDGE_CONTRAST } from "../engine/wide-lines";
 import type { StudioModelArrow } from "./studio-objects";
+import { partMatrix, jointLine } from "../connections/joints";
+import { setJointAngle } from "../editor/joint-edit";
 
 vi.mock("../engine/local-brick-geometry", async importOriginal => {
   const module = await importOriginal<typeof import("../engine/local-brick-geometry")>();
@@ -97,6 +99,107 @@ it("matches tilted and stacked local geometry and projected triangles in both PD
     }
     expect(JSON.stringify(document)).toBe(before);
   } finally { webgl.dispose(); software.dispose(); }
+});
+
+it("applies each step's joint pose to the WebGL instruction scene and resets between pages", async () => {
+  const document = createEmptyDocument("WebGL instruction joint poses");
+  document.bricks = [
+    { id: "hinge-base", type: "brick-2x2", color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "hinge-leaf", type: "brick-2x2", color: "#597e91", x: 4, y: 0, z: 0, rotation: 0 },
+  ];
+  const base = partMatrix(document, "hinge-base")!, leaf = partMatrix(document, "hinge-leaf")!;
+  const joint = {
+    kind: "hinge" as const, first: "hinge-leaf", second: "hinge-base",
+    point: [2, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number],
+    zero: base.clone().invert().multiply(leaf).toArray(), side: ["hinge-leaf"],
+  };
+  const line = jointLine(joint, base);
+  const turned = setJointAngle({ ...document, joints: [joint] }, {
+    key: "webgl-hinge", kind: joint.kind, point: line.point, axis: line.axis,
+    setting: joint, saved: true, angle: 0, side: ["hinge-leaf"], other: ["hinge-base"],
+  }, joint.side, 90);
+  const visible = new Set(["hinge-base", "hinge-leaf"]);
+  const context = { globalCompositeOperation: "", drawImage() {}, setTransform() {} };
+  vi.stubGlobal("document", { createElement: () => ({
+    width: 0, height: 0, getContext: () => context, toDataURL: () => "data:image/png;base64,step",
+  }) });
+  const render = await createInstructionRenderer(turned);
+  const leafMatrix = () => {
+    const [scene] = frames.mock.lastCall! as [Scene, Camera];
+    let found: Matrix4 | undefined;
+    scene.traverse(object => {
+      if (object instanceof Mesh && object.parent?.userData.partId === "hinge-leaf") found = object.parent.matrix.clone();
+    });
+    return found!;
+  };
+  try {
+    render.image(visible, { id: "closed", title: "", notes: "", partIds: [...visible],
+      jointPoses: [{ joint, angle: 0 }] });
+    const closed = leafMatrix();
+    render.image(visible, { id: "open", title: "", notes: "", partIds: [...visible],
+      jointPoses: [{ joint, angle: 90 }] });
+    const open = leafMatrix();
+    expect(closed.elements).not.toEqual(open.elements);
+    closed.elements.forEach((value, index) =>
+      expect(value).toBeCloseTo(leaf.elements[index], 10));
+    open.elements.forEach((value, index) =>
+      expect(value).toBeCloseTo(partMatrix(turned, "hinge-leaf")!.elements[index], 10));
+  } finally { render.dispose(); }
+});
+
+it("renders separate hinge poses for the same placed instances on their own lines", async () => {
+  const document = createEmptyDocument("WebGL instruction hinges on shared instances");
+  document.bricks = [
+    { id: "shared-base", type: "brick-2x2", color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "shared-leaf", type: "brick-2x2", color: "#597e91", x: 4, y: 0, z: 0, rotation: 0 },
+  ];
+  const base = partMatrix(document, "shared-base")!, leaf = partMatrix(document, "shared-leaf")!;
+  const zero = base.clone().invert().multiply(leaf).toArray();
+  const hinges = [{
+    kind: "hinge" as const, first: "shared-leaf", second: "shared-base",
+    point: [2, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number],
+    zero, side: ["shared-leaf"],
+  }, {
+    kind: "hinge" as const, first: "shared-leaf", second: "shared-base",
+    point: [2, 0, 2] as [number, number, number], axis: [1, 0, 0] as [number, number, number],
+    zero, side: ["shared-leaf"],
+  }];
+  const turn = (setting: typeof hinges[number], angle: number) => {
+    const line = jointLine(setting, base);
+    return setJointAngle({ ...document, joints: hinges }, {
+      key: `hinge-${hinges.indexOf(setting)}`, kind: setting.kind, point: line.point, axis: line.axis,
+      setting, saved: true, angle: 0, side: setting.side, other: ["shared-base"],
+    }, setting.side, angle);
+  };
+  const turned = [turn(hinges[0], 65), turn(hinges[1], -40)];
+  const visible = new Set(["shared-base", "shared-leaf"]);
+  const context = { globalCompositeOperation: "", drawImage() {}, setTransform() {} };
+  vi.stubGlobal("document", { createElement: () => ({
+    width: 0, height: 0, getContext: () => context, toDataURL: () => "data:image/png;base64,step",
+  }) });
+  const render = await createInstructionRenderer(document);
+  const leafMatrix = () => {
+    const [scene] = frames.mock.lastCall! as [Scene, Camera];
+    let found: Matrix4 | undefined;
+    scene.traverse(object => {
+      if (object instanceof Mesh && object.parent?.userData.partId === "shared-leaf") found = object.parent.matrix.clone();
+    });
+    return found!;
+  };
+  try {
+    const renderedMatrices = hinges.map((joint, index) => {
+      render.image(visible, {
+        id: `hinge-${index}`, title: "", notes: "", partIds: [...visible],
+        jointPoses: [{ joint, angle: index === 0 ? 65 : -40 }],
+      });
+      return leafMatrix();
+    });
+    expect(renderedMatrices[0].elements).not.toEqual(renderedMatrices[1].elements);
+    renderedMatrices.forEach((matrix, index) => {
+      const expected = partMatrix(turned[index], "shared-leaf")!;
+      matrix.elements.forEach((value, component) => expect(value).toBeCloseTo(expected.elements[component], 10));
+    });
+  } finally { render.dispose(); }
 });
 
 it("reflects native Studio and ordinary views exactly once", async () => {

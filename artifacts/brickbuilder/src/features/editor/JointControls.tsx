@@ -12,6 +12,8 @@ import type { BuilderDocument } from "./model";
 import { clampAngle, jointScopeIds, setJointAngle, type JointScope } from "./joint-edit";
 import DraggablePanel from "./DraggablePanel";
 
+const JOINT_ANGLE_PRESETS = [-90, -45, 0, 45, 90] as const;
+
 export interface JointAxisMarker {
   point: [number, number, number];
   axis: [number, number, number];
@@ -37,7 +39,13 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const [revision, setRevision] = useState(0);
   const gesture = useRef<{ view: JointView; ids: string[] } | null>(null);
   const cache = useRef<JointView[]>([]);
-  const [limits, setLimits] = useState<{ key: string; min: number; max: number } | null>(null);
+  const [limits, setLimits] = useState<{
+    key: string;
+    bricks: BuilderDocument["bricks"];
+    imported: BuilderDocument["imported"];
+    min: number;
+    max: number;
+  } | null>(null);
   const [progress, setProgress] = useState(0);
   /** The last document change was a turn of the shown joint. */
   const turned = useRef(false);
@@ -48,7 +56,6 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     cache.current = enabled && selectedId ? jointViews(document, selectedId) : [];
     return cache.current;
   }, [enabled, selectedId, document.id, document.imported, document.bricks, document.joints, revision]);
-
   const view = views.find(entry => entry.key === chosenKey) ?? views[0] ?? null;
   const partAvailable = !!view && view.side.length > 1 &&
     (selectedId === view.setting.first || selectedId === view.setting.second);
@@ -59,7 +66,10 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   // stop, so only other changes to the model need a new search.
   const limitKey = open && view && selectedId
     ? [document.id, selectedId, view.key, activeScope].join("|") : "";
-  const range = limits?.key === limitKey ? limits : null;
+  // Invalidate the previous result during render, before the recalculation
+  // effect runs. Otherwise a preset from the old geometry can still be used.
+  const range = limits?.key === limitKey && limits.bricks === document.bricks &&
+    limits.imported === document.imported ? limits : null;
   useEffect(() => {
     const own = turned.current;
     turned.current = false;
@@ -67,7 +77,9 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     const controller = new AbortController();
     const source = view.split ? splitAssembly(document, view.split)?.document ?? document : document;
     const done = (min: number, max: number) => {
-      if (!controller.signal.aborted) setLimits({ key: limitKey, min, max });
+      if (!controller.signal.aborted) {
+        setLimits({ key: limitKey, bricks: document.bricks, imported: document.imported, min, max });
+      }
     };
     setLimits(null);
     setProgress(0);
@@ -121,6 +133,30 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
 
 export type Joints = ReturnType<typeof useJoints>;
 
+function pivotText(view: JointView) {
+  return view.point.toArray().map(value => Math.round(value * 10) / 10).join(", ");
+}
+
+function sharesPivot(view: JointView, views: JointView[]) {
+  const { first, second } = view.setting;
+  return views.some(other => other !== view && other.kind === view.kind &&
+    ((other.setting.first === first && other.setting.second === second) ||
+      (other.setting.first === second && other.setting.second === first)) &&
+    pivotText(other) === pivotText(view) && !other.axis.equals(view.axis));
+}
+
+function axisDirection(axis: JointView["axis"], locale: string) {
+  const components = axis.toArray().map(value => Math.round(value * 1000) / 1000);
+  const labels = ["X", "Y", "Z"];
+  const aligned = components.findIndex(value => Math.abs(value) === 1);
+  if (aligned >= 0 && components.filter(Boolean).length === 1) {
+    return (components[aligned] < 0 ? "−" : "") + labels[aligned];
+  }
+  // A rotated reference part can have two axes with the same dominant component.
+  return components.map((value, i) => value ? `${labels[i]} ${value.toLocaleString(locale)}` : "")
+    .filter(Boolean).join(" ");
+}
+
 export default function JointControls({
   joints, open, onOpenChange, locked, onLocked, darkMode = false, portalOnMobile = false,
 }: {
@@ -132,7 +168,7 @@ export default function JointControls({
   darkMode?: boolean;
   portalOnMobile?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = useId().replace(/:/g, "");
   const { view, range } = joints;
   if (!view) return null;
@@ -166,10 +202,15 @@ export default function JointControls({
             <select aria-label={t("joint.pivot")} value={view.key} data-testid="select-joint"
               onChange={event => joints.choose(event.currentTarget.value)}>
               {joints.views.map((entry, index) => <option key={entry.key} value={entry.key}>
-                {index + 1} · {t(`joint.kind.${entry.kind}`)} ({entry.point.toArray().map(value => Math.round(value * 10) / 10).join(", ")})
+                {index + 1} · {sharesPivot(entry, joints.views) &&
+                  `${t("joint.axis", { direction: axisDirection(entry.axis, locale) })} · `}
+                {t(`joint.kind.${entry.kind}`)} {entry.partNames && `${entry.partNames.join(" ↔ ")} `}({pivotText(entry)})
               </option>)}
             </select>
           </label>}
+        {view.partNames && <span className="joint-part-names" data-testid="joint-part-names">
+          {view.partNames.join(" ↔ ")}
+        </span>}
         <label className="tilt-anchor-control">
           <span>{t("joint.scope")}</span>
           <select aria-label={t("joint.scope")} value={joints.scope} data-testid="select-joint-scope"
@@ -195,6 +236,18 @@ export default function JointControls({
             onKeyUp={joints.finish} onBlur={joints.finish}
             onChange={event => { joints.begin(); joints.turn(Number(event.currentTarget.value)); }} />
           <output htmlFor={`${id}-angle`} data-testid="value-joint-angle">{degrees}°</output>
+          <div className="joint-preset-control">
+            <span>{t("joint.presets")}</span>
+            <div className="joint-presets" role="group" aria-label={t("joint.presets")} data-testid="joint-presets">
+              {JOINT_ANGLE_PRESETS
+                .filter(angle => !range || angle >= range.min && angle <= range.max)
+                .map(angle => <button key={angle} type="button" data-testid={`button-joint-preset-${angle}`}
+                  aria-label={t("joint.preset", { degrees: angle })}
+                  aria-pressed={Math.abs(joints.angle - angle) < 0.05}
+                  disabled={!range || Math.abs(joints.angle - angle) < 0.05}
+                  onClick={() => joints.set(angle)}>{angle}°</button>)}
+            </div>
+          </div>
           <div className="tilt-rotation-detents joint-steps">
             {[-15, -1, 1, 15]
               // A step wider than the joint can swing from 0° is pointless.
@@ -203,7 +256,6 @@ export default function JointControls({
               aria-label={t("joint.step", { degrees: step })}
               disabled={!range || (step > 0 ? joints.angle >= range.max : joints.angle <= range.min)}
               onClick={() => joints.set(joints.angle + step)}>{step > 0 ? `+${step}` : step}°</button>)}
-            <button type="button" data-testid="button-joint-zero" disabled={!range} onClick={() => joints.set(0)}>0°</button>
           </div>
         </div>}
       </>}

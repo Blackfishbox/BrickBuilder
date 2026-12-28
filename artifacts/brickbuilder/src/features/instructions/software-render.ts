@@ -1,4 +1,5 @@
 import { projectInstructionPartBounds } from "./part-projection";
+import { partMatrix } from "../connections/joints";
 import { yieldPdfExecution } from "../../platform/pdf-background";
 import { Box3, Color, Euler, Matrix3, Matrix4, OrthographicCamera, Vector3 } from "three";
 import type { BrickType, BuilderDocument } from "../editor/model";
@@ -16,6 +17,7 @@ import { drawStudioModelArrows, studioModelArrowPoints, type StudioModelArrow } 
 import { drawHighlightSilhouette } from "./silhouette";
 import { softwareLightIntensity, studioDarkPartGain } from "../engine/lighting";
 import { hasDarkPartEdgeColor } from "./studio-edges";
+import { instructionJointPoseMatrices } from "./joint-poses";
 
 const MAX_TRIANGLES = 120_000;
 function documentCanvas(width: number, height: number): HTMLCanvasElement {
@@ -135,15 +137,50 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
     return {
       image(visible, step, highlightIds, fitAspect, modelArrows = [], minimumFrameHeight, style) {
         signal?.throwIfAborted();
+        const poseMatrices = step.jointPoses?.length
+          ? instructionJointPoseMatrices(document, step.jointPoses)
+          : new Map<string, Matrix4>();
+        const poseDeltas = new Map<string, Matrix4>();
+        for (const [id, posed] of poseMatrices) {
+          const original = partMatrix(document, id);
+          if (original) poseDeltas.set(id, posed.clone().multiply(original.invert()));
+        }
         const renderSize = fitAspect ? studioRenderSize(fitAspect) : size;
         width = renderSize.width; height = renderSize.height;
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width; canvas.height = height;
         }
-        camera.left = -radius * 1.12 * aspect; camera.right = -camera.left;
-        camera.top = radius * 1.12; camera.bottom = -camera.top;
-        applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
+        let renderRadius = radius;
+        if (poseDeltas.size && !step.camera && !(useStudioPreviewCamera && step.studioCameraScale)) {
+          const posedBounds = new Box3();
+          const point = new Vector3();
+          for (const face of faces) {
+            if (!visible.has(face.id)) continue;
+            const delta = poseDeltas.get(face.id);
+            for (let offset = 0; offset < 9; offset += 3) {
+              point.fromArray(face.points, offset);
+              if (delta) point.applyMatrix4(delta);
+              posedBounds.expandByPoint(point.sub(center));
+            }
+          }
+          if (!posedBounds.isEmpty()) {
+            renderRadius = Math.max(1, ...[
+              [posedBounds.min.x, posedBounds.min.y, posedBounds.min.z],
+              [posedBounds.min.x, posedBounds.min.y, posedBounds.max.z],
+              [posedBounds.min.x, posedBounds.max.y, posedBounds.min.z],
+              [posedBounds.min.x, posedBounds.max.y, posedBounds.max.z],
+              [posedBounds.max.x, posedBounds.min.y, posedBounds.min.z],
+              [posedBounds.max.x, posedBounds.min.y, posedBounds.max.z],
+              [posedBounds.max.x, posedBounds.max.y, posedBounds.min.z],
+              [posedBounds.max.x, posedBounds.max.y, posedBounds.max.z],
+            ].map(corner => new Vector3(...corner).length()));
+          }
+        }
+        camera.left = -renderRadius * 1.12 * aspect; camera.right = -camera.left;
+        camera.top = renderRadius * 1.12; camera.bottom = -camera.top;
+        camera.far = Math.max(camera.far, renderRadius * 12);
+        applyPdfStepCamera(camera, renderRadius, step.camera);
         const previewRotation = useStudioPreviewCamera
           ? step.studioViewRotation ?? step.rotation ?? [0, 0, 0]
           : step.rotation ?? [0, 0, 0];
@@ -177,8 +214,10 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
             const box = style?.onPartBounds ? partBounds.get(face.id) ?? new Box3() : undefined;
             if (box) partBounds.set(face.id, box);
             for (let offset = 0; offset < 9; offset += 3) {
-              fitBounds.expandByPoint(projectPoint(vertex.fromArray(face.points, offset))
-                .applyMatrix4(camera.matrixWorldInverse));
+              const point = vertex.fromArray(face.points, offset);
+              const poseDelta = poseDeltas.get(face.id);
+              if (poseDelta) point.applyMatrix4(poseDelta);
+              fitBounds.expandByPoint(projectPoint(point).applyMatrix4(camera.matrixWorldInverse));
               box?.expandByPoint(vertex);
             }
           }
@@ -194,9 +233,10 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         const highlighted = new Set<string>();
         for (const face of faces) {
           if (!visible.has(face.id)) continue;
-          projectPoint(a.fromArray(face.points, 0));
-          projectPoint(b.fromArray(face.points, 3));
-          projectPoint(c.fromArray(face.points, 6));
+          const poseDelta = poseDeltas.get(face.id);
+          a.fromArray(face.points, 0); b.fromArray(face.points, 3); c.fromArray(face.points, 6);
+          if (poseDelta) { a.applyMatrix4(poseDelta); b.applyMatrix4(poseDelta); c.applyMatrix4(poseDelta); }
+          projectPoint(a); projectPoint(b); projectPoint(c);
           if ((style?.highlightNewParts ?? true) && highlightIds?.has(face.id)) {
             highlighted.add(face.id);
           }
@@ -231,14 +271,17 @@ export async function createSoftwareInstructionRenderer(document: BuilderDocumen
         const midpoint = new Vector3(), viewDirection = new Vector3();
         for (const source of edgeSources) {
           if (!visible.has(source.id)) continue;
+          const transform = poseMatrices.get(source.id) ?? source.matrix;
+          const normalTransform = poseMatrices.has(source.id)
+            ? new Matrix3().getNormalMatrix(transform) : source.normalMatrix;
           const segmentCount = source.positions.length / 6;
           for (let segment = 0; segment < segmentCount; segment++) {
             if ((source.firstSegment + segment) % edgeStride !== 0) continue;
             const offset = segment * 6;
-            firstPoint.fromArray(source.positions, offset).applyMatrix4(source.matrix).sub(center).applyMatrix4(rotation);
-            secondPoint.fromArray(source.positions, offset + 3).applyMatrix4(source.matrix).sub(center).applyMatrix4(rotation);
-            firstNormal.fromArray(source.normals, offset).applyMatrix3(source.normalMatrix).applyMatrix3(rotationNormal).normalize();
-            secondNormal.fromArray(source.alternateNormals, offset).applyMatrix3(source.normalMatrix).applyMatrix3(rotationNormal).normalize();
+            firstPoint.fromArray(source.positions, offset).applyMatrix4(transform).sub(center).applyMatrix4(rotation);
+            secondPoint.fromArray(source.positions, offset + 3).applyMatrix4(transform).sub(center).applyMatrix4(rotation);
+            firstNormal.fromArray(source.normals, offset).applyMatrix3(normalTransform).applyMatrix3(rotationNormal).normalize();
+            secondNormal.fromArray(source.alternateNormals, offset).applyMatrix3(normalTransform).applyMatrix3(rotationNormal).normalize();
             midpoint.copy(firstPoint).add(secondPoint).multiplyScalar(0.5);
             viewDirection.copy(camera.position).sub(midpoint).normalize();
             if (Math.max(firstNormal.dot(viewDirection), secondNormal.dot(viewDirection)) < -0.05) continue;

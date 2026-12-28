@@ -28,6 +28,14 @@ export async function detectJointLimits(
 ): Promise<JointLimits> {
   const moving = new Set(ids);
   const model = document.imported;
+  // Minifigure limbs and heads sit inside their neighbours' boxes, and held or
+  // worn parts would stop them by mistake: they always turn freely at the pivot.
+  const figurePart = (id: string) => model?.instances.some(instance => instance.id === id &&
+    /^(?:parts\/)?(?:bl_)?(?:973|3626|381[5-9]|3820|970)/i.test(instance.reference));
+  if (figurePart(view.setting.first) && figurePart(view.setting.second)) {
+    onProgress?.(1);
+    return { min: -180, max: 180, uncertain: false };
+  }
   const query = model ? importedWarningQuery(model) : null;
   const mating = model ? diagnosticMatingRegions(model) : null;
   let uncertain = false;

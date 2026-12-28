@@ -7,7 +7,10 @@ import { nativeBrickLinks } from "./connected-move";
 import { activeConnections } from "./engine";
 import { indexFor } from "./engine-spatial";
 import { splitAssembly } from "./joint-assembly";
+import { minifigJoint, MINIFIG_TOLERANCE } from "./minifig";
+import { isUnitBrick, isStud } from "./unit-brick";
 import { axes, intervals } from "./profiles";
+import type { ImportedModel } from "../formats/types";
 import type { Connector, Contact } from "./types";
 
 const LINE_DISTANCE = 0.01; // studs
@@ -39,6 +42,7 @@ export interface JointView {
   angle: number;
   side: string[];
   other: string[];
+  partNames?: [string, string];
   /** Assembled part that has to be split into its halves before turning. */
   split?: string;
 }
@@ -71,6 +75,7 @@ export function contactKind(a: Connector, b: Connector): JointKind | null {
   // Axle in axle hole or square in square cannot turn.
   if (engaged(a, b)) return null;
   const male = a.gender === "M" ? a : b;
+  if (minifigJoint(a, b)) return "pin";
   if (male.group.startsWith("hg") || male.group === "turnTablePin") return "hinge";
   const has = (radius: number) => male.sections.some(section => section.radius === radius);
   const clicks = male.sections.some(section => section.shape === "_L");
@@ -85,7 +90,13 @@ export function contactKind(a: Connector, b: Connector): JointKind | null {
   return null;
 }
 
-interface Line { kind: JointKind; point: Vector3; axis: Vector3 }
+/** `contactKind`, plus the single stud between two stacked 1×1 bricks. */
+function partContactKind(model: ImportedModel, source: Connector, target: Connector, first: string, second: string) {
+  return contactKind(source, target) ??
+    (isStud(source, target) && isUnitBrick(model, first) && isUnitBrick(model, second) ? "stud" : null);
+}
+
+interface Line { kind: JointKind; point: Vector3; axis: Vector3; independent?: boolean; slack?: number }
 
 function onLine(a: Line, b: Line): boolean {
   if (a.kind === "ball" || b.kind === "ball") {
@@ -93,7 +104,7 @@ function onLine(a: Line, b: Line): boolean {
   }
   if (Math.abs(a.axis.dot(b.axis)) < PARALLEL) return false;
   const delta = b.point.clone().sub(a.point);
-  return delta.addScaledVector(a.axis, -delta.dot(a.axis)).length() < LINE_DISTANCE;
+  return delta.addScaledVector(a.axis, -delta.dot(a.axis)).length() < Math.max(a.slack ?? LINE_DISTANCE, b.slack ?? LINE_DISTANCE);
 }
 
 /** Canonical sign, so the same joint turns the same way from either side. */
@@ -160,13 +171,18 @@ function connectionGraph(document: Pick<BuilderDocument, "bricks" | "imported">,
     for (const contact of list) {
       const source = entries!.get(contact.movingId)?.connectors.find(c => c.id === contact.movingConnectorId);
       const target = entries!.get(contact.targetId)?.connectors.find(c => c.id === contact.targetConnectorId);
-      const kind = source && target ? contactKind(source, target) : null;
+      const kind = source && target
+        ? partContactKind(model!, source, target, contact.movingId, contact.targetId) : null;
       if (!kind) { line = null; break; }
       const y = axes(target!).y;
       const next: Line = {
         kind, point: new Vector3(...contact.position),
         axis: oriented(new Vector3(y.x, -y.y, y.z).normalize()),
       };
+      const limb = minifigJoint(source!, target!);
+      if (limb) next.slack = MINIFIG_TOLERANCE / 20;
+      // Both hips share one axis, as do stacked studs, but each turns on its own.
+      if (limb === "hip" || kind === "stud") next.independent = true;
       if (!line) line = next;
       else if (!onLine(line, next)) { line = null; break; }
       // A clip or hinge contact names the joint better than an incidental bore.
@@ -205,7 +221,7 @@ export function detectJoints(
     for (let x = -1; x <= 1 && !found; x++) for (let y = -1; y <= 1 && !found; y++) {
       for (let z = -1; z <= 1 && !found; z++) {
         found = buckets.get(`${cell[0] + x},${cell[1] + y},${cell[2] + z}`)
-          ?.find(candidate => onLine(candidate, line));
+          ?.find(candidate => !candidate.independent && !line.independent && onLine(candidate, line));
       }
     }
     if (!found) {
@@ -284,14 +300,17 @@ export function jointAngle(setting: JointSetting, first: Matrix4, second: Matrix
   return rounded === -180 ? 180 : rounded || 0;
 }
 
+// Round local pivot coordinates to absorb small transform noise without merging distinct pivots.
 const viewKey = (setting: JointSetting) =>
-  `${setting.first}|${setting.second}|${setting.axis.map(value => Math.round(value * 100) || 0)}`;
+  `${setting.first}|${setting.second}|${setting.point.map(value => Math.round(value * 10) || 0)}|` +
+  `${setting.axis.map(value => Math.round(value * 100) || 0)}`;
 
 /** Joints at the selected part, merged with what was saved for them. */
 function placedJointViews(
   document: Pick<BuilderDocument, "bricks" | "imported" | "joints">, selectedId: string,
 ): JointView[] {
-  const saved = (document.joints ?? []).filter(setting => setting.kind !== "stud");
+  const saved = (document.joints ?? []).filter(setting => setting.kind !== "stud" || !!document.imported &&
+    isUnitBrick(document.imported, setting.first) && isUnitBrick(document.imported, setting.second));
   // Cheap check first: most selected parts do not sit at any joint.
   const touching = turnableNeighbours(document, selectedId);
   const atSelected = (setting: JointSetting) => [setting.first, setting.second]
@@ -357,6 +376,15 @@ function placedJointViews(
     const { point, axis } = jointLine(setting, second);
     views.push({ key: viewKey(setting), kind: setting.kind, point, axis, setting, saved: true, angle, side, other });
   }
+  // Resolve against this model, including the temporary halves before the first turn.
+  if (views.length && document.imported) {
+    const entries = indexFor(document.imported).entries;
+    for (const view of views) {
+      const first = entries.get(view.setting.first)?.instance.part.name?.trim();
+      const second = entries.get(view.setting.second)?.instance.part.name?.trim();
+      if (first && second) view.partNames = [first, second];
+    }
+  }
   return views;
 }
 
@@ -368,7 +396,7 @@ function turnableNeighbours(document: Pick<BuilderDocument, "imported">, id: str
   for (const contact of activeConnections(model, id)) {
     const source = entries.get(contact.movingId)?.connectors.find(c => c.id === contact.movingConnectorId);
     const target = entries.get(contact.targetId)?.connectors.find(c => c.id === contact.targetConnectorId);
-    if (source && target && contactKind(source, target)) result.add(contact.targetId);
+    if (source && target && partContactKind(model, source, target, id, contact.targetId)) result.add(contact.targetId);
   }
   return result;
 }
@@ -384,8 +412,13 @@ export function jointViews(
   const split = splitAssembly(document, selectedId);
   if (!split) return placed;
   const halves = new Set(split.ids);
-  const internal = placedJointViews(split.document, selectedId)
-    .filter(view => halves.has(view.setting.first) && halves.has(view.setting.second))
-    .map(view => ({ ...view, split: selectedId }));
-  return [...internal, ...placed];
+  const internal = new Map<string, JointView>();
+  for (const id of split.ids) {
+    for (const view of placedJointViews(split.document, id)) {
+      if (halves.has(view.setting.first) && halves.has(view.setting.second)) {
+        internal.set(view.key, { ...view, split: selectedId });
+      }
+    }
+  }
+  return [...new Map([...placed, ...internal.values()].map(view => [view.key, view])).values()];
 }

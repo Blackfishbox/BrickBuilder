@@ -4,6 +4,7 @@ import type { InstructionCallout, InstructionPlan, InstructionStep } from "./typ
 import { readStudioInstructions } from "./studio";
 import { INSTRUCTION_ROOT } from "../formats/mpd/instruction-partition";
 import { studioInstructionDefinitions, studioStepCount } from "./studio-definitions";
+import { applyInstructionJointPoses } from "./joint-poses";
 
 const boundary = /^\s*0\s+(?:STEP|ROTSTEP)(?:\s|$)/i;
 
@@ -195,10 +196,11 @@ export function updateInstructions(document: BuilderDocument, plan: InstructionP
 
 export function instructionView(document: BuilderDocument, plan: InstructionPlan, index: number): BuilderDocument {
   const visible = instructionVisiblePartIds(document, plan, index);
+  const posed = applyInstructionJointPoses(document, plan.steps[index]?.jointPoses);
   return {
-    ...document, bricks: document.bricks.filter(part => visible.has(part.id)),
-    ...(document.imported ? { imported: {
-      ...document.imported, instances: document.imported.instances.filter(part => visible.has(part.id)),
+    ...posed, bricks: posed.bricks.filter(part => visible.has(part.id)),
+    ...(posed.imported ? { imported: {
+      ...posed.imported, instances: posed.imported.instances.filter(part => visible.has(part.id)),
     } } : {}),
   };
 }

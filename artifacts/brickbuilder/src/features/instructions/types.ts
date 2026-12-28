@@ -1,9 +1,16 @@
 import { z } from "zod";
+import { jointSettingSchema } from "../editor/joint-types";
 
 export const instructionCalloutSchema = z.object({
   id: z.string().min(1).max(512),
   title: z.string().min(1).max(160),
   occurrence: z.array(z.number().int().nonnegative()).min(1).max(48),
+});
+
+/** A captured angle belongs to a specific pair of placed instances, not a catalog part number. */
+export const instructionJointPoseSchema = z.object({
+  joint: jointSettingSchema,
+  angle: z.number().finite().min(-180).max(180),
 });
 
 export const instructionStepSchema = z.object({
@@ -12,6 +19,7 @@ export const instructionStepSchema = z.object({
   notes: z.string().max(2000),
   partIds: z.array(z.string().min(1).max(160)).max(10000),
   callouts: z.array(instructionCalloutSchema).max(100).optional(),
+  jointPoses: z.array(instructionJointPoseSchema).max(40).optional(),
   rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
   studioViewRotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
   camera: z.object({
@@ -47,5 +55,6 @@ export const instructionPlanSchema = z.object({
 export type InstructionStep = z.infer<typeof instructionStepSchema>;
 export type InstructionCamera = NonNullable<InstructionStep["camera"]>;
 export type InstructionCallout = z.infer<typeof instructionCalloutSchema>;
+export type InstructionJointPose = z.infer<typeof instructionJointPoseSchema>;
 export type InstructionPlan = z.infer<typeof instructionPlanSchema>;
 export type StudioLayout = NonNullable<InstructionPlan["studioLayout"]>;

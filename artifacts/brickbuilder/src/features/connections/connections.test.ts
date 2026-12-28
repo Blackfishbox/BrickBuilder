@@ -1,3 +1,5 @@
+import { Vector3 } from "three";
+import { matingVolume } from "./obstruction";
 import { describe, expect, it } from "vitest";
 import { describeConnections, transformConnector, matrix4 } from "./description";
 import { potentialPair, profileOverlap } from "./profiles";
@@ -95,6 +97,21 @@ describe("genuine source profile families", () => {
     expect(a).toBeDefined(); expect(b).toBeDefined();
     expect(profileOverlap(a, b, 0, 1)).toBe(true);
     expect(profileOverlap(a, a, 0, 1)).toBe(false);
+  });
+  it("allows small mesh deviations only inside compatible free ball seats", () => {
+    const socket = desc("14417.dat").find(c => c.family === "generic")!;
+    const head = desc("30396.dat").find(c => c.family === "generic")!;
+    for (const radius of [4, 13]) {
+      const bounding = `sph ${radius}`;
+      const a = { ...socket, bounding, frame: IDENTITY };
+      const b = { ...head, bounding, frame: IDENTITY };
+      const edge = new Vector3(radius + Math.min(radius * 0.009, 0.11), 0, 0);
+      expect(matingVolume(a, b)(edge)).toBe(true);
+      expect(matingVolume(b, a)(edge)).toBe(true);
+      expect(matingVolume(a, b)(new Vector3(radius + 0.13, 0, 0))).toBe(false);
+      expect(matingVolume({ ...a, placement: "normal" }, b)(edge)).toBe(false);
+      expect(potentialPair(a, { ...b, bounding: `sph ${radius + 0.01}` })).toBe(false);
+    }
   });
   it("uses explicit generic size matching and preserves free ball orientation", () => {
     const a = desc("14417.dat").find(c => c.family === "generic")!, b = desc("30396.dat").find(c => c.family === "generic")!;

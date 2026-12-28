@@ -34,8 +34,9 @@ function roundedBasis(parent: Affine): Affine {
   if (![0,1,2,4,5,6,8,9,10].some(i => Math.abs(parent[i]) > 0.01 && Math.abs(parent[i]) < 0.99)) return parent;
   const m = matrix4(parent), elements = m.elements;
   const basis = [0,1,2,4,5,6,8,9,10];
-  if (!basis.every(i => Math.abs(elements[i]*10000 - Math.round(elements[i]*10000)) < 1e-8) ||
-      Math.abs(Math.abs(m.determinant())-1) > 0.002) return parent;
+  // Composed placements (a rounded arm tilt inside a turned figure) have more
+  // decimals; the limits on determinant and correction still apply to them.
+  if (Math.abs(Math.abs(m.determinant())-1) > 0.002) return parent;
   const inverseTranspose = m.clone().invert().transpose().elements;
   for (const i of basis) {
     const correction = (inverseTranspose[i]-elements[i])/2;

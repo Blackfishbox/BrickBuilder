@@ -3,10 +3,16 @@
 .joint-panel { gap: 5px; padding: 8px; }
 .joint-panel .tilt-anchor-control { gap: 2px; }
 .joint-panel .tilt-anchor-control select { min-height: 34px; }
+.joint-part-names { grid-column: 1 / -1; overflow-wrap: anywhere; font-size: 12px; color: var(--floating-panel-color); }
 .joint-panel .joint-close { margin-left: auto; }
+.joint-panel .joint-preset-control { display: grid; gap: 3px; grid-column: 1 / -1; }
+.joint-panel .joint-preset-control > span { color: var(--floating-panel-color); font-size: 11px; line-height: 1.2; }
+.joint-panel .joint-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.joint-panel .joint-presets button { min-width: 0; min-height: 38px; padding: 0 2px; font-size: 12px; }
 .joint-panel .joint-steps { flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
 .joint-panel .joint-steps button { min-width: 44px; flex: 1; padding: 0 4px; }
-.joint-panel .joint-steps button:disabled, .joint-panel input[type="range"]:disabled { opacity: .45; cursor: default; }
+.joint-panel .joint-presets button:disabled, .joint-panel .joint-steps button:disabled,
+.joint-panel input[type="range"]:disabled { opacity: .45; cursor: default; }
 .joint-checking {
   display: grid; grid-column: 1 / -1; gap: 4px; padding: 8px;
   border: 2px solid var(--floating-open-border); border-radius: 8px;

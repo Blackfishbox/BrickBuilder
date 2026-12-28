@@ -22,6 +22,7 @@ import { INSTRUCTION_LIGHTING } from "../engine/lighting";
 import { setInstructionCameraMirrorX } from "../engine/instruction-camera";
 import { releaseBetweenInstructionImages } from "./image-resources";
 import { projectInstructionPartBounds, type ProjectedPartBounds } from "./part-projection";
+import { instructionJointPoseMatrices } from "./joint-poses";
 
 const FOCUS_ATTRIBUTE = "instructionFocus";
 export const INSTRUCTION_PDF_EDGE_WIDTH_PX = 4;
@@ -140,6 +141,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
   const brickMaterials = new Map<string, MeshLambertMaterial>();
   // Geometry is immutable and export-owned; materials remain occurrence-specific.
   const brickGeometries = new Map<BrickType, BufferGeometry>();
+  const brickMatrices = new Map<string, Matrix4>();
   const localEdgeBatches: Mesh[] = [];
   const output = globalThis.document.createElement("canvas");
   output.width = INSTRUCTION_RENDER_SIZE.width; output.height = INSTRUCTION_RENDER_SIZE.height;
@@ -154,7 +156,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
       batch.geometry.dispose();
       for (const material of Array.isArray(batch.material) ? batch.material : [batch.material]) material.dispose();
     }
-    brickGeometries.clear(); brickMaterials.clear(); brickColors.clear();
+    brickGeometries.clear(); brickMaterials.clear(); brickColors.clear(); brickMatrices.clear();
     localEdgeBatches.length = 0;
     renderer.dispose(); renderer.forceContextLoss();
     output.width = 1; output.height = 1;
@@ -178,6 +180,7 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
       }
       group.add(new Mesh(geometry, material));
       group.applyMatrix4(brickTransformMatrix(part));
+      brickMatrices.set(part.id, group.matrix.clone());
       assembly.add(group);
       // A rotated bounding box includes empty space above the body beside the
       // studs. Use actual local vertices, as the software renderer does.
@@ -209,6 +212,9 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
     const images: InstructionImageRenderer = {
       image(visible, step, highlightIds, fitAspect, modelArrows = [], minimumFrameHeight, style) {
         signal?.throwIfAborted();
+        const poseMatrices = step.jointPoses?.length
+          ? instructionJointPoseMatrices(document, step.jointPoses)
+          : new Map<string, Matrix4>();
         const checkContext = () => {
           if (renderer.getContext?.()?.isContextLost?.()) {
             throw Object.assign(new Error("PDF_WEBGL_CONTEXT_LOST"), { code: "PDF_WEBGL_CONTEXT_LOST" });
@@ -225,11 +231,79 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
         }
         configureInstructionEdges(assembly, renderSize.width, renderSize.height);
         configureStudioEdges(assembly, renderSize.width, renderSize.height, style?.studioEdges ?? false);
-        camera.left = -radius * 1.12 * aspect; camera.right = -camera.left;
-        camera.top = radius * 1.12; camera.bottom = -camera.top;
-        applyPdfStepCamera(camera, radius, step.camera);
         const useStudioPreviewCamera = !!style?.useStudioPreviewCamera && !step.camera;
         pivot.position.set(0, 0, 0);
+        for (const [id, material] of brickMaterials) {
+          material.color.copy(brickColors.get(id)!);
+          if (highlightIds !== undefined && !style?.preserveColors &&
+            (style?.fadePreviousParts ?? true) && !highlightIds.has(id)) instructionDisplayColor(material.color, false);
+        }
+        const highlightNewParts = style?.highlightNewParts ?? true;
+        const fadePreviousParts = style?.fadePreviousParts ?? true;
+        applyPdfInstructionFocus(imported, style?.preserveColors ? undefined : highlightIds,
+          highlightNewParts, fadePreviousParts);
+        const applyVisibility = (visible: ReadonlySet<string>) => assembly.traverse(object => {
+          if (object.userData.partId) {
+            const id = object.userData.partId as string;
+            const pose = poseMatrices.get(id) ?? brickMatrices.get(id);
+            if (pose) {
+              object.matrix.copy(pose);
+              object.matrixAutoUpdate = false;
+              object.matrixWorldNeedsUpdate = true;
+            }
+            object.visible = visible.has(id);
+          }
+          const ids = object.userData.brickIds as string[] | undefined;
+          if (!ids) return;
+          if (object instanceof InstancedMesh) {
+            const source = matrices.get(object)!;
+            ids.forEach((id, index) => {
+              const pose = poseMatrices.get(id);
+              object.setMatrixAt(index, visible.has(id) ? pose ?? matrix.fromArray(source, index * 16) : zero);
+            });
+            object.instanceMatrix.needsUpdate = true;
+            object.boundingSphere = null;
+            object.boundingBox = null;
+          }
+          const geometry = (object as Mesh).geometry;
+          if (geometry instanceof InstancedBufferGeometry && rows.has(geometry)) {
+            const source = rows.get(geometry)!;
+            for (let row = 0; row < 3; row++) {
+              const attribute = geometry.getAttribute(`instanceRow${row}`) as InstancedBufferAttribute;
+              ids.forEach((id, index) => {
+                const pose = poseMatrices.get(id)?.elements;
+                for (let component = 0; component < 4; component++) {
+                  const columnIndex = component === 3 ? 12 : component * 4;
+                  const poseValue = pose ? pose[row + columnIndex] : undefined;
+                  attribute.array[index * 4 + component] = visible.has(id)
+                    ? poseValue ?? source[row][index * 4 + component] : 0;
+                }
+              });
+              attribute.needsUpdate = true;
+            }
+          }
+        });
+        applyVisibility(visible);
+        let renderRadius = radius;
+        if (poseMatrices.size && !step.camera && !(useStudioPreviewCamera && step.studioCameraScale)) {
+          scene.updateMatrixWorld(true);
+          const posedBounds = new Box3().setFromObject(assembly);
+          if (!posedBounds.isEmpty()) {
+            renderRadius = Math.max(1, ...[
+              [posedBounds.min.x, posedBounds.min.y, posedBounds.min.z],
+              [posedBounds.min.x, posedBounds.min.y, posedBounds.max.z],
+              [posedBounds.min.x, posedBounds.max.y, posedBounds.min.z],
+              [posedBounds.min.x, posedBounds.max.y, posedBounds.max.z],
+              [posedBounds.max.x, posedBounds.min.y, posedBounds.min.z],
+              [posedBounds.max.x, posedBounds.min.y, posedBounds.max.z],
+              [posedBounds.max.x, posedBounds.max.y, posedBounds.min.z],
+              [posedBounds.max.x, posedBounds.max.y, posedBounds.max.z],
+            ].map(point => new Vector3(...point).length()));
+          }
+        }
+        camera.left = -renderRadius * 1.12 * aspect; camera.right = -camera.left;
+        camera.top = renderRadius * 1.12; camera.bottom = -camera.top;
+        applyPdfStepCamera(camera, renderRadius, step.camera);
         if (useStudioPreviewCamera) {
           const scale = step.studioCameraScale;
           if (scale) {
@@ -247,39 +321,6 @@ export async function createInstructionRenderer(document: BuilderDocument, signa
           ));
           pivot.position.copy(target).sub(target.clone().applyQuaternion(pivotRotation));
         }
-        for (const [id, material] of brickMaterials) {
-          material.color.copy(brickColors.get(id)!);
-          if (highlightIds !== undefined && !style?.preserveColors &&
-            (style?.fadePreviousParts ?? true) && !highlightIds.has(id)) instructionDisplayColor(material.color, false);
-        }
-        const highlightNewParts = style?.highlightNewParts ?? true;
-        const fadePreviousParts = style?.fadePreviousParts ?? true;
-        applyPdfInstructionFocus(imported, style?.preserveColors ? undefined : highlightIds,
-          highlightNewParts, fadePreviousParts);
-        const applyVisibility = (visible: ReadonlySet<string>) => assembly.traverse(object => {
-          if (object.userData.partId) object.visible = visible.has(object.userData.partId as string);
-          const ids = object.userData.brickIds as string[] | undefined;
-          if (!ids) return;
-          if (object instanceof InstancedMesh) {
-            const source = matrices.get(object)!;
-            ids.forEach((id, index) => object.setMatrixAt(index, visible.has(id) ? matrix.fromArray(source, index * 16) : zero));
-            object.instanceMatrix.needsUpdate = true;
-          }
-          const geometry = (object as Mesh).geometry;
-          if (geometry instanceof InstancedBufferGeometry && rows.has(geometry)) {
-            const source = rows.get(geometry)!;
-            for (let row = 0; row < 3; row++) {
-              const attribute = geometry.getAttribute(`instanceRow${row}`) as InstancedBufferAttribute;
-              ids.forEach((id, index) => {
-                for (let component = 0; component < 4; component++) {
-                  attribute.array[index * 4 + component] = visible.has(id) ? source[row][index * 4 + component] : 0;
-                }
-              });
-              attribute.needsUpdate = true;
-            }
-          }
-        });
-        applyVisibility(visible);
         if (fitAspect) {
           scene.updateMatrixWorld(true);
           const fitBounds = new Box3(), point = new Vector3(), world = new Matrix4();

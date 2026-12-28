@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import type { Connector, Section } from "./types";
 import { matrix4 } from "./description";
+import { minifigJoint } from "./minifig";
 
 const EPS = 1e-4;
 export interface Interval { lo: number; hi: number; shape: string; radius: number; gender: string }
@@ -62,9 +63,11 @@ export function profileOverlap(
     return interlock >= Math.min(a.length, b.length) - EPS;
   }
   let engagement = 0;
+  // A slightly offset limb must not count the neighbouring step of the socket.
+  const slack = minifigJoint(a, b) ? positionTolerance : EPS;
   for (const x of ai) for (const y of bi) {
     const overlap = Math.min(x.hi, y.hi) - Math.max(x.lo, y.lo);
-    if (overlap <= EPS) continue;
+    if (overlap <= slack) continue;
     const male = a.gender === "M" ? x : y, female = a.gender === "F" ? x : y;
     if (!fits(male, female)) return false;
     // Clearance is not a connection. At least one usable section must engage
@@ -74,7 +77,7 @@ export function profileOverlap(
     if (["A", "S"].includes(male.shape) && female.shape !== "R" &&
       Math.min(Math.abs(rollDot), Math.abs(Math.abs(rollDot) - 1)) > 1e-4) return false;
   }
-  if (engagement < Math.min(2, a.length, b.length) - EPS) return false;
+  if (engagement < Math.min(2, a.length, b.length) - slack) return false;
   const clip = a.family === "clip" || b.family === "clip";
   if (!clip && !a.slide && !b.slide && direction > 0) {
     const male = a.gender === "M" ? a : b, female = a.gender === "F" ? a : b;

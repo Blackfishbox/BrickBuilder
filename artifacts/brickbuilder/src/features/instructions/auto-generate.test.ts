@@ -39,6 +39,53 @@ describe("automatic instruction sequencing", () => {
     expect(result.fallbackPartIds).toEqual([]);
   });
 
+  it("attaches a suspended brick only after building its overhead support", async () => {
+    const document = createEmptyDocument();
+    document.bricks = [
+      brick("hanging", "brick-2x2", 1.2, 1),
+      brick("bridge", "brick-2x4", 2.4),
+      brick("column", "brick-2x2", 1.2, -1),
+      brick("foot", "brick-2x2", 0, -1),
+    ];
+    document.bricks[1].rotation = 90;
+    const result = await generateAutomaticInstructionSteps(document);
+    expect(result.steps.map(step => step.partIds)).toEqual([["foot"], ["column"], ["bridge"], ["hanging"]]);
+    expect(result.fallbackPartIds).toEqual(["bridge"]);
+  });
+
+  it("keeps independent ground supports together before spanning them", async () => {
+    const document = createEmptyDocument();
+    document.bricks = [brick("right", "brick-2x2", 0, 1), brick("left", "brick-2x2", 0, -1),
+      { ...brick("span", "brick-2x4", 1.2), rotation: 90 }];
+    const result = await generateAutomaticInstructionSteps(document);
+    expect(result.steps.map(step => step.partIds)).toEqual([["left", "right"], ["span"]]);
+    expect(result.fallbackPartIds).toEqual([]);
+  });
+
+  it("inserts a horizontal pin only after building a receiver", async () => {
+    const document = createEmptyDocument();
+    document.imported = connectionFixture([
+      partLine("2780", 0, 10, 10, "0 0 -1 0 1 0 1 0 0"),
+      partLine("3700"), partLine("3700", 0, 0, 20),
+    ].join("\n"));
+    const [pin, first, second] = document.imported.instances;
+    const result = await generateAutomaticInstructionSteps(document);
+    expect(result.steps.map(step => step.partIds)).toEqual([[first.id, second.id], [pin.id]]);
+  });
+
+  it("recognizes a native support under an imported plate", async () => {
+    const document = createEmptyDocument();
+    document.bricks = [brick("base", "brick-2x4", 0)];
+    const fixture = connectionFixture([partLine("3001", 0, -24), partLine("3023b")].join("\n"));
+    const plate = fixture.instances[1];
+    const { matrix } = constructionTransform(fixture, plate.id, { x: 0, y: 1.2, z: 0 });
+    document.imported = { ...fixture, instances: [{ ...plate, matrix }] };
+    const result = await generateAutomaticInstructionSteps(document);
+    expect(result.steps.map(step => step.partIds)).toEqual([["base"], [plate.id]]);
+    expect(result.unconnectedPartIds).toEqual([]);
+    expect(result.fallbackPartIds).toEqual([]);
+  });
+
   it("orders a connected imported support before its upper plate", async () => {
     const model = connectionFixture([partLine("3795", 0, -8), partLine("3023b", 160, -8)].join("\n"));
     const catalogResources = Object.fromEntries(plateLibrary.files.map(file => [file.path, file])) as ImportedModel["resources"];

@@ -2,14 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BuilderDocument } from "./model";
 import { createEmptyDocument } from "./model";
 import type { BuilderCore } from "./useBuilderCore";
+import type { HistoryState } from "./history";
 import {
   createImportedProject,
   listProjectSummaries,
   loadCurrentProject,
   loadProject,
+  loadProjectHistory,
   requestPersistentStorage,
   refreshProjectSummary,
   saveProject,
+  saveProjectHistory,
   type ProjectSummary,
 } from "@/storage/database";
 import { ensureCatalog } from "../catalog/client";
@@ -26,6 +29,7 @@ export function useBuilderProjects(core: BuilderCore) {
   const [newProjectError, setNewProjectError] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const lastSavedDocumentRef = useRef<BuilderDocument | null>(null);
+  const lastSavedPastRef = useRef<BuilderDocument[] | null>(null);
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activePersistCountRef = useRef(0);
   const projectOpenRequestRef = useRef(0);
@@ -37,9 +41,16 @@ export function useBuilderProjects(core: BuilderCore) {
     return savedProjects;
   }, []);
 
-  const enqueueSave = useCallback((document: BuilderDocument | (() => BuilderDocument)) => {
-    const saveOperation = persistQueueRef.current.then(() =>
-      saveProject(typeof document === "function" ? document() : document));
+  const markSaved = useCallback((document: BuilderDocument | null, past: BuilderDocument[] | null) => {
+    lastSavedDocumentRef.current = document;
+    lastSavedPastRef.current = past;
+  }, []);
+
+  const enqueueSave = useCallback((state: HistoryState | (() => HistoryState)) => {
+    const saveOperation = persistQueueRef.current.then(() => {
+      const current = typeof state === "function" ? state() : state;
+      return saveProject(current.document, current);
+    });
     persistQueueRef.current = saveOperation.catch(() => undefined);
     return saveOperation;
   }, []);
@@ -55,14 +66,14 @@ export function useBuilderProjects(core: BuilderCore) {
       if (stored) {
         const opened = stored.imported ? { ...stored, imported: refreshedCatalogModel(stored.imported) } : stored;
         restoredDocument = opened;
-        const replaced = replaceDocument(opened, true);
-        lastSavedDocumentRef.current = replaced.opened;
+        const replaced = replaceDocument(opened, true, await loadProjectHistory(stored));
+        markSaved(replaced.opened, replaced.past);
         setToolMode(stored.imported || stored.bricks.length ? "view" : "build");
         setSavedAt(stored.updatedAt);
         restored = true;
       } else {
         replaceDocument(createEmptyDocument());
-        lastSavedDocumentRef.current = null;
+        markSaved(null, null);
         setToolMode("build");
       }
       await requestPersistentStorage();
@@ -72,7 +83,7 @@ export function useBuilderProjects(core: BuilderCore) {
       setSaveError(error instanceof Error ? error.message : "Projekt konnte nicht geladen werden.");
       setSaveRetryAvailable(false);
       replaceDocument(createEmptyDocument());
-      lastSavedDocumentRef.current = null;
+      markSaved(null, null);
       setToolMode("build");
     } finally {
       setIsReady(true);
@@ -86,7 +97,7 @@ export function useBuilderProjects(core: BuilderCore) {
     }
     await refreshProjects().catch(() => undefined);
     return restored;
-  }, [historyRef, refreshProjects, replaceDocument, setIsReady, setToolMode]);
+  }, [historyRef, markSaved, refreshProjects, replaceDocument, setIsReady, setToolMode]);
 
   useEffect(() => {
     preloadSoundEffect("brickPlacement");
@@ -98,11 +109,11 @@ export function useBuilderProjects(core: BuilderCore) {
     if (!isReady) return;
     activePersistCountRef.current += 1;
     setIsSaving(true);
-    const snapshot = core.documentRef.current;
+    const snapshot = historyRef.current;
     const saveOperation = enqueueSave(snapshot);
     try {
       await saveOperation;
-      lastSavedDocumentRef.current = snapshot;
+      markSaved(snapshot.document, snapshot.past);
       setSavedAt(new Date().toISOString());
       setSaveError(null);
       setSaveRetryAvailable(false);
@@ -115,27 +126,30 @@ export function useBuilderProjects(core: BuilderCore) {
       activePersistCountRef.current -= 1;
       if (activePersistCountRef.current === 0) setIsSaving(false);
     }
-  }, [core.documentRef, enqueueSave, isReady, refreshProjects]);
+  }, [enqueueSave, historyRef, isReady, markSaved, refreshProjects]);
 
   useEffect(() => {
-    if (!isReady || history.document === lastSavedDocumentRef.current) return;
+    // A finished drag adds an undo step without changing the document.
+    if (!isReady || (history.document === lastSavedDocumentRef.current &&
+      history.past === lastSavedPastRef.current)) return;
     const timeout = window.setTimeout(() => void persist().catch(() => undefined), 450);
     return () => window.clearTimeout(timeout);
-  }, [history.document, isReady, persist]);
+  }, [history.document, history.past, isReady, persist]);
 
   const openProject = useCallback(async (id: string) => {
     const requestId = ++projectOpenRequestRef.current;
     const project = await loadProject(id);
     if (!project) return false;
+    const projectHistory = await loadProjectHistory(project);
     if (requestId < latestLoadedProjectOpenRef.current) return false;
     latestLoadedProjectOpenRef.current = requestId;
-    await enqueueSave(() => historyRef.current.document);
+    await enqueueSave(() => historyRef.current);
     if (requestId !== latestLoadedProjectOpenRef.current) return false;
     const refreshed = project.imported ? { ...project, imported: refreshedCatalogModel(project.imported) } : project;
-    await enqueueSave(refreshed);
+    await enqueueSave({ document: refreshed, ...projectHistory });
     if (requestId !== latestLoadedProjectOpenRef.current) return false;
-    const replaced = replaceDocument(refreshed, true);
-    lastSavedDocumentRef.current = replaced.opened;
+    const replaced = replaceDocument(refreshed, true, projectHistory);
+    markSaved(replaced.opened, replaced.past);
     setSavedAt(project.updatedAt);
     setSaveError(null);
     setSaveRetryAvailable(false);
@@ -143,12 +157,12 @@ export function useBuilderProjects(core: BuilderCore) {
     setToolMode("view");
     await refreshProjects();
     return true;
-  }, [enqueueSave, historyRef, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
+  }, [enqueueSave, historyRef, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
 
   const startNewProject = useCallback(async () => {
     const document = createEmptyDocument();
     const saveOperation = persistQueueRef.current.then(async () => {
-      if (isReady) await saveProject(historyRef.current.document);
+      if (isReady) await saveProject(historyRef.current.document, historyRef.current);
       await saveProject(document);
     });
     persistQueueRef.current = saveOperation.catch(() => undefined);
@@ -165,30 +179,33 @@ export function useBuilderProjects(core: BuilderCore) {
       activePersistCountRef.current -= 1;
       if (activePersistCountRef.current === 0) setIsSaving(false);
     }
-    replaceDocument(document);
-    lastSavedDocumentRef.current = document;
+    const replaced = replaceDocument(document);
+    markSaved(document, replaced.past);
     setSelectedId(null);
     setToolMode("build");
     setSavedAt(document.updatedAt);
     setSaveError(null);
     setSaveRetryAvailable(false);
     await refreshProjects().catch(() => undefined);
-  }, [historyRef, isReady, refreshProjects, replaceDocument, setSelectedId, setToolMode, t]);
+  }, [historyRef, isReady, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode, t]);
 
   const importProject = useCallback(async (imported: BuilderDocument) => {
-    const previous = historyRef.current.document;
-    const importOperation = persistQueueRef.current.then(() => createImportedProject(previous, imported));
+    const previous = historyRef.current;
+    const importOperation = persistQueueRef.current.then(async () => {
+      await createImportedProject(previous.document, imported);
+      await saveProjectHistory(previous.document, previous.document.updatedAt, previous);
+    });
     persistQueueRef.current = importOperation.catch(() => undefined);
     await importOperation;
     const replaced = replaceDocument(imported, true);
-    lastSavedDocumentRef.current = replaced.opened;
+    markSaved(replaced.opened, replaced.past);
     setSelectedId(null);
     setToolMode("view");
     setSavedAt(imported.updatedAt);
     setSaveError(null);
     setSaveRetryAvailable(false);
     await refreshProjects().catch(() => undefined);
-  }, [historyRef, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
+  }, [historyRef, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
 
   return {
     hasSavedProjectsAtStartup, isSaving, savedAt, saveError, saveRetryAvailable, newProjectError, setSaveError, projects,

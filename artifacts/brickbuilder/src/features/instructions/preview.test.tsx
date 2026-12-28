@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createEmptyDocument, type BuilderDocument } from "../editor/model";
+import { partMatrix, jointLine } from "../connections/joints";
+import { setJointAngle } from "../editor/joint-edit";
 const premium = vi.hoisted(() => ({ active: false }));
 const resume = vi.hoisted(() => ({
   native: false,
@@ -103,6 +105,71 @@ it("keeps the export switches per project across an app restart", () => {
   expect(pressed()).toEqual(["true", "true"]);
   open(createEmptyDocument("Other project"));
   expect(pressed()).toEqual(["false", "false"]);
+});
+
+it("captures and previews different joint poses independently on manual steps", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument("Per-step joint poses");
+  source.bricks = [
+    { id: "pose-base", type: "brick-2x2", color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "pose-leaf", type: "brick-2x2", color: "#597e91", x: 4, y: 0, z: 0, rotation: 0 },
+  ];
+  const base = partMatrix(source, "pose-base")!, leaf = partMatrix(source, "pose-leaf")!;
+  const setting = {
+    kind: "hinge" as const, first: "pose-leaf", second: "pose-base",
+    point: [2, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number],
+    zero: base.clone().invert().multiply(leaf).toArray(), side: ["pose-leaf"],
+  };
+  source.joints = [
+    setting,
+    { ...setting, point: [0, 0, 0] },
+    { ...setting, point: [0, 0, 0], axis: [0, 0, 1] },
+  ];
+  source.instructions = {
+    version: 1, edited: true, source: "manual", warnings: [],
+    steps: [
+      { id: "manual-pose-one", title: "Step 1", notes: "", partIds: ["pose-base", "pose-leaf"] },
+      { id: "manual-pose-two", title: "Step 2", notes: "", partIds: [] },
+    ],
+  };
+  const line = jointLine(setting, base);
+  const turnModel = (document: BuilderDocument) => setJointAngle(document, {
+    key: "manual-hinge", kind: setting.kind, point: line.point, axis: line.axis,
+    setting, saved: true, angle: 0, side: ["pose-leaf"], other: ["pose-base"],
+  }, setting.side, 90);
+  function Harness() {
+    const [project, setProject] = useState(source);
+    return <>
+      <button data-testid="button-test-turn-model" onClick={() => setProject(current => turnModel(current))}>Turn model</button>
+      <InstructionsPanel document={project} onChange={instructions => setProject(current => ({ ...current, instructions }))}
+        onClose={() => {}} onExportPDF={async () => {}} />
+    </>;
+  }
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<Harness />));
+  const capture = () => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-capture-joint-poses"]')!;
+  await act(async () => capture().click());
+  const firstPoseRows = [...host.querySelectorAll<HTMLElement>('[data-testid="row-instructions-joint-pose"]')];
+  expect(firstPoseRows).toHaveLength(3);
+  const lineLabels = firstPoseRows.map(row => row.querySelector('[data-testid="text-instructions-joint-pose-line"]')?.textContent);
+  expect(new Set(lineLabels).size).toBe(3);
+  expect(lineLabels[0]).toContain("(2, 0, 0)");
+  expect(lineLabels[1]).toContain("(0, 0, 0)");
+  expect(lineLabels[2]).toContain("(0, 0, 0)");
+  expect(lineLabels[0]).toContain("(0, 1, 0)");
+  expect(lineLabels[1]).toContain("(0, 1, 0)");
+  expect(lineLabels[2]).toContain("(0, 0, 1)");
+  const firstPreview = preview.mock.calls.at(-1)?.[0] as { bricks: BuilderDocument["bricks"] };
+  const firstLeaf = firstPreview.bricks.find(part => part.id === "pose-leaf")!;
+  expect(host.querySelector('[data-testid="row-instructions-joint-pose"]')?.textContent).toContain("0°");
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-test-turn-model"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
+  await act(async () => capture().click());
+  const secondPreview = preview.mock.calls.at(-1)?.[0] as { bricks: BuilderDocument["bricks"] };
+  const secondLeaf = secondPreview.bricks.find(part => part.id === "pose-leaf")!;
+  expect(host.querySelector('[data-testid="row-instructions-joint-pose"]')?.textContent).toContain("90°");
+  expect(secondLeaf).not.toEqual(firstLeaf);
+  expect(host.querySelector('[data-testid="button-instructions-clear-joint-poses"]')?.hasAttribute("disabled")).toBe(false);
 });
 
 it("keeps restart consent specific to each cached Android project", async () => {

@@ -78,6 +78,9 @@ export function localConnections(model: ImportedModel | undefined, reference: st
   localConnectorCaches.set(model.resources, cache);
   const cached = cache.get(reference); if (cached) return cached;
   let connectors = describeConnections(reference, model).connectors;
+  // Printed minifigure parts can ship as one flat mesh; a print keeps the shape.
+  const printed = /^(?:parts\/)?(?:bl_)?(973|3626[abc]?|3818|3819|3820)p[a-z0-9]+\.dat$/i.exec(reference);
+  if (!connectors.length && printed) connectors = describeConnections(`${printed[1]}.dat`, model).connectors;
   const flexInstance = model.instances.find(inst => inst.reference === reference && inst.flex);
   if (flexInstance?.flex) {
     connectors = [...connectors, ...flexEndpointConnectors(reference, flexInstance.flex)];

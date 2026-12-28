@@ -4,6 +4,7 @@ import { documentPartCount, type BuilderDocument } from "@/features/editor/model
 import type { InstalledPackage, LibraryPart, StoredLibraryFile } from "@/features/parts/types";
 import type { RetrievalSnapshot } from "@/features/formats/types";
 import { validateInventory } from "@/features/inventory/accounting";
+import { decodeHistory, encodeHistory, type ProjectHistory, type ProjectHistoryRecord } from "./project-history";
 
 interface AppMetadata {
   key: string;
@@ -59,6 +60,7 @@ class BuilderDatabase extends Dexie {
   libraryFiles!: Table<StoredLibraryFile, string>;
   geometrySnapshots!: Table<RetrievalSnapshot, string>;
   catalogSnapshots!: Table<{ id: string; bytes: Uint8Array }, string>;
+  projectHistory!: Table<ProjectHistoryRecord, string>;
 
   constructor() {
     super("brickbuilder-mobile");
@@ -75,12 +77,13 @@ class BuilderDatabase extends Dexie {
     });
     this.version(3).stores({ geometrySnapshots: "id, createdAt" });
     this.version(4).stores({ catalogSnapshots: "id" });
+    this.version(5).stores({ projectHistory: "projectId" });
   }
 }
 
 export const builderDatabase = new BuilderDatabase();
 
-export async function saveProject(document: BuilderDocument): Promise<void> {
+export async function saveProject(document: BuilderDocument, history?: ProjectHistory): Promise<void> {
   validateInventory(document);
   const savedDocument = { ...document, updatedAt: new Date().toISOString() };
   await builderDatabase.transaction("rw", builderDatabase.projects, builderDatabase.metadata, async () => {
@@ -91,6 +94,36 @@ export async function saveProject(document: BuilderDocument): Promise<void> {
       value: savedDocument.id,
     });
   });
+  if (history) await saveProjectHistory(document, savedDocument.updatedAt, history);
+}
+
+/**
+ * Undo/redo is a convenience on top of the project: it is written separately so
+ * that running out of space for it never prevents saving the model itself.
+ */
+export async function saveProjectHistory(
+  document: BuilderDocument, stamp: string, history: ProjectHistory,
+): Promise<void> {
+  try {
+    await builderDatabase.transaction("rw", builderDatabase.projects, builderDatabase.projectHistory, async () => {
+      // Never attach a history to a different saved state (e.g. from another tab).
+      if ((await builderDatabase.projects.get(document.id))?.updatedAt !== stamp) return;
+      await builderDatabase.projectHistory.put(encodeHistory(document, history, stamp));
+    });
+  } catch (error) {
+    console.warn("Undo history could not be saved.", error);
+    await builderDatabase.projectHistory.delete(document.id).catch(() => undefined);
+  }
+}
+
+/** `project` must be the unmodified record as read from the database. */
+export async function loadProjectHistory(project: BuilderDocument): Promise<ProjectHistory> {
+  try {
+    return decodeHistory(project, await builderDatabase.projectHistory.get(project.id));
+  } catch (error) {
+    console.warn("Undo history could not be loaded.", error);
+    return { past: [], future: [] };
+  }
 }
 
 export async function refreshProjectSummary(document: BuilderDocument): Promise<void> {

@@ -14,6 +14,9 @@ import {
 import { readStudioInstructions, writeStudioInstructions } from "./studio";
 import { exportInstructionPDF } from "./pdf";
 import type { InstructionImageRenderer } from "./render";
+import { captureInstructionJointPoses, instructionJointKey, instructionJointPoseMatrices } from "./joint-poses";
+import { jointAngle, jointLine, partMatrix } from "../connections/joints";
+import { setJointAngle } from "../editor/joint-edit";
 import { exportMPD } from "../formats/mpd/export";
 import { instructionPlanSchema } from "./types";
 import { createSoftwareInstructionRenderer } from "./software-render";
@@ -343,6 +346,98 @@ describe("local construction instructions", () => {
     expect(restored.imported!.instances.map(part => part.id)).toEqual(doc.imported!.instances.map(part => part.id));
   });
 
+  it("preserves separate hinges on the same instances and renders both captured angles in the normal PDF", async () => {
+    const doc = createEmptyDocument("Instruction joint poses");
+    doc.bricks = [
+      { id: "base-instance", type: "brick-2x2", color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 },
+      { id: "leaf-instance", type: "brick-2x2", color: "#597e91", x: 4, y: 0, z: 0, rotation: 0 },
+    ];
+    const base = partMatrix(doc, "base-instance")!, leaf = partMatrix(doc, "leaf-instance")!;
+    const zero = base.clone().invert().multiply(leaf).toArray();
+    const hinges = [{
+      kind: "hinge" as const, first: "leaf-instance", second: "base-instance",
+      point: [2, 0, 0] as [number, number, number], axis: [0, 1, 0] as [number, number, number],
+      zero, side: ["leaf-instance"],
+    }, {
+      kind: "hinge" as const, first: "leaf-instance", second: "base-instance",
+      point: [2, 0, 2] as [number, number, number], axis: [1, 0, 0] as [number, number, number],
+      zero, side: ["leaf-instance"],
+    }];
+    const keys = hinges.map(joint => instructionJointKey(joint));
+    expect(new Set(keys).size).toBe(2);
+    const neutralPoses = captureInstructionJointPoses({ ...doc, joints: hinges });
+    expect(neutralPoses).toHaveLength(2);
+    expect(new Set(neutralPoses.map(pose => instructionJointKey(pose.joint)))).toEqual(new Set(keys));
+    expect(neutralPoses.map(pose => pose.joint.first)).toEqual(["leaf-instance", "leaf-instance"]);
+    expect(neutralPoses.map(pose => pose.joint.point)).toEqual(hinges.map(joint => joint.point));
+
+    const turn = (joint: typeof hinges[number], angle: number) => {
+      const line = jointLine(joint, base);
+      return setJointAngle({ ...doc, joints: hinges }, {
+        key: instructionJointKey(joint), kind: joint.kind, point: line.point, axis: line.axis,
+        setting: joint, saved: true, angle: 0, side: joint.side, other: ["base-instance"],
+      }, joint.side, angle);
+    };
+    const poseFor = (joint: typeof hinges[number], angle: number) => {
+      const turned = turn(joint, angle);
+      const pose = captureInstructionJointPoses(turned)
+        .find(candidate => instructionJointKey(candidate.joint) === instructionJointKey(joint));
+      expect(pose?.angle).toBeCloseTo(angle);
+      return pose!;
+    };
+    const captured = [poseFor(hinges[0], 90), poseFor(hinges[1], -45)];
+    expect(captured.map(pose => instructionJointKey(pose.joint))).toEqual(keys);
+
+    const plan = {
+      version: 1 as const, edited: true, source: "manual" as const, warnings: [],
+      steps: [
+        { id: "pose-open", title: "", notes: "", partIds: ["base-instance", "leaf-instance"] },
+        { id: "pose-hinges-combined", title: "", notes: "", partIds: [], jointPoses: captured },
+        { id: "pose-hinge-a", title: "", notes: "", partIds: [], jointPoses: [captured[0]] },
+        { id: "pose-hinge-b", title: "", notes: "", partIds: [], jointPoses: [captured[1]] },
+      ],
+    };
+    expect(instructionPlanSchema.parse(plan).steps.map(step => step.partIds))
+      .toEqual([["base-instance", "leaf-instance"], [], [], []]);
+    const restored = importInternal(exportInternal({ ...doc, joints: hinges, instructions: plan }));
+    expect(restored.instructions?.steps[1].jointPoses?.map(pose => pose.angle)).toEqual([90, -45]);
+    expect(restored.instructions?.steps.map(step => step.partIds)).toEqual(plan.steps.map(step => step.partIds));
+    for (const [index, expectedAngle] of [90, -45].entries()) {
+      const step = restored.instructions!.steps[index + 2];
+      const restoredMatrices = instructionJointPoseMatrices(restored, step.jointPoses);
+      expect(jointAngle(step.jointPoses![0].joint, restoredMatrices.get("leaf-instance")!,
+        restoredMatrices.get("base-instance")!)).toBeCloseTo(expectedAngle);
+    }
+
+    const frames: Uint8Array[] = [];
+    let rendered: ReturnType<typeof rasterCanvas> | undefined;
+    vi.stubGlobal("document", { createElement: () => {
+      rendered = rasterCanvas(200, 152);
+      return rendered.canvas;
+    } });
+    try {
+      const thumbnail = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+      await exportInstructionPDF({ ...doc, joints: hinges }, plan, { omitBranding: true },
+        async (document, signal) => {
+          const renderer = await createSoftwareInstructionRenderer(document, signal, { width: 200, height: 152 });
+          return {
+            image(visible, step, highlightIds, fitAspect, arrows, minimumFrameHeight, style) {
+              const image = renderer.image(visible, step, highlightIds, fitAspect, arrows, minimumFrameHeight, style);
+              if (step.id === "pose-hinge-a" || step.id === "pose-hinge-b") frames.push(rendered!.pixels.slice());
+              return image;
+            },
+            dispose: () => renderer.dispose(),
+          };
+        },
+        async () => thumbnail,
+      );
+      expect(frames).toHaveLength(2);
+      expect(frames[0]).not.toEqual(frames[1]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("rejects duplicate part assignments and invalid JSON plans", () => {
     const doc = fixture(), plan = structuredClone(doc.instructions!);
     plan.steps[1].partIds.push(plan.steps[0].partIds[0]);
@@ -526,6 +621,16 @@ describe("local construction instructions", () => {
 
   it("includes saved LDraw attribution and license records without changing the project", async () => {
     const doc = fixture();
+    const [first, second] = doc.imported!.instances;
+    const firstMatrix = partMatrix(doc, first.id)!, secondMatrix = partMatrix(doc, second.id)!;
+    doc.instructions!.steps[0].jointPoses = [{
+      joint: {
+        kind: "hinge", first: first.id, second: second.id, point: [0, 0, 0], axis: [0, 1, 0],
+        zero: secondMatrix.clone().invert().multiply(firstMatrix).toArray(), side: [first.id],
+      },
+      angle: 25,
+    }];
+    const savedJointPoses = structuredClone(doc.instructions!.steps[0].jointPoses);
     const records = [{
       name: "LDraw license record",
       sourceUrl: "https://library.ldraw.org/library/official/CAlicense4.txt",
@@ -568,9 +673,11 @@ describe("local construction instructions", () => {
     const stored = (await loadProject(doc.id))!;
     expect(stored.imported!.legalDocuments).toEqual(savedRecords);
     expect(stored.imported!.resources).toEqual(savedResources);
+    expect(stored.instructions!.steps[0].jointPoses).toEqual(savedJointPoses);
     const restored = importInternal(exportInternal(stored));
     expect(restored.imported!.legalDocuments).toContainEqual(savedRecords[0]);
     expect(restored.imported!.resources).toEqual(savedResources);
+    expect(restored.instructions!.steps[0].jointPoses).toEqual(savedJointPoses);
     const restoredRecords = structuredClone(restored.imported!.legalDocuments);
     const restoredResources = structuredClone(restored.imported!.resources);
     const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;

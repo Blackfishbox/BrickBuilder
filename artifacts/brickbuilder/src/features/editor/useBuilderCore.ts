@@ -113,7 +113,10 @@ export function useBuilderCore() {
     documentRef.current = history.document;
   }, [history]);
 
-  const replaceDocument = useCallback((document: BuilderDocument, alreadySaved = false) => {
+  const replaceDocument = useCallback((
+    document: BuilderDocument, alreadySaved = false,
+    restored?: Pick<HistoryState, "past" | "future">,
+  ) => {
     const opened = normalizeDocument(document);
     resumeBuildRequestRef.current++;
     lastPlacedPartRef.current = null;
@@ -125,11 +128,17 @@ export function useBuilderCore() {
     setSelectedInventory(null);
     setPartLoading(false);
     setPartError(null);
-    const next = createHistory(opened);
+    // One cache keeps instances that undo steps have in common shared.
+    const cache = new WeakMap<ImportedInstance, ImportedInstance>();
+    const refresh = (snapshot: BuilderDocument) => snapshot.imported
+      ? { ...snapshot, imported: refreshedCatalogModel(snapshot.imported, cache) } : snapshot;
+    const next: HistoryState = restored
+      ? { document: opened, past: restored.past.map(refresh), future: restored.future.map(refresh) }
+      : createHistory(opened);
     historyRef.current = next;
     documentRef.current = opened;
     setHistory(next);
-    return { opened, alreadySaved };
+    return { opened, past: next.past, alreadySaved };
   }, []);
 
   const locksEnabledRef = useRef(true);

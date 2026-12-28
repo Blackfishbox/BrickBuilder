@@ -85,9 +85,14 @@ export function matingVolume(a: Connector, b: Connector): (point: Vector3) => bo
   const inverse = matrix4(b.frame).invert(), aToB = matrix4(a.frame).premultiply(inverse);
   if (b.family === "generic") {
     const [kind, ...values] = b.bounding.split(/\s+/), ns = values.map(Number);
+    // Faceted ball meshes can extend slightly past the nominal snap sphere
+    // (e.g. 12.81 vs 12.7 LDU). Allow at most 1% / 0.12 LDU locally, not
+    // in profile matching, capture distance or collisions with other parts.
+    const clearance = kind === "sph" && a.placement === "free" && b.placement === "free" &&
+      a.bounding === b.bounding ? Math.min(ns[0] * 0.01, 0.12) : EPS;
     return point => {
       const p = point.clone().applyMatrix4(inverse);
-      if (kind === "sph") return p.length() <= ns[0] + EPS;
+      if (kind === "sph") return p.length() <= ns[0] + clearance;
       if (kind === "cube") return p.toArray().every(n => Math.abs(n) <= ns[0] + EPS);
       if (kind === "box") return p.toArray().every((n, i) => Math.abs(n) <= ns[i] + EPS);
       if (kind === "cyl") return Math.hypot(p.x, p.z) <= ns[0] + EPS && Math.abs(p.y) <= ns[1] / 2 + EPS;

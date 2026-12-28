@@ -7,6 +7,7 @@ import { affine, describeConnections, matrix4, transformConnector } from "./desc
 import { localConnections } from "./local-connections";
 import { axes, intervals, potentialPair, profileOverlap } from "./profiles";
 import type { Connector, Contact } from "./types";
+import { minifigJoint, MINIFIG_TOLERANCE } from "./minifig";
 import { matingVolume, surfacesObstruct } from "./obstruction";
 import {
   CAPTURE_REACH_LDU, CELL, CONNECTION_PREVIEW_STUDS, CONTACT_POSITION_TOLERANCE, EPS,
@@ -26,7 +27,7 @@ function alignment(a: Connector, b: Connector) {
   const stud = a.family === "cylinder" && b.family === "cylinder" &&
     [a, b].some(c => c.length === 4 && c.sections[0]?.radius === 6);
   const pin = a.clearId === "connhole" || b.clearId === "connhole";
-  const tolerance = clip ? 0.1 : stud ? 0.08 : pin ? 0.06 : CONTACT_POSITION_TOLERANCE;
+  const tolerance = minifigJoint(a, b) ? MINIFIG_TOLERANCE : clip ? 0.1 : stud ? 0.08 : pin ? 0.06 : CONTACT_POSITION_TOLERANCE;
   return { tolerance, minDot: clip ? Math.cos(0.018) : stud ? Math.cos(0.016) : 1 - EPS };
 }
 
