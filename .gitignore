@@ -71,6 +71,7 @@ Thumbs.db
 !/artifacts/brickbuilder/public/icons/brickbuilder.svg
 !/artifacts/brickbuilder/public/icons/brickbuilder-seasonal.svg
 !/artifacts/brickbuilder/test-fixtures/svg-compatibility.svg
+!/landing-page/images/google-play-logo.svg
 
 # Local environment files; sanitized examples may be versioned
 .env

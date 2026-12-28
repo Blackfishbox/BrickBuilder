@@ -384,6 +384,10 @@ test("landing-page images follow the selected language and all referenced files 
     1,
     "the landing page should have one Google Play destination",
   );
+  const playStoreButton = html.match(/<a class="button"[\s\S]*?<\/a>/)?.[0];
+  assert.ok(playStoreButton, "the landing page should include its Google Play button");
+  assert.match(playStoreButton, /<img class="google-play-logo" src="images\/google-play-logo\.svg"/);
+  assert.doesNotMatch(playStoreButton, /<svg\b/);
   const english = expectedImagePaths("en");
   const german = expectedImagePaths("de");
   const staticImagePaths = [...html.matchAll(/(images\/[\w.-]+\.(?:webp|png|jpe?g|svg))/g)]
