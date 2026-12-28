@@ -91,7 +91,7 @@ const schema = z.object({
       }).optional(),
       sourcePath: z.array(z.string()),
       allocation: allocationSchema.optional(),
-      sourceOccurrence: z.array(z.number().int().nonnegative()).max(49).optional(),
+      sourceOccurrence: z.array(z.number().int().nonnegative()).min(1).max(49).optional(),
       part: z.object({ ldrawId: z.string(), studioId: z.string().optional(), brickLinkId: z.string().optional(), name: z.string().optional(), mapping: mappingResultSchema.optional(), status: z.enum(["resolved", "missing"]) }),
       color: color.optional(),
     }).passthrough()).max(10000),

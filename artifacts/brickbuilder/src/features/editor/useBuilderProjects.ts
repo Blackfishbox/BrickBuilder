@@ -28,6 +28,8 @@ export function useBuilderProjects(core: BuilderCore) {
   const lastSavedDocumentRef = useRef<BuilderDocument | null>(null);
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activePersistCountRef = useRef(0);
+  const projectOpenRequestRef = useRef(0);
+  const latestLoadedProjectOpenRef = useRef(0);
 
   const refreshProjects = useCallback(async () => {
     const savedProjects = await listProjectSummaries();
@@ -122,11 +124,16 @@ export function useBuilderProjects(core: BuilderCore) {
   }, [history.document, isReady, persist]);
 
   const openProject = useCallback(async (id: string) => {
+    const requestId = ++projectOpenRequestRef.current;
     const project = await loadProject(id);
     if (!project) return false;
+    if (requestId < latestLoadedProjectOpenRef.current) return false;
+    latestLoadedProjectOpenRef.current = requestId;
     await enqueueSave(() => historyRef.current.document);
+    if (requestId !== latestLoadedProjectOpenRef.current) return false;
     const refreshed = project.imported ? { ...project, imported: refreshedCatalogModel(project.imported) } : project;
     await enqueueSave(refreshed);
+    if (requestId !== latestLoadedProjectOpenRef.current) return false;
     const replaced = replaceDocument(refreshed, true);
     lastSavedDocumentRef.current = replaced.opened;
     setSavedAt(project.updatedAt);

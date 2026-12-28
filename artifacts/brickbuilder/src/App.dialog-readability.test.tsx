@@ -3159,6 +3159,7 @@ it.each(["light", "dark"] as const)(
 );
 
 it("hides the Android import completeness warning when online geometry is enabled", async () => {
+  premium.active = true;
   const container = await mount("light");
   expect(setRemoteGeometryEnabled(true)).toBe(true);
 

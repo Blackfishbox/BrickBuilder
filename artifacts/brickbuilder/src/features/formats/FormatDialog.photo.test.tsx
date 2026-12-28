@@ -50,6 +50,7 @@ describe("photo export purchase entry", () => {
   it("opens the unlock dialog instead of rendering or saving for a free Android user", async () => {
     await mount();
     expect(photoButton().textContent).toContain("Unlock with Android Premium");
+    expect(photoButton().querySelector(".submodel-toggle-badge")).not.toBeNull();
     await clickPhoto();
     expect(mocks.unlock).toHaveBeenCalledOnce();
     expect(mocks.render).not.toHaveBeenCalled();
@@ -59,6 +60,7 @@ describe("photo export purchase entry", () => {
     if (mode === "owned Android") mocks.active = true;
     else vi.stubEnv("VITE_NATIVE_ANDROID", "false");
     await mount();
+    expect(photoButton().querySelector(".submodel-toggle-badge")).toBeNull();
     await clickPhoto();
     expect(mocks.unlock).not.toHaveBeenCalled();
     expect(mocks.render).toHaveBeenCalledWith("photo", expect.any(Object));

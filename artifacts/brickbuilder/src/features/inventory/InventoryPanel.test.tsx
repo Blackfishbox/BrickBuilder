@@ -69,6 +69,21 @@ it("filters exhausted rows before pagination and retains partially available row
   expect(view.container.querySelector(`[data-testid="row-inventory-${document.inventory!.rows[0].id}"]`)).not.toBeNull();
 });
 
+it("keeps a saved exhausted row hidden until its allocated part is deleted", async () => {
+  const saved = consume(fixture(1), [0]);
+  const reopened = structuredClone(saved);
+  const rowId = reopened.inventory!.rows[0].id;
+  const view = await panel();
+
+  await view.render(reopened);
+  expect(view.container.querySelector(`[data-testid="row-inventory-${rowId}"]`)).toBeNull();
+
+  const afterDelete = structuredClone(reopened);
+  afterDelete.imported!.instances = [];
+  await view.render(afterDelete);
+  expect(view.container.querySelector(`[data-testid="row-inventory-${rowId}"]`)).not.toBeNull();
+});
+
 async function upload(container: HTMLElement) {
   const input = container.querySelector('[data-testid="input-inventory-file"]') as HTMLInputElement;
   Object.defineProperty(input, "files", { configurable: true, value: [new File(["<INVENTORY/>"], "parts.xml")] });

@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEffect, useRef, useState } from "react";
 import { Star } from "lucide-react";
-import { GEOMETRY_API, isAndroidBuild, remoteGeometryEnabled, setRemoteGeometryEnabled } from "./geometry-consent";
+import { GEOMETRY_API, isAndroidBuild, setRemoteGeometryEnabled, storedGeometryConsent } from "./geometry-consent";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePremium } from "../premium/usePremium";
 import "./privacy-dialog.css";
@@ -28,7 +28,9 @@ function syncPolicyTheme(frame: HTMLIFrameElement | null) {
 export default function PrivacyDialog({ onClose, onOpenPremium }: { onClose(): void; onOpenPremium(): void }) {
   const { t } = useI18n();
   const premium = usePremium();
-  const [enabled, setEnabled] = useState(remoteGeometryEnabled);
+  const [, setSaved] = useState(0);
+  // Without Premium the option is always off and cannot be switched on.
+  const enabled = premium.active && storedGeometryConsent();
   const [error, setError] = useState("");
   const policyFrame = useRef<HTMLIFrameElement>(null);
   const policyPath = isAndroidBuild() ? "privacy.html?platform=android" : "privacy.html";
@@ -48,10 +50,10 @@ export default function PrivacyDialog({ onClose, onOpenPremium }: { onClose(): v
       {isAndroidBuild() && <section className="privacy-geometry-consent rounded-md border text-sm">
         <label className="privacy-geometry-consent-toggle flex min-h-12 items-center gap-3 font-medium">
           <input type="checkbox" className="h-6 w-6 shrink-0" checked={enabled}
-            disabled={!premium.active && !enabled}
+            disabled={!premium.active}
             onChange={event => {
               const value = event.target.checked;
-              if (setRemoteGeometryEnabled(value)) { setEnabled(value); setError(""); }
+              if (setRemoteGeometryEnabled(value)) { setSaved(count => count + 1); setError(""); }
                else setError(t("privacy.saveFailed"));
             }} />
           {t("privacy.loadGeometry")}

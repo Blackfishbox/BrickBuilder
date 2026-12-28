@@ -11,7 +11,7 @@ import { prepareLibraryPart, type PreparedPart } from "./ldraw-editing";
 import { parseLDraw } from "../formats/ldraw/parser";
 import type { Affine, ImportedModel } from "../formats/types";
 import { parseInventory } from "../inventory/import";
-import { allocatedCounts } from "../inventory/accounting";
+import { allocatedCounts, inventorySpreadCandidates } from "../inventory/accounting";
 import * as projectStorage from "@/storage/database";
 import { builderDatabase, loadCurrentProject, loadProject, saveProject } from "@/storage/database";
 import { brickBounds } from "./brick-transform";
@@ -228,6 +228,105 @@ it("keeps both project contents and the active project stable when an earlier sa
   expect((await loadCurrentProject())?.id).toBe(opened.id);
 });
 
+it("keeps the newest project choice when an older project read finishes late", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({ id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 });
+  const earlierChoice = createEmptyDocument("Earlier choice");
+  earlierChoice.bricks.push({ id: "earlier-choice-brick", type: "brick-2x2", color: "#008C46", x: 2, y: 0, z: 0, rotation: 0 });
+  const latestChoice = createEmptyDocument("Latest choice");
+  latestChoice.bricks.push({ id: "latest-choice-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0 });
+  await saveProject(earlierChoice);
+  await saveProject(latestChoice);
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => {
+    editor.updateDocument(document => ({
+      ...document,
+      name: "Current project with edit",
+      bricks: [...document.bricks, {
+        id: "current-edit", type: "brick-1x2", color: "#B40000", x: 6, y: 0, z: 0, rotation: 0,
+      }],
+    }));
+  });
+
+  let releaseDelayedSave!: () => void;
+  let markDelayedSaveStarted!: () => void;
+  const delayedSave = new Promise<void>(resolve => { releaseDelayedSave = resolve; });
+  const delayedSaveStarted = new Promise<void>(resolve => { markDelayedSaveStarted = resolve; });
+  const saveProjectImplementation = projectStorage.saveProject;
+  let delayedCurrentSave = false;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (!delayedCurrentSave && document.id === current.id && document.name === "Current project with edit") {
+      delayedCurrentSave = true;
+      markDelayedSaveStarted();
+      await delayedSave;
+    }
+    await saveProjectImplementation(document);
+  });
+  let releaseEarlierRead!: () => void;
+  let markEarlierReadStarted!: () => void;
+  const earlierRead = new Promise<void>(resolve => { releaseEarlierRead = resolve; });
+  const earlierReadStarted = new Promise<void>(resolve => { markEarlierReadStarted = resolve; });
+  const loadProjectImplementation = projectStorage.loadProject;
+  vi.spyOn(projectStorage, "loadProject").mockImplementation(async id => {
+    if (id === earlierChoice.id) {
+      markEarlierReadStarted();
+      await earlierRead;
+    }
+    return loadProjectImplementation(id);
+  });
+
+  let initialSave!: Promise<void>;
+  await act(async () => { initialSave = editor.save(); });
+  await delayedSaveStarted;
+
+  let earlierOpen!: Promise<boolean>;
+  await act(async () => {
+    earlierOpen = editor.openProject(earlierChoice.id);
+    await earlierReadStarted;
+  });
+  let latestOpen!: Promise<boolean>;
+  await act(async () => {
+    latestOpen = editor.openProject(latestChoice.id);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+
+  releaseDelayedSave();
+  await act(async () => {
+    await initialSave;
+    await expect(latestOpen).resolves.toBe(true);
+  });
+  expect(editor.document.id).toBe(latestChoice.id);
+
+  releaseEarlierRead();
+  await act(async () => { await expect(earlierOpen).resolves.toBe(false); });
+
+  expect(editor.document).toMatchObject({
+    id: latestChoice.id,
+    bricks: [expect.objectContaining({ id: "latest-choice-brick" })],
+  });
+  expect((await loadCurrentProject())?.id).toBe(latestChoice.id);
+  await act(async () => { root!.unmount(); });
+  root = createRoot(document.createElement("div"));
+  await act(async () => {
+    root!.render(<Harness />);
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+  });
+  expect(editor.document).toMatchObject({
+    id: latestChoice.id,
+    bricks: [expect.objectContaining({ id: "latest-choice-brick" })],
+  });
+});
+
 it("keeps imports safe while an earlier project save is delayed", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
@@ -375,8 +474,23 @@ it("counts placed bricks and imported model instances in refreshed saved-project
     ...editor.document.bricks.map(brick => brick.id),
     ...(editor.imported?.instances.map(instance => instance.id) ?? []),
   ];
+  const autoSave = vi.spyOn(projectStorage, "saveProject");
   await act(async () => { editor.deleteSelected(remainingPartIds); });
-  await act(async () => { await editor.save(); });
+  expect(editor.document.bricks).toHaveLength(0);
+  expect(editor.imported?.instances).toHaveLength(0);
+  let zeroCountAutoSave: Promise<void> | undefined;
+  await act(async () => {
+    await vi.waitFor(() => {
+      const saveIndex = autoSave.mock.calls.findIndex(([document]) =>
+        document.id === mixedProject.id && document.bricks.length === 0 &&
+        document.imported?.instances.length === 0);
+      expect(saveIndex).toBeGreaterThanOrEqual(0);
+      const result = autoSave.mock.results[saveIndex];
+      expect(result?.type).toBe("return");
+      if (result?.type === "return") zeroCountAutoSave = result.value;
+    });
+    await zeroCountAutoSave;
+  });
   await act(async () => { await editor.refreshProjects(); });
 
   expect(editor.document.bricks).toHaveLength(0);
@@ -390,6 +504,22 @@ it("counts placed bricks and imported model instances in refreshed saved-project
   const savedEmptyProject = await loadProject(mixedProject.id);
   expect(savedEmptyProject?.bricks).toHaveLength(0);
   expect(savedEmptyProject?.imported?.instances).toHaveLength(0);
+
+  await act(async () => { editor.undo(); });
+  await act(async () => { await editor.save(); });
+  await act(async () => { await editor.refreshProjects(); });
+
+  expect(editor.document.bricks).toHaveLength(1);
+  expect(editor.imported?.instances).toHaveLength(1);
+  expect(editor.projects).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 2 }),
+  ]));
+  expect(await projectStorage.listProjectSummaries()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: mixedProject.id, name: mixedProject.name, brickCount: 2 }),
+  ]));
+  const restoredProject = await loadProject(mixedProject.id);
+  expect(restoredProject?.bricks).toHaveLength(1);
+  expect(restoredProject?.imported?.instances).toHaveLength(1);
 });
 
 it("repairs a mixed project's saved-list total when reopening its refreshed model", async () => {
@@ -495,6 +625,95 @@ it("keeps the previous project open when the imported-project transaction fails"
   });
   expect(await loadProject(imported.id)).toBeNull();
   expect((await loadCurrentProject())?.id).toBe(previous.id);
+});
+
+it("keeps the current project recoverable when saving an opened project fails once", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+
+  const current = createEmptyDocument("Current project");
+  current.bricks.push({
+    id: "current-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+  });
+  const requested = createEmptyDocument("Requested project");
+  requested.bricks.push({
+    id: "requested-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0,
+  });
+  await saveProject(requested);
+  await saveProject(current);
+
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await act(async () => {
+    editor.updateDocument(document => ({
+      ...document,
+      name: "Current project with latest edit",
+      bricks: [...document.bricks, {
+        id: "current-latest", type: "brick-1x2", color: "#008C46", x: 2, y: 0, z: 0, rotation: 0,
+      }],
+    }));
+  });
+
+  const saveProjectImplementation = projectStorage.saveProject;
+  const storageFailure = new Error("Requested project write failed");
+  let failRequestedSave = true;
+  vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+    if (failRequestedSave && document.id === requested.id) {
+      failRequestedSave = false;
+      throw storageFailure;
+    }
+    await saveProjectImplementation(document);
+  });
+
+  await act(async () => {
+    await expect(editor.openProject(requested.id)).rejects.toBe(storageFailure);
+  });
+
+  const expectedCurrent = {
+    id: current.id,
+    name: "Current project with latest edit",
+    bricks: expect.arrayContaining([
+      expect.objectContaining({ id: "current-brick" }),
+      expect.objectContaining({ id: "current-latest" }),
+    ]),
+  };
+  expect(editor.document).toMatchObject(expectedCurrent);
+  expect(editor.toolMode).toBe("view");
+  expect(await loadProject(current.id)).toMatchObject(expectedCurrent);
+  expect((await loadCurrentProject())?.id).toBe(current.id);
+  expect((await loadProject(requested.id))?.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+
+  await act(async () => { root!.unmount(); });
+  root = createRoot(document.createElement("div"));
+  await act(async () => {
+    root!.render(<Harness />);
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+  });
+  expect(editor.document).toMatchObject(expectedCurrent);
+
+  await act(async () => { await expect(editor.openProject(requested.id)).resolves.toBe(true); });
+  expect(editor.document).toMatchObject({
+    id: requested.id,
+    name: requested.name,
+    bricks: requested.bricks,
+  });
+  expect((await loadCurrentProject())?.id).toBe(requested.id);
+
+  await act(async () => { root!.unmount(); });
+  root = createRoot(document.createElement("div"));
+  await act(async () => {
+    root!.render(<Harness />);
+    await vi.waitFor(() => expect(editor.isReady).toBe(true));
+  });
+  expect(editor.document).toMatchObject({
+    id: requested.id,
+    name: requested.name,
+    bricks: requested.bricks,
+  });
 });
 
 it("keeps the current project open and offers a retry when saving a blank project fails", async () => {
@@ -673,6 +892,109 @@ it("keeps the latest project safe while starting a new project during a delayed 
 });
 
 it.each(["open", "import"] as const)(
+  "completes a queued %s after an earlier autosave fails",
+  async action => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+    await builderDatabase.open();
+
+    const earlier = createEmptyDocument("Earlier project");
+    earlier.bricks.push({
+      id: "earlier-brick", type: "brick-2x2", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0,
+    });
+    const requested = createEmptyDocument(action === "open" ? "Opened project" : "Imported project");
+    requested.bricks.push({
+      id: "requested-brick", type: "brick-2x4", color: "#FAC80A", x: 4, y: 0, z: 0, rotation: 0,
+    });
+    if (action === "open") await saveProject(requested);
+    await saveProject(earlier);
+
+    let editor!: ReturnType<typeof useBuilder>;
+    function Harness() { editor = useBuilder(); return null; }
+    root = createRoot(document.createElement("div"));
+    await act(async () => { root!.render(<Harness />); });
+    await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+    await act(async () => {
+      editor.updateDocument(document => ({
+        ...document,
+        name: "Earlier project with latest edit",
+        bricks: [...document.bricks, {
+          id: "latest-earlier-brick", type: "brick-1x2", color: "#008C46", x: 2, y: 0, z: 0, rotation: 0,
+        }],
+      }));
+    });
+
+    let releaseAutosave!: () => void;
+    let markAutosaveStarted!: () => void;
+    const delayedAutosave = new Promise<void>(resolve => { releaseAutosave = resolve; });
+    const autosaveStarted = new Promise<void>(resolve => { markAutosaveStarted = resolve; });
+    const saveProjectImplementation = projectStorage.saveProject;
+    let failedAutosave = false;
+    vi.spyOn(projectStorage, "saveProject").mockImplementation(async document => {
+      if (!failedAutosave && document.id === earlier.id && document.name === "Earlier project with latest edit") {
+        failedAutosave = true;
+        markAutosaveStarted();
+        await delayedAutosave;
+        throw new Error("Earlier autosave failed");
+      }
+      await saveProjectImplementation(document);
+    });
+
+    await autosaveStarted;
+    let startNewProject!: Promise<void>;
+    let switchProject!: Promise<unknown>;
+    let switchFinished = false;
+    await act(async () => {
+      startNewProject = editor.startNewProject();
+      switchProject = (action === "open"
+        ? editor.openProject(requested.id)
+        : editor.importProject(requested)).then(result => {
+        switchFinished = true;
+        return result;
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(switchFinished).toBe(false);
+
+    releaseAutosave();
+    await act(async () => {
+      await startNewProject;
+      await expect(switchProject).resolves.toBe(action === "open" ? true : undefined);
+    });
+
+    expect(failedAutosave).toBe(true);
+    expect(editor.document.id).toBe(requested.id);
+    expect(editor.document.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    expect((await loadProject(earlier.id))).toMatchObject({
+      id: earlier.id,
+      name: "Earlier project with latest edit",
+      bricks: expect.arrayContaining([
+        expect.objectContaining({ id: "earlier-brick" }),
+        expect.objectContaining({ id: "latest-earlier-brick" }),
+      ]),
+    });
+    expect((await loadProject(requested.id))?.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    const projects = await projectStorage.listProjects();
+    const intermediateNewProject = projects.find(project =>
+      project.id !== earlier.id && project.id !== requested.id && project.name === "Neues Modell");
+    expect(intermediateNewProject?.bricks).toEqual([]);
+    expect((await loadCurrentProject())?.id).toBe(requested.id);
+
+    await act(async () => { root!.unmount(); });
+    root = createRoot(document.createElement("div"));
+    await act(async () => {
+      root!.render(<Harness />);
+      await vi.waitFor(() => expect(editor.isReady).toBe(true));
+    });
+    expect(editor.document.id).toBe(requested.id);
+    expect(editor.document.bricks.map(brick => brick.id)).toEqual(["requested-brick"]);
+    expect((await loadProject(earlier.id))?.bricks.map(brick => brick.id)).toEqual([
+      "earlier-brick", "latest-earlier-brick",
+    ]);
+  },
+);
+
+it.each(["open", "import"] as const)(
   "keeps the requested project active after %s waits behind a failed new-project save",
   async action => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -848,13 +1170,40 @@ it.each(["open", "import"] as const)(
     expect((await loadCurrentProject())?.id).toBe(newProjectId);
     expect(await loadProject(newProjectId)).toMatchObject({ id: newProjectId, bricks: [] });
 
+    await act(async () => {
+      editor.updateDocument(document => ({
+        ...document,
+        name: "Edited after queued switch failed",
+        bricks: [...document.bricks, {
+          id: "edited-after-failure", type: "brick-1x2", color: "#008C46", x: 2, y: 0, z: 0, rotation: 0,
+        }],
+      }));
+      await editor.save();
+    });
+    expect(editor.document).toMatchObject({
+      id: newProjectId,
+      name: "Edited after queued switch failed",
+      bricks: [expect.objectContaining({ id: "edited-after-failure" })],
+    });
+    expect(await loadProject(newProjectId)).toMatchObject({
+      id: newProjectId,
+      name: "Edited after queued switch failed",
+      bricks: [expect.objectContaining({ id: "edited-after-failure" })],
+    });
+    expect((await loadCurrentProject())?.id).toBe(newProjectId);
+
     await act(async () => { root!.unmount(); });
     root = createRoot(document.createElement("div"));
     await act(async () => {
       root!.render(<Harness />);
       await vi.waitFor(() => expect(editor.isReady).toBe(true));
     });
-    expect(editor.document).toMatchObject({ id: newProjectId, bricks: [] });
+    expect(editor.document).toMatchObject({
+      id: newProjectId,
+      name: "Edited after queued switch failed",
+      bricks: [expect.objectContaining({ id: "edited-after-failure" })],
+    });
+    expect((await loadCurrentProject())?.id).toBe(newProjectId);
 
     failRequestedWrite = false;
     await act(async () => {
@@ -1355,6 +1704,21 @@ it("uses connection snapping for inventory placement and restores stock through 
   expect(editor.imported!.instances[0].matrix).toEqual(returnedMatrix);
   expect(allocatedCounts(editor.document).get(inventory.rows[0].id)).toBe(1);
   expect(inventory.rows[0].quantity - (allocatedCounts(editor.document).get(inventory.rows[0].id) ?? 0)).toBe(1);
+
+  await act(async () => { await editor.save(); });
+  await act(async () => { await editor.openProject(editor.document.id); });
+  const reopened = editor.document;
+  expect(reopened.imported!.instances[0].allocation).toEqual({
+    listId: inventory.id,
+    rowId: inventory.rows[0].id,
+  });
+  expect(allocatedCounts(reopened).get(inventory.rows[0].id)).toBe(1);
+  expect(inventorySpreadCandidates(reopened, {
+    [inventory.rows[0].id]: {
+      parts: [{ ldrawId: "3022", name: "Plate 2 x 2" }],
+      colors: [{ ldrawCode: "4", name: "Red", hex: "#B40000" }],
+    },
+  }, {})).toMatchObject([{ rowId: inventory.rows[0].id, quantity: 1 }]);
 });
 
 it("rejects placement when the selected inventory row runs out after preparation", async () => {

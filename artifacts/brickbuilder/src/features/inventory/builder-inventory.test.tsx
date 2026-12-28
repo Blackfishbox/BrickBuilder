@@ -161,6 +161,10 @@ it("handles loading, editable inventory colors, fast taps, stock, catalog exit a
   expect(allocatedCounts(editor.document).get(choice.rowId)).toBe(1);
   expect(visibleRow()).toBeNull();
   await act(async () => editor.undo());
+  const allocatedInstanceId = editor.document.imported!.instances.find(instance =>
+    instance.allocation?.rowId === choice.rowId,
+  )!.id;
+  await act(async () => { await editor.save(); });
 
   const firstId = editor.document.id;
   const staleChoice = { ...choice };
@@ -172,6 +176,10 @@ it("handles loading, editable inventory colors, fast taps, stock, catalog exit a
   expect(editor.brickCount).toBe(2);
   expect(editor.document.inventory).toEqual(inventory);
   expect(allocatedCounts(editor.document).get(choice.rowId)).toBe(1);
+  expect(visibleRow()).toBeNull();
+  await act(async () => editor.deleteSelected([allocatedInstanceId]));
+  expect(allocatedCounts(editor.document).size).toBe(0);
+  expect(visibleRow()).not.toBeNull();
   expect(() => editor.replacePartsInventory(inventory, "old-project")).toThrow("gewechselt");
 });
 

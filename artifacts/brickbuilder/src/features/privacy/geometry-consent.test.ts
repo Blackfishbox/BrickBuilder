@@ -12,6 +12,7 @@ it("blocks Android downloads without Premium even with existing consent, but lea
   premium.active = false;
   setRemoteGeometryEnabled(true);
   expect(() => requireGeometryPermission()).toThrow("Premium");
+  expect(remoteGeometryEnabled()).toBe(false);
   vi.stubEnv("VITE_NATIVE_ANDROID", "false");
   expect(() => requireGeometryPermission()).not.toThrow();
 });

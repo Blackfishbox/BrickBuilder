@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { remoteGeometryEnabled, setRemoteGeometryEnabled } from "../privacy/geometry-consent";
 const mocks = vi.hoisted(() => ({
   configure: vi.fn(), listen: vi.fn(), info: vi.fn(), offerings: vi.fn(), buy: vi.fn(), restore: vi.fn(), userId: vi.fn(),
 }));
@@ -46,6 +45,17 @@ describe("Android lifetime Premium", () => {
     await store.initializePremium();
     expect(mocks.configure).not.toHaveBeenCalled();
     expect(store.premiumActive()).toBe(false);
+  });
+  it("withdraws the online loading opt-in only once Premium is verifiably gone", async () => {
+    const key = "brickbuilder.remote-geometry.v1";
+    localStorage.setItem(key, "enabled");
+    mocks.info.mockResolvedValue({ customerInfo: info(false, "FAILED") });
+    const store = await import("./store");
+    await store.initializePremium();
+    expect(localStorage.getItem(key)).toBe("enabled");
+    mocks.info.mockResolvedValue({ customerInfo: info(false) });
+    await store.refreshPremium();
+    expect(localStorage.getItem(key)).toBe("disabled");
   });
   it("initializes only once, requests verification, and ignores forged local ownership", async () => {
     localStorage.setItem("brickbuilder.premium", "true");
@@ -288,16 +298,21 @@ describe("Android lifetime Premium", () => {
     expect(store.premiumActive()).toBe(true);
     expect(store.getPremiumState().status).toBe("ready");
   });
-  it("keeps geometry permission separate when Premium is granted and revoked", async () => {
-    setRemoteGeometryEnabled(true);
+  it("keeps geometry permission separate and switches it off when Premium is revoked", async () => {
     const store = await import("./store");
+    // The same module generation as this store, so both see one entitlement.
+    const { remoteGeometryEnabled, setRemoteGeometryEnabled } = await import("../privacy/geometry-consent");
     await store.initializePremium();
     mocks.listen.mock.calls[0][0](info(true));
     expect(store.premiumActive()).toBe(true);
+    setRemoteGeometryEnabled(true);
     expect(remoteGeometryEnabled()).toBe(true);
     mocks.listen.mock.calls[0][0](info());
     expect(store.premiumActive()).toBe(false);
-    expect(remoteGeometryEnabled()).toBe(true);
+    expect(remoteGeometryEnabled()).toBe(false);
+    // Buying again starts with online loading switched off.
+    mocks.listen.mock.calls[0][0](info(true));
+    expect(remoteGeometryEnabled()).toBe(false);
   });
   it("retains SDK-cached access offline even if store offerings fail", async () => {
     mocks.info.mockResolvedValue({ customerInfo: info(true) });

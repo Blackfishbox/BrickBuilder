@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { ViewExportError, type ViewExporter, type ViewFormat, type ViewExportProgress } from '../engine/view-export';
-import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle, Star } from 'lucide-react';
 import { DialogCloseButton } from '@/components/ui/dialog';
 import type { BuilderDocument } from '@/features/editor/model';
 import type { ImportedModel } from './types';
@@ -15,7 +15,7 @@ import { BrickLinkExportError, type PartsListIssue } from './bricklink/export';
 import './format-dialog.css';
 import { exportFile } from '@/platform/export-file';
 import { importFileAccept } from '@/platform/import-file';
-import { isAndroidBuild, remoteGeometryEnabled } from '@/features/privacy/geometry-consent';
+import { isAndroidBuild, storedGeometryConsent } from '@/features/privacy/geometry-consent';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { MessageId } from '@/i18n/messages';
 import { localizedImportError, localizedImportIssue } from './issue-message';
@@ -191,7 +191,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<GeometryProgress | null>(null);
   const mode = initialMode;
-  const showOfflineImportWarning = isAndroidBuild() && !remoteGeometryEnabled();
+  const showOfflineImportWarning = isAndroidBuild() && !(premium.active && storedGeometryConsent());
   useEffect(() => () => {
     controller.current?.abort(); viewController.current?.abort(); viewController.current = null; token.current++;
   }, []);
@@ -510,6 +510,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               className="fmt-export" disabled={exporting !== null}
               onClick={() => void doRender(format)} data-testid={`button-export-${format}`}>
               {exporting === format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+              {format === 'photo' && photoLocked && <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />}
               <span><b>{t(`render.${format}`)}</b>
                 <small>{t(format === 'photo' && photoLocked ? 'render.photoLocked' : `render.${format}Note`)}</small></span>
             </button>)}

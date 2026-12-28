@@ -65,3 +65,8 @@
 .fmt-export:disabled { opacity: .55; cursor: wait; }
 .fmt-export b { color: #30463d; font-size: 11px; }
 @media (max-width: 440px) { .fmt-exports { grid-template-columns: 1fr; } .fmt-stats { grid-template-columns: 1fr 1fr; } }
+
+/* Set the rendering section apart from the model file exports. */
+.fmt-exports + h3 { margin-top: 22px; }
+.fmt-export { position: relative; }
+.fmt-export > svg.submodel-toggle-badge { position: absolute; top: 6px; right: 6px; }

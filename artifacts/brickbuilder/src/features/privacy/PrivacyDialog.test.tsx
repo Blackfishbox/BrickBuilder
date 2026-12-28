@@ -150,7 +150,7 @@ it.each([
   }
 });
 
-it("keeps an existing online consent visible and withdrawable without Premium", () => {
+it("shows online loading as off and locked without Premium, even with a saved consent", () => {
   const consentKey = "brickbuilder.remote-geometry.v1";
   const previousConsent = localStorage.getItem(consentKey);
   premium.active = false;
@@ -164,8 +164,8 @@ it("keeps an existing online consent visible and withdrawable without Premium", 
     act(() => root.render(<PrivacyDialog onClose={() => {}} onOpenPremium={() => {}} />));
     expect(document.querySelector("[data-testid='privacy-premium-required']")).not.toBeNull();
     const checkbox = document.querySelector<HTMLInputElement>(".privacy-geometry-consent input")!;
-    expect(checkbox.checked).toBe(true);
-    expect(checkbox.disabled).toBe(false);
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(true);
   } finally {
     act(() => root.unmount()); host.remove(); premium.active = true; premium.status = "ready";
     if (previousConsent === null) localStorage.removeItem(consentKey);

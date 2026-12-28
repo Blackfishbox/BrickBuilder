@@ -107,6 +107,23 @@ it("defaults the standalone app privacy policy to the browser language", () => {
   }
 });
 
+it("follows the system language in the Android privacy policy", () => {
+  for (const [system, title] of [["de-DE", "Datenschutzerklärung"], ["fr-FR", "Privacy Policy"]]) {
+    const dom = new JSDOM(readFileSync(new URL("../../../../scripts/android/privacy.html", import.meta.url), "utf8"), {
+      runScripts: "dangerously",
+      url: "https://brickbuilder.test/",
+      beforeParse(window) {
+        Object.defineProperty(window.navigator, "language", { configurable: true, value: system });
+      },
+    });
+    try {
+      expect(dom.window.document.querySelector('[data-copy="title"]')?.textContent).toBe(title);
+    } finally {
+      dom.window.close();
+    }
+  }
+});
+
 it("keeps the privacy contact email visible after switching languages", () => {
   const dom = new JSDOM(readFileSync(new URL("../../public/privacy.html", import.meta.url), "utf8"), {
     runScripts: "dangerously",

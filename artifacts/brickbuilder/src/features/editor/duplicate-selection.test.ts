@@ -4,6 +4,7 @@ import { brickBounds } from "./brick-transform";
 import { createEmptyDocument } from "./model";
 import { duplicateSelectionDocument, findFreeFloorOffset } from "./duplicate-selection";
 import type { ImportedModel } from "../formats/types";
+import { allocatedCounts, inventorySpreadCandidates } from "../inventory/accounting";
 
 describe("duplicate selected placements", () => {
   it("finds nearby unoccupied floor space for a newly created part", () => {
@@ -80,6 +81,44 @@ describe("duplicate selected placements", () => {
     expect(result.document.imported!.instances[0]).toEqual(source);
     expect(document.imported!.instances).toEqual([source]);
     expect(result.document.imported!.edited).toBe(true);
+  });
+
+  it("does not assign an original inventory allocation to a duplicated imported part", () => {
+    const allocation = { listId: "inventory-list", rowId: "inventory-row" };
+    const source = {
+      id: "allocated-instance", reference: "parts/3001.dat", colorCode: "4",
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+      sourcePath: ["model.ldr"], allocation,
+      part: { ldrawId: "3001", status: "resolved" as const },
+    };
+    const imported = {
+      version: 1, format: "ldr", sourceName: "model.ldr", sourceText: "original source",
+      originalBytes: [1, 2, 3], root: "model.ldr", sections: {}, instances: [source],
+      issues: [], resources: {}, legalDocuments: [],
+    } as unknown as ImportedModel;
+    const inventory = {
+      version: 1 as const, id: allocation.listId, name: "Parts list", importedAt: "2026-01-01T00:00:00.000Z",
+      rows: [{
+        id: allocation.rowId, partId: "3001", colorId: "5", quantity: 2,
+        itemType: "P", sourceRows: [1], metadata: [],
+      }],
+    };
+    const document = { ...createEmptyDocument(), imported, inventory };
+    const remainingStock = (value: typeof document) => inventorySpreadCandidates(value, {
+      [allocation.rowId]: {
+        parts: [{ ldrawId: "3001", name: "Brick" }],
+        colors: [{ ldrawCode: "4", name: "Red", hex: "#B40000" }],
+      },
+    }, {})[0].quantity;
+    const stockBeforeDuplicate = remainingStock(document);
+
+    const result = duplicateSelectionDocument(document, [source.id]);
+    const copy = result.document.imported!.instances[1];
+
+    expect(result.document.imported!.instances[0].allocation).toEqual(allocation);
+    expect(copy.allocation).toBeUndefined();
+    expect(allocatedCounts(result.document).get(allocation.rowId)).toBe(1);
+    expect(remainingStock(result.document)).toBe(stockBeforeDuplicate);
   });
 
   it("returns the same document when none of the requested IDs exists", () => {

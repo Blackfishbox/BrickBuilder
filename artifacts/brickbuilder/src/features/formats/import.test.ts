@@ -344,6 +344,33 @@ describe("geometry, formats and storage", () => {
     expect(reopened.imported?.instances[0].colorCode).toBe("987654");
     expect(reopened.imported?.originalBytes).toEqual(doc.imported?.originalBytes);
   });
+  it("imports legacy internal JSON without source occurrence IDs and preserves instance order", async () => {
+    const line = ref.replace("3001.dat", "11211.dat");
+    const doc = await importIO(writeZip({ "model.ldr": encode(`${line}\n${line}`) }), "legacy-instances.io");
+    const legacy = JSON.parse(new TextDecoder().decode(exportInternal(doc)));
+    const expectedIds = legacy.imported.instances.map((instance: { id: string }) => instance.id);
+    const expectedReferences = legacy.imported.instances.map((instance: { reference: string }) => instance.reference);
+    for (const instance of legacy.imported.instances) delete instance.sourceOccurrence;
+
+    const reopened = importInternal(encode(JSON.stringify(legacy)));
+
+    expect(reopened.imported?.instances).toHaveLength(2);
+    expect(reopened.imported?.instances.map(instance => instance.id)).toEqual(expectedIds);
+    expect(reopened.imported?.instances.map(instance => instance.reference)).toEqual(expectedReferences);
+    expect(reopened.imported?.instances.every(instance => instance.sourceOccurrence === undefined)).toBe(true);
+  });
+  it("rejects malformed source occurrence IDs in internal JSON", async () => {
+    const line = ref.replace("3001.dat", "11211.dat");
+    const doc = await importIO(writeZip({ "model.ldr": encode(line) }), "malformed-occurrence.io");
+    const malformedValues: unknown[] = [[], [-1], [0.5], Array(50).fill(0)];
+
+    for (const sourceOccurrence of malformedValues) {
+      const malformed = JSON.parse(new TextDecoder().decode(exportInternal(doc)));
+      malformed.imported.instances[0].sourceOccurrence = sourceOccurrence;
+
+      expect(() => importInternal(encode(JSON.stringify(malformed)))).toThrow();
+    }
+  });
   it("rejects duplicate nonempty source occurrence identities in internal JSON", async () => {
     const line = ref.replace("3001.dat", "11211.dat");
     const doc = await importIO(writeZip({ "model.ldr": encode(`${line}\n${line}`) }), "duplicate-occurrences.io");

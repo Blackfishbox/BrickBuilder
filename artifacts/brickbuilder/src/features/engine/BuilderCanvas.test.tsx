@@ -335,16 +335,34 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
   observed.webglEnabled = true;
   const model = engineFixture(1, 3);
-  const brick = {
-    id: "placed-before-context-loss", type: "brick-2x2" as const, color: "#00ff00",
-    x: 1, y: 1, z: -1, rotation: 0, tiltX: 24, tiltZ: -17,
-  };
-  const props = { projectId: "graphics-recovery", bricks: [brick], imported: model, selectedId: null,
+  const initialBricks: Brick[] = [
+    { id: "placed-before-context-loss-a", type: "brick-2x2", color: "#00ff00",
+      x: 0, y: 0, z: 0, rotation: 0, tiltX: 0, tiltZ: 0 },
+    { id: "placed-before-context-loss-b", type: "brick-2x2", color: "#00ff00",
+      x: 2, y: 0, z: 0, rotation: 0, tiltX: 0, tiltZ: 0 },
+  ];
+  const committedBricks: Brick[] = [
+    { ...initialBricks[0], x: 1, y: 1, z: -1, tiltX: 24, tiltZ: -17 },
+    { ...initialBricks[1], x: -3, y: 2, z: 4, rotation: 90, tiltX: -31, tiltZ: 42 },
+  ];
+  const props = { projectId: "graphics-recovery", bricks: initialBricks, imported: model, selectedId: null,
     selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "view" as const,
     onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
   const fallbackRender = vi.spyOn(FallbackRenderer.prototype, "render");
   const gpuCanvas = () => element.querySelector<HTMLCanvasElement>("[data-renderer='webgl']")!;
   const edges = () => observed.scene3d?.getObjectByName("ldraw:instanced-edges");
+  const expectNativeBrickTransforms = (expectedBricks: Brick[]) => {
+    const group = observed.scene3d?.getObjectByName("brick-group-brick-2x2") as InstancedMesh | undefined;
+    expect(group).toBeDefined();
+    expect(group!.count).toBe(expectedBricks.length);
+    expect(group!.userData.brickIds).toEqual(expectedBricks.map(brick => brick.id));
+    expectedBricks.forEach((brick, index) => {
+      const actual = new Matrix4();
+      group!.getMatrixAt(index, actual);
+      const expected = brickTransformMatrix(brick);
+      actual.elements.forEach((value, element) => expect(value).toBeCloseTo(expected.elements[element], 5));
+    });
+  };
   const waitForModel = async () => {
     await act(async () => {
       await vi.waitFor(
@@ -356,7 +374,10 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   };
   act(() => root.render(<BuilderCanvas {...props} edgeMode="off" />));
   await waitForModel();
-  act(() => root.render(<BuilderCanvas {...props} edgeMode={edgeMode} />));
+  act(() => root.render(<BuilderCanvas {...props} bricks={committedBricks} edgeMode="off" />));
+  flushFrame();
+  expectNativeBrickTransforms(committedBricks);
+  act(() => root.render(<BuilderCanvas {...props} bricks={committedBricks} edgeMode={edgeMode} />));
   flushFrame();
   expect((edges() as Mesh<never, ShaderMaterial>).material.uniforms.edgeContrast.value)
     .toBe(NORMAL_EDGE_CONTRAST);
@@ -370,6 +391,7 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   expect(second).not.toBe(first);
   expect(first.isConnected).toBe(false);
   expect(observed.preparations).toBe(0);
+  expectNativeBrickTransforms(committedBricks);
   expect(observed.cameraPose).toEqual(initialCamera);
   expect(second.dataset.webglProfile).toBe("legacy");
   expect(edges()?.userData.legacyEdges).toBe(true);
@@ -387,9 +409,10 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   expect(third.dataset.webglProfile).toBe("legacy-faces");
   expect(edges()).toBeUndefined();
   expect(observed.preparations).toBe(0);
+  expectNativeBrickTransforms(committedBricks);
 
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
-  act(() => root.render(<BuilderCanvas {...props} edgeMode={edgeMode} />));
+  act(() => root.render(<BuilderCanvas {...props} bricks={committedBricks} edgeMode={edgeMode} />));
   act(() => { third.dispatchEvent(new Event("webglcontextlost", { cancelable: true })); });
   await act(async () => {
     await vi.waitFor(() => expect(observed.scene).toBeDefined());
@@ -409,8 +432,11 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
     .toMatch(/manuell neu/i);
   expect(fallbackRender).toHaveBeenCalled();
   const fallbackArgs = fallbackRender.mock.lastCall!;
-  expect(fallbackArgs[2]).toContainEqual(brick);
-  expect(fallbackArgs[2][0]).toMatchObject({ tiltX: 24, tiltZ: -17 });
+  expect(fallbackArgs[2]).toEqual(expect.arrayContaining(committedBricks));
+  expect(fallbackArgs[2]).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: committedBricks[0].id, x: 1, y: 1, z: -1, tiltX: 24, tiltZ: -17 }),
+    expect.objectContaining({ id: committedBricks[1].id, x: -3, y: 2, z: 4, rotation: 90, tiltX: -31, tiltZ: 42 }),
+  ]));
   const fallbackRenderer = fallbackRender.mock.contexts.at(-1)!;
   const withoutBricks = [...fallbackArgs] as Parameters<FallbackRenderer["render"]>;
   withoutBricks[2] = [];
@@ -430,7 +456,7 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   expect(hostResizeIndex).toBeGreaterThanOrEqual(0);
   act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
   flushFrame();
-  expect(fallbackRender.mock.lastCall?.[2]).toContainEqual(brick);
+  expect(fallbackRender.mock.lastCall?.[2]).toEqual(expect.arrayContaining(committedBricks));
   expect(fallbackCanvas!.width).toBe(840);
   expect(fallbackCanvas!.height).toBe(460);
   expect(fallbackCanvas!.style.width).toBe("840px");
@@ -6834,6 +6860,7 @@ describe("frame-coalesced drag transactions", () => {
     });
   });
   it("routes flex endpoint drags through the public snap export and applies its result", async () => {
+    vi.stubGlobal("devicePixelRatio", 2);
     const model = engineFixture(1, 2);
     const flexId = model.instances[0].id;
     model.instances[0].flex = createDefaultFlexSpec();
@@ -6869,6 +6896,11 @@ describe("frame-coalesced drag transactions", () => {
     expect(hostResizeIndex).toBeGreaterThanOrEqual(0);
     act(() => resizeCallbacks[hostResizeIndex]([], {} as ResizeObserver));
     flushFrame();
+    const canvas = element.querySelector<HTMLCanvasElement>("[data-renderer='canvas-fallback']")!;
+    expect(canvas.width).toBe(1050);
+    expect(canvas.height).toBe(575);
+    expect(canvas.style.width).toBe("840px");
+    expect(canvas.style.height).toBe("460px");
     const initialCameraPosition = observed.camera!.position.clone();
     wheel(-120, canvasLeft + 410, canvasTop + 210);
     flushFrame();

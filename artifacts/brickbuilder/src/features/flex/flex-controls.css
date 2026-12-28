@@ -337,3 +337,7 @@
 .flex-anchor-handle:active {
   cursor: grabbing;
 }
+
+/* The row sits against the header, so the Premium star stays inside the button. */
+.flex-topline-toggle[data-premium-locked="true"] { padding-right: 14px; }
+.flex-topline-toggle .submodel-toggle-badge { top: 0; right: -3px; }

@@ -1,5 +1,6 @@
 import type { CustomerInfo, PurchasesPackage } from "@revenuecat/purchases-capacitor";
 import config from "./revenuecat-config.json";
+import { REMOTE_GEOMETRY_KEY } from "../privacy/geometry-consent-key";
 
 export interface PremiumState {
   status: "idle" | "loading" | "ready" | "error";
@@ -34,8 +35,19 @@ function applyCustomerInfo(info: CustomerInfo, revision: number): boolean {
   const verification = info.entitlements.verification;
   const verified = verification === "VERIFIED" || verification === "VERIFIED_ON_DEVICE";
   // An unverified response cannot change an entitlement previously confirmed by RevenueCat.
-  if (verified && revision === customerInfoRevision) update({ active: Boolean(entitlement?.isActive) });
+  if (verified && revision === customerInfoRevision) {
+    const active = Boolean(entitlement?.isActive);
+    if (!active) withdrawOnlineLoading();
+    update({ active });
+  }
   return verified;
+}
+// Online loading is a Premium feature: losing Premium (e.g. a refund) also
+// withdraws the opt-in, so a later purchase starts disabled again.
+function withdrawOnlineLoading() {
+  try {
+    if (localStorage.getItem(REMOTE_GEOMETRY_KEY) === "enabled") localStorage.setItem(REMOTE_GEOMETRY_KEY, "disabled");
+  } catch { /* Without storage there is no saved opt-in. */ }
 }
 async function loadAppUserId() {
   try {
