@@ -37,6 +37,7 @@ vi.mock("../storage/database", () => ({
     partPackages: { toArray: storage.packagesToArray },
     libraryFiles: { toArray: storage.libraryFilesToArray },
     projects: { delete: storage.projectDelete, get: storage.projectGet },
+    projectHistory: { delete: vi.fn() },
     metadata: { get: storage.metadataGet, put: storage.metadataPut, delete: storage.metadataDelete },
     transaction: storage.transaction,
   },

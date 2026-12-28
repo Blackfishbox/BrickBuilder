@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Grip } from "lucide-react";
 import { useDraggablePanel } from "./useDraggablePanel";
@@ -45,8 +45,32 @@ export default function DraggablePanel({
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
   const { panelRef, position, onPointerDown } = useDraggablePanel<HTMLDivElement>();
+  // While a slider is dragged, styles fade the rest of the panel to reveal the model.
+  const stopAdjusting = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopAdjusting.current?.(), []);
+  useEffect(() => { if (hidden) stopAdjusting.current?.(); }, [hidden]);
+  const startAdjusting = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const slider = event.target;
+    if (!(slider instanceof HTMLInputElement) || slider.type !== "range" || slider.disabled) return;
+    stopAdjusting.current?.();
+    const host = event.currentTarget, row = slider.parentElement;
+    host.setAttribute("data-adjusting", "");
+    row?.setAttribute("data-adjusting-row", "");
+    const stop = () => {
+      host.removeAttribute("data-adjusting");
+      row?.removeAttribute("data-adjusting-row");
+      for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, stop, true);
+      window.removeEventListener("blur", stop);
+      stopAdjusting.current = null;
+    };
+    // The release may happen outside the panel.
+    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, stop, true);
+    window.addEventListener("blur", stop);
+    stopAdjusting.current = stop;
+  };
   const usePortal = portalToBody || portalOnMobile && mobileViewport;
   const panel = <div ref={panelRef} id={panelId} data-testid={testId}
+    onPointerDownCapture={startAdjusting}
     onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
     className={`${className}${position ? " is-positioned" : ""}${usePortal ? " draggable-panel-portal" : ""}`}
     style={position ? { left: position.left, top: position.top } : undefined}

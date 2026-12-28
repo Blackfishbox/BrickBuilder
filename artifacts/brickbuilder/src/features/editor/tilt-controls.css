@@ -142,3 +142,15 @@
     max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
   }
 }
+
+/* Dragging a slider: keep only that slider readable so the model stays visible.
+   The theme file sets panel colors with !important, hence the same here. */
+.tilt-panel.tilt-panel[data-adjusting] {
+  border-color: transparent !important;
+  background: color-mix(in srgb, var(--floating-panel-bg) 12%, transparent) !important;
+}
+.tilt-panel[data-adjusting] > :not([data-adjusting-row]),
+.tilt-panel[data-adjusting] > [data-adjusting-row] > :not(label, input, output) { opacity: .12; }
+.tilt-panel[data-adjusting] > [data-adjusting-row] > :is(label, output) {
+  text-shadow: 0 0 3px var(--floating-panel-bg), 0 0 6px var(--floating-panel-bg);
+}
