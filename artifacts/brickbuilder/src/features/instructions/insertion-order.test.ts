@@ -38,3 +38,20 @@ it("starts at a capped shaft end and leaves the other end accessible", () => {
   expect(plan.accessible(middle, new Set([left, shaft]))).toBe(true);
   expect(plan.accessible(right, new Set([left, shaft, middle]))).toBe(true);
 });
+
+it("keeps intermediate axle receivers accessible until they are mounted", () => {
+  const model = connectionFixture([
+    partLine("3705", 0, 10, 0, "0 0 -1 0 1 0 1 0 0"),
+    partLine("3700", 0, 0, -30), partLine("3700"), partLine("3700", 0, 0, 30),
+  ].join("\n"));
+  const [shaft, firstEnd, middle, lastEnd] = model.instances.map(part => part.id);
+  const index = indexFor(model);
+  const connector = index.entries.get(shaft)!.connectors.find(part => part.gender === "M")!;
+  connector.caps = "none";
+  const plan = insertionOrder(index, activeConnections(model, shaft));
+  const bothEndsAndShaft = new Set([shaft, firstEnd, lastEnd]);
+
+  expect(plan.accessible(middle, bothEndsAndShaft)).toBe(false);
+  expect(plan.accessible(lastEnd, new Set([shaft, firstEnd]))).toBe(false);
+  expect(plan.accessible(lastEnd, new Set([shaft, firstEnd, middle]))).toBe(true);
+});

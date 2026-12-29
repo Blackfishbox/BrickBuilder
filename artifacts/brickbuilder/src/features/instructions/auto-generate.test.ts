@@ -98,6 +98,26 @@ describe("automatic instruction sequencing", () => {
     expect(order.indexOf(shaft.id)).toBeLessThan(Math.max(order.indexOf(right.id), order.indexOf(innerRight.id)));
   });
 
+  it("places a shaft-mounted brick before closing both axle ends", async () => {
+    const model = connectionFixture([
+      partLine("3700", 0, 0, -30), partLine("3700", 0, 0, 30),
+      partLine("3705", 0, 10, 0, "0 0 -1 0 1 0 1 0 0"),
+      partLine("3700"),
+    ].join("\n"));
+    const transform = new Matrix4().makeRotationX(0.72).setPosition(10, -40, 22);
+    for (const instance of model.instances) instance.matrix = affine(transform.clone().multiply(matrix4(instance.matrix)));
+    const document = createEmptyDocument();
+    document.imported = model;
+
+    const result = await generateAutomaticInstructionSteps(document);
+    const order = result.steps.map(step => step.partIds[0]);
+    const [endA, endB, shaft, mountedBrick] = model.instances;
+    expect(order).toHaveLength(4);
+    expect(order.indexOf(shaft.id)).toBeLessThan(order.indexOf(mountedBrick.id));
+    expect(order.indexOf(mountedBrick.id)).toBeLessThan(Math.max(order.indexOf(endA.id), order.indexOf(endB.id)));
+    expect(result.fallbackPartIds).not.toContain(mountedBrick.id);
+  });
+
   it("recognizes a native support under an imported plate", async () => {
     const document = createEmptyDocument();
     document.bricks = [brick("base", "brick-2x4", 0)];

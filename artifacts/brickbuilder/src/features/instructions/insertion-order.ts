@@ -87,9 +87,13 @@ export function insertionOrder(index: Index | undefined, contacts: Contact[]) {
   // before inserting the shaft so that a loose spacer cannot be stranded.
   function accessible(id: string, placed: Set<string>) {
     return membership.get(id)?.every(shaft => {
-      if (id === shaft.id) return !shaft.collar || shaft.receivers.filter(other => placed.has(other)).length <= 1;
-      if (shaft.collar && !placed.has(shaft.id) && shaft.receivers.some(other => placed.has(other))) return false;
       const stations = shaft.receivers;
+      const first = stations[0], last = stations.at(-1);
+      const bothEndsPlaced = !!first && !!last && placed.has(first) && placed.has(last);
+      const missingInterior = stations.slice(1, -1).some(other => !placed.has(other));
+      if (bothEndsPlaced && missingInterior) return false;
+      if (id === shaft.id) return !shaft.collar || stations.filter(other => placed.has(other)).length <= 1;
+      if (shaft.collar && !placed.has(shaft.id) && shaft.receivers.some(other => placed.has(other))) return false;
       const i = stations.indexOf(id);
       const low = stations.findIndex(other => placed.has(other));
       if (low < 0) return (!shaft.closedHigh || i === stations.length - 1) && (!shaft.closedLow || i === 0);

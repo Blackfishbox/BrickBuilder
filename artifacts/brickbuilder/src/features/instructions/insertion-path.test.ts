@@ -38,12 +38,26 @@ it("rejects insertion through an already installed wall", async () => {
 
 it("checks only the part of a long route that overlaps an obstacle", async () => {
   const moving = part("moving", "brick-2x2", 0, 0);
-  const distant = part("distant", "brick-2x2", 1000, 0);
+  const distant = part("distant", "brick-2x2", 0, -1000);
   let finalProgress = { completed: 0, total: 0 };
   const clear = await hasClearInsertionPath(moving.id, new Set([distant.id]), undefined, new Map(),
     new Map([[moving.id, moving], [distant.id, distant]]), new Map(), undefined,
     progress => { finalProgress = progress; });
   expect(clear).toBe(true);
   expect(finalProgress.completed).toBe(finalProgress.total);
+  expect(finalProgress.total).toBeGreaterThan(0);
   expect(finalProgress.total).toBeLessThan(20);
+});
+
+it("updates its cached obstacle index when the assembly grows", async () => {
+  const moving = part("moving-cache", "brick-2x2", 0, 0);
+  const distant = part("distant-cache", "brick-2x2", 1000, 0);
+  const blocker = part("blocker-cache", "brick-2x2", 0, 0);
+  const placed = new Set([distant.id]);
+  const bricks = new Map([[moving.id, moving], [distant.id, distant], [blocker.id, blocker]]);
+  const bounds = new Map();
+
+  expect(await hasClearInsertionPath(moving.id, placed, undefined, bounds, bricks, new Map())).toBe(true);
+  placed.add(blocker.id);
+  expect(await hasClearInsertionPath(moving.id, placed, undefined, bounds, bricks, new Map())).toBe(false);
 });

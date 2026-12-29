@@ -89,6 +89,7 @@ export async function generateAutomaticInstructionSteps(
   const nodes = new Map<string, Node>();
   const neighbours = new Map<string, Set<string>>();
   const supports = new Map<string, Set<string>>();
+  const nativeBounds = new Map<string, ReturnType<typeof brickConstructionBounds>>();
   checkAbort(signal);
   const missingGeometryPartIds: string[] = [];
   const imported = document.imported;
@@ -96,6 +97,7 @@ export async function generateAutomaticInstructionSteps(
   for (const [index, brick] of document.bricks.entries()) {
     checkAbort(signal);
     const box = brickConstructionBounds(brick);
+    nativeBounds.set(brick.id, box);
     nodes.set(brick.id, { id: brick.id, y: box.min.y, knownBottom: true, x: brick.x, z: brick.z, order: index });
     neighbours.set(brick.id, new Set());
     supports.set(brick.id, new Set());
@@ -190,53 +192,61 @@ export async function generateAutomaticInstructionSteps(
     while (frontier.size) {
       checkAbort(signal);
       onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
-      const safeCandidates: Array<{ part: Node; rank: number; supported: boolean }> = [];
-      let candidateIndex = 0;
-      for (const part of frontier) {
-        const eligible = insertion.accessible(part.id, placed) &&
+      const rankCandidates = (
+        a: { part: Node; rank: number; supported: boolean },
+        b: { part: Node; rank: number; supported: boolean },
+      ) => Number(b.part.id === start) - Number(a.part.id === start) ||
+        b.rank - a.rank || Number(b.supported) - Number(a.supported) || compare(a.part, b.part);
+      const ranked = [...frontier].map(part => ({
+        part,
+        rank: insertion.priority(part.id, placed),
+        supported: [...supports.get(part.id)!].every(id => placed.has(id)),
+      })).sort(rankCandidates);
+      const isEligible = (part: Node) => insertion.accessible(part.id, placed) &&
         (!supports.get(part.id)!.size || [...supports.get(part.id)!].some(id => placed.has(id)) ||
           [...neighbours.get(part.id)!].some(id => placed.has(id))) &&
         (part.id === start || part.y <= ground + LAYER_EPSILON ||
           [...neighbours.get(part.id)!].some(id => placed.has(id))) &&
         !insertion.constrained(part.id, placed) &&
         !insertion.closesPath(part.id, placed);
-        if (eligible && await hasClearInsertionPath(part.id, placed, imported, importedBounds, bricksById,
-          neighbours, signal, path => onProgress?.({
-            phase: "steps", completed: placed.size, total: allParts.length, path,
-          }))) {
-          safeCandidates.push({
-            part, rank: insertion.priority(part.id, placed),
-            supported: [...supports.get(part.id)!].every(id => placed.has(id)),
-          });
+      let safeIndex = -1;
+      let testedCandidates = 0;
+      for (let index = 0; index < ranked.length; index++) {
+        const candidate = ranked[index];
+        if (isEligible(candidate.part) &&
+          await hasClearInsertionPath(candidate.part.id, placed, imported, importedBounds, bricksById,
+            neighbours, signal, path => onProgress?.({
+              phase: "steps", completed: placed.size, total: allParts.length, path,
+            }))) {
+          safeIndex = index;
+          break;
         }
-        if (++candidateIndex % 8 === 0) await yieldToUI(signal);
+        if (++testedCandidates % 8 === 0) await yieldToUI(signal);
       }
-      safeCandidates.sort((a, b) => Number(b.part.id === start) - Number(a.part.id === start) ||
-          b.rank - a.rank ||
-          Number(b.supported) - Number(a.supported) || compare(a.part, b.part));
-      const candidates = safeCandidates.length ? safeCandidates :
-        [...frontier].map(part => ({ part, rank: insertion.priority(part.id, placed),
-          supported: [...supports.get(part.id)!].some(id => placed.has(id)) ||
-            [...neighbours.get(part.id)!].some(id => placed.has(id)),
-        })).sort((a, b) => Number(b.part.id === start) - Number(a.part.id === start) ||
-          Number(b.part.y <= ground + LAYER_EPSILON) - Number(a.part.y <= ground + LAYER_EPSILON) ||
-          b.rank - a.rank || Number(b.supported) - Number(a.supported) || compare(a.part, b.part));
-      const first = candidates[0];
+      const fallback = ranked.map(candidate => ({
+        ...candidate,
+        supported: [...supports.get(candidate.part.id)!].some(id => placed.has(id)) ||
+          [...neighbours.get(candidate.part.id)!].some(id => placed.has(id)),
+      })).sort((a, b) =>
+        Number(b.part.id === start) - Number(a.part.id === start) ||
+        Number(b.part.y <= ground + LAYER_EPSILON) - Number(a.part.y <= ground + LAYER_EPSILON) ||
+        b.rank - a.rank || Number(b.supported) - Number(a.supported) || compare(a.part, b.part));
+      const safeFirst = safeIndex >= 0;
+      const first = safeFirst ? ranked[safeIndex] : fallback.find(candidate => isEligible(candidate.part)) ?? fallback[0];
       const batch = [first.part];
-      const safeFirst = safeCandidates.some(candidate => candidate.part.id === first.part.id);
       if (!safeFirst) fallbackPartIds.push(first.part.id);
       if (!insertion.accessible(first.part.id, placed) || insertion.constrained(first.part.id, placed) ||
         insertion.closesPath(first.part.id, placed)) constrainedSteps.push(steps.length + groups.length + 1);
       const groundSeed = safeFirst && first.part.y <= ground + LAYER_EPSILON &&
         !insertion.mechanical(first.part.id) && supports.get(first.part.id)!.size === 0;
       if (groundSeed) {
-        for (const candidate of candidates.slice(1)) {
+        for (const candidate of ranked.slice(safeIndex + 1)) {
           if (batch.length >= MAX_PARTS_PER_STEP) break;
           const id = candidate.part.id;
+          if (!isEligible(candidate.part)) continue;
           if (candidate.part.y > ground + LAYER_EPSILON || insertion.mechanical(id) ||
             supports.get(id)!.size || batch.some(part => neighbours.get(id)!.has(part.id))) continue;
-          const boundsFor = (partId: string) => importedBounds.get(partId) ??
-            (bricksById.has(partId) ? brickConstructionBounds(bricksById.get(partId)!) : undefined);
+          const boundsFor = (partId: string) => importedBounds.get(partId) ?? nativeBounds.get(partId);
           const nextBounds = boundsFor(id);
           if (!nextBounds || batch.some(part => {
             const existing = boundsFor(part.id);
@@ -245,11 +255,11 @@ export async function generateAutomaticInstructionSteps(
               existing.max[axis] > nextBounds.min[axis] + 1e-5);
           })) continue;
           const proposed = [...batch.map(part => part.id), id];
+          const proposedPlaced = new Set(placed);
+          for (const other of proposed) proposedPlaced.add(other);
           let independent = true;
           for (const partId of proposed) {
-            const otherPlaced = new Set(placed);
-            for (const other of proposed) if (other !== partId) otherPlaced.add(other);
-            if (!await hasClearInsertionPath(partId, otherPlaced, imported, importedBounds, bricksById, neighbours,
+            if (!await hasClearInsertionPath(partId, proposedPlaced, imported, importedBounds, bricksById, neighbours,
               signal, path => onProgress?.({
                 phase: "steps", completed: placed.size, total: allParts.length, path,
               }))) {
