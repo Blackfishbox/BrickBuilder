@@ -2,11 +2,54 @@ import type { ImportedModel } from "../formats/types";
 import type { insertionOrder } from "./insertion-order";
 import { sourceInstructionPlan } from "./model";
 
+/** Build a nested module's late mounting interface before its loose interior. */
+export function promoteMountingBatches(
+  batches: string[][],
+  neighbours: ReadonlyMap<string, ReadonlySet<string>>,
+  scope: ReadonlyMap<string, string>,
+) {
+  const firstByScope = new Map<string, number>();
+  const batchPosition = new Map<string, number>();
+  for (const [index, batch] of batches.entries()) for (const id of batch) {
+    batchPosition.set(id, index);
+    const key = scope.get(id) ?? "";
+    if (key && (!firstByScope.has(key) || index < firstByScope.get(key)!)) firstByScope.set(key, index);
+  }
+
+  const mounts = new Map<string, { id: string; batch: number; first: number }>();
+  for (const [id, key] of scope) {
+    if (!key) continue;
+    const first = firstByScope.get(key);
+    const batch = batchPosition.get(id);
+    if (first === undefined || batch === undefined || batch <= first) continue;
+    const connectsToEarlierParent = [...(neighbours.get(id) ?? [])].some(other =>
+      (scope.get(other) ?? "") !== key && (batchPosition.get(other) ?? Infinity) < first);
+    if (!connectsToEarlierParent) continue;
+    const current = mounts.get(key);
+    if (!current || batch < current.batch) mounts.set(key, { id, batch, first });
+  }
+  if (!mounts.size) return batches;
+
+  const result = [...batches];
+  for (const [key, mount] of [...mounts].sort((a, b) => a[1].first - b[1].first)) {
+    const from = result.findIndex(batch => batch.includes(mount.id));
+    const to = result.findIndex(batch => batch.some(id => (scope.get(id) ?? "") === key));
+    if (from < 0 || to < 0 || from <= to) continue;
+    const [batch] = result.splice(from, 1);
+    result.splice(to, 0, batch);
+  }
+  return result;
+}
+
 /** A parent axle may engage the interior of several independently built
  * subassemblies. Height sorting in the final pose can close their shells first.
  * Hoist the authored core steps, not just the bearings: side-mounted plates
  * between two bearings must still be fitted while the sides are open. */
-export function assemblyOrder(model: ImportedModel, insertion: ReturnType<typeof insertionOrder>) {
+export function assemblyOrder(
+  model: ImportedModel,
+  insertion: ReturnType<typeof insertionOrder>,
+  neighbours: ReadonlyMap<string, ReadonlySet<string>>,
+) {
   if (!model.instances.some(part => (part.sourceOccurrence?.length ?? 0) > 1)) return;
   let source;
   try { source = sourceInstructionPlan(model).steps; }
@@ -78,5 +121,5 @@ export function assemblyOrder(model: ImportedModel, insertion: ReturnType<typeof
   if (waiting.size) return;
   const scope = new Map<string, string>();
   for (const step of steps) for (const id of step.partIds) scope.set(id, step.sourceAssembly?.join("/") ?? "");
-  return { batches, scope };
+  return { batches: promoteMountingBatches(batches, neighbours, scope), scope };
 }

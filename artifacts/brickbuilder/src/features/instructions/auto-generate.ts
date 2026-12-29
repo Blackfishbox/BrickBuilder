@@ -187,7 +187,7 @@ export async function generateAutomaticInstructionSteps(
   const placed = new Set<string>();
   onProgress?.({ phase: "steps", completed: 0, total: allParts.length });
   await yieldToUI();
-  const assembly = imported && !document.bricks.length ? assemblyOrder(imported, insertion) : undefined;
+  const assembly = imported && !document.bricks.length ? assemblyOrder(imported, insertion, neighbours) : undefined;
   if (!assembly) for (const component of components) {
     const feet = component.filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON);
     const seed = insertion.seed(component);
@@ -330,7 +330,8 @@ export async function generateAutomaticInstructionSteps(
     for (let i = 0; i < batch.length; i += MAX_PARTS_PER_STEP) groups.push(batch.slice(i, i + MAX_PARTS_PER_STEP));
     return groups;
   }) : steps.map(step => step.partIds);
-  const { batches, conflicts } = await insideOutOrder(original, new Map([...nativeBounds, ...importedBounds]),
+  const { batches, conflicts } = await insideOutOrder(original,
+    new Map([...nativeBounds, ...importedBounds]),
     neighbours, supports, insertion, ground, yieldToUI, assembly?.scope);
   if (assembly || batches !== original) {
     const phase = assembly ? "steps" : "access";

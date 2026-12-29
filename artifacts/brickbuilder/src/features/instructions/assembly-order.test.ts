@@ -2,6 +2,23 @@ import { expect, it } from "vitest";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { createEmptyDocument } from "../editor/model";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
+import { promoteMountingBatches } from "./assembly-order";
+
+it("moves a later nested mounting interface ahead of a loose module", () => {
+  const batches = [["body"], ["head-core"], ["head-cover"], ["head-mount"]];
+  const scope = new Map([
+    ["body", ""], ["head-core", "head"], ["head-cover", "head"], ["head-mount", "head"],
+  ]);
+  const neighbours = new Map([
+    ["body", new Set(["head-mount"])],
+    ["head-core", new Set<string>()],
+    ["head-cover", new Set<string>()],
+    ["head-mount", new Set(["body"])],
+  ]);
+  expect(promoteMountingBatches(batches, neighbours, scope)).toEqual([
+    ["body"], ["head-mount"], ["head-core"], ["head-cover"],
+  ]);
+});
 
 it("builds the cores of repeated modules before their shared axle and outer covers", async () => {
   const doc = createEmptyDocument();
