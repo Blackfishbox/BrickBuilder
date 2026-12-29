@@ -16,7 +16,7 @@ import {
 } from "../engine/instruction-camera";
 import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
-import { generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
+import { InsertionOrderError, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
 import "./instructions.css";
 import { useI18n } from "@/i18n/I18nProvider";
 import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
@@ -280,6 +280,9 @@ export default function InstructionsPanel({
       const labelsFor = (ids: string[]) => ids.map(id => parts.get(id)?.label ?? id).join("; ");
       const warnings = [
         t("instruction.autoSequenceHeuristic"),
+        ...(result.constrainedSteps?.length ? [t("instruction.autoConstrainedSteps", {
+          steps: result.constrainedSteps.slice(0, 100).join(", ") + (result.constrainedSteps.length > 100 ? " …" : ""),
+        })] : []),
         ...(result.unconnectedPartIds.length && parts.size > 1
           ? [t("instruction.autoUnconnected", {
             count: result.unconnectedPartIds.length,
@@ -313,7 +316,8 @@ export default function InstructionsPanel({
       onTourAutoGenerateComplete?.();
     } catch (error) {
       if (!controller.signal.aborted) {
-        setAutoError(error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
+        setAutoError(error instanceof InsertionOrderError ? t("instruction.autoInsertionConflict") :
+          error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
       }
     } finally {
       autoAbortRef.current = null;

@@ -1,9 +1,10 @@
+import { Matrix4 } from "three";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ImportedModel } from "../formats/types";
 import { createEmptyDocument, type Brick } from "../editor/model";
 import { constructionTransform } from "../connections/engine";
-import { describeConnections } from "../connections/description";
+import { affine, matrix4, describeConnections } from "../connections/description";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
@@ -62,7 +63,7 @@ describe("automatic instruction sequencing", () => {
     expect(result.fallbackPartIds).toEqual([]);
   });
 
-  it("inserts a horizontal pin only after building a receiver", async () => {
+  it("inserts a collared pin into one receiver before closing the other side", async () => {
     const document = createEmptyDocument();
     document.imported = connectionFixture([
       partLine("2780", 0, 10, 10, "0 0 -1 0 1 0 1 0 0"),
@@ -70,7 +71,30 @@ describe("automatic instruction sequencing", () => {
     ].join("\n"));
     const [pin, first, second] = document.imported.instances;
     const result = await generateAutomaticInstructionSteps(document);
-    expect(result.steps.map(step => step.partIds)).toEqual([[first.id, second.id], [pin.id]]);
+    const ids = result.steps.map(step => step.partIds);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toEqual([pin.id]);
+    expect([ids[0][0], ids[2][0]].sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it.each([0, 0.72, Math.PI])("threads a shaft without trapping the inner receivers at rotation %s", async angle => {
+    const document = createEmptyDocument();
+    const model = connectionFixture([
+      partLine("3700", 0, 0, 30), partLine("3700", 0, 0, -30),
+      partLine("3705", 0, 10, 0, "0 0 -1 0 1 0 1 0 0"),
+      partLine("3700", 0, 0, -10), partLine("3700", 0, 0, 10),
+    ].join("\n"));
+    const transform = new Matrix4().makeRotationX(angle).setPosition(10, -40, 22);
+    for (const instance of model.instances) instance.matrix = affine(transform.clone().multiply(matrix4(instance.matrix)));
+    document.imported = model;
+    const [right, left, shaft, innerLeft, innerRight] = model.instances;
+    const { steps } = await generateAutomaticInstructionSteps(document);
+    const order = steps.map(step => step.partIds[0]);
+    expect(steps.every(step => step.partIds.length === 1)).toBe(true);
+    expect(order).toHaveLength(5);
+    expect(order[1]).toBe(shaft.id);
+    expect(new Set([order[0], order[2]])).toEqual(new Set([innerLeft.id, innerRight.id]));
+    expect(new Set(order.slice(3))).toEqual(new Set([left.id, right.id]));
   });
 
   it("recognizes a native support under an imported plate", async () => {

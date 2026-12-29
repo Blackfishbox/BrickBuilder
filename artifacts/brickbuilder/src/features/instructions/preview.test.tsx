@@ -412,6 +412,7 @@ it.each([
     unconnectedPartIds: [],
     missingGeometryPartIds: [],
     fallbackPartIds: ["supported", "fallback"],
+    constrainedSteps: [2],
   });
   let saved = source;
   function Harness() {
@@ -431,6 +432,8 @@ it.each([
 
   expect(host.querySelector('[data-testid="list-instructions-warnings"]')?.textContent).toContain(warning);
   expect(preview.mock.lastCall![0].hideConstructionGround).toBe(true);
+  expect(host.querySelector('[data-testid="list-instructions-warnings"]')?.textContent)
+    .toContain(language === "de" ? "Schritten prüfen: 2." : "generated steps: 2.");
   expect(preview.mock.lastCall![0].automaticStepIds).toEqual(["supported"]);
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
   expect(preview.mock.lastCall![0].automaticStepIds).toEqual(["fallback"]);
