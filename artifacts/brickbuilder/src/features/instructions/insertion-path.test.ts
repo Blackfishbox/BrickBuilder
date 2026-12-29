@@ -10,28 +10,28 @@ function check(id: string, placed: string[], items: Brick[]) {
     new Map(items.map(item => [item.id, item])), new Map());
 }
 
-it("allows a top-down insertion onto a supported brick", () => {
+it("allows an insertion onto a supported brick", async () => {
   const base = part("base", "brick-2x4", 0, 0), top = part("top", "brick-2x2", 0, 1.2);
-  expect(check(top.id, [base.id], [base, top])).toBe(true);
+  expect(await check(top.id, [base.id], [base, top])).toBe(true);
 });
 
-it("allows a supported bridge to descend onto two columns", () => {
+it("allows a supported bridge to be inserted onto two columns", async () => {
   const foot = part("foot", "brick-2x2", -1, 0);
   const column = part("column", "brick-2x2", -1, 1.2);
   const bridge = part("bridge", "brick-2x4", 0, 2.4);
-  expect(check(bridge.id, [foot.id, column.id], [foot, column, bridge])).toBe(true);
+  expect(await check(bridge.id, [foot.id, column.id], [foot, column, bridge])).toBe(true);
 });
 
-it("allows a hanging brick to move upward into an open underside", () => {
+it("allows a hanging brick to move upward into an open underside", async () => {
   const column = part("column", "brick-2x2", -1, 1.2);
   const bridge = part("bridge", "brick-2x4", 0, 2.4);
   const hanging = part("hanging", "brick-2x2", 1, 1.2);
-  expect(check(hanging.id, [column.id, bridge.id], [column, bridge, hanging])).toBe(true);
+  expect(await check(hanging.id, [column.id, bridge.id], [column, bridge, hanging])).toBe(true);
 });
 
-it("rejects insertion through an already installed wall", () => {
+it("rejects insertion through an already installed wall", async () => {
   const base = part("base", "brick-2x4", 0, 0);
   const wall = part("wall", "brick-2x2", 0, 1.2);
   const blocked = part("blocked", "brick-2x2", 0, 1.2);
-  expect(check(blocked.id, [base.id, wall.id], [base, wall, blocked])).toBe(false);
+  expect(await check(blocked.id, [base.id, wall.id], [base, wall, blocked])).toBe(false);
 });

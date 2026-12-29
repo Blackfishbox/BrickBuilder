@@ -441,6 +441,47 @@ it.each([
   expect(new Set(saved.instructions?.steps.flatMap(step => step.partIds)).size).toBe(source.bricks.length);
 });
 
+it("shows step and route progress and cancels automatic generation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const source = createEmptyDocument();
+  source.bricks = [
+    { id: "base", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "top", type: "brick-1x2", color: "#0000ff", x: 0, y: 1.2, z: 0, rotation: 0 },
+  ];
+  source.instructions = { version: 1, edited: true, source: "manual", warnings: [], steps: [
+    { id: "old-1", title: "Old step one", notes: "", partIds: ["base"] },
+    { id: "old-2", title: "Old step two", notes: "", partIds: ["top"] },
+  ] };
+  let receivedSignal: AbortSignal | undefined;
+  vi.mocked(generateAutomaticInstructionSteps).mockImplementationOnce((_document, signal, onProgress) => {
+    receivedSignal = signal;
+    onProgress?.({ phase: "steps", completed: 3, total: 12, path: { completed: 16, total: 48 } });
+    return new Promise((_resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    });
+  });
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click());
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 5));
+  });
+
+  const status = host.querySelector<HTMLElement>('[data-testid="status-instructions-auto-generate"]')!;
+  expect(status.textContent).toContain("Assigning parts to steps · 3 / 12 parts");
+  expect(status.textContent).toContain("Checking insertion route · 16 / 48 checks");
+  expect(status.querySelector("progress")?.value).toBe(3);
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-stop"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(receivedSignal?.aborted).toBe(true);
+  expect(host.querySelector('[data-testid="status-instructions-auto-generate"]')).toBeNull();
+});
+
 it.each([
   ["de", "unconnected", "Für 2 Teile wurde keine bestätigte Verbindung gefunden: Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name. Prüfe ihre Platzierung in den erzeugten Schritten."],
   ["en", "unconnected", "No confirmed connection was found for 2 parts: Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name. Check their placement in the generated steps."],
@@ -526,7 +567,7 @@ it.each([
   expect(saved.instructions?.steps[0].title).toBe("Old order");
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-confirm"]')!.click();
-    await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => setTimeout(resolve, 100));
   });
   expect(saved.instructions?.source).toBe("manual");
   expect(saved.instructions?.edited).toBe(true);

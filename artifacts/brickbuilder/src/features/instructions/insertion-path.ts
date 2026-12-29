@@ -16,6 +16,7 @@ import { brickConstructionBounds } from "../engine/construction-floor";
 
 const MAX_PATH_SAMPLES = 2048;
 const PATH_STEP_STUDS = 0.25;
+const PATH_YIELD_EVERY = 16;
 const importedConnectorCache = new WeakMap<ImportedModel, Map<string, Connector[]>>();
 const nativeConnectorCache = new WeakMap<ImportedModel, Map<string, Connector[]>>();
 
@@ -52,6 +53,11 @@ function brickAt(brick: Brick, direction: Vector3, distance: number): OBB {
   const body = brickBody(brick);
   body.center.addScaledVector(direction, distance);
   return body;
+}
+
+export interface InsertionPathProgress {
+  completed: number;
+  total: number;
 }
 
 function nativeMatingRegion(
@@ -158,14 +164,20 @@ function directionsFor(
 /** Require a straight, collision-free insertion path through the current assembly.
  * Unresolved geometry, collision-query uncertainty, and paths over budget fail closed.
  */
-export function hasClearInsertionPath(
+export async function hasClearInsertionPath(
   id: string,
   placed: ReadonlySet<string>,
   model: ImportedModel | undefined,
   importedBounds: ReadonlyMap<string, Box3>,
   bricks: ReadonlyMap<string, Brick>,
   connections: ReadonlyMap<string, ReadonlySet<string>>,
-): boolean {
+  signal?: AbortSignal,
+  onProgress?: (progress: InsertionPathProgress) => void,
+): Promise<boolean> {
+  const checkAbort = () => {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  };
+  checkAbort();
   const movingInstance = model?.instances.find(instance => instance.id === id);
   const movingBrick = bricks.get(id);
   if (!movingInstance && !movingBrick) return false;
@@ -184,6 +196,26 @@ export function hasClearInsertionPath(
   const travel = Math.max(2, allBounds.isEmpty() ? 2 : allBounds.getSize(new Vector3()).length() + 2);
   const samples = Math.ceil(travel / PATH_STEP_STUDS);
   if (samples > MAX_PATH_SAMPLES) return false;
+  const obstacles = [...placed].map(obstacleId => ({
+    id: obstacleId,
+    bounds: importedBounds.get(obstacleId) ?? (bricks.has(obstacleId)
+      ? brickConstructionBounds(bricks.get(obstacleId)!) : undefined),
+  })).filter((entry): entry is { id: string; bounds: Box3 } => !!entry.bounds);
+  const totalSamples = dirs.reduce((total, direction) => {
+    const swept = movingBounds.clone().union(movingBounds.clone().translate(direction.clone().multiplyScalar(travel)));
+    return total + obstacles.filter(obstacle => swept.intersectsBox(obstacle.bounds)).length * (samples + 1);
+  }, 0);
+  let completedSamples = 0;
+  onProgress?.({ completed: 0, total: totalSamples });
+  const reportSample = async () => {
+    completedSamples++;
+    checkAbort();
+    if (completedSamples % PATH_YIELD_EVERY === 0) {
+      onProgress?.({ completed: completedSamples, total: totalSamples });
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      checkAbort();
+    }
+  };
 
   const importedCollision = model && importedWarningQuery(model);
   const importedToBrick = model && importedBrickWarningQuery(model);
@@ -191,19 +223,21 @@ export function hasClearInsertionPath(
   const contacts = model && activeConnections(model, id);
 
   for (const direction of dirs) {
+    checkAbort();
     const swept = movingBounds.clone().union(movingBounds.clone().translate(direction.clone().multiplyScalar(travel)));
     let clear = true;
-    for (const obstacleId of placed) {
+    for (const obstacle of obstacles) {
+      const obstacleId = obstacle.id;
       const obstacleInstance = model?.instances.find(instance => instance.id === obstacleId);
       const obstacleBrick = bricks.get(obstacleId);
-      const obstacleBounds = importedBounds.get(obstacleId) ??
-        (obstacleBrick ? brickConstructionBounds(obstacleBrick) : undefined);
-      if (!obstacleBounds || !swept.intersectsBox(obstacleBounds)) continue;
+      const obstacleBounds = obstacle.bounds;
+      if (!swept.intersectsBox(obstacleBounds)) continue;
 
       // The model contains only resolved occurrences in this broad phase.
       if (movingInstance && obstacleInstance && importedCollision) {
         const permitted = contacts!.some(contact => contact.targetId === obstacleId);
         for (let sample = samples; sample >= 0; sample--) {
+          await reportSample();
           const distance = travel * sample / samples;
           const pose = shifted(movingInstance.matrix, direction, distance);
           const box = movingBounds.clone().translate(direction.clone().multiplyScalar(distance));
@@ -215,6 +249,7 @@ export function hasClearInsertionPath(
         }
       } else if (movingInstance && obstacleBrick && importedToBrick) {
         for (let sample = samples; sample >= 0; sample--) {
+          await reportSample();
           const distance = travel * sample / samples;
           const box = movingBounds.clone().translate(direction.clone().multiplyScalar(distance));
           if (!box.intersectsBox(obstacleBounds)) continue;
@@ -226,6 +261,7 @@ export function hasClearInsertionPath(
         }
       } else if (movingBrick && obstacleInstance && importedToBrick) {
         for (let sample = samples; sample >= 0; sample--) {
+          await reportSample();
           const distance = travel * sample / samples;
           const body = brickAt(movingBrick, direction, distance);
           const moving = { ...movingBrick, x: movingBrick.x + direction.x * distance,
@@ -239,6 +275,7 @@ export function hasClearInsertionPath(
         }
       } else if (movingBrick && obstacleBrick) {
         for (let sample = samples; sample >= 0; sample--) {
+          await reportSample();
           if (brickAt(movingBrick, direction, travel * sample / samples).intersectsOBB(brickBody(obstacleBrick))) {
             clear = false; break;
           }
@@ -248,7 +285,11 @@ export function hasClearInsertionPath(
       }
       if (!clear) break;
     }
-    if (clear) return true;
+    if (clear) {
+      onProgress?.({ completed: totalSamples, total: totalSamples });
+      return true;
+    }
   }
+  onProgress?.({ completed: totalSamples, total: totalSamples });
   return false;
 }

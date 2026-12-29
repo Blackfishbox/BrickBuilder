@@ -212,6 +212,37 @@ describe("automatic instruction sequencing", () => {
     await expect(generateAutomaticInstructionSteps(document, controller.signal)).rejects.toHaveProperty("name", "AbortError");
   });
 
+  it("reports connection analysis and completed instruction parts separately", async () => {
+    const document = createEmptyDocument();
+    document.bricks = Array.from({ length: 8 }, (_, index) =>
+      brick(`progress-${index}`, "brick-1x2", index * 1.2));
+    const progress: { phase: string; completed: number; total: number }[] = [];
+    const result = await generateAutomaticInstructionSteps(document, undefined, update => {
+      progress.push({ phase: update.phase, completed: update.completed, total: update.total });
+    });
+    expect(progress.some(update => update.phase === "connections" && update.completed === update.total)).toBe(true);
+    const steps = progress.filter(update => update.phase === "steps").map(update => update.completed);
+    expect(steps.at(-1)).toBe(document.bricks.length);
+    expect(steps.every((completed, index) => index === 0 || completed >= steps[index - 1])).toBe(true);
+    expect(result.steps.flatMap(step => step.partIds)).toHaveLength(document.bricks.length);
+  });
+
+  it("honors cancellation while checking an insertion route", async () => {
+    const document = createEmptyDocument();
+    document.bricks = Array.from({ length: 8 }, (_, index) =>
+      brick(`cancel-route-${index}`, "brick-1x2", index * 1.2));
+    const controller = new AbortController();
+    let cancelledDuringPath = false;
+    const generation = generateAutomaticInstructionSteps(document, controller.signal, update => {
+      if (update.phase === "steps" && update.path && update.path.completed >= 16) {
+        cancelledDuringPath = true;
+        controller.abort();
+      }
+    });
+    await expect(generation).rejects.toHaveProperty("name", "AbortError");
+    expect(cancelledDuringPath).toBe(true);
+  });
+
   it("exports generated IO steps while keeping the original Studio instruction file as a backup", async () => {
     const source = `${partLine("3001")}\n0 STEP\n`;
     const xml = "<Instruction><Pages><Page><Slot><Step SerializedIndex='0'/></Slot></Page></Pages></Instruction>";

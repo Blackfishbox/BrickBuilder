@@ -5,7 +5,7 @@ import type { Contact } from "../connections/types";
 import { insertionOrder } from "./insertion-order";
 import { activeConnections } from "../connections/engine";
 import { nativeBrickLinks } from "../connections/connected-move";
-import { hasClearInsertionPath } from "./insertion-path";
+import { hasClearInsertionPath, type InsertionPathProgress } from "./insertion-path";
 import type { BuilderDocument } from "../editor/model";
 import type { InstructionStep } from "./types";
 
@@ -25,8 +25,10 @@ interface Node {
 }
 
 export interface AutoInstructionProgress {
+  phase: "analysis" | "connections" | "steps";
   completed: number;
   total: number;
+  path?: InsertionPathProgress;
 }
 
 export interface AutoInstructionResult {
@@ -39,6 +41,11 @@ export interface AutoInstructionResult {
 
 function checkAbort(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+}
+
+async function yieldToUI(signal?: AbortSignal) {
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  checkAbort(signal);
 }
 
 function compare(a: Node, b: Node) {
@@ -77,6 +84,7 @@ export async function generateAutomaticInstructionSteps(
   if (!allParts.length) return {
     steps: [], unconnectedPartIds: [], missingGeometryPartIds: [], fallbackPartIds: [],
   };
+  onProgress?.({ phase: "analysis", completed: 0, total: allParts.length });
 
   const nodes = new Map<string, Node>();
   const neighbours = new Map<string, Set<string>>();
@@ -85,15 +93,25 @@ export async function generateAutomaticInstructionSteps(
   const missingGeometryPartIds: string[] = [];
   const imported = document.imported;
 
-  document.bricks.forEach((brick, index) => {
+  for (const [index, brick] of document.bricks.entries()) {
+    checkAbort(signal);
     const box = brickConstructionBounds(brick);
     nodes.set(brick.id, { id: brick.id, y: box.min.y, knownBottom: true, x: brick.x, z: brick.z, order: index });
     neighbours.set(brick.id, new Set());
     supports.set(brick.id, new Set());
-  });
+    if (index % 32 === 31) {
+      onProgress?.({ phase: "analysis", completed: index + 1, total: allParts.length });
+      await yieldToUI(signal);
+    }
+  }
   const importedInstances = imported?.instances ?? [];
+  if (imported) {
+    onProgress?.({ phase: "analysis", completed: document.bricks.length, total: allParts.length });
+    await yieldToUI(signal);
+  }
   const bounds = imported && stackingBounds(imported);
-  importedInstances.forEach((instance, index) => {
+  for (const [index, instance] of importedInstances.entries()) {
+    checkAbort(signal);
     const x = instance.matrix[3] / 20, y = -instance.matrix[7] / 20, z = instance.matrix[11] / 20;
     const bottom = bounds?.get(instance.id)?.min.y;
     nodes.set(instance.id, {
@@ -104,7 +122,12 @@ export async function generateAutomaticInstructionSteps(
     neighbours.set(instance.id, new Set());
     supports.set(instance.id, new Set());
     if (instance.part.status !== "resolved" || !bounds?.has(instance.id)) missingGeometryPartIds.push(instance.id);
-  });
+    const completed = document.bricks.length + index + 1;
+    if (completed % 32 === 0 || completed === allParts.length) {
+      onProgress?.({ phase: "analysis", completed, total: allParts.length });
+      await yieldToUI(signal);
+    }
+  }
 
   // A vertical pivot does not establish which half supports the other.
   // Use the physical bottoms, not connector polarity or part-local origins.
@@ -121,9 +144,12 @@ export async function generateAutomaticInstructionSteps(
 
   const upright = document.bricks.filter(brick => Math.abs(brick.tiltX ?? 0) < 0.001 &&
     Math.abs(brick.tiltZ ?? 0) < 0.001 && Math.abs(brick.rotation / 90 - Math.round(brick.rotation / 90)) < 0.001);
+  onProgress?.({ phase: "connections", completed: 0, total: allParts.length });
+  await yieldToUI(signal);
   for (const [id, adjacent] of nativeBrickLinks(imported, upright)) {
     for (const other of adjacent) if (id < other) link(id, other, true);
   }
+  onProgress?.({ phase: "connections", completed: document.bricks.length, total: allParts.length });
 
   const contacts: Contact[] = [];
   for (const [index, instance] of importedInstances.entries()) {
@@ -132,14 +158,16 @@ export async function generateAutomaticInstructionSteps(
       contacts.push(contact);
       link(instance.id, contact.targetId, Math.abs(contact.orientation[5]) > 0.75);
     }
-    if (index % 8 === 0 || index === importedInstances.length - 1) {
-      onProgress?.({ completed: document.bricks.length + index + 1, total: allParts.length });
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    if (index % 4 === 3 || index === importedInstances.length - 1) {
+      onProgress?.({ phase: "connections", completed: document.bricks.length + index + 1, total: allParts.length });
+      await yieldToUI(signal);
     }
   }
+  if (!importedInstances.length) onProgress?.({ phase: "connections", completed: allParts.length, total: allParts.length });
 
+  await yieldToUI(signal);
   const insertion = insertionOrder(imported && indexFor(imported), contacts);
-  const importedBounds = imported ? stackingBounds(imported) : new Map();
+  const importedBounds = bounds ?? new Map();
   const bricksById = new Map(document.bricks.map(brick => [brick.id, brick]));
   const components = orderedComponents(nodes, neighbours);
   const steps: InstructionStep[] = [];
@@ -148,6 +176,8 @@ export async function generateAutomaticInstructionSteps(
   let ground = Infinity;
   for (const part of nodes.values()) if (part.knownBottom) ground = Math.min(ground, part.y);
   const assembled = new Set<string>();
+  onProgress?.({ phase: "steps", completed: 0, total: allParts.length });
+  await yieldToUI(signal);
   for (const component of components) {
     const feet = component.filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON);
     const preferred = insertion.seed(component);
@@ -158,21 +188,30 @@ export async function generateAutomaticInstructionSteps(
     let groups: string[][] = [];
     const placed = new Set(assembled);
     while (frontier.size) {
-      if (groups.length && groups.length % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
       checkAbort(signal);
-      const safeCandidates = [...frontier].filter(part =>
-        insertion.accessible(part.id, placed) &&
+      onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
+      const safeCandidates: Array<{ part: Node; rank: number; supported: boolean }> = [];
+      let candidateIndex = 0;
+      for (const part of frontier) {
+        const eligible = insertion.accessible(part.id, placed) &&
         (!supports.get(part.id)!.size || [...supports.get(part.id)!].some(id => placed.has(id)) ||
           [...neighbours.get(part.id)!].some(id => placed.has(id))) &&
         (part.id === start || part.y <= ground + LAYER_EPSILON ||
           [...neighbours.get(part.id)!].some(id => placed.has(id))) &&
         !insertion.constrained(part.id, placed) &&
-        !insertion.closesPath(part.id, placed) &&
-        hasClearInsertionPath(part.id, placed, imported, importedBounds, bricksById, neighbours))
-        .map(part => ({ part, rank: insertion.priority(part.id, placed),
-          supported: [...supports.get(part.id)!].every(id => placed.has(id)),
-        }))
-        .sort((a, b) => Number(b.part.id === start) - Number(a.part.id === start) ||
+        !insertion.closesPath(part.id, placed);
+        if (eligible && await hasClearInsertionPath(part.id, placed, imported, importedBounds, bricksById,
+          neighbours, signal, path => onProgress?.({
+            phase: "steps", completed: placed.size, total: allParts.length, path,
+          }))) {
+          safeCandidates.push({
+            part, rank: insertion.priority(part.id, placed),
+            supported: [...supports.get(part.id)!].every(id => placed.has(id)),
+          });
+        }
+        if (++candidateIndex % 8 === 0) await yieldToUI(signal);
+      }
+      safeCandidates.sort((a, b) => Number(b.part.id === start) - Number(a.part.id === start) ||
           b.rank - a.rank ||
           Number(b.supported) - Number(a.supported) || compare(a.part, b.part));
       const candidates = safeCandidates.length ? safeCandidates :
@@ -206,11 +245,18 @@ export async function generateAutomaticInstructionSteps(
               existing.max[axis] > nextBounds.min[axis] + 1e-5);
           })) continue;
           const proposed = [...batch.map(part => part.id), id];
-          const independent = proposed.every(partId => {
+          let independent = true;
+          for (const partId of proposed) {
             const otherPlaced = new Set(placed);
             for (const other of proposed) if (other !== partId) otherPlaced.add(other);
-            return hasClearInsertionPath(partId, otherPlaced, imported, importedBounds, bricksById, neighbours);
-          });
+            if (!await hasClearInsertionPath(partId, otherPlaced, imported, importedBounds, bricksById, neighbours,
+              signal, path => onProgress?.({
+                phase: "steps", completed: placed.size, total: allParts.length, path,
+              }))) {
+              independent = false;
+              break;
+            }
+          }
           if (independent) batch.push(candidate.part);
         }
       }
@@ -221,7 +267,9 @@ export async function generateAutomaticInstructionSteps(
         for (const id of neighbours.get(part.id)!) {
           if (!placed.has(id)) frontier.add(nodes.get(id)!);
         }
+        onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
       }
+      if (groups.length % 8 === 0) await yieldToUI(signal);
     }
     for (const partIds of groups) {
       const number = steps.length + 1;
@@ -234,7 +282,7 @@ export async function generateAutomaticInstructionSteps(
   }
 
   const unconnectedPartIds = [...neighbours].filter(([, adjacent]) => adjacent.size === 0).map(([id]) => id);
-  onProgress?.({ completed: allParts.length, total: allParts.length });
+  onProgress?.({ phase: "steps", completed: allParts.length, total: allParts.length });
   return {
     steps, unconnectedPartIds, missingGeometryPartIds,
     constrainedSteps: [...new Set(constrainedSteps)],

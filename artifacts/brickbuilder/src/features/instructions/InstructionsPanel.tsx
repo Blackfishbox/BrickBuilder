@@ -106,6 +106,11 @@ export default function InstructionsPanel({
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const [exportSuccess, setExportSuccess] = useState(false);
   const [autoProgress, setAutoProgress] = useState<AutoInstructionProgress | null>(null);
+  const autoProgressMessage = autoProgress?.phase === "analysis"
+    ? "instruction.autoGeneratingAnalysis"
+    : autoProgress?.phase === "connections"
+      ? "instruction.autoGeneratingConnections"
+      : "instruction.autoGeneratingSteps";
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -272,7 +277,7 @@ export default function InstructionsPanel({
     setAutoError(null);
     const controller = new AbortController();
     autoAbortRef.current = controller;
-    setAutoProgress({ completed: 0, total: parts.size });
+    setAutoProgress({ phase: "analysis", completed: 0, total: parts.size });
     try {
       await new Promise(resolve => setTimeout(resolve, 0));
       const result = await generateAutomaticInstructionSteps(document, controller.signal, setAutoProgress);
@@ -635,8 +640,19 @@ export default function InstructionsPanel({
             {autoProgress && (
               <div className="ins-auto-progress" role="status" data-testid="status-instructions-auto-generate">
                 <LoaderCircle size={15} className="spin" />
-                <span>{t("instruction.autoGenerating", { done: autoProgress.completed, total: autoProgress.total })}</span>
+                <span>{t(autoProgressMessage, {
+                  done: autoProgress.completed, total: autoProgress.total,
+                })}</span>
                 <button className="ins-ghost" onClick={() => autoAbortRef.current?.abort()} data-testid="button-instructions-auto-stop">{t("inventory.cancel")}</button>
+                <progress className="ins-auto-progress-bar" value={autoProgress.completed}
+                  max={autoProgress.total || 1} aria-label={t("instruction.autoGeneratingSteps", {
+                    done: autoProgress.completed, total: autoProgress.total,
+                  })} />
+                {autoProgress.path && autoProgress.path.total > 0 && (
+                  <small>{t("instruction.autoGeneratingPath", {
+                    done: autoProgress.path.completed, total: autoProgress.path.total,
+                  })}</small>
+                )}
               </div>
             )}
             {autoError && <p className="ins-note is-error" role="alert" data-testid="status-instructions-auto-error">{autoError}</p>}

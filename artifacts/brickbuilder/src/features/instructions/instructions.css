@@ -107,6 +107,8 @@
 .ins-auto-confirm > div { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .ins-auto-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid #d5d8ca; border-radius: 10px; background: #f0efe6; color: #394c43; font-size: 11px; }
 .ins-auto-progress span { flex: 1; min-width: 120px; }
+.ins-auto-progress-bar { flex: 0 0 100%; width: 100%; height: 5px; accent-color: #278452; }
+.ins-auto-progress small { flex: 0 0 100%; color: #53665c; font-size: 10px; }
 .ins-note.is-error { color: #8e3a27; background: #fbefe8; border-color: #e7b6a2; }
 .ins-confirm { display: inline-flex; gap: 6px; }
 .ins-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: #ebe8dc; }
