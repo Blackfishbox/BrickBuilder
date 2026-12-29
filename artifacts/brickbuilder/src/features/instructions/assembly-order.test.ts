@@ -2,27 +2,39 @@ import { expect, it } from "vitest";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { createEmptyDocument } from "../editor/model";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
-import { assemblyOrder, promoteMountingBatches, stabilizeRootBatches } from "./assembly-order";
+import { assemblyOrder, promoteMountingBatches, stabilizeBatches } from "./assembly-order";
 
 it("holds an isolated root part until a later step supplies its connection", () => {
   const batches = [["base"], ["loose-pin"], ["mount", "side-plate"]];
-  const scope = new Map(batches.flat().map(id => [id, ""]));
   const neighbours = new Map([
     ["base", new Set<string>()],
     ["loose-pin", new Set(["mount"])],
     ["mount", new Set(["base", "loose-pin"])],
     ["side-plate", new Set(["base"])],
   ]);
-  const result = stabilizeRootBatches(batches, neighbours, scope, new Set(["base"]));
+  const result = stabilizeBatches(batches, neighbours, new Set(["base"]));
   expect(result.batches).toEqual([["base"], ["mount", "side-plate", "loose-pin"]]);
+  expect(result.unresolved).toEqual([]);
+});
+
+it("holds a connected preassembly until its mount reaches the grounded build", () => {
+  const batches = [["base"], ["subpart-a", "subpart-b"], ["mount"]];
+  const neighbours = new Map([
+    ["base", new Set(["mount"])],
+    ["subpart-a", new Set(["subpart-b", "mount"])],
+    ["subpart-b", new Set(["subpart-a"])],
+    ["mount", new Set(["base", "subpart-a"])],
+  ]);
+
+  const result = stabilizeBatches(batches, neighbours, new Set(["base"]));
+  expect(result.batches).toEqual([["base"], ["mount", "subpart-a", "subpart-b"]]);
   expect(result.unresolved).toEqual([]);
 });
 
 it("retains a root part with no later mounting connection for a warning fallback", () => {
   const batches = [["base"], ["isolated"]];
-  const scope = new Map(batches.flat().map(id => [id, ""]));
   const neighbours = new Map([["base", new Set<string>()], ["isolated", new Set<string>()]]);
-  const result = stabilizeRootBatches(batches, neighbours, scope, new Set(["base"]));
+  const result = stabilizeBatches(batches, neighbours, new Set(["base"]));
   expect(result.batches.flat()).toEqual(["base", "isolated"]);
   expect(result.unresolved).toEqual(["isolated"]);
 });

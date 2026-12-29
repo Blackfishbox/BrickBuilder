@@ -2,11 +2,10 @@ import type { ImportedModel } from "../formats/types";
 import type { insertionOrder } from "./insertion-order";
 import { sourceInstructionPlan } from "./model";
 
-/** Delay isolated root parts until a step connects them or a grounded base exists. */
-export function stabilizeRootBatches(
+/** Delay unattached components until a step mounts them to the grounded build. */
+export function stabilizeBatches(
   batches: string[][],
   neighbours: ReadonlyMap<string, ReadonlySet<string>>,
-  scope: ReadonlyMap<string, string>,
   grounded: ReadonlySet<string>,
   maxParts = 8,
 ) {
@@ -29,7 +28,7 @@ export function stabilizeRootBatches(
       }
       const attached = component.some(id => grounded.has(id) ||
         [...(neighbours.get(id) ?? [])].some(other => built.has(other)));
-      if (attached || component.length > 1) component.forEach(id => ready.add(id));
+      if (attached) component.forEach(id => ready.add(id));
       else waiting.push(...component);
     }
     const orderedReady = ids.filter(id => ready.has(id));
@@ -41,17 +40,7 @@ export function stabilizeRootBatches(
     pending = waiting;
   };
 
-  for (const batch of batches) {
-    // Keep authored nested-module sequences intact; only root steps may be
-    // delayed while their module is being attached to the existing build.
-    if (!batch.every(id => !(scope.get(id) ?? ""))) {
-      output.push(batch);
-      for (const id of batch) built.add(id);
-      if (pending.length) resolve(pending);
-      continue;
-    }
-    resolve([...batch, ...pending]);
-  }
+  for (const batch of batches) resolve([...batch, ...pending]);
   const unresolved = [...pending];
   for (let offset = 0; offset < pending.length; offset += maxParts) {
     output.push(pending.slice(offset, offset + maxParts));

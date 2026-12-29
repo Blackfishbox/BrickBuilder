@@ -3,7 +3,7 @@ import { stackingBounds } from "../engine/stacking";
 import { indexFor } from "../connections/engine-spatial";
 import type { Contact } from "../connections/types";
 import { insideOutOrder } from "./inside-out";
-import { assemblyOrder, stabilizeRootBatches } from "./assembly-order";
+import { assemblyOrder, stabilizeBatches } from "./assembly-order";
 import { insertionOrder } from "./insertion-order";
 import { activeConnections } from "../connections/engine";
 import { nativeBrickLinks } from "../connections/connected-move";
@@ -350,14 +350,14 @@ export async function generateAutomaticInstructionSteps(
     for (let i = 0; i < batch.length; i += MAX_PARTS_PER_STEP) groups.push(batch.slice(i, i + MAX_PARTS_PER_STEP));
     return groups;
   }) : steps.map(step => step.partIds);
-  let unresolvedRootParts: string[] = [];
+  let unresolvedParts: string[] = [];
   if (assembly) {
     const grounded = new Set([...nodes.values()]
       .filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON)
       .map(part => part.id));
-    const stabilized = stabilizeRootBatches(original, neighbours, assembly.scope, grounded, MAX_PARTS_PER_STEP);
+    const stabilized = stabilizeBatches(original, neighbours, grounded, MAX_PARTS_PER_STEP);
     original = stabilized.batches;
-    unresolvedRootParts = stabilized.unresolved;
+    unresolvedParts = stabilized.unresolved;
   }
   const { batches, conflicts } = await insideOutOrder(original,
     new Map([...nativeBounds, ...importedBounds]),
@@ -367,7 +367,7 @@ export async function generateAutomaticInstructionSteps(
     onProgress?.({ phase, completed: 0, total: allParts.length });
     const oldPositions = new Map(original.flat().map((id, i) => [id, i]));
     const uncertain = new Set(conflicts);
-    const previousWarnings = new Set([...fallbackPartIds, ...unresolvedRootParts]);
+    const previousWarnings = new Set([...fallbackPartIds, ...unresolvedParts]);
     const missing = new Set(missingGeometryPartIds);
     steps.length = fallbackPartIds.length = 0;
     // A new placement set also starts a fresh obstacle index. Once a prefix
@@ -398,7 +398,7 @@ export async function generateAutomaticInstructionSteps(
       }
       steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
     }
-    for (const id of unresolvedRootParts) insertionWarningPartIds.add(id);
+    for (const id of unresolvedParts) insertionWarningPartIds.add(id);
     fallbackPartIds.push(...uncertain);
   }
 
