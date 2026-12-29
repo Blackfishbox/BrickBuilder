@@ -535,8 +535,8 @@ export default function InstructionsPanel({
                 ? step.partIds : undefined}
               onViewCameraChange={(camera, rotation) => patchStep({
                 camera,
-                studioViewRotation: undefined,
-                ...(rotation ? { rotation } : {}),
+                // Pan and zoom keep the step's rotation; only a new one replaces it.
+                ...(rotation ? { rotation, studioViewRotation: undefined } : {}),
               })}
               instructionFocusIds={focusIds}
               instructionHighlightEnabled={highlight}

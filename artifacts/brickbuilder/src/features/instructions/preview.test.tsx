@@ -696,7 +696,10 @@ it("uses imported Studio zoom until the user saves a custom step camera", () => 
   expect(preview.mock.lastCall![0].viewCamera).toEqual(camera);
   expect(preview.mock.lastCall![0].viewStudioCameraScale).toBeUndefined();
   expect(preview.mock.lastCall![0].viewStudioCameraTarget).toBeUndefined();
-  expect(preview.mock.lastCall![0].viewRotation).not.toEqual([12, 24, 36]);
+  // A pan or zoom must not turn the model.
+  expect(preview.mock.lastCall![0].viewRotation).toEqual([12, 24, 36]);
+  act(() => preview.mock.lastCall![0].onViewCameraChange(camera, [30, 0, 45]));
+  expect(preview.mock.lastCall![0].viewRotation).toEqual([30, 0, 45]);
   expect(saved.instructions?.steps[0].studioViewRotation).toBeUndefined();
   expect(saved.instructions?.steps[0].studioCameraScale).toBe(1.8);
   expect(saved.instructions?.steps[0].studioCameraTarget).toEqual([2, -1, 3]);

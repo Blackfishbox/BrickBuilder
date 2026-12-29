@@ -22,6 +22,12 @@ export function setInstructionCameraMirrorX(camera: Camera, mirrored: boolean): 
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
+/** Turns orbit-camera directions into the rotated instruction view. */
+export function instructionViewQuaternion(rotation: readonly [number, number, number]): Quaternion {
+  const radians = rotation.map(angle => (angle % 360) * Math.PI / 180) as [number, number, number];
+  return new Quaternion().setFromEuler(new Euler(...radians, "XYZ")).invert();
+}
+
 /** Inverse camera rotation gives the same model view as the PDF's XYZ pivot. */
 export function applyInstructionCameraRotation(
   camera: PerspectiveCamera,
@@ -30,8 +36,7 @@ export function applyInstructionCameraRotation(
 ): void {
   camera.up.set(0, 1, 0);
   if (rotation) {
-    const radians = rotation.map(angle => (angle % 360) * Math.PI / 180) as [number, number, number];
-    const inverse = new Quaternion().setFromEuler(new Euler(...radians, "XYZ")).invert();
+    const inverse = instructionViewQuaternion(rotation);
     camera.position.sub(target).applyQuaternion(inverse).add(target);
     camera.up.applyQuaternion(inverse);
   }

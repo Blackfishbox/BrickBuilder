@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { cameraGesture, type GestureStart, type PointerPoint } from "./camera-gesture";
 import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
-import { setInstructionCameraMirrorX } from "./instruction-camera";
+import { applyInstructionCameraRotation, setInstructionCameraMirrorX } from "./instruction-camera";
 import { catalogs, type Locale } from "@/i18n/messages";
 
 const points = [{ x: 100, y: 150 }, { x: 300, y: 150 }] as const;
@@ -13,6 +13,26 @@ function baseline(theta = 0.72, phi = 0.93, distance = 17): GestureStart {
   return { points, camera: { theta, phi, distance, target: new Vector3(1, 2, 3) } };
 }
 const viewport = { width: 400, height: 800, fov: 42 };
+
+describe("panning a rotated instruction step", () => {
+  it.each([[[12, 24, 36]], [[180, 0, 0]], [[0, 135, 0]]] as const)("follows the fingers at %j", rotation => {
+    const start = baseline();
+    const next = cameraGesture(start, shift(40, 25), { ...viewport, rotation });
+    const project = (target: Vector3) => {
+      const camera = new PerspectiveCamera(viewport.fov, viewport.width / viewport.height);
+      const { theta, phi, distance } = start.camera;
+      camera.position.setFromSphericalCoords(distance, phi, theta).add(target);
+      applyInstructionCameraRotation(camera, target, rotation);
+      setInstructionCameraMirrorX(camera, true);
+      const point = start.camera.target.clone().project(camera);
+      return { x: (point.x + 1) * viewport.width / 2, y: (1 - point.y) * viewport.height / 2 };
+    };
+    const before = project(start.camera.target), after = project(next.target);
+    // Same screen directions as the unrotated editor view.
+    expect(after.x - before.x).toBeCloseTo(40, 4);
+    expect(after.y - before.y).toBeCloseTo(25, 4);
+  });
+});
 
 describe("camera fitting help", () => {
   it("documents the fit-model control with its actual icon and label in both locales", () => {

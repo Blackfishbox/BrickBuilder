@@ -1,4 +1,5 @@
 import { Vector3 } from "three";
+import { instructionViewQuaternion } from "./instruction-camera";
 
 export interface PointerPoint { x: number; y: number }
 export type CameraGestureBehavior = "pan" | "pinch" | "twist";
@@ -17,7 +18,7 @@ export interface GestureStart {
 export function cameraGesture(
   start: GestureStart,
   points: readonly [PointerPoint, PointerPoint],
-  viewport: { width: number; height: number; fov: number },
+  viewport: { width: number; height: number; fov: number; rotation?: readonly [number, number, number] },
 ): GestureCamera {
   const [a, b] = start.points, [c, d] = points;
   const initialSpan = Math.hypot(b.x - a.x, b.y - a.y);
@@ -36,11 +37,14 @@ export function cameraGesture(
   const dy = ((c.y + d.y - a.y - b.y) / 2) * visibleHeight / height;
   const right = new Vector3(-Math.cos(theta), 0, Math.sin(theta));
   const up = new Vector3(-Math.cos(phi) * Math.sin(theta), Math.sin(phi), -Math.cos(phi) * Math.cos(theta));
+  // Screen right is reflected (see refreshProjection); vertical stays as requested.
+  const pan = new Vector3().addScaledVector(right, -dx).addScaledVector(up, dy);
+  // A rotated instruction step shows different world axes on screen.
+  if (viewport.rotation) pan.applyQuaternion(instructionViewQuaternion(viewport.rotation));
   return {
     theta: theta - twist,
     phi,
     distance: initialSpan >= 12 ? distance * initialSpan / Math.max(12, span) : distance,
-    // Screen right is reflected (see refreshProjection); vertical stays as requested.
-    target: target.clone().addScaledVector(right, -dx).addScaledVector(up, dy),
+    target: target.clone().add(pan),
   };
 }

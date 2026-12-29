@@ -1941,7 +1941,8 @@ export function BuilderCanvas({
         if (!pair.includes(event.pointerId)) return;
         const rect = host.getBoundingClientRect();
         const next = cameraGesture(start, [pointersRef.current.get(pair[0])!, pointersRef.current.get(pair[1])!],
-          { width: rect.width, height: rect.height, fov: cameraRef.current!.fov });
+          { width: rect.width, height: rect.height, fov: cameraRef.current!.fov,
+            rotation: propsRef.current.viewRotation });
         updateCamera(next.theta, next.phi, next.distance, next.target);
         return;
       }
