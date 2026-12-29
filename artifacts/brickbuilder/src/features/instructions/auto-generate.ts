@@ -2,6 +2,7 @@ import { brickConstructionBounds } from "../engine/construction-floor";
 import { stackingBounds } from "../engine/stacking";
 import { indexFor } from "../connections/engine-spatial";
 import type { Contact } from "../connections/types";
+import { assemblyOrder } from "./assembly-order";
 import { insertionOrder } from "./insertion-order";
 import { activeConnections } from "../connections/engine";
 import { nativeBrickLinks } from "../connections/connected-move";
@@ -185,7 +186,29 @@ export async function generateAutomaticInstructionSteps(
   const placed = new Set<string>();
   onProgress?.({ phase: "steps", completed: 0, total: allParts.length });
   await yieldToUI();
-  for (const component of components) {
+  const assembly = imported && !document.bricks.length && assemblyOrder(imported, insertion);
+  if (assembly) {
+    for (const batch of assembly) {
+      for (let offset = 0; offset < batch.length; offset += MAX_PARTS_PER_STEP) {
+        const partIds = batch.slice(offset, offset + MAX_PARTS_PER_STEP);
+        const number = steps.length + 1;
+        for (const id of partIds) {
+          await yieldToUI();
+          const attached = [...neighbours.get(id)!].some(other => placed.has(other) || partIds.includes(other));
+          const constrained = !insertion.accessible(id, placed) || insertion.constrained(id, placed);
+          if (constrained) constrainedSteps.push(number);
+          const clear = await hasClearInsertionPath(id, placed, imported, importedBounds, bricksById,
+            neighbours, signal, path => onProgress?.({
+              phase: "steps", completed: placed.size, total: allParts.length, path,
+            }), yieldToUI, insertion.axleDirections(id));
+          if (constrained || !clear || (!attached && nodes.get(id)!.y > ground + LAYER_EPSILON)) fallbackPartIds.push(id);
+          placed.add(id);
+          onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
+        }
+        steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
+      }
+    }
+  } else for (const component of components) {
     const feet = component.filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON);
     const seed = insertion.seed(component);
     // A detached axle assembly has no grounded bearing. Keep even its first
