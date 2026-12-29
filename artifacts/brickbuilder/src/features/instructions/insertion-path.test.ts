@@ -35,3 +35,15 @@ it("rejects insertion through an already installed wall", async () => {
   const blocked = part("blocked", "brick-2x2", 0, 1.2);
   expect(await check(blocked.id, [base.id, wall.id], [base, wall, blocked])).toBe(false);
 });
+
+it("checks only the part of a long route that overlaps an obstacle", async () => {
+  const moving = part("moving", "brick-2x2", 0, 0);
+  const distant = part("distant", "brick-2x2", 1000, 0);
+  let finalProgress = { completed: 0, total: 0 };
+  const clear = await hasClearInsertionPath(moving.id, new Set([distant.id]), undefined, new Map(),
+    new Map([[moving.id, moving], [distant.id, distant]]), new Map(), undefined,
+    progress => { finalProgress = progress; });
+  expect(clear).toBe(true);
+  expect(finalProgress.completed).toBe(finalProgress.total);
+  expect(finalProgress.total).toBeLessThan(20);
+});

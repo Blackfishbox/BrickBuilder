@@ -23,7 +23,6 @@ import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
 import { usePremium } from "../premium/usePremium";
 import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
 import { matchesPartSearchText } from "@/features/parts/search-normalize";
-import { captureInstructionJointPoses, instructionJointKey, instructionJointLineLabel } from "./joint-poses";
 
 interface ExportOptions { highlight: boolean; fadePreviousParts: boolean; showBranding: boolean }
 const exportOptionsKey = (projectId: string) => `brickbuilder:instruction-options:${projectId}`;
@@ -175,7 +174,6 @@ export default function InstructionsPanel({
     return map;
   }, [plan]);
   const view = useMemo(() => instructionView(document, plan, current), [document, plan, current]);
-  const availableJointPoses = useMemo(() => captureInstructionJointPoses(document), [document]);
   const hasStudioSteps = useMemo(
     () => hasStudioPdfLayout(document, plan),
     [document.imported?.format, plan.studioLayout, plan.steps],
@@ -343,14 +341,6 @@ export default function InstructionsPanel({
       camera: step.camera ? { ...step.camera, theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI } : undefined,
     });
   };
-  const partPoseLabel = (id: string) => {
-    const imported = document.imported?.instances.find(part => part.id === id);
-    if (imported) return imported.part.name?.trim() || imported.part.ldrawId || id;
-    const brick = document.bricks.find(part => part.id === id);
-    return brick ? t(brick.type === "brick-2x4" ? "joint.part.brick-2x4"
-      : brick.type === "brick-2x2" ? "joint.part.brick-2x2" : "joint.part.brick-1x2") : id;
-  };
-
   const exportPdf = async (studioLayout = false) => {
     setRetryStudioExport(studioLayout);
     const exportPlan = planRef.current;
@@ -658,37 +648,6 @@ export default function InstructionsPanel({
             {autoError && <p className="ins-note is-error" role="alert" data-testid="status-instructions-auto-error">{autoError}</p>}
             {confirmDelete && <p className="ins-hint">{t("instruction.deleteParts", { count: step.partIds.length, target: current > 0 ? t("instruction.stepNumber", { number: current }) : t("instruction.followingStep") })}</p>}
           </div>
-
-          {plan.source === "manual" && (
-            <div className="ins-card ins-joint-poses" data-testid="card-instructions-joint-poses">
-              <strong>{t("instruction.jointPoseTitle")}</strong>
-              <p className="ins-joint-pose-note">{t("instruction.jointPoseHint")}</p>
-              <div className="ins-actions">
-                <button className="ins-ghost" type="button" onClick={() => patchStep({ jointPoses: availableJointPoses })}
-                  disabled={!availableJointPoses.length} data-testid="button-instructions-capture-joint-poses">
-                  {t("instruction.jointPoseCapture")}
-                </button>
-                <button className="ins-ghost" type="button" onClick={() => patchStep({ jointPoses: undefined })}
-                  disabled={!step.jointPoses?.length} data-testid="button-instructions-clear-joint-poses">
-                  {t("instruction.jointPoseClear")}
-                </button>
-              </div>
-              {!availableJointPoses.length && <p className="ins-joint-pose-note" data-testid="text-instructions-no-joints">{t("instruction.jointPoseNoJoint")}</p>}
-              {step.jointPoses?.map(pose => (
-                <div className="ins-joint-pose" key={instructionJointKey(pose.joint)} data-testid="row-instructions-joint-pose">
-                  <span className="ins-joint-pose-label">
-                    <span>{t("instruction.jointPoseBetween", {
-                      first: partPoseLabel(pose.joint.first), second: partPoseLabel(pose.joint.second),
-                    })}</span>
-                    <small data-testid="text-instructions-joint-pose-line">
-                      {t("instruction.jointPoseLine", instructionJointLineLabel(pose.joint))}
-                    </small>
-                  </span>
-                  <output>{pose.angle}°</output>
-                </div>
-              ))}
-            </div>
-          )}
 
           <div className="ins-card ins-parts">
             <div className="ins-tabs" role="tablist">

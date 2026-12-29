@@ -95,12 +95,6 @@
 .ins-rot .ins-field { flex: 1; }
 .ins-hint { margin: 0; font-size: 11px; color: #6c7a72; line-height: 1.45; }
 .ins-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.ins-joint-poses > strong { color: #243d37; font-size: 13px; }
-.ins-joint-pose-note { margin: 0; color: #6c7a72; font-size: 11px; line-height: 1.45; }
-.ins-joint-pose { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 5px 8px; border-radius: 8px; background: #f0efe6; font-size: 12px; }
-.ins-joint-pose-label { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
-.ins-joint-pose-label small { color: #6c7a72; font-size: 10px; line-height: 1.35; }
-.ins-joint-pose output { flex: none; font: 600 12px var(--app-font-mono); }
 .ins-auto-confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #c8b68b; border-radius: 10px; background: #fff9e8; color: #51462f; font-size: 12px; line-height: 1.45; }
 .ins-delete-all-confirm { border-color: #cc8d7b; background: #fff1ec; color: #773421; }
 .ins-auto-confirm p { margin: 0; }
