@@ -2,6 +2,7 @@ import { brickConstructionBounds } from "../engine/construction-floor";
 import { stackingBounds } from "../engine/stacking";
 import { indexFor } from "../connections/engine-spatial";
 import type { Contact } from "../connections/types";
+import { insideOutOrder } from "./inside-out";
 import { assemblyOrder } from "./assembly-order";
 import { insertionOrder } from "./insertion-order";
 import { activeConnections } from "../connections/engine";
@@ -26,7 +27,7 @@ interface Node {
 }
 
 export interface AutoInstructionProgress {
-  phase: "analysis" | "connections" | "steps";
+  phase: "analysis" | "connections" | "steps" | "access";
   completed: number;
   total: number;
   path?: InsertionPathProgress;
@@ -186,29 +187,8 @@ export async function generateAutomaticInstructionSteps(
   const placed = new Set<string>();
   onProgress?.({ phase: "steps", completed: 0, total: allParts.length });
   await yieldToUI();
-  const assembly = imported && !document.bricks.length && assemblyOrder(imported, insertion);
-  if (assembly) {
-    for (const batch of assembly) {
-      for (let offset = 0; offset < batch.length; offset += MAX_PARTS_PER_STEP) {
-        const partIds = batch.slice(offset, offset + MAX_PARTS_PER_STEP);
-        const number = steps.length + 1;
-        for (const id of partIds) {
-          await yieldToUI();
-          const attached = [...neighbours.get(id)!].some(other => placed.has(other) || partIds.includes(other));
-          const constrained = !insertion.accessible(id, placed) || insertion.constrained(id, placed);
-          if (constrained) constrainedSteps.push(number);
-          const clear = await hasClearInsertionPath(id, placed, imported, importedBounds, bricksById,
-            neighbours, signal, path => onProgress?.({
-              phase: "steps", completed: placed.size, total: allParts.length, path,
-            }), yieldToUI, insertion.axleDirections(id));
-          if (constrained || !clear || (!attached && nodes.get(id)!.y > ground + LAYER_EPSILON)) fallbackPartIds.push(id);
-          placed.add(id);
-          onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
-        }
-        steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
-      }
-    }
-  } else for (const component of components) {
+  const assembly = imported && !document.bricks.length ? assemblyOrder(imported, insertion) : undefined;
+  if (!assembly) for (const component of components) {
     const feet = component.filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON);
     const seed = insertion.seed(component);
     // A detached axle assembly has no grounded bearing. Keep even its first
@@ -335,7 +315,7 @@ export async function generateAutomaticInstructionSteps(
         for (const id of neighbours.get(part.id)!) {
           if (!placed.has(id)) frontier.add(nodes.get(id)!);
         }
-        onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
+        if (placed.size < allParts.length) onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
       }
 
     }
@@ -343,6 +323,55 @@ export async function generateAutomaticInstructionSteps(
       const number = steps.length + 1;
       steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
     }
+  }
+
+  const original = assembly ? assembly.batches.flatMap(batch => {
+    const groups: string[][] = [];
+    for (let i = 0; i < batch.length; i += MAX_PARTS_PER_STEP) groups.push(batch.slice(i, i + MAX_PARTS_PER_STEP));
+    return groups;
+  }) : steps.map(step => step.partIds);
+  const { batches, conflicts } = await insideOutOrder(original, new Map([...nativeBounds, ...importedBounds]),
+    neighbours, supports, insertion, ground, yieldToUI, assembly?.scope);
+  if (assembly || batches !== original) {
+    const phase = assembly ? "steps" : "access";
+    onProgress?.({ phase, completed: 0, total: allParts.length });
+    const oldPositions = new Map(original.flat().map((id, i) => [id, i]));
+    const uncertain = new Set(conflicts);
+    const previousWarnings = new Set(fallbackPartIds);
+    const missing = new Set(missingGeometryPartIds);
+    const previousConstraints = new Set(constrainedSteps.flatMap(n => original[n - 1]));
+    steps.length = fallbackPartIds.length = constrainedSteps.length = 0;
+    // A new placement set also starts a fresh obstacle index. Once a prefix
+    // contains exactly the original IDs its subsequent route checks are reusable.
+    const built = new Set<string>();
+    let furthest = -1;
+    for (const partIds of batches) {
+      const number = steps.length + 1;
+      if (partIds.some(id => missing.has(id))) for (const id of partIds) uncertain.add(id);
+      for (const id of partIds) {
+        await yieldToUI();
+        const position = oldPositions.get(id)!;
+        const changed = furthest >= built.size || position !== built.size;
+        furthest = Math.max(furthest, position);
+        if (assembly || changed) {
+          const attached = [...neighbours.get(id)!].some(other => built.has(other) || partIds.includes(other));
+          const constrained = !insertion.accessible(id, built) || insertion.constrained(id, built);
+          if (constrained) constrainedSteps.push(number);
+          const clear = await hasClearInsertionPath(id, built, imported, importedBounds, bricksById,
+            neighbours, signal, path => onProgress?.({
+              phase, completed: built.size, total: allParts.length, path,
+            }), yieldToUI, insertion.axleDirections(id));
+          if (constrained || !clear || (!attached && nodes.get(id)!.y > ground + LAYER_EPSILON)) uncertain.add(id);
+        } else {
+          if (previousWarnings.has(id)) uncertain.add(id);
+          if (previousConstraints.has(id)) constrainedSteps.push(number);
+        }
+        built.add(id);
+        onProgress?.({ phase, completed: built.size, total: allParts.length });
+      }
+      steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
+    }
+    fallbackPartIds.push(...uncertain);
   }
 
   const unconnectedPartIds = [...neighbours].filter(([, adjacent]) => adjacent.size === 0).map(([id]) => id);

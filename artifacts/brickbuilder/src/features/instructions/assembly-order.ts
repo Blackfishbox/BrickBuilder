@@ -75,5 +75,8 @@ export function assemblyOrder(model: ImportedModel, insertion: ReturnType<typeof
     } while (changed);
   }
   // A cycle cannot be linearized safely; let the ordinary planner handle it.
-  return waiting.size ? undefined : batches;
+  if (waiting.size) return;
+  const scope = new Map<string, string>();
+  for (const step of steps) for (const id of step.partIds) scope.set(id, step.sourceAssembly?.join("/") ?? "");
+  return { batches, scope };
 }

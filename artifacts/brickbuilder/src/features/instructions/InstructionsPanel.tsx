@@ -110,7 +110,7 @@ export default function InstructionsPanel({
     ? "instruction.autoGeneratingAnalysis"
     : autoProgress?.phase === "connections"
       ? "instruction.autoGeneratingConnections"
-      : "instruction.autoGeneratingSteps";
+      : autoProgress?.phase === "access" ? "instruction.autoGeneratingAccess" : "instruction.autoGeneratingSteps";
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -289,7 +289,8 @@ export default function InstructionsPanel({
           lastPaint = now;
           setAutoProgress(progress);
           const key = phase === "analysis" ? "instruction.autoGeneratingAnalysis" :
-            phase === "connections" ? "instruction.autoGeneratingConnections" : "instruction.autoGeneratingSteps";
+            phase === "connections" ? "instruction.autoGeneratingConnections" :
+            phase === "access" ? "instruction.autoGeneratingAccess" : "instruction.autoGeneratingSteps";
           notify(progress.completed, progress.total, t(key, { done: progress.completed, total: progress.total }));
         }, yieldInstructionExecution));
       controller.signal.throwIfAborted();
@@ -648,7 +649,7 @@ export default function InstructionsPanel({
                 })}</span>
                 <button className="ins-ghost" onClick={() => autoAbortRef.current?.abort()} data-testid="button-instructions-auto-stop">{t("inventory.cancel")}</button>
                 <progress className="ins-auto-progress-bar" value={autoProgress.completed}
-                  max={autoProgress.total || 1} aria-label={t("instruction.autoGeneratingSteps", {
+                  max={autoProgress.total || 1} aria-label={t(autoProgressMessage, {
                     done: autoProgress.completed, total: autoProgress.total,
                   })} />
                 {autoProgress.path && autoProgress.path.total > 0 && (
