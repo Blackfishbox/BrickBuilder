@@ -85,6 +85,26 @@ describe("occurrence-specific instruction focus", () => {
     disposeImportedScene(root);
   });
 
+  it("reveals only new faces through earlier parts and restores normal depth for manual views", () => {
+    const model = engineFixture(3, 2), root = createImportedGroup(model);
+    const fresh = new Set([model.instances[1].id]);
+    const shaderFor = (mesh: InstancedMesh) => {
+      const shader = { vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader, uniforms: {} };
+      (mesh.material as import("three").MeshLambertMaterial).onBeforeCompile(shader as never, null as never);
+      return shader.fragmentShader;
+    };
+    applyInstructionFocus(root, undefined, false, false, fresh);
+    const mesh = root.children.find(child => child instanceof InstancedMesh &&
+      child.userData.brickIds.includes(model.instances[1].id)) as InstancedMesh;
+    expect(shaderFor(mesh)).toContain("gl_FragDepth = reveal");
+    const attribute = mesh.geometry.getAttribute(FOCUS_ATTRIBUTE);
+    mesh.userData.brickIds.forEach((id: string, i: number) => expect(attribute.getX(i)).toBe(fresh.has(id) ? 3 : 0));
+    applyInstructionFocus(root, undefined);
+    expect(shaderFor(mesh)).not.toContain("gl_FragDepth = reveal");
+    values(root);
+    disposeImportedScene(root);
+  });
+
   it("patches both inherited and fixed-color Lambert shaders without changing their material colors or opacity", () => {
     const root = createImportedGroup(engineFixture(3, 2));
     for (const draw of root.children) {

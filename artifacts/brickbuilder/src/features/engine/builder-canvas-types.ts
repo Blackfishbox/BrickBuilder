@@ -45,9 +45,11 @@ export interface BuilderCanvasProps {
   viewStudioCameraScale?: number;
   /** Studio target point converted to renderer-space studs. */
   viewStudioCameraTarget?: readonly [number, number, number];
-  /** Hide builder-only ground and grid in native Studio instruction previews. */
+  /** Hide builder-only ground and grid in instruction previews. */
   hideConstructionGround?: boolean;
   viewStepId?: string;
+  /** Automatic framing is independent of optional part highlighting. */
+  automaticStepIds?: readonly string[];
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
   /** Occurrence IDs for the current instruction step; undefined disables step focus. */
   instructionFocusIds?: ReadonlySet<string>;

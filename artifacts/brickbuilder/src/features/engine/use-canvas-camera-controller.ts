@@ -139,7 +139,7 @@ export function useCanvasCameraController({
     // Preserve a deliberate near-top preset unless the user orbits vertically.
     if (Math.abs(phi - state.phi) >= 1e-9) {
       const minPhi = state.phi < 0.25 ? 0.08 : 0.25;
-      state.phi = Math.max(minPhi, Math.min(1.42, phi));
+      state.phi = Math.max(minPhi, Math.min(propsRef.current.viewStepId ? Math.PI - 0.08 : 1.42, phi));
     }
     const maxDistance = Math.max(1500, camera.far / 2);
     state.distance = Math.max(3, Math.min(maxDistance, distance));

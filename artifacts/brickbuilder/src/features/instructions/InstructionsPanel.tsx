@@ -526,7 +526,9 @@ export default function InstructionsPanel({
               viewCamera={step.camera}
               viewStudioCameraScale={step.camera ? undefined : step.studioCameraScale}
               viewStudioCameraTarget={step.camera ? undefined : step.studioCameraTarget}
-              hideConstructionGround={plan.source === "studio"}
+              hideConstructionGround
+              automaticStepIds={step.id.startsWith("auto-step-") && !step.camera && !step.rotation && !step.studioViewRotation
+                ? step.partIds : undefined}
               onViewCameraChange={(camera, rotation) => patchStep({
                 camera,
                 studioViewRotation: undefined,

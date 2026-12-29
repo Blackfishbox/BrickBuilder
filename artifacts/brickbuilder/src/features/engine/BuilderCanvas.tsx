@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { automaticStepCamera } from "./automatic-step-camera";
 import { renderView, ViewExportError, type ViewExporter } from "./view-export";
 import { type CollisionPair, type CollisionProgress } from "./collision-warning";
 import { createCollisionChecker } from "./collision-checker";
@@ -150,7 +151,7 @@ export function BuilderCanvas({
   viewStudioCameraScale,
   viewStudioCameraTarget,
   hideConstructionGround = false,
-  viewStepId,
+  viewStepId, automaticStepIds,
   onViewCameraChange,
   finePositionBasisRef,
   instructionFocusIds,
@@ -495,10 +496,11 @@ export function BuilderCanvas({
   };
   const invalidatorRef = useRef<(() => void) | null>(null);
   const refreshInstructionFocus = () => {
+    const reveal = propsRef.current.automaticStepIds && new Set(propsRef.current.automaticStepIds);
     applyInstructionFocus(importedRootRef.current, propsRef.current.instructionFocusIds,
-      propsRef.current.instructionHighlightEnabled, propsRef.current.instructionFadePreviousParts);
+      propsRef.current.instructionHighlightEnabled, propsRef.current.instructionFadePreviousParts, reveal);
     applyInstructionFocus(brickRootRef.current, propsRef.current.instructionFocusIds,
-      propsRef.current.instructionHighlightEnabled, propsRef.current.instructionFadePreviousParts);
+      propsRef.current.instructionHighlightEnabled, propsRef.current.instructionFadePreviousParts, reveal);
     if (softwareSceneRef.current) {
       applySoftwareInstructionFocus(softwareSceneRef.current, propsRef.current.instructionFocusIds,
         propsRef.current.instructionFadePreviousParts);
@@ -512,7 +514,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStepId, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
+    viewCamera, viewStepId, automaticStepIds, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -642,7 +644,7 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStepId, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
+    viewCamera, viewStepId, automaticStepIds, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -826,6 +828,7 @@ export function BuilderCanvas({
       for (const id of hidden) index.hide(id);
       hiddenAppliedRef.current = { root, model: index.model, ids: hidden };
     };
+    let framed: { ids: readonly string[]; aspect: number; bricks: Brick[]; model?: ImportedModel; offset: number } | undefined;
     const invalidate = () => {
       if (animationFrame !== null) return;
       animationFrame = window.requestAnimationFrame(() => {
@@ -837,6 +840,31 @@ export function BuilderCanvas({
         // Rebuild from the untouched touch-camera state each time: step changes
         // must not accumulate rotations or rebuild thousands of model meshes.
         const state = cameraStateRef.current;
+        const { automaticStepIds: ids, bricks, imported } = propsRef.current;
+        const offset = importedOffsetRef.current;
+        if (!ids) framed = undefined;
+        else if (sceneModelRef.current === imported && (framed?.ids !== ids || framed.aspect !== camera.aspect ||
+          framed.bricks !== bricks || framed.model !== imported || framed.offset !== offset)) {
+          const boxes = new Map<string, Box3>();
+          for (const brick of bricks) {
+            const box = brickConstructionBounds(brick);
+            box.max.y += 0.24;
+            boxes.set(brick.id, box);
+          }
+          const index = importedRootRef.current && instanceIndex(importedRootRef.current);
+          const lift = new Vector3(0, offset, 0);
+          for (const part of imported?.instances ?? []) {
+            const box = index?.bounds(part.id) ?? softwareSceneRef.current?.instanceBounds.get(part.id)?.clone().translate(lift);
+            if (box) boxes.set(part.id, box);
+          }
+          const pose = automaticStepCamera(boxes, ids, camera.aspect, camera.fov);
+          if (pose) {
+            state.target.copy(pose.target);
+            state.theta = pose.theta; state.phi = pose.phi; state.distance = pose.distance;
+            if (camera.far < pose.distance * 3) { camera.far = pose.distance * 4; refreshProjection(camera); }
+          }
+          framed = { ids, aspect: camera.aspect, bricks, model: imported, offset };
+        }
         setInstructionCameraMirrorX(camera, false);
         makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
         updateCameraAxisIndicator(cameraAxisIndicatorRef.current, state.theta, state.phi);
@@ -900,6 +928,8 @@ export function BuilderCanvas({
             propsRef.current.selectedIds,
             propsRef.current.instructionFadePreviousParts,
             propsRef.current.hiddenIds,
+            propsRef.current.hideConstructionGround,
+            ids,
           );
         }
         // Everything below (and pointer picking) works in screen coordinates.
@@ -1241,10 +1271,10 @@ export function BuilderCanvas({
   }, [selectedRotationAnchor?.[0], selectedRotationAnchor?.[1], selectedRotationAnchor?.[2], flexEditingActive, selectedFlexAnchorIndex]);
 
   useEffect(() => { refreshInstructionFocus(); }, [
-    instructionFocusIds, instructionHighlightEnabled, instructionFadePreviousParts,
+    automaticStepIds, instructionFocusIds, instructionHighlightEnabled, instructionFadePreviousParts,
   ]);
   useEffect(() => { if (viewStepId) restoreStepCamera(); }, [
-    viewStepId, viewCamera, viewStudioCameraScale,
+    viewStepId, viewCamera, automaticStepIds, viewStudioCameraScale,
     viewStudioCameraTarget?.[0], viewStudioCameraTarget?.[1], viewStudioCameraTarget?.[2],
   ]);
 

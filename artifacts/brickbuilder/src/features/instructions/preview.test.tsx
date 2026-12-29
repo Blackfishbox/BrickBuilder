@@ -430,6 +430,10 @@ it.each([
   });
 
   expect(host.querySelector('[data-testid="list-instructions-warnings"]')?.textContent).toContain(warning);
+  expect(preview.mock.lastCall![0].hideConstructionGround).toBe(true);
+  expect(preview.mock.lastCall![0].automaticStepIds).toEqual(["supported"]);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
+  expect(preview.mock.lastCall![0].automaticStepIds).toEqual(["fallback"]);
   expect(saved.instructions?.steps.flatMap(step => step.partIds)).toEqual(["supported", "fallback"]);
   expect(new Set(saved.instructions?.steps.flatMap(step => step.partIds)).size).toBe(source.bricks.length);
 });
@@ -613,7 +617,7 @@ it("persists manual preview camera changes independently for each step", () => {
   }
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<Harness />));
-  expect(preview.mock.lastCall![0].hideConstructionGround).toBe(false);
+  expect(preview.mock.lastCall![0].hideConstructionGround).toBe(true);
   const saved = { theta: 1.4, phi: 0.8, distance: 12, target: [1, 2, 3], referenceDistance: 20, referenceTarget: [0, 0, 0] };
   act(() => preview.mock.lastCall![0].onViewCameraChange(saved));
   expect(preview.mock.lastCall![0].viewCamera).toEqual(saved);

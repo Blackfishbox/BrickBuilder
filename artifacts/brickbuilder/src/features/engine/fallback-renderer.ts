@@ -52,6 +52,8 @@ export class FallbackRenderer {
     selectedIds?: readonly string[],
     instructionFadePreviousParts = true,
     hiddenIds?: ReadonlySet<string>,
+    hideConstructionGround = false,
+    automaticStepIds?: readonly string[],
   ): void {
     const context = this.context;
     if (!context) return;
@@ -75,41 +77,45 @@ export class FallbackRenderer {
       };
     };
 
-    const board = [
-      project(floor.minX, -0.025, floor.minZ),
-      project(floor.maxX, -0.025, floor.minZ),
-      project(floor.maxX, -0.025, floor.maxZ),
-      project(floor.minX, -0.025, floor.maxZ),
-    ];
-    fillPolygon(context, board, darkMode ? "#1d2b26" : "#e1e6df", darkMode ? "#31483f" : "#d2d9d1");
-    context.save();
-    polygonPath(context, board);
-    context.clip();
-    context.lineWidth = 0.7;
-    context.strokeStyle = darkMode ? "rgba(144, 177, 157, 0.38)" : "rgba(118, 139, 126, 0.35)";
-    const firstX = Math.ceil(floor.minX / floor.gridStride) * floor.gridStride;
-    const lastX = Math.floor(floor.maxX / floor.gridStride) * floor.gridStride;
-    const firstZ = Math.ceil(floor.minZ / floor.gridStride) * floor.gridStride;
-    const lastZ = Math.floor(floor.maxZ / floor.gridStride) * floor.gridStride;
-    const coordinates: { axis: "x" | "z"; value: number }[] = [];
-    for (let coordinate = firstX; coordinate <= lastX; coordinate += floor.gridStride) coordinates.push({ axis: "x", value: coordinate });
-    for (let coordinate = firstZ; coordinate <= lastZ; coordinate += floor.gridStride) coordinates.push({ axis: "z", value: coordinate });
-    for (const { axis, value: coordinate } of coordinates) {
-      const isMajorLine = Math.abs(coordinate % 5) < 0.001;
-      context.lineWidth = isMajorLine ? 0.7 : 0.45;
-      context.strokeStyle = darkMode
-        ? isMajorLine ? "rgba(144, 177, 157, 0.42)" : "rgba(144, 177, 157, 0.22)"
-        : isMajorLine ? "rgba(118, 139, 126, 0.35)" : "rgba(118, 139, 126, 0.17)";
-      const line = axis === "x"
-        ? [project(coordinate, -0.018, floor.minZ), project(coordinate, -0.018, floor.maxZ)]
-        : [project(floor.minX, -0.018, coordinate), project(floor.maxX, -0.018, coordinate)];
-      context.beginPath();
-      context.moveTo(line[0].x, line[0].y);
-      context.lineTo(line[1].x, line[1].y);
-      context.stroke();
+    if (!hideConstructionGround) {
+      const board = [
+        project(floor.minX, -0.025, floor.minZ),
+        project(floor.maxX, -0.025, floor.minZ),
+        project(floor.maxX, -0.025, floor.maxZ),
+        project(floor.minX, -0.025, floor.maxZ),
+      ];
+      fillPolygon(context, board, darkMode ? "#1d2b26" : "#e1e6df", darkMode ? "#31483f" : "#d2d9d1");
+      context.save();
+      polygonPath(context, board);
+      context.clip();
+      context.lineWidth = 0.7;
+      context.strokeStyle = darkMode ? "rgba(144, 177, 157, 0.38)" : "rgba(118, 139, 126, 0.35)";
+      const firstX = Math.ceil(floor.minX / floor.gridStride) * floor.gridStride;
+      const lastX = Math.floor(floor.maxX / floor.gridStride) * floor.gridStride;
+      const firstZ = Math.ceil(floor.minZ / floor.gridStride) * floor.gridStride;
+      const lastZ = Math.floor(floor.maxZ / floor.gridStride) * floor.gridStride;
+      const coordinates: { axis: "x" | "z"; value: number }[] = [];
+      for (let coordinate = firstX; coordinate <= lastX; coordinate += floor.gridStride) coordinates.push({ axis: "x", value: coordinate });
+      for (let coordinate = firstZ; coordinate <= lastZ; coordinate += floor.gridStride) coordinates.push({ axis: "z", value: coordinate });
+      for (const { axis, value: coordinate } of coordinates) {
+        const isMajorLine = Math.abs(coordinate % 5) < 0.001;
+        context.lineWidth = isMajorLine ? 0.7 : 0.45;
+        context.strokeStyle = darkMode
+          ? isMajorLine ? "rgba(144, 177, 157, 0.42)" : "rgba(144, 177, 157, 0.22)"
+          : isMajorLine ? "rgba(118, 139, 126, 0.35)" : "rgba(118, 139, 126, 0.17)";
+        const line = axis === "x"
+          ? [project(coordinate, -0.018, floor.minZ), project(coordinate, -0.018, floor.maxZ)]
+          : [project(floor.minX, -0.018, coordinate), project(floor.maxX, -0.018, coordinate)];
+        context.beginPath();
+        context.moveTo(line[0].x, line[0].y);
+        context.lineTo(line[1].x, line[1].y);
+        context.stroke();
+      }
+      context.restore();
     }
-    context.restore();
 
+    const revealIds = automaticStepIds && new Set(automaticStepIds);
+    const revealFaces: { points: ProjectedPoint[]; depth: number; color: string; alpha: number }[] = [];
     const importedFaces: { points: ProjectedPoint[]; depth: number; color: string; alpha: number; opacity: number }[] = [];
     if (imported) {
       const stride = interactive ? Math.max(1, Math.ceil(imported.triangleCount / INTERACTIVE_TRIANGLE_BUDGET)) : 1;
@@ -124,13 +130,15 @@ export class FallbackRenderer {
           (points[1].y - points[0].y) * (points[2].x - points[0].x);
         if (Math.abs(area) < 0.08) continue;
         const color = imported.instructionColors?.[triangle] ?? imported.colors[triangle];
-        importedFaces.push({
+        const face = {
           points,
           depth: points.reduce((sum, point) => sum + point.depth, 0) / 3,
           color,
           alpha: imported.alpha[triangle],
           opacity: 1,
-        });
+        };
+        importedFaces.push(face);
+        if (revealIds?.has(imported.triangleIds[triangle])) revealFaces.push(face);
       }
     }
     if (placementGeometry) {
@@ -268,7 +276,7 @@ export class FallbackRenderer {
       if (center.depth < 0.1 || center.x < -96 || center.x > this.width + 96 ||
           center.y < -96 || center.y > this.height + 96) continue;
       const isSelected = selectedBrickIds.has(brick.id);
-      if (!isSelected && visibleUnselectedBricks >= brickDrawLimit) continue;
+      if (!isSelected && visibleUnselectedBricks >= brickDrawLimit && !revealIds?.has(brick.id)) continue;
       if (!isSelected) visibleUnselectedBricks++;
       const transform = brickTransformMatrix(brick);
       const color = new Color(brick.color);
@@ -296,6 +304,7 @@ export class FallbackRenderer {
       for (const face of faces) {
         polygonPath(context, face.points);
         context.fillStyle = color.clone().multiplyScalar(face.shade).getStyle();
+        if (revealIds?.has(brick.id)) revealFaces.push({ ...face, color: context.fillStyle, alpha: face.opacity });
         context.globalAlpha = face.opacity;
         context.fill();
       }
@@ -312,6 +321,23 @@ export class FallbackRenderer {
           SOFTWARE_LIGHTING.direct,
         );
       }
+    }
+    // As in WebGL, reveal the current step through older plastic without
+    // removing that plastic. Alternate physical scanlines in the software view.
+    if (revealFaces.length) {
+      context.save();
+      context.beginPath();
+      for (let y = 0; y < this.domElement.height; y += 2) {
+        context.rect(0, y / this.pixelRatio, this.width, 1 / this.pixelRatio);
+      }
+      context.clip();
+      for (const face of revealFaces.sort((a, b) => b.depth - a.depth)) {
+        polygonPath(context, face.points);
+        context.globalAlpha = face.alpha;
+        context.fillStyle = face.color;
+        context.fill();
+      }
+      context.restore();
     }
   }
 }

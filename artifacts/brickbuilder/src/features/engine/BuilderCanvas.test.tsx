@@ -1899,6 +1899,33 @@ it("restores the fitted instruction camera after switching steps and returning",
 });
 
 for (const webgl of [true, false]) {
+  it(`frames each automatic step independently in ${webgl ? "WebGL" : "software"} without highlights`, async () => {
+    observed.webglEnabled = webgl;
+    const model = engineFixture(8, 1);
+    const props = { bricks: [], imported: model, showConstructionControls: false, hideConstructionGround: true,
+      selectedId: null, selectedType: "brick-2x2" as const, selectedColor: "#ff0000", toolMode: "view" as const,
+      onPlace: vi.fn(), onSelect: vi.fn(), onMove: vi.fn() };
+    const show = (index: number) => <BuilderCanvas {...props} viewStepId={`auto-step-${index + 1}`}
+      automaticStepIds={[model.instances[index].id]} />;
+    await act(async () => root.render(show(0)));
+    await act(async () => {
+      await vi.waitFor(() => expect(webgl
+        ? observed.scene3d?.children.some(child => instanceIndex(child as Group))
+        : observed.scene).toBeTruthy());
+    });
+    flushFrame();
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(1.5);
+    expect(observed.scene3d?.getObjectByName("construction-floor")?.visible).toBe(false);
+    act(() => root.render(show(7)));
+    flushFrame();
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(13.5);
+    const distance = observed.cameraPose!.distance;
+    canvasWidth = 200;
+    act(() => resizeCallbacks.forEach(resize => resize([], {} as ResizeObserver)));
+    flushFrame();
+    expect(observed.cameraPose!.distance).toBeGreaterThan(distance);
+  });
+
   it(`reuses spatial highlight groups across camera redraws in ${webgl ? "WebGL" : "software"} preview`, async () => {
     observed.webglEnabled = webgl;
     const imported = engineFixture(4, 1);
