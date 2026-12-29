@@ -6708,12 +6708,21 @@ describe("frame-coalesced drag transactions", () => {
     const { props } = await mount("view");
     const onViewCameraChange = vi.fn();
     act(() => root.render(<BuilderCanvas {...props} viewStepId="pan-only" onViewCameraChange={onViewCameraChange} />));
+    const initialTarget = [...observed.cameraPose!.target];
     pointer("pointerdown", 240, 300, 1);
     pointer("pointerdown", 290, 300, 2);
-    pointer("pointermove", 340, 300, 2);
+    pointer("pointermove", 260, 330, 1);
+    pointer("pointermove", 310, 330, 2);
+    flushFrame();
+    expect(observed.cameraPose!.target).not.toEqual(initialTarget);
     pointer("pointerup", 340, 300, 2);
     expect(onViewCameraChange).toHaveBeenCalledOnce();
     expect(onViewCameraChange.mock.lastCall![1]).toBeUndefined();
+    const savedCamera = onViewCameraChange.mock.lastCall![0];
+    act(() => root.render(<BuilderCanvas {...props} viewStepId="pan-only" viewCamera={savedCamera}
+      onViewCameraChange={onViewCameraChange} />));
+    flushFrame();
+    expect(observed.cameraPose!.target).toEqual(savedCamera.target);
   });
   for (const toolMode of ["view", "build", "select", "delete"] as const) {
     it(`applies every documented two-finger camera action in ${toolMode} mode`, async () => {
