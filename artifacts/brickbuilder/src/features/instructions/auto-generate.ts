@@ -43,11 +43,6 @@ function checkAbort(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 }
 
-async function yieldToUI(signal?: AbortSignal) {
-  await new Promise<void>(resolve => setTimeout(resolve, 0));
-  checkAbort(signal);
-}
-
 function compare(a: Node, b: Node) {
   return a.y - b.y || a.z - b.z || a.x - b.x || a.order - b.order;
 }
@@ -79,7 +74,17 @@ export async function generateAutomaticInstructionSteps(
   document: BuilderDocument,
   signal?: AbortSignal,
   onProgress?: (progress: AutoInstructionProgress) => void,
+  pause = () => new Promise<void>(resolve => setTimeout(resolve, 0)),
 ): Promise<AutoInstructionResult> {
+  // Share one time budget across components, candidates and collision samples.
+  let deadline = performance.now() + 12;
+  const yieldToUI = async () => {
+    checkAbort(signal);
+    if (performance.now() < deadline) return;
+    await pause();
+    checkAbort(signal);
+    deadline = performance.now() + 12;
+  };
   const allParts = [...document.bricks, ...(document.imported?.instances ?? [])];
   if (!allParts.length) return {
     steps: [], unconnectedPartIds: [], missingGeometryPartIds: [], fallbackPartIds: [],
@@ -103,13 +108,13 @@ export async function generateAutomaticInstructionSteps(
     supports.set(brick.id, new Set());
     if (index % 32 === 31) {
       onProgress?.({ phase: "analysis", completed: index + 1, total: allParts.length });
-      await yieldToUI(signal);
+      await yieldToUI();
     }
   }
   const importedInstances = imported?.instances ?? [];
   if (imported) {
     onProgress?.({ phase: "analysis", completed: document.bricks.length, total: allParts.length });
-    await yieldToUI(signal);
+    await yieldToUI();
   }
   const bounds = imported && stackingBounds(imported);
   for (const [index, instance] of importedInstances.entries()) {
@@ -127,7 +132,7 @@ export async function generateAutomaticInstructionSteps(
     const completed = document.bricks.length + index + 1;
     if (completed % 32 === 0 || completed === allParts.length) {
       onProgress?.({ phase: "analysis", completed, total: allParts.length });
-      await yieldToUI(signal);
+      await yieldToUI();
     }
   }
 
@@ -147,7 +152,7 @@ export async function generateAutomaticInstructionSteps(
   const upright = document.bricks.filter(brick => Math.abs(brick.tiltX ?? 0) < 0.001 &&
     Math.abs(brick.tiltZ ?? 0) < 0.001 && Math.abs(brick.rotation / 90 - Math.round(brick.rotation / 90)) < 0.001);
   onProgress?.({ phase: "connections", completed: 0, total: allParts.length });
-  await yieldToUI(signal);
+  await yieldToUI();
   for (const [id, adjacent] of nativeBrickLinks(imported, upright)) {
     for (const other of adjacent) if (id < other) link(id, other, true);
   }
@@ -162,12 +167,12 @@ export async function generateAutomaticInstructionSteps(
     }
     if (index % 4 === 3 || index === importedInstances.length - 1) {
       onProgress?.({ phase: "connections", completed: document.bricks.length + index + 1, total: allParts.length });
-      await yieldToUI(signal);
+      await yieldToUI();
     }
   }
   if (!importedInstances.length) onProgress?.({ phase: "connections", completed: allParts.length, total: allParts.length });
 
-  await yieldToUI(signal);
+  await yieldToUI();
   const insertion = insertionOrder(imported && indexFor(imported), contacts);
   const importedBounds = bounds ?? new Map();
   const bricksById = new Map(document.bricks.map(brick => [brick.id, brick]));
@@ -177,9 +182,9 @@ export async function generateAutomaticInstructionSteps(
   const constrainedSteps: number[] = [];
   let ground = Infinity;
   for (const part of nodes.values()) if (part.knownBottom) ground = Math.min(ground, part.y);
-  const assembled = new Set<string>();
+  const placed = new Set<string>();
   onProgress?.({ phase: "steps", completed: 0, total: allParts.length });
-  await yieldToUI(signal);
+  await yieldToUI();
   for (const component of components) {
     const feet = component.filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON);
     const preferred = insertion.seed(component);
@@ -187,10 +192,10 @@ export async function generateAutomaticInstructionSteps(
       ? preferred : (feet[0] ?? component[0]).id;
     if (!feet.length) fallbackPartIds.push(start);
     const frontier = new Set(feet.length ? feet : [nodes.get(start)!]);
-    let groups: string[][] = [];
-    const placed = new Set(assembled);
+    const groups: string[][] = [];
+
     while (frontier.size) {
-      checkAbort(signal);
+      await yieldToUI();
       onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
       const rankCandidates = (
         a: { part: Node; rank: number; supported: boolean },
@@ -217,13 +222,13 @@ export async function generateAutomaticInstructionSteps(
           await hasClearInsertionPath(candidate.part.id, placed, imported, importedBounds, bricksById,
             neighbours, signal, path => onProgress?.({
               phase: "steps", completed: placed.size, total: allParts.length, path,
-            }))) {
+            }), yieldToUI)) {
           safeIndex = index;
           break;
         }
-        if (++testedCandidates % 8 === 0) await yieldToUI(signal);
+        if (++testedCandidates % 8 === 0) await yieldToUI();
       }
-      const fallback = ranked.map(candidate => ({
+      const fallback = safeIndex >= 0 ? [] : ranked.map(candidate => ({
         ...candidate,
         supported: [...supports.get(candidate.part.id)!].some(id => placed.has(id)) ||
           [...neighbours.get(candidate.part.id)!].some(id => placed.has(id)),
@@ -262,7 +267,7 @@ export async function generateAutomaticInstructionSteps(
             if (!await hasClearInsertionPath(partId, proposedPlaced, imported, importedBounds, bricksById, neighbours,
               signal, path => onProgress?.({
                 phase: "steps", completed: placed.size, total: allParts.length, path,
-              }))) {
+              }), yieldToUI)) {
               independent = false;
               break;
             }
@@ -279,14 +284,10 @@ export async function generateAutomaticInstructionSteps(
         }
         onProgress?.({ phase: "steps", completed: placed.size, total: allParts.length });
       }
-      if (groups.length % 8 === 0) await yieldToUI(signal);
+
     }
     for (const partIds of groups) {
       const number = steps.length + 1;
-      for (const id of partIds) {
-        placed.add(id);
-        assembled.add(id);
-      }
       steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
     }
   }

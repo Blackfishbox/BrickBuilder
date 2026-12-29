@@ -30,10 +30,25 @@ it("looks under a large overhead plate for a suspended addition", () => {
   const boxes = new Map([["roof", box(-40, 1, -40, 80, 1, 80)], ["new", box(0, 0, 0)]]);
   const pose = automaticStepCamera(boxes, ["new"], 1, 42)!;
   expect(pose.phi).toBeGreaterThan(Math.PI / 2);
-  expect(pose.distance).toBeLessThan(15);
+  // Include a wide patch of the roof, not just the immediate contact point.
+  expect(pose.distance).toBeGreaterThan(40);
+  expect(pose.distance).toBeLessThan(160);
 });
 
 it("turns around to show a part behind a wall", () => {
   const boxes = new Map([["wall", box(-20, -20, 1, 40, 40)], ["new", box(0, 0, 0)]]);
   expect(Math.cos(automaticStepCamera(boxes, ["new"], 1, 42)!.theta)).toBeLessThan(0);
+});
+
+it.each([0.45, 2])("includes the wider assembly around an edge addition at aspect %s", aspect => {
+  const boxes = new Map([["base", box(0, 0, 0, 12, 1, 8)], ["new", box(0, 1, 0)]]);
+  const pose = automaticStepCamera(boxes, ["new"], aspect, 42)!;
+  const camera = new PerspectiveCamera(42, aspect, 0.1, 4000);
+  camera.position.setFromSphericalCoords(pose.distance, pose.phi, pose.theta).add(pose.target);
+  camera.lookAt(pose.target);
+  camera.updateMatrixWorld();
+  for (const x of [0, 12]) for (const y of [0, 2]) for (const z of [0, 8]) {
+    const point = new Vector3(x, y, z).project(camera);
+    expect(Math.max(Math.abs(point.x), Math.abs(point.y))).toBeLessThan(0.84);
+  }
 });

@@ -29,9 +29,19 @@ export async function openBatteryOptimizationSettings(): Promise<void> {
 }
 
 /** Hidden WebView timers can be throttled even while a foreground service runs. */
-export async function yieldPdfExecution(): Promise<void> {
+export async function yieldInstructionExecution(): Promise<void> {
   if (rendering) await native.yieldExecution();
   else await new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
+export const yieldPdfExecution = yieldInstructionExecution;
+
+type JobProgress = (done: number, total: number, text?: string) => void;
+
+export function withStepGeneration<T>(locale: Locale, signal: AbortSignal,
+  operation: (signal: AbortSignal, progress: JobProgress) => Promise<T>,
+): Promise<T> {
+  return withBackgroundJob(locale, signal, () => {}, operation, true);
 }
 
 /** Protect rendering AND the cache-file write; sharing must wait until the activity resumes. */
@@ -39,8 +49,15 @@ export async function withPdfBackgroundExport<T>(
   locale: Locale, signal: AbortSignal, onProgress: (done: number, total: number) => void,
   operation: (signal: AbortSignal, progress: (done: number, total: number) => void) => Promise<T>,
 ): Promise<T> {
+  return withBackgroundJob(locale, signal, onProgress, operation, false);
+}
+
+async function withBackgroundJob<T>(locale: Locale, signal: AbortSignal, onProgress: JobProgress,
+  operation: (signal: AbortSignal, progress: JobProgress) => Promise<T>, steps: boolean,
+): Promise<T> {
   signal.throwIfAborted();
   if (Capacitor.getPlatform() !== "android") return operation(signal, onProgress);
+  if (active && steps) return operation(signal, onProgress);
   if (active) throw new Error(translate(locale, "instruction.background.busy"));
   active = true;
   const jobId = crypto.randomUUID(), controller = new AbortController();
@@ -49,41 +66,48 @@ export async function withPdfBackgroundExport<T>(
   let listener: PluginListenerHandle | undefined, started = false, success = false, stopped = false;
   let lastUpdate = -Infinity;
   try {
-    listener = await native.addListener("stopped", event => {
-      if (event.jobId === jobId) controller.abort(new Error(translate(locale, "instruction.background.stopped")));
-    });
-    controller.signal.throwIfAborted();
     try {
+      listener = await native.addListener("stopped", event => {
+        if (event.jobId === jobId) controller.abort(new Error(translate(locale,
+          steps ? "instruction.generation.stopped" : "instruction.background.stopped")));
+      });
+      controller.signal.throwIfAborted();
       await native.start({
-        jobId, title: translate(locale, "instruction.background.title"),
-        text: translate(locale, "instruction.background.working"),
-        channel: translate(locale, "instruction.background.channel"),
-        cancel: translate(locale, "instruction.background.cancel"),
+        jobId, title: translate(locale, steps ? "instruction.generation.title" : "instruction.background.title"),
+        text: translate(locale, steps ? "instruction.generation.working" : "instruction.background.working"),
+        channel: translate(locale, steps ? "instruction.generation.channel" : "instruction.background.channel"),
+        cancel: translate(locale, steps ? "instruction.generation.cancel" : "instruction.background.cancel"),
       });
       started = true;
       rendering = true;
-    } catch {
+    } catch (error) {
+      controller.signal.throwIfAborted();
+      if (steps) {
+        console.warn("Background generation unavailable; continuing in foreground", error);
+        return await operation(signal, onProgress);
+      }
       throw new Error(translate(locale, "instruction.background.unavailable"));
     }
     controller.signal.throwIfAborted();
-    const result = await operation(controller.signal, (done, total) => {
+    const result = await operation(controller.signal, (done, total, text) => {
       onProgress(done, total);
       const now = performance.now();
       if (now - lastUpdate < 1000 && done < total) return;
       lastUpdate = now;
       void native.update({
-        jobId, done, total, text: translate(locale, "instruction.exporting", { done, total }),
-      }).catch(error => console.warn("PDF notification update failed", error));
+        jobId, done, total, text: text ?? translate(locale, "instruction.exporting", { done, total }),
+      }).catch(error => console.warn("Instruction notification update failed", error));
     });
     controller.signal.throwIfAborted();
     success = true;
     rendering = false;
     await native.stop({
-      jobId, success, title: translate(locale, "instruction.background.readyTitle"),
-      text: translate(locale, "instruction.background.ready"),
-      readyChannel: translate(locale, "instruction.background.readyChannel"),
+      jobId, success, title: translate(locale, steps ? "instruction.generation.readyTitle" : "instruction.background.readyTitle"),
+      text: translate(locale, steps ? "instruction.generation.ready" : "instruction.background.ready"),
+      readyChannel: translate(locale, steps ? "instruction.generation.readyChannel" : "instruction.background.readyChannel"),
     });
     stopped = true;
+    if (steps) return result;
     // The file already exists. Do not hold a wake lock while waiting for sharing.
     const cancelWait = () => { void native.cancelWait({ jobId }).catch(console.warn); };
     controller.signal.addEventListener("abort", cancelWait, { once: true });
@@ -97,7 +121,7 @@ export async function withPdfBackgroundExport<T>(
     rendering = false;
     if (started && !stopped) {
       try { await native.stop({ jobId, success: false, title: "", text: "", readyChannel: "" }); }
-      catch (error) { console.error("PDF background service cleanup failed", error); }
+      catch (error) { console.error("Instruction background service cleanup failed", error); }
     }
     signal.removeEventListener("abort", abort);
     try { await listener?.remove(); } finally { active = false; }

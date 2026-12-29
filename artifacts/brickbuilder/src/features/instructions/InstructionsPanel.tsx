@@ -18,6 +18,7 @@ import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
 import { InsertionOrderError, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
 import "./instructions.css";
+import { withStepGeneration, yieldInstructionExecution } from "../../platform/pdf-background";
 import { useI18n } from "@/i18n/I18nProvider";
 import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
 import { usePremium } from "../premium/usePremium";
@@ -61,7 +62,7 @@ export default function InstructionsPanel({
   document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport,
   tourHighlight, onTourAutoGenerateComplete, onTourPdfExport, tourNode,
 }: Props) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const premium = usePremium();
   const canCustomizeBranding = import.meta.env.VITE_NATIVE_ANDROID !== "true" || premium.active;
   // Highlight and fade change the rendered pixels. They must survive a restart,
@@ -278,7 +279,19 @@ export default function InstructionsPanel({
     setAutoProgress({ phase: "analysis", completed: 0, total: parts.size });
     try {
       await new Promise(resolve => setTimeout(resolve, 0));
-      const result = await generateAutomaticInstructionSteps(document, controller.signal, setAutoProgress);
+      let lastPaint = -Infinity;
+      let phase: AutoInstructionProgress["phase"] | undefined;
+      const result = await withStepGeneration(locale, controller.signal, (signal, notify) =>
+        generateAutomaticInstructionSteps(document, signal, progress => {
+          const now = performance.now();
+          if (phase === progress.phase && now - lastPaint < 80 && progress.completed < progress.total) return;
+          phase = progress.phase;
+          lastPaint = now;
+          setAutoProgress(progress);
+          const key = phase === "analysis" ? "instruction.autoGeneratingAnalysis" :
+            phase === "connections" ? "instruction.autoGeneratingConnections" : "instruction.autoGeneratingSteps";
+          notify(progress.completed, progress.total, t(key, { done: progress.completed, total: progress.total }));
+        }, yieldInstructionExecution));
       controller.signal.throwIfAborted();
       const labelsFor = (ids: string[]) => ids.map(id => parts.get(id)?.label ?? id).join("; ");
       const warnings = [

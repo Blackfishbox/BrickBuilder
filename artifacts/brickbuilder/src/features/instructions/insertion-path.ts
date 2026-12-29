@@ -16,7 +16,7 @@ import { brickConstructionBounds } from "../engine/construction-floor";
 
 const PATH_PROGRESS_EVERY = 64;
 const PATH_STEP_STUDS = 0.25;
-const PATH_YIELD_EVERY = 16;
+const PATH_YIELD_EVERY = 4;
 const PATH_INDEX_CELL_STUDS = 4;
 const PATH_INDEX_MAX_BUCKETS = 128;
 const PATH_QUERY_MAX_BUCKETS = 4096;
@@ -43,6 +43,7 @@ interface PlacedPathIndex {
   importedBounds: ReadonlyMap<string, Box3>;
   bricks: ReadonlyMap<string, Brick>;
   ids: Set<string>;
+  blocked: Map<string, Set<string>>;
   obstacles: PathObstacle[];
   cells: Map<string, PathObstacle[]>;
   wide: PathObstacle[];
@@ -101,7 +102,7 @@ function placedPathIndex(
   }
   if (!index) {
     index = {
-      model, importedBounds, bricks, ids: new Set(), obstacles: [], cells: new Map(), wide: [], bounds: new Box3(),
+      model, importedBounds, bricks, ids: new Set(), blocked: new Map(), obstacles: [], cells: new Map(), wide: [], bounds: new Box3(),
     };
     placedPathIndexCache.set(key, index);
   }
@@ -309,8 +310,8 @@ function directionsFor(
     const instance = instancesById(model).get(id);
     const importedMoving = instance ? index.entries.get(id)?.connectors ?? [] : [];
     const nativeMoving = bricks.get(id) ? nativeConnectors(bricks.get(id)!, model) : [];
-    for (const obstacleId of placed) {
-      if (!connections.get(id)?.has(obstacleId)) continue;
+    for (const obstacleId of connections.get(id) ?? []) {
+      if (!placed.has(obstacleId)) continue;
       const obstacleBrick = bricks.get(obstacleId);
       const obstacleInstance = instancesById(model).get(obstacleId);
       const sourceConnectors = instance ? importedMoving : nativeMoving;
@@ -336,6 +337,7 @@ export async function hasClearInsertionPath(
   connections: ReadonlyMap<string, ReadonlySet<string>>,
   signal?: AbortSignal,
   onProgress?: (progress: InsertionPathProgress) => void,
+  pause = () => new Promise<void>(resolve => setTimeout(resolve, 0)),
 ): Promise<boolean> {
   const checkAbort = () => {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -362,7 +364,7 @@ export async function hasClearInsertionPath(
       if (completedSamples % PATH_PROGRESS_EVERY === 0) {
         onProgress?.({ completed: completedSamples, total: totalSamples });
       }
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      await pause();
       checkAbort();
     }
   };
@@ -371,6 +373,10 @@ export async function hasClearInsertionPath(
   const query = model && collisionQueries(model);
   const contacts = model && activeConnections(model, id);
 
+  // A confirmed blocker persists as this assembly grows. Never reuse a clear
+  // verdict: each newly installed part can obstruct a formerly open route.
+  const blocked = placedIndex.blocked.get(id) ?? new Set<string>();
+  placedIndex.blocked.set(id, blocked);
   for (const direction of dirs) {
     checkAbort();
     const swept = movingBounds.clone().union(movingBounds.clone().translate(direction.clone().multiplyScalar(travel)));
@@ -378,10 +384,17 @@ export async function hasClearInsertionPath(
       const distances = overlapSamples(movingBounds, obstacle.bounds, direction, travel);
       return distances?.length ? [{ obstacle, distances }] : [];
     });
+    // Start near the destination: a local obstruction rules out the entire route.
+    tasks.sort((a, b) => a.distances[a.distances.length - 1] - b.distances[b.distances.length - 1]);
     const directionTotal = tasks.reduce((sum, task) => sum + task.distances.length, 0);
     if (model && totalSamples + directionTotal > MAX_PATH_COLLISION_TESTS) continue;
     totalSamples += directionTotal;
     onProgress?.({ completed: completedSamples, total: totalSamples });
+    const key = direction.toArray().join(":");
+    if (blocked.has(key)) {
+      completedSamples += directionTotal;
+      continue;
+    }
     let testedThisDirection = 0;
     let clear = true;
     for (const { obstacle, distances } of tasks) {
@@ -441,6 +454,7 @@ export async function hasClearInsertionPath(
       onProgress?.({ completed: totalSamples, total: totalSamples });
       return true;
     }
+    blocked.add(key);
   }
   onProgress?.({ completed: totalSamples, total: totalSamples });
   return false;

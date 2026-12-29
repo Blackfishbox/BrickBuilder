@@ -61,3 +61,18 @@ it("updates its cached obstacle index when the assembly grows", async () => {
   placed.add(blocker.id);
   expect(await hasClearInsertionPath(moving.id, placed, undefined, bounds, bricks, new Map())).toBe(false);
 });
+
+it("invalidates blocked directions when an obstacle is removed from a reused placement set", async () => {
+  const moving = part("moving", "brick-2x2", 0, 0);
+  const wall = part("wall", "brick-2x2", 0, 0);
+  const far = part("far", "brick-2x2", 20, 0);
+  const placed = new Set([wall.id]);
+  const bricks = new Map([moving, wall, far].map(brick => [brick.id, brick]));
+  const bounds = new Map(), links = new Map();
+  const testRoute = () => hasClearInsertionPath(moving.id, placed, undefined, bounds, bricks, links);
+  expect(await testRoute()).toBe(false);
+  placed.add(far.id);
+  expect(await testRoute()).toBe(false);
+  placed.delete(wall.id);
+  expect(await testRoute()).toBe(true);
+});

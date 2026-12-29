@@ -22,7 +22,7 @@ vi.mock("@capacitor/core", () => ({
     },
   }),
 }));
-import { openBatteryOptimizationSettings, withPdfBackgroundExport, yieldPdfExecution } from "./pdf-background";
+import { withStepGeneration, openBatteryOptimizationSettings, withPdfBackgroundExport, yieldPdfExecution } from "./pdf-background";
 beforeEach(() => { vi.clearAllMocks(); mock.platform = "android"; });
 afterEach(() => { mock.stopped = undefined; vi.restoreAllMocks(); });
 
@@ -191,4 +191,34 @@ it("cancels a pending foreground wait without regenerating or restarting the ser
   expect(mock.cancelWait).toHaveBeenCalledOnce();
   expect(mock.stop).toHaveBeenCalledOnce();
   expect(render).toHaveBeenCalledOnce();
+});
+
+it("reports instruction assignment and completes without waiting for the PDF share flow", async () => {
+  const steps = await withStepGeneration("de", new AbortController().signal, async (_, report) => {
+    await yieldPdfExecution();
+    report(23, 100, "23 / 100 Teile");
+    return ["step"];
+  });
+  expect(steps).toEqual(["step"]);
+  expect(mock.start).toHaveBeenCalledWith(expect.objectContaining({ title: "Anleitungsschritte erstellen", cancel: "Erstellung abbrechen" }));
+  expect(mock.yieldExecution).toHaveBeenCalledOnce();
+  expect(mock.update).toHaveBeenCalledWith(expect.objectContaining({ done: 23, total: 100, text: "23 / 100 Teile" }));
+  expect(mock.stop).toHaveBeenCalledWith(expect.objectContaining({ success: true, title: "Anleitungsschritte fertig" }));
+  expect(mock.waitForForeground).not.toHaveBeenCalled();
+});
+
+it("discards a generation cancelled from the Android notification", async () => {
+  await expect(withStepGeneration("en", new AbortController().signal, async signal => {
+    mock.stopped!({ jobId: mock.start.mock.calls[0][0].jobId, reason: "cancelled" });
+    expect(signal.aborted).toBe(true);
+    return ["discard"];
+  })).rejects.toThrow("Instruction generation stopped");
+  expect(mock.stop).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+});
+
+it("still generates steps if Android cannot start the service", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  mock.start.mockRejectedValueOnce(new Error("unavailable"));
+  expect(await withStepGeneration("en", new AbortController().signal, async () => ["step"])).toEqual(["step"]);
+  expect(mock.stop).not.toHaveBeenCalled();
 });

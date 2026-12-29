@@ -38,6 +38,11 @@ export function automaticStepCamera(boxes: ReadonlyMap<string, Box3>, ids: reado
     frame.union(patch);
     context.set(nearest, patch);
   }
+  // Include the surrounding build on every side, but keep remote loose parts
+  // from making a small addition unreadable. Bias the target toward the build.
+  const radius = Math.max(10, Math.min(32, frame.getSize(new Vector3()).length() * 3));
+  const surrounding = frame.clone().expandByScalar(radius);
+  for (const box of built) if (box.intersectsBox(surrounding)) frame.union(box.clone().intersect(surrounding));
   const target = frame.getCenter(new Vector3());
   const half = frame.getSize(new Vector3()).multiplyScalar(0.5);
   const tan = Math.tan(fov * Math.PI / 360) / 1.2;
@@ -58,6 +63,7 @@ export function automaticStepCamera(boxes: ReadonlyMap<string, Box3>, ids: reado
       const p = new Vector3(x, y, z);
       distance = Math.max(distance, p.dot(eye) + Math.max(0.3, Math.abs(p.dot(right)) / (tan * aspect), Math.abs(p.dot(up)) / tan));
     }
+    distance *= 1.35;
     ray.origin.copy(eye).multiplyScalar(distance).add(target);
     const visibility = probes.map(([box, points]) => {
       let visible = 0;
@@ -77,9 +83,7 @@ export function automaticStepCamera(boxes: ReadonlyMap<string, Box3>, ids: reado
       Math.abs(phi - DEFAULT_INSTRUCTION_PHI) * 0.24 - Math.log(distance) * 0.15;
     if (score > bestScore) {
       bestScore = score;
-      // Leave more room around the new parts so the same instruction frame
-      // also shows a useful portion of the already assembled model.
-      result = { target, theta, phi, distance: distance * 1.35 };
+      result = { target, theta, phi, distance };
     }
   }
   return result;

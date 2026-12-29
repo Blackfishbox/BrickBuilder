@@ -1914,13 +1914,13 @@ for (const webgl of [true, false]) {
         : observed.scene).toBeTruthy());
     });
     flushFrame();
-    expect(observed.cameraPose!.target[0]).toBeCloseTo(1.5);
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(6.5);
     expect(observed.scene3d?.getObjectByName("construction-floor")?.visible).toBe(false);
     act(() => root.render(show(7)));
     flushFrame();
-    expect(observed.cameraPose!.target[0]).toBeCloseTo(13.5);
+    expect(observed.cameraPose!.target[0]).toBeCloseTo(8.5);
     const distance = observed.cameraPose!.distance;
-    canvasWidth = 200;
+    canvasWidth = 100;
     act(() => resizeCallbacks.forEach(resize => resize([], {} as ResizeObserver)));
     flushFrame();
     expect(observed.cameraPose!.distance).toBeGreaterThan(distance);
