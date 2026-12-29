@@ -8,6 +8,7 @@ interface Shaft {
   id: string;
   axis: Vector3;
   receivers: string[];
+  axle: boolean;
   collar: boolean;
   closedLow: boolean;
   closedHigh: boolean;
@@ -40,29 +41,36 @@ export function insertionOrder(index: Index | undefined, contacts: Contact[]) {
     const retreat = reverse ? axis.clone().negate() : axis;
     record(c.movingId, c.targetId, { axis: retreat, oneWay });
     record(c.targetId, c.movingId, { axis: retreat.clone().negate(), oneWay });
-    if (source.gender !== "M" || source.length < 12 ||
-      !(source.slide || source.sections.some(s => s.shape === "A"))) continue;
-    const male = source;
-    const key = JSON.stringify([c.movingId, male.id]);
+    // Occupancy filtering can leave only the bore-to-axle contact. Normalize
+    // both orientations before collecting physical stations by occurrence.
+    const forward = source.gender === "M";
+    const shaftId = forward ? c.movingId : c.targetId;
+    const receiver = forward ? c.targetId : c.movingId;
+    const male = forward ? source : index?.entries.get(shaftId)?.connectors.find(k => k.id === c.targetConnectorId);
+    if (!male || male.gender !== "M" || male.length < 12 ||
+      !(male.slide || male.sections.some(s => s.shape === "A"))) continue;
+    const key = JSON.stringify([shaftId, male.id]);
     let track = tracks.get(key);
     if (!track) {
       const shaft: Shaft = {
-        id: c.movingId, axis, receivers: [],
+        id: shaftId, axis: new Vector3(male.frame[1], -male.frame[5], male.frame[9]).normalize(), receivers: [],
+        axle: male.sections.some(section => section.shape === "A"),
         // A raised central collar cannot pass through the narrower bore.
         collar: male.sections.some((section, i, sections) => i > 0 && i < sections.length - 1 &&
           section.shape === "R" && section.radius > 6.5 && sections[i - 1].radius < section.radius &&
           sections[i + 1].radius < section.radius),
-        closedLow: caps === "B" || caps === "two", closedHigh: caps === "A" || caps === "one" || caps === "two",
+        closedLow: male.caps === "B" || male.caps === "two",
+        closedHigh: male.caps === "A" || male.caps === "one" || male.caps === "two",
       };
       track = { shaft, positions: new Map() };
       tracks.set(key, track);
     }
-    track.positions.set(c.targetId, new Vector3(...c.position).dot(track.shaft.axis));
+    track.positions.set(receiver, new Vector3(...c.position).dot(track.shaft.axis));
   }
 
   const membership = new Map<string, Shaft[]>();
   for (const { shaft, positions } of tracks.values()) {
-    if (positions.size < 2 || (positions.size === 2 && !shaft.collar && !shaft.closedHigh && !shaft.closedLow)) continue;
+    if (!shaft.axle && (positions.size < 2 || (positions.size === 2 && !shaft.collar && !shaft.closedHigh && !shaft.closedLow))) continue;
     shaft.receivers = [...positions.keys()].sort((a, b) => positions.get(a)! - positions.get(b)!);
     for (const id of [shaft.id, ...shaft.receivers]) {
       const list = membership.get(id) ?? [];
@@ -88,6 +96,10 @@ export function insertionOrder(index: Index | undefined, contacts: Contact[]) {
   function accessible(id: string, placed: Set<string>) {
     return membership.get(id)?.every(shaft => {
       const stations = shaft.receivers;
+      if (shaft.axle) {
+        if (id === shaft.id) return stations.every(other => placed.has(other));
+        if (placed.has(shaft.id)) return false;
+      }
       const first = stations[0], last = stations.at(-1);
       const bothEndsPlaced = !!first && !!last && placed.has(first) && placed.has(last);
       const missingInterior = stations.slice(1, -1).some(other => !placed.has(other));
@@ -158,7 +170,36 @@ export function insertionOrder(index: Index | undefined, contacts: Contact[]) {
     }
     return rank;
   }
-  return { seed, accessible, constrained, closesPath, priority, tracksFor: (id: string) => membership.get(id) ?? [], mechanical: (id: string) => membership.has(id) };
+  // Loose spacers and gears are aligned in the same operation as threading
+  // the axle. Do not create an unsupported intermediate step for each spacer.
+  function axleBatch(id: string, placed: ReadonlySet<string>) {
+    const receivers = new Set<string>();
+    for (const shaft of membership.get(id) ?? []) {
+      if (shaft.id !== id || !shaft.axle) continue;
+      const stations = shaft.receivers;
+      const occupied = stations.findIndex(other => placed.has(other));
+      const center = occupied >= 0 ? occupied : shaft.closedHigh ? stations.length - 1 :
+        shaft.closedLow ? 0 : Math.floor((stations.length - 1) / 2);
+      // Expand outward from the existing bearing, never close the opposite
+      // end before aligning the intervening gears and spacers.
+      for (let delta = 0; delta < stations.length; delta++) {
+        for (const i of [center - delta, center + delta]) {
+          if (i >= 0 && i < stations.length && !placed.has(stations[i])) receivers.add(stations[i]);
+        }
+      }
+    }
+    return [...receivers];
+  }
+  function axleDirections(id: string) {
+    const shafts = membership.get(id)?.filter(s => s.axle && s.id === id);
+    if (!shafts?.length) return;
+    const axis = shafts[0].axis;
+    return [axis, axis.clone().negate()].filter(direction => shafts.every(shaft => {
+      const dot = shaft.axis.dot(direction);
+      return Math.abs(dot) > 0.999 && !(dot > 0 ? shaft.closedLow : shaft.closedHigh);
+    }));
+  }
+  return { axleBatch, axleDirections, seed, accessible, constrained, closesPath, priority, tracksFor: (id: string) => membership.get(id) ?? [], mechanical: (id: string) => membership.has(id) };
 }
 
 /** Try disassembly in reverse when the forward search boxed in a later part.

@@ -89,13 +89,11 @@ describe("automatic instruction sequencing", () => {
     document.imported = model;
     const [right, left, shaft, innerLeft, innerRight] = model.instances;
     const { steps } = await generateAutomaticInstructionSteps(document);
-    const order = steps.map(step => step.partIds[0]);
-    expect(steps.every(step => step.partIds.length === 1)).toBe(true);
+    const order = steps.flatMap(step => step.partIds);
     expect(order).toHaveLength(5);
-    expect(order[1]).toBe(shaft.id);
-    expect(order[0]).not.toBe(shaft.id);
-    expect(order.indexOf(shaft.id)).toBeLessThan(Math.max(order.indexOf(left.id), order.indexOf(innerLeft.id)));
-    expect(order.indexOf(shaft.id)).toBeLessThan(Math.max(order.indexOf(right.id), order.indexOf(innerRight.id)));
+    expect(new Set(order)).toEqual(new Set([right.id, left.id, shaft.id, innerLeft.id, innerRight.id]));
+    expect(order.at(-1)).toBe(shaft.id);
+    expect(steps.at(-1)!.partIds).toContain(shaft.id);
   });
 
   it("places a shaft-mounted brick before closing both axle ends", async () => {
@@ -110,12 +108,40 @@ describe("automatic instruction sequencing", () => {
     document.imported = model;
 
     const result = await generateAutomaticInstructionSteps(document);
-    const order = result.steps.map(step => step.partIds[0]);
+    const order = result.steps.flatMap(step => step.partIds);
     const [endA, endB, shaft, mountedBrick] = model.instances;
     expect(order).toHaveLength(4);
-    expect(order.indexOf(shaft.id)).toBeLessThan(order.indexOf(mountedBrick.id));
+    expect(order.at(-1)).toBe(shaft.id);
     expect(order.indexOf(mountedBrick.id)).toBeLessThan(Math.max(order.indexOf(endA.id), order.indexOf(endB.id)));
     expect(result.fallbackPartIds).not.toContain(mountedBrick.id);
+  });
+
+  it.each([false, true])("aligns the gear with the bearings before threading the axle, blocked=%s", async blocked => {
+    const document = createEmptyDocument();
+    const model = connectionFixture([
+      partLine("3700", 0, 0, -30), partLine("3700", 0, 0, 30),
+      partLine("3705", 0, 10, 0, "0 0 -1 0 1 0 1 0 0"),
+      partLine("3647", 0, 10, 0),
+    ].join("\n"));
+    document.imported = model;
+    const [a, b, axle, gear] = model.instances;
+    if (blocked) {
+      // Block both axial approaches but leave the vertical approach open.
+      document.bricks = [-4, 4].map(z => ({ ...brick(`wall-${z}`, "brick-2x2", -1.5), z }));
+    }
+    const result = await generateAutomaticInstructionSteps(document);
+    const order = result.steps.flatMap(step => step.partIds);
+    expect(order).toHaveLength(4 + document.bricks.length);
+    for (const part of [a, b, gear]) {
+      expect(order).toContain(part.id);
+      expect(order.indexOf(part.id)).toBeLessThan(order.indexOf(axle.id));
+    }
+    expect(result.steps.findIndex(step => step.partIds.includes(gear.id))).toBeLessThanOrEqual(
+      result.steps.findIndex(step => step.partIds.includes(axle.id)));
+    if (blocked) {
+      expect(result.steps.find(step => step.partIds.includes(axle.id))!.partIds).toContain(gear.id);
+      expect(result.fallbackPartIds).toContain(axle.id);
+    } else expect(result.missingGeometryPartIds).toContain(gear.id);
   });
 
   it("recognizes a native support under an imported plate", async () => {

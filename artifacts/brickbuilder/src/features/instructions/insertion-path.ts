@@ -338,6 +338,7 @@ export async function hasClearInsertionPath(
   signal?: AbortSignal,
   onProgress?: (progress: InsertionPathProgress) => void,
   pause = () => new Promise<void>(resolve => setTimeout(resolve, 0)),
+  requiredDirections?: readonly Vector3[],
 ): Promise<boolean> {
   const checkAbort = () => {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -349,7 +350,7 @@ export async function hasClearInsertionPath(
   if (!movingInstance && !movingBrick) return false;
   const movingBounds = movingInstance ? importedBounds.get(id) : brickConstructionBounds(movingBrick!);
   if (!movingBounds) return false;
-  const dirs = directionsFor(id, placed, model, bricks, connections);
+  const dirs = requiredDirections ?? directionsFor(id, placed, model, bricks, connections);
   if (!dirs.length) return false;
 
   const placedIndex = placedPathIndex(placed, model, importedBounds, bricks);

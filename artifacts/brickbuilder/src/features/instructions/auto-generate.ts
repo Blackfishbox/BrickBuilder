@@ -187,7 +187,11 @@ export async function generateAutomaticInstructionSteps(
   await yieldToUI();
   for (const component of components) {
     const feet = component.filter(part => part.knownBottom && part.y <= ground + LAYER_EPSILON);
-    const preferred = insertion.seed(component);
+    const seed = insertion.seed(component);
+    // A detached axle assembly has no grounded bearing. Keep even its first
+    // loose gear in the threading operation rather than suspending it alone.
+    const preferred = !feet.length && seed
+      ? insertion.tracksFor(seed).find(track => track.axle)?.id ?? seed : seed;
     const start = preferred && component.some(part => part.id === preferred)
       ? preferred : (feet[0] ?? component[0]).id;
     if (!feet.length) fallbackPartIds.push(start);
@@ -207,24 +211,47 @@ export async function generateAutomaticInstructionSteps(
         rank: insertion.priority(part.id, placed),
         supported: [...supports.get(part.id)!].every(id => placed.has(id)),
       })).sort(rankCandidates);
-      const isEligible = (part: Node) => insertion.accessible(part.id, placed) &&
+      const canThread = (id: string) => {
+        const pending = insertion.axleBatch(id, placed);
+        if (!pending.length) return insertion.accessible(id, placed);
+        const aligned = new Set(placed);
+        for (const other of pending) {
+          if (!insertion.accessible(other, aligned)) return false;
+          aligned.add(other);
+        }
+        return insertion.accessible(id, aligned);
+      };
+      const isEligible = (part: Node) => canThread(part.id) &&
         (!supports.get(part.id)!.size || [...supports.get(part.id)!].some(id => placed.has(id)) ||
           [...neighbours.get(part.id)!].some(id => placed.has(id))) &&
         (part.id === start || part.y <= ground + LAYER_EPSILON ||
           [...neighbours.get(part.id)!].some(id => placed.has(id))) &&
         !insertion.constrained(part.id, placed) &&
-        !insertion.closesPath(part.id, placed);
+        (insertion.axleBatch(part.id, placed).length > 0 || !insertion.closesPath(part.id, placed));
       let safeIndex = -1;
       let testedCandidates = 0;
       for (let index = 0; index < ranked.length; index++) {
         const candidate = ranked[index];
-        if (isEligible(candidate.part) &&
-          await hasClearInsertionPath(candidate.part.id, placed, imported, importedBounds, bricksById,
-            neighbours, signal, path => onProgress?.({
-              phase: "steps", completed: placed.size, total: allParts.length, path,
-            }), yieldToUI)) {
-          safeIndex = index;
-          break;
+        if (isEligible(candidate.part)) {
+          const id = candidate.part.id;
+          const pending = insertion.axleBatch(id, placed);
+          const aligned = pending.length ? new Set(placed) : placed;
+          let clear = true;
+          for (const next of [...pending, id]) {
+            if (insertion.constrained(next, aligned) || insertion.closesPath(next, aligned) ||
+              !await hasClearInsertionPath(next, aligned, imported, importedBounds, bricksById,
+                neighbours, signal, path => onProgress?.({
+                  phase: "steps", completed: placed.size, total: allParts.length, path,
+                }), yieldToUI, insertion.axleDirections(next))) {
+              clear = false;
+              break;
+            }
+            if (next !== id) aligned.add(next);
+          }
+          if (clear) {
+            safeIndex = index;
+            break;
+          }
         }
         if (++testedCandidates % 8 === 0) await yieldToUI();
       }
@@ -238,10 +265,13 @@ export async function generateAutomaticInstructionSteps(
         b.rank - a.rank || Number(b.supported) - Number(a.supported) || compare(a.part, b.part));
       const safeFirst = safeIndex >= 0;
       const first = safeFirst ? ranked[safeIndex] : fallback.find(candidate => isEligible(candidate.part)) ?? fallback[0];
-      const batch = [first.part];
-      if (!safeFirst) fallbackPartIds.push(first.part.id);
-      if (!insertion.accessible(first.part.id, placed) || insertion.constrained(first.part.id, placed) ||
-        insertion.closesPath(first.part.id, placed)) constrainedSteps.push(steps.length + groups.length + 1);
+      // Apply this rule even on the warning path: a fallback must never leave
+      // a receiver for a later step after its axle has already been installed.
+      const pending = insertion.axleBatch(first.part.id, placed);
+      const batch = [...pending.map(id => nodes.get(id)!), first.part];
+      if (!safeFirst) fallbackPartIds.push(...batch.map(part => part.id));
+      if (!safeFirst && (pending.length || !canThread(first.part.id) || insertion.constrained(first.part.id, placed) ||
+        insertion.closesPath(first.part.id, placed))) constrainedSteps.push(steps.length + groups.length + 1);
       const groundSeed = safeFirst && first.part.y <= ground + LAYER_EPSILON &&
         !insertion.mechanical(first.part.id) && supports.get(first.part.id)!.size === 0;
       if (groundSeed) {

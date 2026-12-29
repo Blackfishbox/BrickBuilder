@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import { expect, it } from "vitest";
 import type { Brick } from "../editor/model";
 import { hasClearInsertionPath } from "./insertion-path";
@@ -75,4 +76,18 @@ it("invalidates blocked directions when an obstacle is removed from a reused pla
   expect(await testRoute()).toBe(false);
   placed.delete(wall.id);
   expect(await testRoute()).toBe(true);
+});
+
+it("does not substitute a vertical route when both axial approaches are blocked", async () => {
+  const moving = part("axial", "brick-2x2", 0, 0);
+  const left = part("left", "brick-2x2", -4, 0), right = part("right", "brick-2x2", 4, 0);
+  const bricks = new Map([moving, left, right].map(brick => [brick.id, brick]));
+  const placed = new Set([left.id, right.id]);
+  const bounds = new Map(), links = new Map();
+  const axial = () => hasClearInsertionPath(moving.id, placed, undefined, bounds, bricks, links,
+    undefined, undefined, undefined, [new Vector3(1, 0, 0), new Vector3(-1, 0, 0)]);
+  expect(await hasClearInsertionPath(moving.id, placed, undefined, bounds, bricks, links)).toBe(true);
+  expect(await axial()).toBe(false);
+  placed.delete(right.id);
+  expect(await axial()).toBe(true);
 });
