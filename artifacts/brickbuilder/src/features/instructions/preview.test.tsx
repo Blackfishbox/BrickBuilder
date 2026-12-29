@@ -394,8 +394,8 @@ it("generates directly from zero or one current step without asking for confirma
 });
 
 it.each([
-  ["de", "Für 2 Teile ließ sich die Baureihenfolge nicht belegen. Sie bleiben enthalten, müssen aber eventuell manuell umgeordnet werden."],
-  ["en", "A build order could not be proven for 2 parts. They remain included but may need manual reordering."],
+  ["de", "Für 2 Teile ließ sich keine sichere Baureihenfolge prüfen. Sie sind enthalten, aber möglicherweise in dieser Reihenfolge nicht baubar."],
+  ["en", "A safe build order could not be verified for 2 parts. They are included, but may not be physically buildable in this order."],
 ])("shows the localized fallback warning and keeps every generated part (%s)", async (language, warning) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
@@ -492,8 +492,8 @@ it.each([
 });
 
 it.each([
-  ["de", "Die vorgeschlagene Reihenfolge garantiert weder, dass sich das Modell bauen lässt", "Die aktuelle Schrittfolge ersetzen?"],
-  ["en", "The suggested order does not guarantee that the model can be built", "Replace the current step sequence?"],
+  ["de", "Die Generierung erstellt immer Schritte. Sie prüft Stützen und Einbauwege", "Die aktuelle Schrittfolge ersetzen?"],
+  ["en", "Generation always creates steps. It checks support and insertion paths", "Replace the current step sequence?"],
 ])("shows the localized reliability note without a mapped Studio layout (%s)", async (language, reliabilityNote, confirmText) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
@@ -563,8 +563,8 @@ it.each([
   const confirmation = host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent;
   expect(confirmation).toContain(studioWarning);
   expect(confirmation).toContain(language === "de"
-    ? "Die vorgeschlagene Reihenfolge garantiert weder, dass sich das Modell bauen lässt"
-    : "The suggested order does not guarantee that the model can be built");
+    ? "Die Generierung erstellt immer Schritte. Sie prüft Stützen und Einbauwege"
+    : "Generation always creates steps. It checks support and insertion paths");
 });
 
 it("confirms clearing all steps while preserving model parts", () => {

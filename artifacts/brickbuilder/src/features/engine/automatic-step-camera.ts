@@ -75,7 +75,12 @@ export function automaticStepCamera(boxes: ReadonlyMap<string, Box3>, ids: reado
     const score = current.filter(v => v > 0).length * 20 + (support > 0 ? 5 : 0) +
       Math.min(...current) * 2 + current.reduce((sum, v) => sum + v, 0) / current.length + support * 0.6 -
       Math.abs(phi - DEFAULT_INSTRUCTION_PHI) * 0.24 - Math.log(distance) * 0.15;
-    if (score > bestScore) { bestScore = score; result = { target, theta, phi, distance }; }
+    if (score > bestScore) {
+      bestScore = score;
+      // Leave more room around the new parts so the same instruction frame
+      // also shows a useful portion of the already assembled model.
+      result = { target, theta, phi, distance: distance * 1.35 };
+    }
   }
   return result;
 }

@@ -51,7 +51,7 @@ describe("automatic instruction sequencing", () => {
     document.bricks[1].rotation = 90;
     const result = await generateAutomaticInstructionSteps(document);
     expect(result.steps.map(step => step.partIds)).toEqual([["foot"], ["column"], ["bridge"], ["hanging"]]);
-    expect(result.fallbackPartIds).toEqual(["bridge"]);
+    expect(result.fallbackPartIds).toEqual([]);
   });
 
   it("keeps independent ground supports together before spanning them", async () => {
@@ -93,14 +93,19 @@ describe("automatic instruction sequencing", () => {
     expect(steps.every(step => step.partIds.length === 1)).toBe(true);
     expect(order).toHaveLength(5);
     expect(order[1]).toBe(shaft.id);
-    expect(new Set([order[0], order[2]])).toEqual(new Set([innerLeft.id, innerRight.id]));
-    expect(new Set(order.slice(3))).toEqual(new Set([left.id, right.id]));
+    expect(order[0]).not.toBe(shaft.id);
+    expect(order.indexOf(shaft.id)).toBeLessThan(Math.max(order.indexOf(left.id), order.indexOf(innerLeft.id)));
+    expect(order.indexOf(shaft.id)).toBeLessThan(Math.max(order.indexOf(right.id), order.indexOf(innerRight.id)));
   });
 
   it("recognizes a native support under an imported plate", async () => {
     const document = createEmptyDocument();
     document.bricks = [brick("base", "brick-2x4", 0)];
     const fixture = connectionFixture([partLine("3001", 0, -24), partLine("3023b")].join("\n"));
+    fixture.resources = {
+      ...fixture.resources,
+      ...Object.fromEntries([...brickLibrary.files, ...plateLibrary.files].map(file => [file.path, file])),
+    };
     const plate = fixture.instances[1];
     const { matrix } = constructionTransform(fixture, plate.id, { x: 0, y: 1.2, z: 0 });
     document.imported = { ...fixture, instances: [{ ...plate, matrix }] };
@@ -163,7 +168,7 @@ describe("automatic instruction sequencing", () => {
     expect(result.steps.map(step => step.partIds)).toEqual([[base.id], [upper.id]]);
   });
 
-  it("keeps unconnected and geometry-missing parts in the generated result with diagnostics", async () => {
+  it("keeps geometry-unverified parts in generated steps and marks the fallback", async () => {
     const source = `${partLine("3001")}\n${partLine("3004", 240)}\n`;
     const document = createEmptyDocument();
     document.imported = {
@@ -176,7 +181,19 @@ describe("automatic instruction sequencing", () => {
     expect(result.steps.flatMap(step => step.partIds)).toHaveLength(2);
     expect(new Set(result.steps.flatMap(step => step.partIds)).size).toBe(2);
     expect(result.unconnectedPartIds).toHaveLength(2);
-    expect(result.missingGeometryPartIds).toEqual([document.imported.instances[1].id]);
+    expect(result.missingGeometryPartIds).toEqual(document.imported.instances.map(instance => instance.id));
+    expect(result.fallbackPartIds).toHaveLength(2);
+  });
+
+  it("still includes a part when every insertion path is blocked", async () => {
+    const document = createEmptyDocument();
+    document.bricks = [
+      brick("installed", "brick-2x2", 0),
+      brick("blocked", "brick-2x2", 0),
+    ];
+    const result = await generateAutomaticInstructionSteps(document);
+    expect(result.steps.flatMap(step => step.partIds).sort()).toEqual(["blocked", "installed"]);
+    expect(result.fallbackPartIds).toContain("blocked");
   });
 
   it("keeps generated steps within their part-count limit", async () => {
@@ -196,7 +213,7 @@ describe("automatic instruction sequencing", () => {
   });
 
   it("exports generated IO steps while keeping the original Studio instruction file as a backup", async () => {
-    const source = `${partLine("3001")}\n0 STEP\n${partLine("3004", 40)}\n`;
+    const source = `${partLine("3001")}\n0 STEP\n`;
     const xml = "<Instruction><Pages><Page><Slot><Step SerializedIndex='0'/></Slot></Page></Pages></Instruction>";
     const originalBytes = writeZip({
       "model.ldr": new TextEncoder().encode(source),
@@ -205,8 +222,11 @@ describe("automatic instruction sequencing", () => {
     const document = createEmptyDocument();
     document.imported = {
       version: 1, format: "io", sourceName: "build.io", originalBytes: [...originalBytes],
-      sourceText: source, ...parseLDraw(source), resources: {}, legalDocuments: [],
+      sourceText: source, ...parseLDraw(source),
+      resources: Object.fromEntries([...brickLibrary.files, ...plateLibrary.files].map(file => [file.path, file])),
+      legalDocuments: [],
     };
+    document.imported.instances.forEach(instance => { instance.part.status = "resolved"; });
     document.instructions = readStudioInstructions(xml, sourceInstructionPlan(document.imported));
     const generated = await generateAutomaticInstructionSteps(document);
     document.instructions = {

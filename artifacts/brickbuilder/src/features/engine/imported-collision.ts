@@ -577,13 +577,14 @@ export function importedWarningQuery(model: ImportedModel) {
 /** Diagnostic-only query for imported geometry against a local brick's solid volume. */
 export function importedBrickWarningQuery(model: ImportedModel) {
   const budget = new Budget(Infinity);
-  return (reference: string, matrix: Affine, brick: OBB): CollisionResult => {
+  return (reference: string, matrix: Affine, brick: OBB,
+    allowed?: (point: Vector3) => boolean): CollisionResult => {
     try {
       const shape = shapeFor(model, reference, budget);
       if (!shape) return "unknown";
       const imported = body(shape, matrix), local = bodyForBox(brick);
       if (!imported || !local) return "unknown";
-      return warningResult(imported, local, budget);
+      return warningResult(imported, local, budget, allowed);
     } catch {
       return "unknown";
     }
