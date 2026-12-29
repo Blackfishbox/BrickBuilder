@@ -16,7 +16,7 @@ import {
 } from "../engine/instruction-camera";
 import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
-import { InsertionOrderError, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
+import { attachInsertionWarnings, InsertionOrderError, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
 import "./instructions.css";
 import { withStepGeneration, yieldInstructionExecution } from "../../platform/pdf-background";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -319,7 +319,7 @@ export default function InstructionsPanel({
         ...plan,
         source: "manual",
         edited: true,
-        steps: result.steps.map((generated, index) => ({
+        steps: attachInsertionWarnings(result.steps, result.insertionWarningPartIds ?? []).map((generated, index) => ({
           ...generated,
           title: t("instruction.stepNumber", { number: index + 1 }),
         })),
@@ -531,6 +531,8 @@ export default function InstructionsPanel({
           ) : (
             <BuilderCanvas
               showConstructionControls={false}
+              hideConnections
+              viewPartSelectionEnabled={false}
               muteModelLoadSound
               suppressModelLoadAnimation
               darkMode={darkMode}
@@ -556,7 +558,7 @@ export default function InstructionsPanel({
               selectedId={null}
               selectedType="brick-2x4"
               selectedColor="#d75b3f"
-              toolMode="select"
+              toolMode="view"
               onPlace={noop}
               onSelect={noop}
               onMove={noop}

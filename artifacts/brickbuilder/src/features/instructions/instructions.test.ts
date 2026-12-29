@@ -583,6 +583,26 @@ describe("local construction instructions", () => {
     expect(progress).toHaveBeenLastCalledWith(2, 2);
   });
 
+  it("prints insertion-route warnings with their affected part and omits them for clear steps", async () => {
+    const doc = fixture();
+    const plan = structuredClone(doc.instructions!);
+    const warnedPart = plan.steps[0].partIds[0]!;
+    plan.steps[0].insertionWarningPartIds = [warnedPart];
+    const png = `data:image/png;base64,${readFileSync(new URL("../../../public/icons/brickbuilder-512.png", import.meta.url)).toString("base64")}`;
+    const bytes = await exportInstructionPDF(doc, plan, { locale: "en" },
+      async () => ({ image: () => png, dispose: vi.fn() }));
+    const pages = pdfPageTextStreams(bytes);
+
+    expect(pages[0]).toContain("Insertion route could not be verified for:");
+    expect(pages[0]).toContain("LDraw 3004");
+    expect(pages[1]).not.toContain("Insertion route could not be verified for:");
+
+    const clearPlan = structuredClone(doc.instructions!);
+    const clearBytes = await exportInstructionPDF(doc, clearPlan, { locale: "en" },
+      async () => ({ image: () => png, dispose: vi.fn() }));
+    expect(pdfPageTextStreams(clearBytes).join("\n")).not.toContain("Insertion route could not be verified for:");
+  });
+
   it("uses the visible Studio preview orientation in the normal PDF export", async () => {
     const doc = fixture();
     const plan = sourceInstructionPlan(doc.imported!);

@@ -47,6 +47,10 @@ export interface BuilderCanvasProps {
   viewStudioCameraTarget?: readonly [number, number, number];
   /** Hide builder-only ground and grid in instruction previews. */
   hideConstructionGround?: boolean;
+  /** Hide connector markers and previews in presentation-only views. */
+  hideConnections?: boolean;
+  /** Disable tap-to-select picking in view-only canvases. */
+  viewPartSelectionEnabled?: boolean;
   viewStepId?: string;
   /** Automatic framing is independent of optional part highlighting. */
   automaticStepIds?: readonly string[];

@@ -121,6 +121,25 @@ it("does not show joint pose controls in the instruction view", () => {
   expect(host.querySelector('[data-testid="button-instructions-clear-joint-poses"]')).toBeNull();
 });
 
+it("renders the instruction 3D preview without part selection or connector overlays", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument("Non-interactive instruction preview");
+  source.bricks = [{ id: "preview-part", type: "brick-2x2", color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 }];
+  source.instructions = {
+    version: 1, edited: true, source: "manual", warnings: [],
+    steps: [{ id: "preview-step", title: "Step 1", notes: "", partIds: ["preview-part"] }],
+  };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+  expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({
+    toolMode: "view",
+    viewPartSelectionEnabled: false,
+    hideConnections: true,
+    showConstructionControls: false,
+  }));
+});
+
 it("keeps restart consent specific to each cached Android project", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   resume.native = true;
@@ -361,6 +380,7 @@ it.each([
     unconnectedPartIds: [],
     missingGeometryPartIds: [],
     fallbackPartIds: ["supported", "fallback"],
+    insertionWarningPartIds: ["supported", "fallback"],
     constrainedSteps: [2],
   });
   let saved = source;
@@ -380,6 +400,8 @@ it.each([
   });
 
   expect(host.querySelector('[data-testid="list-instructions-warnings"]')?.textContent).toContain(warning);
+  expect(saved.instructions?.steps[0].insertionWarningPartIds).toEqual(["supported"]);
+  expect(saved.instructions?.steps[1].insertionWarningPartIds).toEqual(["fallback"]);
   expect(preview.mock.lastCall![0].hideConstructionGround).toBe(true);
   expect(host.querySelector('[data-testid="list-instructions-warnings"]')?.textContent)
     .toContain(language === "de" ? "Schritten prüfen: 2." : "generated steps: 2.");

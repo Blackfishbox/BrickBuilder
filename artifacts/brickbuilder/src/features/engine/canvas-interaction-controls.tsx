@@ -35,6 +35,7 @@ interface CanvasInteractionControlsProps {
   groupSelectionOpen: boolean;
   onToggleGroupSelection?: () => void;
   multiSelectOnTap: boolean;
+  viewPartSelectionEnabled: boolean;
   setMultiSelectOnTap: Dispatch<SetStateAction<boolean>>;
   connectionStatus: ConnectionStatus | null;
   autoSelectOnTap: boolean;
@@ -65,6 +66,7 @@ export function CanvasInteractionControls({
   groupSelectionOpen,
   onToggleGroupSelection,
   multiSelectOnTap,
+  viewPartSelectionEnabled,
   setMultiSelectOnTap,
   connectionStatus,
   autoSelectOnTap,
@@ -173,7 +175,7 @@ export function CanvasInteractionControls({
         </span>}
       {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}
-    {toolMode === "view" && <div className="absolute bottom-2 left-2 z-10 flex items-center gap-2">
+    {toolMode === "view" && viewPartSelectionEnabled && <div className="absolute bottom-2 left-2 z-10 flex items-center gap-2">
       <button type="button" data-testid="button-view-tap-select-toggle"
         className={`canvas-control-toggle view-tap-select-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectOnTap
           ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"

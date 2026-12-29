@@ -124,6 +124,17 @@ export async function exportInstructionPdfChunks(
         : "";
       const cumulative = translatePlural(locale, "instruction.pdf.cumulativeParts", visible.size);
       text(`${newParts}${calloutSummary}${newParts || calloutSummary ? " · " : ""}${cumulative}`, true);
+      const insertionWarningPartIds = (step.insertionWarningPartIds ?? [])
+        .filter(id => step.partIds.includes(id));
+      if (insertionWarningPartIds.length) {
+        const warnedParts = instructionPartGroups(document, insertionWarningPartIds)
+          .map(part => part.count > 1 ? `${part.count} × ${part.number}` : part.number)
+          .join(", ");
+        y += 3;
+        pdf.setTextColor(155, 45, 20);
+        text(translate(locale, "instruction.pdf.insertionRouteWarning", { parts: warnedParts }));
+        pdf.setTextColor(0);
+      }
       if (step.notes) { y += 3; text(step.notes); }
       const missing = document.imported?.instances.filter(part => visible.has(part.id) && part.part.status !== "resolved") ?? [];
       if (missing.length) {

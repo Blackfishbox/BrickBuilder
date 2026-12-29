@@ -7,7 +7,7 @@ import { constructionTransform } from "../connections/engine";
 import { affine, matrix4, describeConnections } from "../connections/description";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { connectionFixture, partLine } from "../connections/fixtures";
-import { generateAutomaticInstructionSteps } from "./auto-generate";
+import { attachInsertionWarnings, generateAutomaticInstructionSteps } from "./auto-generate";
 import { readZip, writeZip } from "../formats/zip";
 import { exportIO } from "../formats/io/export";
 import { sourceInstructionPlan } from "./model";
@@ -26,7 +26,121 @@ const brick = (id: string, type: Brick["type"], y: number, x = 0): Brick => ({
   id, type, color: "#ff0000", x, y, z: 0, rotation: 0,
 });
 
+function repeatedNestedMountDocument(blockMount = false) {
+  const document = createEmptyDocument();
+  const model = connectionFixture([
+    "0 FILE main.ldr",
+    ...(blockMount ? [partLine("3001", 0, 0, -30), "0 STEP"] : []),
+    partLine("3705", 0, 10, 0, "0 0 -1 0 1 0 1 0 0"), "0 STEP",
+    "1 16 0 0 -20 1 0 0 0 1 0 0 0 1 module.ldr", "0 STEP",
+    "1 16 0 0 20 1 0 0 0 1 0 0 0 1 module.ldr", "0 STEP",
+    "0 FILE module.ldr",
+    partLine("3700", 0, 0, -10), "0 STEP",
+    partLine("3023b", 0, -8, -10), "0 STEP",
+    partLine("3700", 0, 0, 10), "0 STEP",
+    partLine("3001", 0, -32), "0 STEP",
+  ].join("\n"));
+  document.imported = model;
+  return { document, model };
+}
+
 describe("automatic instruction sequencing", () => {
+  it("keeps a blocked mount warning on its moved step and retains the module sequence", async () => {
+    const { document, model } = repeatedNestedMountDocument(true);
+    const mount = model.instances.find(instance =>
+      instance.reference === "3700.dat" && instance.sourceOccurrence?.length === 2 &&
+      instance.sourceOccurrence[1] === 0)!;
+    const result = await generateAutomaticInstructionSteps(document);
+
+    const sourceStep = sourceInstructionPlan(model).steps.findIndex(step => step.partIds.includes(mount.id));
+    const generatedStep = result.steps.findIndex(step => step.partIds.includes(mount.id));
+    const generatedPartIds = result.steps.flatMap(step => step.partIds);
+    expect(generatedStep).toBeLessThan(sourceStep);
+    expect(result.steps[generatedStep].partIds).toContain(mount.id);
+    expect(result.fallbackPartIds).toContain(mount.id);
+    expect(generatedPartIds.toSorted()).toEqual(model.instances.map(instance => instance.id).toSorted());
+
+    const modulePrefixes = [...new Set(model.instances
+      .map(instance => instance.sourceOccurrence)
+      .filter((path): path is number[] => path?.length === 2)
+      .map(path => path[0]))];
+    for (const prefix of modulePrefixes) {
+      const moduleIds = model.instances
+        .filter(instance => instance.sourceOccurrence?.[0] === prefix)
+        .sort((a, b) => a.sourceOccurrence![1] - b.sourceOccurrence![1])
+        .map(instance => instance.id);
+      const positions = moduleIds.map(id => result.steps.findIndex(step => step.partIds.includes(id)));
+      expect(positions.every((position, index) => index === 0 || position > positions[index - 1])).toBe(true);
+    }
+  });
+
+  it("does not warn on a clear nested mount after sequence reordering", async () => {
+    const { document, model } = repeatedNestedMountDocument();
+    const mounts = model.instances.filter(instance =>
+      instance.reference === "3700.dat" && instance.sourceOccurrence?.length === 2);
+    const result = await generateAutomaticInstructionSteps(document);
+    const ids = new Set(result.fallbackPartIds);
+
+    expect(mounts.length).toBeGreaterThan(0);
+    expect(mounts.every(mount => !ids.has(mount.id))).toBe(true);
+    expect(mounts.every(mount => !result.insertionWarningPartIds?.includes(mount.id))).toBe(true);
+    const warnedSteps = attachInsertionWarnings(result.steps, result.insertionWarningPartIds ?? []);
+    expect(warnedSteps.every(step => mounts.every(mount =>
+      !step.insertionWarningPartIds?.includes(mount.id)))).toBe(true);
+  });
+
+  it("keeps every repeated deep branch occurrence exactly once in generated steps", async () => {
+    const document = createEmptyDocument();
+    const model = connectionFixture([
+      "0 FILE main.ldr",
+      "1 16 0 0 -40 1 0 0 0 1 0 0 0 1 outer.ldr", "0 STEP",
+      "1 16 0 0 40 1 0 0 0 1 0 0 0 1 outer.ldr", "0 STEP",
+      "0 FILE outer.ldr",
+      "1 16 0 0 -20 1 0 0 0 1 0 0 0 1 branch.ldr", "0 STEP",
+      "1 16 0 0 20 1 0 0 0 1 0 0 0 1 branch.ldr", "0 STEP",
+      "0 FILE branch.ldr",
+      partLine("3001"), "0 STEP",
+      partLine("3004", 240), "0 STEP",
+    ].join("\n"));
+    document.imported = model;
+
+    const occurrences = new Map<string, string[]>();
+    for (const instance of model.instances) {
+      const path = instance.sourceOccurrence!;
+      expect(path).toHaveLength(3);
+      const key = path.slice(0, 2).join("/");
+      occurrences.set(key, [...(occurrences.get(key) ?? []), instance.id]);
+    }
+    expect(occurrences.size).toBe(4);
+    expect([...occurrences.values()].every(ids => ids.length === 2)).toBe(true);
+
+    const result = await generateAutomaticInstructionSteps(document);
+    const generatedIds = result.steps.flatMap(step => step.partIds);
+    expect(generatedIds.toSorted()).toEqual(model.instances.map(instance => instance.id).toSorted());
+    expect(new Set(generatedIds).size).toBe(model.instances.length);
+  });
+
+  it("keeps uncertain insertion parts identified on their generated step", async () => {
+    const { document, model } = repeatedNestedMountDocument(true);
+    const mount = model.instances.find(instance =>
+      instance.reference === "3700.dat" && instance.sourceOccurrence?.length === 2 &&
+      instance.sourceOccurrence[1] === 0)!;
+    const result = await generateAutomaticInstructionSteps(document);
+    const steps = attachInsertionWarnings(result.steps, result.insertionWarningPartIds ?? []);
+    const warnedStep = steps.find(step => step.partIds.includes(mount.id));
+
+    expect(result.fallbackPartIds).toContain(mount.id);
+    expect(warnedStep?.insertionWarningPartIds).toContain(mount.id);
+    expect(steps.some(step => step.insertionWarningPartIds?.includes(mount.id))).toBe(true);
+  });
+
+  it("does not attach insertion warnings when no parts are uncertain", () => {
+    const steps = attachInsertionWarnings([
+      { id: "step-1", title: "Step 1", notes: "", partIds: ["clear-part"] },
+    ], []);
+    expect(steps[0]).not.toHaveProperty("insertionWarningPartIds");
+  });
+
   it("puts confirmed native support bricks before the parts resting on them", async () => {
     const document = createEmptyDocument();
     document.bricks = [
@@ -139,8 +253,12 @@ describe("automatic instruction sequencing", () => {
     expect(result.steps.findIndex(step => step.partIds.includes(gear.id))).toBeLessThanOrEqual(
       result.steps.findIndex(step => step.partIds.includes(axle.id)));
     if (blocked) {
-      expect(result.steps.find(step => step.partIds.includes(axle.id))!.partIds).toContain(gear.id);
-      expect(result.fallbackPartIds).toContain(axle.id);
+      const sharedStep = result.steps.findIndex(step => step.partIds.includes(axle.id));
+      expect(result.steps[sharedStep].partIds).toContain(gear.id);
+      expect(result.fallbackPartIds).toContain(gear.id);
+      expect(result.fallbackPartIds).not.toContain(a.id);
+      expect(result.fallbackPartIds).not.toContain(b.id);
+      expect(result.constrainedSteps).toEqual([sharedStep + 1]);
     } else expect(result.missingGeometryPartIds).toContain(gear.id);
   });
 
@@ -240,6 +358,7 @@ describe("automatic instruction sequencing", () => {
     const result = await generateAutomaticInstructionSteps(document);
     expect(result.steps.flatMap(step => step.partIds).sort()).toEqual(["blocked", "installed"]);
     expect(result.fallbackPartIds).toContain("blocked");
+    expect(result.insertionWarningPartIds).toContain("blocked");
   });
 
   it("keeps generated steps within their part-count limit", async () => {

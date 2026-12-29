@@ -151,6 +151,8 @@ export function BuilderCanvas({
   viewStudioCameraScale,
   viewStudioCameraTarget,
   hideConstructionGround = false,
+  hideConnections = false,
+  viewPartSelectionEnabled = true,
   viewStepId, automaticStepIds,
   onViewCameraChange,
   finePositionBasisRef,
@@ -479,6 +481,12 @@ export function BuilderCanvas({
     const overlay = overlayRef.current, model = propsRef.current.imported;
     const id = selectionId === undefined ? propsRef.current.selectedId : selectionId;
     if (!overlay) return;
+    if (propsRef.current.hideConnections) {
+      overlay.contacts = [];
+      overlay.previews = [];
+      setConnectionStatus(null);
+      return;
+    }
     if (model !== sceneModelRef.current || sceneProjectRef.current !== propsRef.current.projectId) {
       overlay.contacts = []; overlay.previews = []; setConnectionStatus(null); return;
     }
@@ -514,7 +522,8 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStepId, automaticStepIds, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
+    viewCamera, viewStepId, automaticStepIds, viewStudioCameraScale, viewStudioCameraTarget,
+    hideConstructionGround, hideConnections, viewPartSelectionEnabled, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -644,7 +653,8 @@ export function BuilderCanvas({
     suppressModelLoadAnimation,
     emptyDoubleTapZoomEnabled,
     viewRotation,
-    viewCamera, viewStepId, automaticStepIds, viewStudioCameraScale, viewStudioCameraTarget, hideConstructionGround, onViewCameraChange,
+    viewCamera, viewStepId, automaticStepIds, viewStudioCameraScale, viewStudioCameraTarget,
+    hideConstructionGround, hideConnections, viewPartSelectionEnabled, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
     instructionHighlightEnabled,
@@ -731,6 +741,7 @@ export function BuilderCanvas({
     scene.background = new Color(hideConstructionGround && darkMode ? "#4b5158" : darkMode ? "#111a18" : "#eef1ec");
     const camera = new PerspectiveCamera(42, 1, 0.1, 4000);
     const overlay = new ConnectionOverlay(host);
+    overlay.visible = showConnections && !hideConnections;
     overlayRef.current = overlay;
     const rotationGizmo = new SelectionRotationGizmo(host, {
       onStart: () => {
@@ -1506,9 +1517,16 @@ export function BuilderCanvas({
     invalidatorRef.current?.();
   }, [imported, selectedId, projectId]);
   useEffect(() => {
-    if (overlayRef.current) overlayRef.current.visible = showConnections;
+    if (overlayRef.current) {
+      overlayRef.current.visible = showConnections && !hideConnections;
+      if (hideConnections) {
+        overlayRef.current.contacts = [];
+        overlayRef.current.previews = [];
+        setConnectionStatus(null);
+      }
+    }
     invalidatorRef.current?.();
-  }, [showConnections]);
+  }, [showConnections, hideConnections]);
   useEffect(() => {
     const controller = new AbortController();
     const run = collisionRunRef.current;
@@ -2268,6 +2286,7 @@ export function BuilderCanvas({
           else current.onSelect(hit?.id ?? null);
         } else if (
           current.toolMode === "view" &&
+          current.viewPartSelectionEnabled &&
           autoSelectOnTapRef.current &&
           click &&
           !click.moved &&
@@ -2604,6 +2623,7 @@ export function BuilderCanvas({
       groupSelectionOpen={groupSelectionOpen}
       onToggleGroupSelection={onToggleGroupSelection}
       multiSelectOnTap={multiSelectOnTap}
+      viewPartSelectionEnabled={viewPartSelectionEnabled}
       setMultiSelectOnTap={setMultiSelectOnTap}
       connectionStatus={connectionStatus}
       autoSelectOnTap={autoSelectOnTap}

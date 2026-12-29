@@ -6539,6 +6539,28 @@ describe("frame-coalesced drag transactions", () => {
     expect(props.onOpenRotationControls).not.toHaveBeenCalled();
     expect(observed.camera!.position.distanceTo(target)).toBeCloseTo(initialDistance);
   });
+  it("disables part picking and connector markers in a presentation-only view", async () => {
+    const { props, point } = await mount("view");
+    const draw = vi.spyOn(ConnectionOverlay.prototype, "draw");
+    act(() => root.render(<BuilderCanvas {...props} selectedId={null} viewPartSelectionEnabled={false} hideConnections />));
+    flushFrame();
+
+    expect(element.querySelector("[data-testid='button-view-tap-select-toggle']")).toBeNull();
+    expect(element.querySelector("[data-testid='button-multiselect-on-tap']")).toBeNull();
+    expect(element.querySelector("[data-testid='button-group-selection']")).toBeNull();
+    expect(draw.mock.contexts.at(-1)?.visible).toBe(false);
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointerup", point.x, point.y);
+    expect(props.onViewPartTap).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+
+    const cameraBefore = observed.camera!.position.clone();
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointermove", point.x + 30, point.y + 15);
+    pointer("pointerup", point.x + 30, point.y + 15);
+    expect(observed.camera!.position.equals(cameraBefore)).toBe(false);
+    draw.mockRestore();
+  });
   it("does not open rotation controls on a delete-mode double tap", async () => {
     expectGestureGuideLine("gesture.delete.doubleTap.title");
     const { props, point, model } = await mount("delete");

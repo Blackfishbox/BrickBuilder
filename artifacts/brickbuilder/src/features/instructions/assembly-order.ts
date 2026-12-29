@@ -2,6 +2,63 @@ import type { ImportedModel } from "../formats/types";
 import type { insertionOrder } from "./insertion-order";
 import { sourceInstructionPlan } from "./model";
 
+/** Delay isolated root parts until a step connects them or a grounded base exists. */
+export function stabilizeRootBatches(
+  batches: string[][],
+  neighbours: ReadonlyMap<string, ReadonlySet<string>>,
+  scope: ReadonlyMap<string, string>,
+  grounded: ReadonlySet<string>,
+  maxParts = 8,
+) {
+  const output: string[][] = [];
+  const built = new Set<string>();
+  let pending: string[] = [];
+
+  const resolve = (ids: string[]) => {
+    const candidates = new Set(ids);
+    const unseen = new Set(ids);
+    const ready = new Set<string>(), waiting: string[] = [];
+    while (unseen.size) {
+      const first = unseen.values().next().value as string;
+      unseen.delete(first);
+      const component = [first];
+      for (let cursor = 0; cursor < component.length; cursor++) {
+        for (const id of neighbours.get(component[cursor]) ?? []) {
+          if (candidates.has(id) && unseen.delete(id)) component.push(id);
+        }
+      }
+      const attached = component.some(id => grounded.has(id) ||
+        [...(neighbours.get(id) ?? [])].some(other => built.has(other)));
+      if (attached || component.length > 1) component.forEach(id => ready.add(id));
+      else waiting.push(...component);
+    }
+    const orderedReady = ids.filter(id => ready.has(id));
+    for (let offset = 0; offset < orderedReady.length; offset += maxParts) {
+      const batch = orderedReady.slice(offset, offset + maxParts);
+      output.push(batch);
+      for (const id of batch) built.add(id);
+    }
+    pending = waiting;
+  };
+
+  for (const batch of batches) {
+    // Keep authored nested-module sequences intact; only root steps may be
+    // delayed while their module is being attached to the existing build.
+    if (!batch.every(id => !(scope.get(id) ?? ""))) {
+      output.push(batch);
+      for (const id of batch) built.add(id);
+      if (pending.length) resolve(pending);
+      continue;
+    }
+    resolve([...batch, ...pending]);
+  }
+  const unresolved = [...pending];
+  for (let offset = 0; offset < pending.length; offset += maxParts) {
+    output.push(pending.slice(offset, offset + maxParts));
+  }
+  return { batches: output, unresolved };
+}
+
 /** Build a nested module's late mounting interface before its loose interior. */
 export function promoteMountingBatches(
   batches: string[][],
@@ -16,7 +73,7 @@ export function promoteMountingBatches(
     if (key && (!firstByScope.has(key) || index < firstByScope.get(key)!)) firstByScope.set(key, index);
   }
 
-  const mounts = new Map<string, { id: string; batch: number; first: number }>();
+  const mounts = new Map<string, { ids: Set<string>; first: number }>();
   for (const [id, key] of scope) {
     if (!key) continue;
     const first = firstByScope.get(key);
@@ -25,18 +82,25 @@ export function promoteMountingBatches(
     const connectsToEarlierParent = [...(neighbours.get(id) ?? [])].some(other =>
       (scope.get(other) ?? "") !== key && (batchPosition.get(other) ?? Infinity) < first);
     if (!connectsToEarlierParent) continue;
-    const current = mounts.get(key);
-    if (!current || batch < current.batch) mounts.set(key, { id, batch, first });
+    const current = mounts.get(key) ?? { ids: new Set<string>(), first };
+    current.ids.add(id);
+    mounts.set(key, current);
   }
   if (!mounts.size) return batches;
 
-  const result = [...batches];
+  const promotedIds = new Set([...mounts.values()].flatMap(mount => [...mount.ids]));
+  const result = batches
+    .map(batch => batch.filter(id => !promotedIds.has(id)))
+    .filter(batch => batch.length > 0);
   for (const [key, mount] of [...mounts].sort((a, b) => a[1].first - b[1].first)) {
-    const from = result.findIndex(batch => batch.includes(mount.id));
-    const to = result.findIndex(batch => batch.some(id => (scope.get(id) ?? "") === key));
-    if (from < 0 || to < 0 || from <= to) continue;
-    const [batch] = result.splice(from, 1);
-    result.splice(to, 0, batch);
+    const firstBatch = batches[mount.first];
+    const targetId = firstBatch.find(id => (scope.get(id) ?? "") === key);
+    if (!targetId) continue;
+    const promotedBatches = batches
+      .map(batch => batch.filter(id => mount.ids.has(id)))
+      .filter(batch => batch.length > 0);
+    const to = result.findIndex(batch => batch.includes(targetId));
+    if (to >= 0) result.splice(to, 0, ...promotedBatches);
   }
   return result;
 }

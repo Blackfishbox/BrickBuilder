@@ -18,6 +18,7 @@ export const instructionStepSchema = z.object({
   title: z.string().max(160),
   notes: z.string().max(2000),
   partIds: z.array(z.string().min(1).max(160)).max(10000),
+  insertionWarningPartIds: z.array(z.string().min(1).max(160)).max(10000).optional(),
   callouts: z.array(instructionCalloutSchema).max(100).optional(),
   jointPoses: z.array(instructionJointPoseSchema).max(40).optional(),
   rotation: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).optional(),
