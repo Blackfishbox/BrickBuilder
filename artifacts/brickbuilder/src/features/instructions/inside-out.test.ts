@@ -176,6 +176,30 @@ it("defers a nested plate instead of leaving parent parts underneath it", async 
   expect(order.indexOf("parent-core-b")).toBeLessThan(order.indexOf("nested-cover"));
 });
 
+it("builds nested cover layers from the core outward", async () => {
+  const batches = [["foundation"], ["outer-cover"], ["inner-cover"], ["core"]];
+  const bounds = new Map<string, Box3>([
+    ["foundation", new Box3(new Vector3(20, 0, 20), new Vector3(21, 0.4, 21))],
+    ["outer-cover", new Box3(new Vector3(0, 1.2, 0), new Vector3(4, 1.6, 4))],
+    ["inner-cover", new Box3(new Vector3(0, 0.8, 0), new Vector3(4, 1.2, 4))],
+    ["core", new Box3(new Vector3(1, 0.4, 1), new Vector3(3, 0.8, 3))],
+  ]);
+  const scope = new Map([
+    ["foundation", "parent"],
+    ["outer-cover", "parent/outer"],
+    ["inner-cover", "parent/inner"],
+    ["core", "parent"],
+  ]);
+  const links = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  const result = await insideOutOrder(batches, bounds, links, links, insertionOrder(undefined, []),
+    0, () => Promise.resolve(), scope);
+  const order = result.batches.flat();
+
+  expect(order.indexOf("core")).toBeLessThan(order.indexOf("inner-cover"));
+  expect(order.indexOf("inner-cover")).toBeLessThan(order.indexOf("outer-cover"));
+  expect([...order].sort()).toEqual(batches.flat().sort());
+});
+
 it("does not treat a not-yet-mounted sibling cover as an installed obstacle", async () => {
   const batches = [["parent-core"], ["future-cover"]];
   const bounds = new Map([

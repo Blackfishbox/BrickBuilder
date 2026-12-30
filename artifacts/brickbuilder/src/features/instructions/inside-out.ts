@@ -68,7 +68,6 @@ function deferMountedCovers(
   const originalOrder = new Map(batches.flat().map((id, index) => [id, index]));
   const flattenedPositions = new Map(result.flat().map((id, index) => [id, index]));
   const moved = new Set<string>();
-  const destinations = new Map<string, Set<string>>();
   const flattenedPosition = (id: string) => flattenedPositions.get(id) ?? -1;
   for (const [cover, parts] of partsByCover) {
     dependencies.push(...[...parts].map(part => [part, cover] as [string, string]));
@@ -77,27 +76,49 @@ function deferMountedCovers(
       .filter(part => part.position >= 0);
     const lastCovered = covered.sort((a, b) => b.position - a.position)[0];
     if (coverPosition < 0 || !lastCovered || coverPosition > lastCovered.position) continue;
-    const anchorBatch = result.find(step => step.includes(lastCovered.id))!;
-    const anchor = anchorBatch[0];
     moved.add(cover);
-    const group = destinations.get(anchor) ?? new Set<string>();
-    group.add(cover);
-    destinations.set(anchor, group);
   }
   const remaining = result
     .map(batch => batch.filter(id => !moved.has(id)))
     .filter(batch => batch.length > 0);
-  const anchors = [...destinations.keys()].sort((a, b) =>
-    originalOrder.get(a)! - originalOrder.get(b)!);
-  for (const anchor of anchors) {
-    const after = remaining.findIndex(batch => batch.includes(anchor));
-    if (after < 0) continue;
-    const covers = [...destinations.get(anchor)!].sort((a, b) => originalOrder.get(a)! - originalOrder.get(b)!);
-    const groups: string[][] = [];
-    for (let index = 0; index < covers.length; index += 4) groups.push(covers.slice(index, index + 4));
-    remaining.splice(after + 1, 0, ...groups);
+  const pending = new Set(moved);
+  const conflicts = new Set<string>();
+  while (pending.size) {
+    const stepIndices = new Map(remaining.flatMap((batch, index) => batch.map(id => [id, index] as const)));
+    const flatIndices = new Map(remaining.flat().map((id, index) => [id, index] as const));
+    const ready = new Map<number, Set<string>>();
+    for (const cover of pending) {
+      const coveredParts = partsByCover.get(cover) ?? new Set();
+      if ([...coveredParts].some(part => pending.has(part))) continue;
+      const anchor = [...coveredParts]
+        .filter(part => flatIndices.has(part))
+        .sort((a, b) => flatIndices.get(b)! - flatIndices.get(a)!)[0];
+      if (!anchor) continue;
+      const stepIndex = stepIndices.get(anchor)!;
+      const covers = ready.get(stepIndex) ?? new Set<string>();
+      covers.add(cover);
+      ready.set(stepIndex, covers);
+    }
+    if (!ready.size) {
+      for (const cover of pending) {
+        conflicts.add(cover);
+        for (const part of partsByCover.get(cover) ?? []) conflicts.add(part);
+      }
+      const unresolved = [...pending].sort((a, b) => originalOrder.get(a)! - originalOrder.get(b)!);
+      for (let index = 0; index < unresolved.length; index += 4) {
+        remaining.push(unresolved.slice(index, index + 4));
+      }
+      break;
+    }
+    for (const [stepIndex, covers] of [...ready].sort(([a], [b]) => b - a)) {
+      const ordered = [...covers].sort((a, b) => originalOrder.get(a)! - originalOrder.get(b)!);
+      const groups: string[][] = [];
+      for (let index = 0; index < ordered.length; index += 4) groups.push(ordered.slice(index, index + 4));
+      remaining.splice(stepIndex + 1, 0, ...groups);
+      for (const cover of covers) pending.delete(cover);
+    }
   }
-  return { batches: remaining, dependencies };
+  return { batches: remaining, dependencies, conflicts };
 }
 
 /** Index projected footprints rather than scanning the entire model for each
@@ -259,7 +280,9 @@ export async function insideOutOrder(
     if (first(id) !== first(wall)) depend(interior, first(wall), last(id));
   }
   if (![...interior].some(([id, before]) => [...before].some(other => group.get(other)! >= group.get(id)!))) {
-    return { batches, conflicts };
+    const deferred = deferMountedCovers(batches, installedCovers);
+    conflicts.push(...deferred.conflicts);
+    return { batches: deferred.batches, conflicts, coverDependencies: deferred.dependencies };
   }
   // Move only the missing core and its prerequisite chain, not every other
   // ready part in the model. Keep already satisfied enclosure edges stable.
@@ -304,5 +327,6 @@ export async function insideOutOrder(
     else result.push([id]);
   }
   const deferred = deferMountedCovers(result, installedCovers);
+  conflicts.push(...deferred.conflicts);
   return { batches: deferred.batches, conflicts, coverDependencies: deferred.dependencies };
 }
