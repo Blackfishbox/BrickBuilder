@@ -25,6 +25,9 @@ const WARNING_CONTACT_TOLERANCE = 0.05 / 20;
 // An open-shell crossing needs a witness inside both materials, not a sliver
 // at a nominal contact: 0.05 mm per body, 0.1 mm combined contact allowance.
 const WARNING_MATERIAL_MARGIN = 0.05 / 8;
+// Open shells sharing no more than that allowance can never yield a witness
+// inside both materials, so such a sliver is contact, not an open question.
+const WARNING_CONTACT_ALLOWANCE = WARNING_MATERIAL_MARGIN * 2 + EPS;
 const MAX_FACES = 20000, MAX_WORK = 100000;
 const directions = [[0.37139, 0.55709, 0.74278], [-0.613, 0.217, 0.76], [0.433, -0.821, 0.372]]
   .map(v => new Vector3(...v).normalize());
@@ -478,8 +481,8 @@ function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vecto
       // A broken component only makes its own neighborhood uncertain, not
       // unrelated studs at the opposite end of an otherwise usable part.
       if ((["x", "y", "z"] as const).some(axis =>
-        aa.box.max[axis] <= bb.box.min[axis] + WARNING_CONTACT_TOLERANCE ||
-        bb.box.max[axis] <= aa.box.min[axis] + WARNING_CONTACT_TOLERANCE)) return true;
+        aa.box.max[axis] <= bb.box.min[axis] + WARNING_CONTACT_ALLOWANCE ||
+        bb.box.max[axis] <= aa.box.min[axis] + WARNING_CONTACT_ALLOWANCE)) return true;
       if (!aa.body || !bb.body) return false;
       try {
         return !overlaps(aa.body, bb.body, budget, exempt, WARNING_CONTACT_TOLERANCE);

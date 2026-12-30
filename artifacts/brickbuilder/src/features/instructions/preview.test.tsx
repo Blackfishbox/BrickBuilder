@@ -635,6 +635,36 @@ it.each([
   expect(host.querySelector('[data-testid="toast-instructions-auto-generate-success"]')?.textContent).toContain(message);
 });
 
+it.each([
+  ["de", ["", "Baue diese Baugruppe separat.", "Halte die übrigen Teile in Position und schiebe dann", "Setze die fertige Baugruppe als Ganzes ein."]],
+  ["en", ["", "Build this subassembly separately.", "Hold the other parts in place, then push", "Attach the finished subassembly as one piece."]],
+] as const)("explains steps that need more than adding parts (%s)", async (language, notes) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  const source = createEmptyDocument();
+  source.bricks = ["base", "core", "axle"].map((id, x) => ({ id, type: "brick-1x2", color: "#ff0000", x: x * 3, y: 0, z: 0, rotation: 0 }));
+  vi.mocked(generateAutomaticInstructionSteps).mockResolvedValueOnce({
+    steps: [
+      { id: "auto-step-1", title: "", notes: "", partIds: ["base"] },
+      { id: "auto-step-2", title: "", notes: "", partIds: ["core"], assemblyPartIds: ["core", "axle"] },
+      { id: "auto-step-3", title: "", notes: "", partIds: ["axle"], assemblyPartIds: ["core", "axle"] },
+      { id: "auto-step-4", title: "", notes: "", partIds: [], mountPartIds: ["core", "axle"] },
+    ],
+    stepKinds: ["add", "add", "thread", "mount"],
+    unconnectedPartIds: [], missingGeometryPartIds: [], fallbackPartIds: [], insertionWarningPartIds: [], constrainedSteps: [],
+  });
+  const onChange = vi.fn<(plan: InstructionPlan) => void>();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={onChange} onClose={() => {}} onExportPDF={async () => {}} />));
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+  });
+  const { steps } = onChange.mock.lastCall![0];
+  expect(steps).toHaveLength(notes.length);
+  steps.forEach((step, index) => index ? expect(step.notes).toContain(notes[index]) : expect(step.notes).toBe(""));
+});
+
 it("discards deferred automatic generation after switching documents", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");

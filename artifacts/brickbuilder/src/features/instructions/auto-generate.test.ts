@@ -47,7 +47,7 @@ function repeatedNestedMountDocument(blockMount = false) {
 }
 
 describe("automatic instruction sequencing", () => {
-  it("keeps a blocked mount warning on its moved step and retains the module sequence", async () => {
+  it("builds repeated modules from their mounts outward in front of a wall", async () => {
     const { document, model } = repeatedNestedMountDocument(true);
     const mount = model.instances.find(instance =>
       instance.reference === "3700.dat" && instance.sourceOccurrence?.length === 2 &&
@@ -59,7 +59,6 @@ describe("automatic instruction sequencing", () => {
     const generatedPartIds = result.steps.flatMap(step => step.partIds);
     expect(generatedStep).toBeLessThan(sourceStep);
     expect(result.steps[generatedStep].partIds).toContain(mount.id);
-    expect(result.fallbackPartIds).toContain(mount.id);
     expect(generatedPartIds.toSorted()).toEqual(model.instances.map(instance => instance.id).toSorted());
 
     const modulePrefixes = [...new Set(model.instances
@@ -71,8 +70,10 @@ describe("automatic instruction sequencing", () => {
         .filter(instance => instance.sourceOccurrence?.[0] === prefix)
         .sort((a, b) => a.sourceOccurrence![1] - b.sourceOccurrence![1])
         .map(instance => instance.id);
-      const positions = moduleIds.map(id => result.steps.findIndex(step => step.partIds.includes(id)));
-      expect(positions.every((position, index) => index === 0 || position > positions[index - 1])).toBe(true);
+      const [mounted, plate, bearing, cover] = moduleIds.map(id => result.steps.findIndex(step => step.partIds.includes(id)));
+      expect(mounted).toBeLessThan(plate);
+      expect(plate).toBeLessThan(cover);
+      expect(bearing).toBeLessThan(cover);
     }
   });
 
@@ -254,14 +255,11 @@ describe("automatic instruction sequencing", () => {
     }
     expect(result.steps.findIndex(step => step.partIds.includes(gear.id))).toBeLessThanOrEqual(
       result.steps.findIndex(step => step.partIds.includes(axle.id)));
-    if (blocked) {
-      const sharedStep = result.steps.findIndex(step => step.partIds.includes(axle.id));
-      expect(result.steps[sharedStep].partIds).toContain(gear.id);
-      expect(result.fallbackPartIds).toContain(gear.id);
-      expect(result.fallbackPartIds).not.toContain(a.id);
-      expect(result.fallbackPartIds).not.toContain(b.id);
-      expect(result.constrainedSteps).toEqual([sharedStep + 1]);
-    } else expect(result.missingGeometryPartIds).toContain(gear.id);
+    // Walls in front of the axle ends would trap it, so they come afterwards.
+    for (const wall of document.bricks) expect(order.indexOf(axle.id)).toBeLessThan(order.indexOf(wall.id));
+    expect(result.constrainedSteps).toEqual([]);
+    expect(result.fallbackPartIds).toEqual([gear.id]);
+    expect(result.missingGeometryPartIds).toContain(gear.id);
   });
 
   it("recognizes a native support under an imported plate", async () => {
@@ -373,7 +371,7 @@ describe("automatic instruction sequencing", () => {
     document.bricks = Array.from({ length: 12 }, (_, index) => brick(`stack-${index}`, "brick-1x2", index * 1.2));
     const result = await generateAutomaticInstructionSteps(document);
     expect(result.steps.flatMap(step => step.partIds)).toHaveLength(document.bricks.length);
-    expect(result.steps.every(step => step.partIds.length <= 4)).toBe(true);
+    expect(result.steps.every(step => step.partIds.length <= 5)).toBe(true);
   });
 
   it("honors cancellation before analyzing the model", async () => {

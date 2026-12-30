@@ -35,6 +35,34 @@ No model or instruction image is uploaded to a PDF service.
 - Internal JSON backups include the editable instruction plan and original
   model archive. Instance IDs are remapped together with assignments on import.
 
+## Automatic step generation
+
+**Schritte automatisch erstellen** plans the order by taking the finished model
+apart. A part, or a small group, is removed only if it has a free way out and
+everything left behind still holds together. Reversed, this is a build order in
+which no part floats, passes through another part, or requires finished work to
+be lifted or removed again.
+
+- `joint-kinematics.ts` derives from the connector profiles in which directions
+  two engaged parts can separate: studs upwards, axles along their bore, pins
+  up to their collar.
+- `sweep-geometry.ts` tests the whole path against the real meshes using depth
+  maps, including thin parts anywhere along the way. Under an overhang, a part
+  may first move clear of its connection and then sideways.
+- `disassembly-planner.ts` chooses the order: outer parts are removed before
+  the enclosed core, upper parts before lower ones. An axle is pushed through
+  aligned receivers in one step. A group that only fits as a whole is built
+  separately and then mounted; the viewer and the PDF show it on its own.
+- Independent parts share a step, with at most five new parts per step.
+
+Missing connector data or geometry never stops the generation. Such parts go
+where they are most likely to fit and carry a warning, as do parts whose drawn
+positions already intersect. Clutch strength, gravity, flexible parts and
+finger access are not simulated.
+
+`insertion-path.ts` replays insertions with the collision checker's solids. It
+is the independent oracle for the tests, not part of the planner.
+
 ## PDF
 
 The export creates a genuine A4 PDF with an assembly image for every step,

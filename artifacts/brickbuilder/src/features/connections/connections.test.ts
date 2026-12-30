@@ -83,6 +83,21 @@ describe("genuine source profile families", () => {
     expect(profileOverlap(pin, hole, 10, 1)).toBe(false);
     expect(profileOverlap(axle, hole, 0, 1, Math.SQRT1_2)).toBe(false);
   });
+  it("accepts equally small rounding of an axle's roll next to every quarter turn", () => {
+    const axle = desc("3705.dat").find(c => c.sections.some(s => s.shape === "A"))!;
+    const hole = desc("32064.dat").find(c => c.gender === "F" && c.sections.some(s => s.shape === "A"))!;
+    for (const quarter of [0, 90, 180, 270]) for (const [degrees, fits] of [[0.7, true], [-0.7, true], [3, false], [-3, false]] as const) {
+      expect(profileOverlap(axle, hole, 0, 1, Math.cos((quarter + degrees) * Math.PI / 180))).toBe(fits);
+    }
+  });
+  it("keeps a collared pin engaged when its placement is rounded along the axis", () => {
+    const pin = desc("2780.dat").find(c => c.gender === "M" && c.centered)!, hole = desc("connhole.dat")[0];
+    for (const seat of [10, -10]) for (const drift of [-0.02, 0, 0.02]) {
+      expect(profileOverlap(pin, hole, seat + drift, 1, 1, 0.06)).toBe(true);
+    }
+    // Pushed in further than the position tolerance, the collar jams.
+    for (const offset of [9, -9]) expect(profileOverlap(pin, hole, offset, 1, 1, 0.06)).toBe(false);
+  });
   it("supports licensed bar/clip profiles, not bars of arbitrary radius", () => {
     const bar = desc("30374.dat").find(c => c.gender === "M")!, clip = desc("4085a.dat").find(c => c.family === "clip")!;
     expect(profileOverlap(bar, clip, 0, 1)).toBe(true);

@@ -316,6 +316,23 @@ describe("local construction instructions", () => {
     expect(instructionVisiblePartIds(doc, plan, 0, true)).toEqual(new Set(ids));
   });
 
+  it("shows a separately built subassembly on its own until it is mounted", () => {
+    const doc = createEmptyDocument();
+    doc.bricks = ["base", "left", "right", "pin"].map((id, x) => ({ id, type: "brick-1x2", color: "#ff0000", x, y: 0, z: 0, rotation: 0 }));
+    const assembly = ["left", "right"];
+    doc.instructions = { version: 1, edited: true, source: "manual", warnings: [], steps: [
+      { id: "1", title: "", notes: "", partIds: ["base"] },
+      { id: "2", title: "", notes: "", partIds: ["left"], assemblyPartIds: assembly },
+      { id: "3", title: "", notes: "", partIds: ["right"], assemblyPartIds: assembly },
+      { id: "4", title: "", notes: "", partIds: ["pin"], mountPartIds: assembly },
+    ] };
+    const plan = effectiveInstructions(importInternal(exportInternal(doc)));
+    expect(plan.steps.map((_, index) => [...instructionVisiblePartIds(doc, plan, index)])).toEqual([
+      ["base"], ["left"], ["left", "right"], ["base", "left", "right", "pin"],
+    ]);
+    expect(instructionHighlightIds(doc, plan.steps[3])).toEqual(new Set(["pin", ...assembly]));
+  });
+
   it("shows a submodel-only parent step as a callout", () => {
     const doc = fixture(`0 FILE main.ldr\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 child.ldr\n0 STEP\n0 FILE child.ldr\n${line()}\n0 STEP\n`);
     const insertion = doc.instructions!.steps.at(-1)!;

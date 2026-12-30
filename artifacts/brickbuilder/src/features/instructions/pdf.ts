@@ -75,7 +75,8 @@ export async function exportInstructionPdfChunks(
     for (const [index, step] of plan.steps.entries()) {
       options.signal?.throwIfAborted();
       if (index) { budget.beforeNextPage(pdf); pdf.addPage(); }
-      collectAxleGuides(axleGuides, document, instructionHighlightIds(document, step),
+      // Parts of a finished subassembly were already listed when they were added.
+      collectAxleGuides(axleGuides, document, instructionHighlightIds(document, { ...step, mountPartIds: undefined }),
         translate(locale, "instruction.pdf.axlePageStep", { page: pdf.getNumberOfPages(), step: index + 1 }));
       pdf.setFont("helvetica", "bold"); pdf.setFontSize(17);
       pdf.text(instructionStepNumber(index + 1), 16, 20);

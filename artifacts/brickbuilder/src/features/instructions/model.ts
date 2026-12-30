@@ -226,6 +226,12 @@ export function instructionVisiblePartIds(
   nativeStructureMatches = instructionPlanHasNativeStudioStructure(document, plan),
 ): Set<string> {
   const built = new Set(plan.steps.slice(0, index + 1).flatMap(step => step.partIds));
+  const separate = plan.steps[index]?.assemblyPartIds;
+  if (separate) {
+    // Built apart from the model: show only this subassembly's progress.
+    const scoped = new Set([...separate, ...plan.steps[index].partIds]);
+    return new Set([...built].filter(id => scoped.has(id)));
+  }
   const scope = plan.steps[index]?.sourceAssembly;
   if (!nativeStructureMatches || !scope?.length || !document.imported) return built;
   const scoped = new Set(document.imported.instances

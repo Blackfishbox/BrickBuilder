@@ -1,9 +1,10 @@
 import { Vector3 } from "three";
 import type { Connector, Section } from "./types";
 import { matrix4 } from "./description";
-import { minifigJoint } from "./minifig";
 
 const EPS = 1e-4;
+/** Sine of the largest accepted twist of a cross axle in its hole: one degree. */
+const ROLL_TOLERANCE = Math.sin(Math.PI / 180);
 export interface Interval { lo: number; hi: number; shape: string; radius: number; gender: string }
 export function intervals(c: Connector): Interval[] {
   let y = c.centered ? c.length / 2 : 0;
@@ -63,8 +64,9 @@ export function profileOverlap(
     return interlock >= Math.min(a.length, b.length) - EPS;
   }
   let engagement = 0;
-  // A slightly offset limb must not count the neighbouring step of the socket.
-  const slack = minifigJoint(a, b) ? positionTolerance : EPS;
+  // A pose rounded by less than the accepted position tolerance must not count
+  // the neighbouring step of the socket, such as a pin collar in its bore.
+  const slack = Math.max(EPS, positionTolerance);
   for (const x of ai) for (const y of bi) {
     const overlap = Math.min(x.hi, y.hi) - Math.max(x.lo, y.lo);
     if (overlap <= slack) continue;
@@ -75,7 +77,7 @@ export function profileOverlap(
     if (Math.abs(male.radius - female.radius) < EPS) engagement += overlap;
     // Axle and square profiles have fourfold, not continuous, roll freedom.
     if (["A", "S"].includes(male.shape) && female.shape !== "R" &&
-      Math.min(Math.abs(rollDot), Math.abs(Math.abs(rollDot) - 1)) > 1e-4) return false;
+      Math.min(Math.abs(rollDot), Math.sqrt(Math.max(0, 1 - rollDot * rollDot))) > ROLL_TOLERANCE) return false;
   }
   if (engagement < Math.min(2, a.length, b.length) - slack) return false;
   const clip = a.family === "clip" || b.family === "clip";

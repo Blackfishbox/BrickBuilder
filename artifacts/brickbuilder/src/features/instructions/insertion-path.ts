@@ -1,3 +1,6 @@
+// Independent oracle for the generated build order: it replays an insertion with
+// the collision checker's solids instead of the planner's depth maps. Only the
+// tests use it, so that the planner never confirms its own assumptions.
 import { Box3, Matrix3, Matrix4, Vector3 } from "three";
 import { OBB } from "three/examples/jsm/math/OBB.js";
 import type { Brick } from "../editor/model";

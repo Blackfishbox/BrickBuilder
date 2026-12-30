@@ -22,7 +22,7 @@ export function instructionCalloutPartIds(document: BuilderDocument, callout: In
 }
 
 export function instructionHighlightIds(document: BuilderDocument, step: InstructionStep): Set<string> {
-  const ids = new Set(step.partIds);
+  const ids = new Set([...step.partIds, ...(step.mountPartIds ?? [])]);
   for (const callout of step.callouts ?? []) {
     instructionCalloutPartIds(document, callout).forEach(id => ids.add(id));
   }

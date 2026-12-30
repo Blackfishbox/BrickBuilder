@@ -17,7 +17,7 @@ import {
 } from "../engine/instruction-camera";
 import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
-import { attachInsertionWarnings, InsertionOrderError, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
+import { attachInsertionWarnings, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
 import "./instructions.css";
 import { withStepGeneration, yieldInstructionExecution } from "../../platform/pdf-background";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -361,6 +361,16 @@ export default function InstructionsPanel({
         ...(plan.studioLayout
           ? [t("instruction.autoStudioLayoutReplaced")] : []),
       ];
+      // Tell the reader about everything that is not simply "add these parts".
+      const noteFor = (generated: InstructionStep, index: number) => {
+        const kind = result.stepKinds?.[index];
+        return [
+          ...(generated.assemblyPartIds ? [t("instruction.autoNotePreassembly")] : []),
+          ...(kind === "thread" ? [t("instruction.autoNoteThread", { part: labelsFor(generated.partIds.slice(-1)) })] : []),
+          ...(kind === "join" ? [t("instruction.autoNoteJoin")] : []),
+          ...(kind === "mount" ? [t("instruction.autoNoteMount")] : []),
+        ].join(" ").slice(0, 2000);
+      };
       onChange({
         ...plan,
         source: "manual",
@@ -368,6 +378,7 @@ export default function InstructionsPanel({
         steps: attachInsertionWarnings(result.steps, result.insertionWarningPartIds ?? []).map((generated, index) => ({
           ...generated,
           title: t("instruction.stepNumber", { number: index + 1 }),
+          notes: noteFor(generated, index),
         })),
         warnings,
         studioLayout: undefined,
@@ -380,8 +391,7 @@ export default function InstructionsPanel({
       showSuccessToast("autoGenerate");
     } catch (error) {
       if (isCurrentGeneration() && !controller.signal.aborted) {
-        setAutoError(error instanceof InsertionOrderError ? t("instruction.autoInsertionConflict") :
-          error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
+        setAutoError(error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
       }
     } finally {
       if (autoAbortRef.current === generation) {
@@ -598,7 +608,7 @@ export default function InstructionsPanel({
               hideConstructionGround
               automaticStepIds={!step.camera && !step.rotation && !step.studioViewRotation &&
                 (step.id.startsWith("auto-step-") || selected.size > 0)
-                ? [...new Set([...step.partIds, ...selected])] : undefined}
+                ? [...new Set([...step.partIds, ...(step.mountPartIds ?? []), ...selected])] : undefined}
               onViewCameraChange={(camera, rotation) => patchStep({
                 camera,
                 // Pan and zoom keep the step's rotation; only a new one replaces it.
