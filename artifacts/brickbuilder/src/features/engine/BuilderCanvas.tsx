@@ -44,7 +44,6 @@ import {
 import { ConnectionOverlay } from "../connections/overlay";
 import { partOutlineGeometry } from "./part-outline-geometry";
 import type { SelectionOperation } from "./selection-state";
-import { drawInstructionOutlines, groupInstructionHighlights, instructionHighlightOccurrences, instructionGroupBounds } from "../instructions/outlines";
 import { floatingParts, legacyBrickBounds } from "./floating";
 import { stackingBounds } from "./stacking";
 import { createBuilderLighting } from "./lighting";
@@ -274,9 +273,6 @@ export function BuilderCanvas({
   const refreshConstructionAreaRef = useRef<((candidate?: Box3) => void) | null>(null);
   const softwareSceneRef = useRef<SoftwareScene | undefined>(undefined);
   const importedOffsetRef = useRef(0);
-  const instructionOutlineCacheRef = useRef<{
-    bricks: Brick[]; imported?: ImportedModel; focus: ReadonlySet<string>; offset: number; boxes: Box3[];
-  } | null>(null);
   const interactionTimeRef = useRef(-Infinity);
   const hiddenAppliedRef = useRef<{ root: Group; model: ImportedModel; ids: ReadonlySet<string> } | null>(null);
   useEffect(() => { invalidatorRef.current?.(); }, [hiddenIds]);
@@ -578,8 +574,6 @@ export function BuilderCanvas({
     importedBoundsRef.current = null;
     importedOffsetRef.current = 0;
     constructionBoundsRef.current.makeEmpty();
-    instructionOutlineCacheRef.current = null;
-
     if (placementRootRef.current) {
       sceneRef.current?.remove(placementRootRef.current);
       disposePlacementRoot(placementRootRef.current);
@@ -991,11 +985,19 @@ export function BuilderCanvas({
         }
         const current = propsRef.current;
         const outlineSceneMatches = sceneProjectRef.current === current.projectId && sceneModelRef.current === current.imported;
-        overlay.selection = new Set(current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : []);
+        const instructionHighlights = current.instructionFocusIds && current.instructionHighlightEnabled
+          ? current.instructionFocusIds
+          : undefined;
+        overlay.selection = new Set([
+          ...(current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : []),
+          ...(instructionHighlights ?? []),
+        ]);
         overlay.focusedCollisions = showCollisionsRef.current && activeCollisionPairRef.current
           ? new Set(activeCollisionPairRef.current)
           : new Set();
-        overlay.selectionColor = showCollisionsRef.current ? "#00b8d9" : "#e45e32";
+        overlay.selectionColor = instructionHighlights?.size
+          ? "#e32620"
+          : showCollisionsRef.current ? "#00b8d9" : "#e45e32";
         const overlayHidden = current.hiddenIds;
         const outlineBounds = (id: string) => {
           if (overlayHidden?.has(id)) return null;
@@ -1056,27 +1058,6 @@ export function BuilderCanvas({
           translateRef.current("flex.anchorsLabel"),
           translateRef.current("flex.anchorPoint"),
         );
-        const focus = propsRef.current.instructionFocusIds;
-        if (focus?.size && propsRef.current.instructionHighlightEnabled) {
-          const { bricks, imported } = propsRef.current;
-          const offset = importedOffsetRef.current;
-          let cached = instructionOutlineCacheRef.current;
-          if (!cached || cached.bricks !== bricks || cached.imported !== imported || cached.focus !== focus || cached.offset !== offset) {
-            const occurrences = instructionHighlightOccurrences(bricks, imported);
-            const groups = groupInstructionHighlights(occurrences, focus);
-            const importedIds = new Set(imported?.instances.map(part => part.id));
-            const boxes = new Map(occurrences.map(part => {
-              const box = part.bounds.clone();
-              if (importedIds.has(part.id)) box.translate(new Vector3(0, offset, 0));
-              else box.max.y += 0.24; // Preserve the preview's existing stud clearance.
-              return [part.id, box];
-            }));
-            cached = { bricks, imported, focus, offset, boxes: instructionGroupBounds(groups, boxes) };
-            instructionOutlineCacheRef.current = cached;
-          }
-          const context = overlay.canvas.getContext("2d");
-          if (context) drawInstructionOutlines(context, camera, cached.boxes, overlay.canvas.width, overlay.canvas.height);
-        }
         if (interactive) {
           clearTimeout(settleTimer);
           settleTimer = setTimeout(invalidate, 190);

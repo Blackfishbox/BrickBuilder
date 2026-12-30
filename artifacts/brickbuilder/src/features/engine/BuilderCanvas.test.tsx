@@ -9,7 +9,6 @@ import type { SoftwareScene } from "./software-scene";
 import * as softwareRendering from "./software-scene";
 import * as cameraGestures from "./camera-gesture";
 import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, SELECT_LONG_PRESS_DELAY_MS } from "./gesture-guide";
-import * as instructionOutlines from "../instructions/outlines";
 import { NORMAL_EDGE_CONTRAST, NORMAL_EDGE_WIDTH_PX } from "./wide-lines";
 import BuilderCanvas, { FallbackRenderer, fitBoundsToView } from "./BuilderCanvas";
 import { constructionArea, createStudGridGeometry, brickConstructionBounds, MAX_STUD_GRID_LINES } from "./construction-floor";
@@ -1926,18 +1925,13 @@ for (const webgl of [true, false]) {
     expect(observed.cameraPose!.distance).toBeGreaterThan(distance);
   });
 
-  it(`reuses spatial highlight groups across camera redraws in ${webgl ? "WebGL" : "software"} preview`, async () => {
+  it(`highlights instruction parts with their concrete geometry in ${webgl ? "WebGL" : "software"} preview`, async () => {
     observed.webglEnabled = webgl;
-    const imported = engineFixture(4, 1);
-    imported.resources["parts/test.dat"].content = "4 16 -20 0 -20 20 0 -20 20 24 20 -20 24 20";
-    imported.instances.forEach(part => { part.colorCode = "4"; });
-    const bricks: Brick[] = [0, 2, 4, 6].map((x, index) => ({
-      id: `local-${index}`, type: "brick-2x2", color: "#ff0000", x, y: 0, z: 6, rotation: 0,
-    }));
-    const focus = new Set([...imported.instances.map(part => part.id), ...bricks.map(part => part.id)]);
-    const grouping = vi.spyOn(instructionOutlines, "groupInstructionHighlights");
-    const drawing = vi.spyOn(instructionOutlines, "drawInstructionOutlines").mockImplementation(() => {});
-    const props = { bricks, imported, instructionFocusIds: focus, showConstructionControls: false,
+    const imported = engineFixture(2, 1);
+    const brick: Brick = { id: "instruction-highlight-local", type: "brick-2x2", color: "#ff0000", x: 6, y: 0, z: 6, rotation: 0 };
+    const focus = new Set([imported.instances[0].id, brick.id]);
+    const drawing = vi.spyOn(ConnectionOverlay.prototype, "draw");
+    const props = { bricks: [brick], imported, instructionFocusIds: focus, showConstructionControls: false,
       selectedId: null, selectedType: "brick-2x2" as const, selectedColor: "#ff0000", toolMode: "view" as const,
       onPlace: vi.fn(), onSelect: vi.fn(), onMove: vi.fn() };
     await act(async () => root.render(<BuilderCanvas {...props} />));
@@ -1947,23 +1941,16 @@ for (const webgl of [true, false]) {
         : observed.scene).toBeTruthy());
     });
     flushFrame();
-    const boxes = drawing.mock.lastCall![2] as Box3[];
-    expect(boxes).toHaveLength(2);
-    expect(boxes[1].min.y).toBeCloseTo(0); // Imported ground offset is applied only for drawing.
-    const groupCalls = grouping.mock.calls.length;
-    act(() => root.render(<BuilderCanvas {...props} viewRotation={[20, 35, -15]} />));
-    flushFrame();
-    expect(grouping).toHaveBeenCalledTimes(groupCalls);
-    expect(drawing.mock.lastCall![2]).toBe(boxes);
+    const overlay = drawing.mock.contexts.at(-1)!;
+    expect([...overlay.selection].sort()).toEqual([...focus].sort());
+    expect(overlay.selectionColor).toBe("#e32620");
+    const partGeometry = drawing.mock.lastCall![3]!;
+    expect(partGeometry(imported.instances[0].id)?.geometry.length).toBeGreaterThan(0);
+    expect(partGeometry(brick.id)?.geometry.length).toBeGreaterThan(0);
 
-    const outlinesBeforeToggle = drawing.mock.calls.length;
-    act(() => root.render(<BuilderCanvas {...props} instructionFocusIds={undefined} />));
+    act(() => root.render(<BuilderCanvas {...props} instructionHighlightEnabled={false} />));
     flushFrame();
-    expect(drawing).toHaveBeenCalledTimes(outlinesBeforeToggle);
-    const moved = bricks.map(part => part.id === "local-3" ? { ...part, x: 20 } : part);
-    act(() => root.render(<BuilderCanvas {...props} bricks={moved} />));
-    flushFrame();
-    expect(drawing.mock.lastCall![2]).toHaveLength(3);
+    expect([...drawing.mock.contexts.at(-1)!.selection]).toEqual([]);
   });
 }
 
