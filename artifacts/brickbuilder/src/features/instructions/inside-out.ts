@@ -50,8 +50,8 @@ function earlierAssemblyCovers(parts: readonly Part[][], scope: ReadonlyMap<stri
   return covers;
 }
 
-/** Keep an already-scheduled nested cover out of the build until its covered
- * parent parts are in place. Move the cover, not the whole mixed-scope step.
+/** Keep nested covers after every hidden part, including across cover chains.
+ * Preserve unrelated parts in mixed steps and flag cyclic dependencies.
  */
 function deferMountedCovers(
   batches: string[][],
