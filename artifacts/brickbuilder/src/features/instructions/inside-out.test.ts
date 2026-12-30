@@ -108,6 +108,34 @@ it("installs the core before a nested cover that was already mounted", async () 
   expect(order.indexOf("parent-core")).toBeLessThan(order.indexOf("nested-cover"));
 });
 
+it("keeps a nested cover before every part that depends on its support", async () => {
+  const batches = [["base"], ["nested-cover"], ["parent-core"], ["supported-part"]];
+  const bounds = new Map([
+    ["base", new Box3(new Vector3(20, 0, 20), new Vector3(21, 0.4, 21))],
+    ["nested-cover", new Box3(new Vector3(0, 1.2, 0), new Vector3(4, 1.8, 4))],
+    ["parent-core", new Box3(new Vector3(1, 0.4, 1), new Vector3(3, 1.2, 3))],
+    ["supported-part", new Box3(new Vector3(30, 1.2, 30), new Vector3(31, 1.6, 31))],
+  ]);
+  const scope = new Map([
+    ["base", "parent"],
+    ["nested-cover", "parent/subassembly"],
+    ["parent-core", "parent"],
+    ["supported-part", "parent"],
+  ]);
+  const neighbours = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  neighbours.get("nested-cover")!.add("supported-part");
+  neighbours.get("supported-part")!.add("nested-cover");
+  const supports = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  supports.get("parent-core")!.add("base");
+  supports.get("supported-part")!.add("nested-cover");
+  const result = await insideOutOrder(batches, bounds, neighbours, supports, insertionOrder(undefined, []),
+    0, () => Promise.resolve(), scope);
+  const order = result.batches.flat();
+
+  expect(order.indexOf("parent-core")).toBeLessThan(order.indexOf("nested-cover"));
+  expect(order.indexOf("nested-cover")).toBeLessThan(order.indexOf("supported-part"));
+});
+
 it("moves a complete step ahead of an already installed nested plate", async () => {
   const batches = [
     ["cover-step-first", "nested-cover", "cover-step-third", "cover-step-fourth"],

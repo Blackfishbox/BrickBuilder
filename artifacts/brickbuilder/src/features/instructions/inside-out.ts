@@ -56,6 +56,7 @@ function earlierAssemblyCovers(parts: readonly Part[][], scope: ReadonlyMap<stri
 function deferMountedCovers(
   batches: string[][],
   coversByPart: ReadonlyMap<string, ReadonlySet<string>>,
+  prerequisites: ReadonlyMap<string, ReadonlySet<string>>,
 ) {
   const result = batches.map(batch => [...batch]);
   const partsByCover = new Map<string, Set<string>>();
@@ -71,6 +72,9 @@ function deferMountedCovers(
   const flattenedPosition = (id: string) => flattenedPositions.get(id) ?? -1;
   for (const [cover, parts] of partsByCover) {
     dependencies.push(...[...parts].map(part => [part, cover] as [string, string]));
+    // A nested cover may also be the only support or mounting prerequisite
+    // for parts outside its geometric footprint. Never move that support late.
+    if ([...prerequisites.values()].some(parts => parts.has(cover))) continue;
     const coverPosition = flattenedPosition(cover);
     const covered = [...parts].map(part => ({ id: part, position: flattenedPosition(part) }))
       .filter(part => part.position >= 0);
@@ -280,7 +284,7 @@ export async function insideOutOrder(
     if (first(id) !== first(wall)) depend(interior, first(wall), last(id));
   }
   if (![...interior].some(([id, before]) => [...before].some(other => group.get(other)! >= group.get(id)!))) {
-    const deferred = deferMountedCovers(batches, installedCovers);
+    const deferred = deferMountedCovers(batches, installedCovers, required);
     conflicts.push(...deferred.conflicts);
     return { batches: deferred.batches, conflicts, coverDependencies: deferred.dependencies };
   }
@@ -326,7 +330,7 @@ export async function insideOutOrder(
     if (!split.has(id) && last && group.get(last[0]) === group.get(id)) last.push(id);
     else result.push([id]);
   }
-  const deferred = deferMountedCovers(result, installedCovers);
+  const deferred = deferMountedCovers(result, installedCovers, required);
   conflicts.push(...deferred.conflicts);
   return { batches: deferred.batches, conflicts, coverDependencies: deferred.dependencies };
 }

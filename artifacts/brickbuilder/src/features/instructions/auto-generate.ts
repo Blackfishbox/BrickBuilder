@@ -369,66 +369,126 @@ export async function generateAutomaticInstructionSteps(
     const oldPositions = new Map(original.flat().map((id, i) => [id, i]));
     const previousWarnings = new Set([...fallbackPartIds, ...unresolvedParts]);
     const missing = new Set(missingGeometryPartIds);
+    const unstablePartsIn = (sequence: readonly string[][]) => {
+      const built = new Set<string>();
+      const unstable = new Set<string>();
+      for (const partIds of sequence) {
+        const current = new Set(partIds);
+        const unseen = new Set(partIds);
+        while (unseen.size) {
+          const first = unseen.values().next().value as string;
+          unseen.delete(first);
+          const component = [first];
+          for (let cursor = 0; cursor < component.length; cursor++) {
+            for (const neighbour of neighbours.get(component[cursor]) ?? []) {
+              if (current.has(neighbour) && unseen.delete(neighbour)) component.push(neighbour);
+            }
+          }
+          const anchored = component.some(id => {
+            const part = nodes.get(id);
+            return !!part && part.knownBottom && part.y <= ground + LAYER_EPSILON ||
+              [...(neighbours.get(id) ?? [])].some(other => built.has(other));
+          });
+          const missingSupport = component.some(id => {
+            const options = supports.get(id) ?? new Set<string>();
+            return options.size > 0 && ![...options].some(other => built.has(other) || current.has(other));
+          });
+          const isolated = component.length === 1 && component.every(id =>
+            !(nodes.get(id)?.knownBottom && nodes.get(id)!.y <= ground + LAYER_EPSILON) &&
+            !(neighbours.get(id)?.size));
+          if ((!anchored && missingSupport) || isolated) {
+            component.forEach(id => unstable.add(id));
+          }
+        }
+        for (const id of partIds) built.add(id);
+      }
+      return unstable;
+    };
     const assessSequence = async (sequence: string[][], checkEveryPart: boolean) => {
       const built = new Set<string>();
       const unsafe = new Set<string>();
       const warnings = new Set<string>();
       const constrained = new Set<string>();
+      const unstable = new Set<string>();
       let furthest = -1;
       for (const partIds of sequence) {
+        const priorBuilt = new Set(built);
         for (const id of partIds) {
           await yieldToUI();
           const position = oldPositions.get(id)!;
           const changed = checkEveryPart || furthest >= built.size || position !== built.size;
           furthest = Math.max(furthest, position);
           if (changed) {
-            const attached = [...neighbours.get(id)!].some(other => built.has(other) || partIds.includes(other));
             const blocked = !insertion.accessible(id, built) ||
               insertion.constrained(id, built) || insertion.closesPath(id, built);
             const clear = await hasClearInsertionPath(id, built, imported, importedBounds, bricksById,
               neighbours, signal, path => onProgress?.({
                 phase, completed: built.size, total: allParts.length, path,
               }), yieldToUI, insertion.axleDirections(id));
-            const unsupported = !attached && nodes.get(id)!.y > ground + LAYER_EPSILON;
             if (blocked) constrained.add(id);
-            if (blocked || !clear || unsupported) warnings.add(id);
-            if (!missing.has(id) && (blocked || !clear || unsupported)) unsafe.add(id);
+            if (blocked || !clear) warnings.add(id);
+            if (!missing.has(id) && (blocked || !clear)) unsafe.add(id);
           }
           built.add(id);
           onProgress?.({ phase, completed: built.size, total: allParts.length });
         }
+        const current = new Set(partIds);
+        const unseen = new Set(partIds);
+        while (unseen.size) {
+          const first = unseen.values().next().value as string;
+          unseen.delete(first);
+          const component = [first];
+          for (let cursor = 0; cursor < component.length; cursor++) {
+            for (const neighbour of neighbours.get(component[cursor]) ?? []) {
+              if (current.has(neighbour) && unseen.delete(neighbour)) component.push(neighbour);
+            }
+          }
+          const anchored = component.some(id => {
+            const part = nodes.get(id);
+            return !!part && part.knownBottom && part.y <= ground + LAYER_EPSILON ||
+              [...(neighbours.get(id) ?? [])].some(other => priorBuilt.has(other));
+          });
+          const missingSupport = component.some(id => {
+            const options = supports.get(id) ?? new Set<string>();
+            return options.size > 0 && ![...options].some(other => priorBuilt.has(other) || current.has(other));
+          });
+          const isolated = component.length === 1 && component.every(id =>
+            !(nodes.get(id)?.knownBottom && nodes.get(id)!.y <= ground + LAYER_EPSILON) &&
+            !(neighbours.get(id)?.size));
+          if ((!anchored && missingSupport) || isolated) {
+            component.forEach(id => {
+              unstable.add(id);
+              warnings.add(id);
+              unsafe.add(id);
+            });
+          }
+        }
       }
-      return { unsafe, warnings, constrained };
+      return { unsafe, warnings, constrained, unstable };
     };
 
     let assessment = await assessSequence(batches, !!assembly);
-    const coverViolationCount = (sequence: readonly string[][]) => {
-      const positions = new Map(sequence.flat().map((id, index) => [id, index] as const));
-      return (preferred.coverDependencies ?? []).filter(([part, cover]) => {
-        const coverPosition = positions.get(cover);
-        const partPosition = positions.get(part);
-        return coverPosition !== undefined && partPosition !== undefined && coverPosition < partPosition;
-      }).length;
-    };
-    const originalCoverViolations = coverViolationCount(original);
-    const preferredCoverViolations = coverViolationCount(batches);
-    const improvesMountedCoverAccess = preferredCoverViolations < originalCoverViolations;
     if (batches !== original && assessment.unsafe.size) {
       if (assembly) {
         const originalAssessment = await assessSequence(original, true);
-        if (originalAssessment.unsafe.size < assessment.unsafe.size && !improvesMountedCoverAccess) {
+        const introducesInstability = [...assessment.unstable]
+          .some(id => !originalAssessment.unstable.has(id));
+        const introducesUnsafePart = [...assessment.unsafe]
+          .some(id => !originalAssessment.unsafe.has(id));
+        if (introducesInstability || introducesUnsafePart) {
           batches = original;
           assessment = originalAssessment;
         }
-      } else if ([...assessment.unsafe].some(id => !previousWarnings.has(id)) && !improvesMountedCoverAccess) {
-        // Never accept a reorder that makes an already selected prefix unsafe.
-        // The primary planner checked its original order as parts were placed.
-        batches = original;
-        assessment = {
-          unsafe: new Set<string>(),
-          warnings: new Set<string>(),
-          constrained: new Set<string>(),
-        };
+      } else {
+        const originalUnstable = unstablePartsIn(original);
+        const introducesInstability = [...assessment.unstable]
+          .some(id => !originalUnstable.has(id));
+        const introducesUnsafePart = [...assessment.unsafe].some(id => !previousWarnings.has(id));
+        if (introducesInstability || introducesUnsafePart) {
+          // Never accept a reorder that makes an already selected prefix unsafe.
+          batches = original;
+          assessment = await assessSequence(original, true);
+        }
       }
     }
 
