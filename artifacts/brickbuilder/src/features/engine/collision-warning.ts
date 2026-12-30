@@ -1,13 +1,16 @@
 import { BRICK_DEFINITIONS, BRICK_HEIGHT, type Brick } from "../editor/model";
-import type { ImportedModel } from "../formats/types";
+import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import { Box3, Euler, Matrix3, Matrix4, Vector3 } from "three";
 import { OBB } from "three/examples/jsm/math/OBB.js";
-import { importedBrickWarningQuery, importedWarningQuery } from "./imported-collision";
+import {
+  importedBrickWarningQuery, importedDepthQuery, importedWarningQuery, type CollisionResult,
+} from "./imported-collision";
+import { BUILDING_SLACK, createSlackTest } from "./collision-slack";
 import { localPartBounds } from "./stacking";
 import { worldMatrix } from "./ldraw-geometry";
 import { CollisionPairIndex, type CollisionEntry, type CollisionPair } from "./collision-pairs";
 import { collisionSourceSignature } from "./collision-sources";
-import { diagnosticMatingRegions } from "../connections/engine";
+import { diagnosticMatingRegions, nearMissMovements } from "../connections/engine";
 import { candidates } from "@workspace/ldraw-source";
 import { referenceLine } from "../formats/ldraw/parser";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
@@ -39,6 +42,52 @@ function warningVolume(brick: Brick) {
     // Shrink only by contact tolerance, so rotated face contact is not penetration.
     solid: new OBB(new Vector3(0, BRICK_HEIGHT / 2, 0).applyMatrix4(matrix),
       half.clone().addScalar(-0.00001), new Matrix3().setFromMatrix4(rotation)),
+    // Two of these overlap only beyond the building slack.
+    core: new OBB(new Vector3(0, BRICK_HEIGHT / 2, 0).applyMatrix4(matrix),
+      half.clone().addScalar(-BUILDING_SLACK / 40), new Matrix3().setFromMatrix4(rotation)),
+  };
+}
+
+/** Pairwise check for imported parts. Overlap within the building slack is
+ * contact. Equal parts in equal relative positions are examined only once.
+ */
+function importedPairCheck(model: ImportedModel) {
+  const query = importedWarningQuery(model), deep = importedDepthQuery(model, BUILDING_SLACK);
+  const regions = diagnosticMatingRegions(model), snaps = nearMissMovements(model, BUILDING_SLACK);
+  const yields = createSlackTest(), known = new Map<string, CollisionResult>();
+  const relative = new Matrix4();
+  return (a: ImportedInstance, b: ImportedInstance): CollisionResult => {
+    relative.copy(worldMatrix(a.matrix)).invert().multiply(worldMatrix(b.matrix));
+    const key = `${a.reference}|${b.reference}|${relative.elements.map(n => Math.round(n * 1e4)).join()}`;
+    const previous = known.get(key);
+    if (previous) return previous;
+    const exempt = (matrix: Affine) => {
+      let allowed: ((point: Vector3) => boolean) | undefined;
+      return (point: Vector3) => (allowed ??= regions(a.reference, a.matrix, b.reference, matrix))(point);
+    };
+    const at = (matrix: Affine, clearanceOnly = false) =>
+      query(a.reference, a.matrix, b.reference, matrix, exempt(matrix), clearanceOnly);
+    let result = at(b.matrix);
+    if (result !== "clear" && !deep(a.reference, a.matrix, b.reference, b.matrix, exempt(b.matrix)) &&
+      yields(a.matrix, b.matrix, matrix => at(matrix, true), snaps(a.reference, a.matrix, b.reference, b.matrix))) result = "clear";
+    known.set(key, result);
+    return result;
+  };
+}
+
+/** The same decision for an imported part beside a brick placed in the editor. */
+function importedBrickCheck(model: ImportedModel) {
+  const query = importedBrickWarningQuery(model), yields = createSlackTest();
+  return (reference: string, matrix: Affine, solid: OBB): CollisionResult => {
+    const result = query(reference, matrix, solid);
+    if (result === "clear") return result;
+    // Rows of the brick's rotation in LDU, where Y points down.
+    const r = solid.rotation.elements;
+    const own: Affine = [r[0], r[3], r[6], 0, -r[1], -r[4], -r[7], 0, r[2], r[5], r[8], 0];
+    return yields(matrix, own, ([, , , x, , , , y, , , , z]) => {
+      const moved = new OBB(solid.center.clone().add(new Vector3(x, -y, z).divideScalar(20)), solid.halfSize, solid.rotation);
+      return query(reference, matrix, moved, undefined, true);
+    }) ? "clear" : result;
   };
 }
 
@@ -87,27 +136,21 @@ export async function collisionWarnings(
     const volume = volumes.get(brick.id)!;
     volume.bounds.translate(new Vector3(0, -offset, 0));
     volume.solid.center.y -= offset;
+    volume.core.center.y -= offset;
     entries.push({ id: brick.id, box: volume.bounds, signature: JSON.stringify([
       "brick", brick.type, brick.x, brick.y - offset, brick.z, brick.rotation, tilt.tiltX ?? 0, tilt.tiltZ ?? 0,
     ]) });
   }
   const instances = new Map(model?.instances.map(instance => [instance.id, instance]));
-  const query = model ? importedWarningQuery(model) : null;
-  const matingRegions = model ? diagnosticMatingRegions(model) : null;
-  const brickQuery = model ? importedBrickWarningQuery(model) : null;
+  const query = model ? importedPairCheck(model) : null;
+  const brickQuery = model ? importedBrickCheck(model) : null;
   const result = await index.update(entries, (id, otherId) => {
     const a = instances.get(id), b = instances.get(otherId);
-    if (a && b && query) {
-      let allowed: ((point: Vector3) => boolean) | undefined;
-      return query(a.reference, a.matrix, b.reference, b.matrix, point => {
-        allowed ??= matingRegions!(a.reference, a.matrix, b.reference, b.matrix);
-        return allowed(point);
-      });
-    }
+    if (a && b && query) return query(a, b);
     if (a && volumes.has(otherId) && brickQuery) return brickQuery(a.reference, a.matrix, volumes.get(otherId)!.solid);
     if (b && volumes.has(id) && brickQuery) return brickQuery(b.reference, b.matrix, volumes.get(id)!.solid);
     if (volumes.has(id) && volumes.has(otherId)) {
-      return volumes.get(id)!.solid.intersectsOBB(volumes.get(otherId)!.solid) ? "overlap" : "clear";
+      return volumes.get(id)!.core.intersectsOBB(volumes.get(otherId)!.core) ? "overlap" : "clear";
     }
     return "unknown";
   }, signal, percent => onProgress?.({ phase: "checking", percent }));

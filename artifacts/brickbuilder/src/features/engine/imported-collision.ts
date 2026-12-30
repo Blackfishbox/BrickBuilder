@@ -13,7 +13,9 @@ interface Face { triangle: Triangle; box: Box3 }
 interface Node { box: Box3; children?: [Node, Node]; faces?: Face[] }
 interface Shape { root: Node; faces: Face[]; closed: boolean; solids?: Shape[]; cover?: Shape[]; unresolved?: Box3[];
   material?: (point: Vector3, tolerance: number) => boolean; flooded?: () => Shape | null }
-interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Node, Box3> }
+interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Node, Box3>;
+  /** Transformed faces, and bodies of components, reused between checks. */
+  placed: Map<Face, Face>; components: Map<Shape, Body> }
 const shapes = new WeakMap<Surface[], Shape | null>();
 const diagnosticShapes = new WeakMap<Surface[], Shape | null>();
 const EPS = 0.0001; // Studs; matches the automatic stacking contact tolerance.
@@ -28,7 +30,7 @@ const WARNING_MATERIAL_MARGIN = 0.05 / 8;
 // Open shells sharing no more than that allowance can never yield a witness
 // inside both materials, so such a sliver is contact, not an open question.
 const WARNING_CONTACT_ALLOWANCE = WARNING_MATERIAL_MARGIN * 2 + EPS;
-const MAX_FACES = 20000, MAX_WORK = 100000;
+const MAX_FACES = 20000, MAX_WORK = 100000, MAX_DEPTH_PROBES = 600;
 const directions = [[0.37139, 0.55709, 0.74278], [-0.613, 0.217, 0.76], [0.433, -0.821, 0.372]]
   .map(v => new Vector3(...v).normalize());
 class Budget {
@@ -162,17 +164,33 @@ function body(shape: Shape, affine: Affine): Body | null {
 }
 function bodyFromMatrix(shape: Shape, matrix: Matrix4): Body | null {
   if (Math.abs(matrix.determinant()) < 1e-12) return null;
-  return { shape, matrix, inverse: matrix.clone().invert(), boxes: new Map() };
+  return { shape, matrix, inverse: matrix.clone().invert(), boxes: new Map(), placed: new Map(), components: new Map() };
+}
+/** A component shares its part's transform, and therefore its placed faces. */
+function componentBody(shape: Shape, part: Body): Body {
+  let component = part.components.get(shape);
+  if (!component) {
+    component = { ...part, shape, boxes: new Map(), components: new Map() };
+    part.components.set(shape, component);
+  }
+  return component;
 }
 function bounds(body: Body, node: Node): Box3 {
   let box = body.boxes.get(node);
   if (!box) { box = node.box.clone().applyMatrix4(body.matrix); body.boxes.set(node, box); }
   return box;
 }
-function worldFace(body: Body, face: Face): Triangle {
-  return new Triangle(...[face.triangle.a, face.triangle.b, face.triangle.c]
-    .map(v => v.clone().applyMatrix4(body.matrix)) as [Vector3, Vector3, Vector3]);
+function placedFace(body: Body, face: Face): Face {
+  let placed = body.placed.get(face);
+  if (!placed) {
+    const { a, b, c } = face.triangle;
+    placed = faceFor(new Triangle(a.clone().applyMatrix4(body.matrix), b.clone().applyMatrix4(body.matrix),
+      c.clone().applyMatrix4(body.matrix)));
+    body.placed.set(face, placed);
+  }
+  return placed;
 }
+const worldFace = (body: Body, face: Face): Triangle => placedFace(body, face).triangle;
 
 /** Strict interior, never counting a face/edge/vertex as solid penetration.
  * Ray hits on triangulation seams are retried rather than double-counted.
@@ -298,7 +316,7 @@ function overlaps(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) =
     if (bn.children) return bn.children.some(child => visit(an, child));
     for (const af of an.faces!) for (const bf of bn.faces!) {
       budget.spend();
-      if (!af.box.clone().applyMatrix4(a.matrix).intersectsBox(bf.box.clone().applyMatrix4(b.matrix))) continue;
+      if (!placedFace(a, af).box.intersectsBox(placedFace(b, bf).box)) continue;
       const at = worldFace(a, af), bt = worldFace(b, bf), p = intersection(at, bt);
       if (!p) continue;
       const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
@@ -394,12 +412,54 @@ function surfacesCross(a: Body, b: Body, budget: Budget, allowed?: (point: Vecto
     if (bn.children) return bn.children.some(child => visit(an, child));
     for (const af of an.faces!) for (const bf of bn.faces!) {
       budget.spend();
-      if (!af.box.clone().applyMatrix4(a.matrix).intersectsBox(bf.box.clone().applyMatrix4(b.matrix))) continue;
+      if (!placedFace(a, af).box.intersectsBox(placedFace(b, bf).box)) continue;
       if (crosses(worldFace(a, af), worldFace(b, bf))) return true;
     }
     return false;
   };
   return visit(a.shape.root, b.shape.root);
+}
+
+/** Whether some point lies at least `depth` studs inside both parts. No movement
+ * shorter than twice that depth can then separate them. Probes start at surface
+ * crossings and face centers, so a negative answer proves nothing.
+ */
+function sharesDepth(a: Body, b: Body, budget: Budget, depth: number, allowed?: (point: Vector3) => boolean): boolean {
+  const common = bounds(a, a.shape.root).clone().intersect(bounds(b, b.shape.root));
+  const size = common.getSize(new Vector3());
+  if (common.isEmpty() || Math.min(size.x, size.y, size.z) < depth * 2) return false;
+  common.expandByScalar(-depth);
+  let probes = MAX_DEPTH_PROBES;
+  const deep = (point: Vector3) => {
+    if (!common.containsPoint(point) || allowed?.(point) || probes-- <= 0) return false;
+    try { return inside(point, a, budget, false, directions, depth) && inside(point, b, budget, false, directions, depth); }
+    catch { return false; }
+  };
+  const visit = (an: Node, bn: Node): boolean => {
+    if (probes <= 0 || !bounds(a, an).intersectsBox(bounds(b, bn))) return false;
+    if (an.children) return an.children.some(child => visit(child, bn));
+    if (bn.children) return bn.children.some(child => visit(an, child));
+    for (const af of an.faces!) for (const bf of bn.faces!) {
+      if (!placedFace(a, af).box.intersectsBox(placedFace(b, bf).box)) continue;
+      const at = worldFace(a, af), bt = worldFace(b, bf), point = intersection(at, bt);
+      if (!point) continue;
+      const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
+      for (const s of [-1, 1]) for (const t of [-1, 1]) for (const distance of [depth * 1.1, depth * 2]) {
+        if (deep(point.clone().addScaledVector(na, s * distance).addScaledVector(nb, t * distance))) return true;
+      }
+    }
+    return false;
+  };
+  if (visit(a.shape.root, b.shape.root)) return true;
+  probes = MAX_DEPTH_PROBES;
+  for (const source of [a, b]) for (const face of source.shape.faces) {
+    if (probes <= 0) return false;
+    const triangle = worldFace(source, face), normal = triangle.getNormal(new Vector3());
+    for (const sign of [-1, 1]) {
+      if (deep(triangle.getMidpoint(new Vector3()).addScaledVector(normal, sign * depth * 1.1))) return true;
+    }
+  }
+  return false;
 }
 
 /** Positive containment evidence only. Disconnected open sheets contribute no
@@ -414,7 +474,7 @@ function closedMaterialContainment(a: Body, b: Body, budget: Budget,
     const solids = part.shape.solids ?? [];
     return solids.filter(shape => !solids.some(other =>
       other !== shape && shape.root.box.intersectsBox(other.root.box)))
-      .map(shape => bodyFromMatrix(shape, part.matrix)!);
+      .map(shape => componentBody(shape, part));
   };
   for (const ac of components(a)) for (const bc of components(b)) {
     budget.spend();
@@ -460,12 +520,13 @@ function bodyForBox(box: OBB): Body | null {
   return bodyFromMatrix(localBrickShape, matrix);
 }
 
-function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean): CollisionResult {
+function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean,
+  clearanceOnly = false): CollisionResult {
   if (!bounds(a, a.shape.root).intersectsBox(bounds(b, b.shape.root))) return "clear";
   if (a.shape.closed && b.shape.closed) return overlaps(a, b, budget, allowed) ? "overlap" : "clear";
   type Entry = { box: Box3; body?: Body };
   const entry = (shape: Shape, part: Body): Entry => {
-    const component = bodyFromMatrix(shape, part.matrix)!;
+    const component = componentBody(shape, part);
     return { box: bounds(component, shape.root), body: component };
   };
   const entries = (part: Body): Entry[] | undefined => {
@@ -500,6 +561,7 @@ function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vecto
     return shape ? [entry(shape, part)] : entries(part);
   };
   if (separated(flooded(a), flooded(b), allowed)) return "clear";
+  if (clearanceOnly) return "unknown";
   return surfacesCross(a, b, budget, allowed, WARNING_CONTACT_TOLERANCE, true) ||
     closedMaterialContainment(a, b, budget, allowed) ? "overlap" : "unknown";
 }
@@ -532,7 +594,7 @@ export function importedDragCollisionQuery(model: ImportedModel) {
         // mating surfaces. Only closed components establish solid containment.
         const solids = target.shape.closed ? [target.shape] : target.shape.solids ?? [];
         for (const shape of solids) {
-          const solid = bodyFromMatrix(shape, target.matrix)!;
+          const solid = componentBody(shape, target);
           if (!bounds(source, source.shape.root).intersectsBox(bounds(solid, shape.root))) continue;
           for (const face of source.shape.faces) {
             budget.spend();
@@ -556,38 +618,74 @@ export function importedDragCollisionQuery(model: ImportedModel) {
   };
 }
 
+/** Neighbouring checks keep returning to the same few parts. */
+function recentBodies(limit = 24) {
+  const bodies = new Map<Shape, Map<Affine, Body | null>>();
+  let count = 0;
+  return (shape: Shape, matrix: Affine): Body | null => {
+    const known = bodies.get(shape)?.get(matrix);
+    if (known !== undefined) return known;
+    if (count >= limit) { bodies.clear(); count = 0; }
+    const created = body(shape, matrix), group = bodies.get(shape) ?? new Map<Affine, Body | null>();
+    group.set(matrix, created); bodies.set(shape, group); count++;
+    return created;
+  };
+}
+
 /** Diagnostic-only positive evidence; never treats unknown bounds as a collision.
  * This intentionally does not change conservative placement/stacking queries.
  */
 export function importedWarningQuery(model: ImportedModel) {
   // A model diagnostic must not spend the allowance for later pairs. Interactive
   // placement keeps its separate bounded queries; diagnostics run in a worker.
-  const budget = new Budget(Infinity);
+  const budget = new Budget(Infinity), placed = recentBodies();
+  /** `clearanceOnly` skips the search for collision evidence: any other result
+   * than "clear" is then merely "not proven clear". */
   return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine,
-    allowed?: (point: Vector3) => boolean): CollisionResult => {
+    allowed?: (point: Vector3) => boolean, clearanceOnly = false): CollisionResult => {
     try {
       const sa = shapeFor(model, referenceA, budget), sb = shapeFor(model, referenceB, budget);
       if (!sa || !sb) return "unknown";
-      const a = body(sa, matrixA), b = body(sb, matrixB);
+      const a = placed(sa, matrixA), b = placed(sb, matrixB);
       if (!a || !b) return "unknown";
-      return warningResult(a, b, budget, allowed);
+      return warningResult(a, b, budget, allowed, clearanceOnly);
     } catch {
       return "unknown";
     }
   };
 }
 
+/** Proof that no movement up to `reach` LDU separates two parts; `false` leaves
+ * the question open. */
+export function importedDepthQuery(model: ImportedModel, reach: number) {
+  const budget = new Budget(Infinity), depth = reach / 40;
+  return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine,
+    allowed?: (point: Vector3) => boolean): boolean => {
+    try {
+      const solid = (reference: string, matrix: Affine) => {
+        const shape = shapeFor(model, reference, budget);
+        const filled = shape?.closed ? shape : shape?.flooded?.();
+        return filled ? body(filled, matrix) : null;
+      };
+      const a = solid(referenceA, matrixA), b = solid(referenceB, matrixB);
+      return !!a && !!b && sharesDepth(a, b, budget, depth, allowed);
+    } catch {
+      return false;
+    }
+  };
+}
+
 /** Diagnostic-only query for imported geometry against a local brick's solid volume. */
 export function importedBrickWarningQuery(model: ImportedModel) {
-  const budget = new Budget(Infinity);
+  const budget = new Budget(Infinity), placed = recentBodies();
   return (reference: string, matrix: Affine, brick: OBB,
-    allowed?: (point: Vector3) => boolean): CollisionResult => {
+    allowed?: (point: Vector3) => boolean, clearanceOnly = false): CollisionResult => {
     try {
       const shape = shapeFor(model, reference, budget);
       if (!shape) return "unknown";
-      const imported = body(shape, matrix), local = bodyForBox(brick);
+      const imported = placed(shape, matrix), local = bodyForBox(brick);
       if (!imported || !local) return "unknown";
-      return warningResult(imported, local, budget, allowed);
+      return warningResult(imported, local, budget, allowed, clearanceOnly);
     } catch {
       return "unknown";
     }

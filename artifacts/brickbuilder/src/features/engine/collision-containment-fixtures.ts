@@ -6,7 +6,7 @@ const appendage = "3 16 100 0 0 120 0 0 100 20 0";
 export const containmentCases = [
   "contained", "coincident", "both-open", "late-component", "cavity", "cup-wall",
   "nested-shells", "open-only", "face-contact", "nominal-sliver",
-  "allowance-sliver", "beyond-allowance",
+  "allowance-sliver", "beyond-allowance", "beyond-slack",
 ] as const;
 export type ContainmentCase = typeof containmentCases[number];
 export function containmentFixture(kind: ContainmentCase) {
@@ -25,9 +25,10 @@ export function containmentFixture(kind: ContainmentCase) {
   if (kind === "face-contact" || kind === "nominal-sliver") {
     insert = solidBox([2 - (kind === "nominal-sliver" ? .001 : 0), -1.2, -.2], [2.4, -.8, .2]);
   }
-  // Overlaps of 0.24 and 0.6 LDU between two parts whose shells are both open.
-  if (kind === "allowance-sliver" || kind === "beyond-allowance") {
-    insert = `${solidBox([2 - (kind === "allowance-sliver" ? .012 : .03), -1.2, -.2], [2.4, -.8, .2])}\n${appendage.replaceAll("100", "300").replaceAll("120", "320")}`;
+  // Overlaps of 0.24, 0.6 and 2 LDU between two parts whose shells are both open.
+  const depth = { "allowance-sliver": .012, "beyond-allowance": .03, "beyond-slack": .1 }[kind as string];
+  if (depth) {
+    insert = `${solidBox([2 - depth, -1.2, -.2], [2.4, -.8, .2])}\n${appendage.replaceAll("100", "300").replaceAll("120", "320")}`;
   }
   const model = collisionFixture({
     "compound.dat": kind === "open-only" ? "3 16 -40 -60 0 40 -60 0 0 20 0" : `${container}\n${appendage}`,
@@ -37,7 +38,11 @@ export function containmentFixture(kind: ContainmentCase) {
   return model;
 }
 export function containmentExpected(kind: ContainmentCase) {
-  if (["contained", "coincident", "both-open", "late-component", "cup-wall", "beyond-allowance"].includes(kind)) return "overlap";
+  if (["contained", "coincident", "both-open", "late-component", "cup-wall", "beyond-allowance", "beyond-slack"].includes(kind)) return "overlap";
   if (["cavity", "face-contact", "nominal-sliver", "allowance-sliver"].includes(kind)) return "clear";
   return "unknown";
+}
+/** What the model check reports: overlap within the building slack is contact. */
+export function containmentReported(kind: ContainmentCase) {
+  return kind === "beyond-allowance" ? "clear" : containmentExpected(kind);
 }

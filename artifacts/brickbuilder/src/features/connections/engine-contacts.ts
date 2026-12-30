@@ -278,9 +278,9 @@ export function diagnoseConnectionPair(model: ImportedModel, id: string, other: 
   return { source: describe(source), target: describe(target), rejected, verified };
 }
 
-export function diagnosticMatingRegions(model: ImportedModel) {
+function placedConnectors(model: ImportedModel) {
   const cache = new WeakMap<Affine, Map<string, Connector[]>>();
-  const connectors = (reference: string, matrix: Affine): Connector[] => {
+  return (reference: string, matrix: Affine): Connector[] => {
     const refs = cache.get(matrix) ?? new Map<string, Connector[]>();
     cache.set(matrix, refs);
     let result = refs.get(reference);
@@ -291,6 +291,10 @@ export function diagnosticMatingRegions(model: ImportedModel) {
     }
     return result;
   };
+}
+
+export function diagnosticMatingRegions(model: ImportedModel) {
+  const connectors = placedConnectors(model);
   return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine) => {
     const volumes: Array<(point: Vector3) => boolean> = [];
     for (const a of connectors(referenceA, matrixA)) for (const b of connectors(referenceB, matrixB)) {
@@ -300,6 +304,28 @@ export function diagnosticMatingRegions(model: ImportedModel) {
       const ldu = point.clone().multiply(new Vector3(20, -20, 20));
       return volumes.some(contains => contains(ldu));
     };
+  };
+}
+
+/** Movements of part B, at most `reach` LDU, that line up a connector which
+ * narrowly misses its counterpart, such as a stud beside its socket. */
+export function nearMissMovements(model: ImportedModel, reach: number) {
+  const connectors = placedConnectors(model);
+  return (referenceA: string, matrixA: Affine, referenceB: string, matrixB: Affine) => {
+    const found = new Map<string, [number, number, number]>();
+    for (const a of connectors(referenceA, matrixA)) for (const b of connectors(referenceB, matrixB)) {
+      const aa = axes(a), bb = axes(b), delta = aa.position.clone().sub(bb.position);
+      const free = a.family === "generic" && a.placement === "free" && b.placement === "free";
+      if (delta.length() > a.length + b.length + reach) continue;
+      if (!free) {
+        if (Math.abs(aa.y.dot(bb.y)) < 0.999) continue;
+        delta.addScaledVector(bb.y, -delta.dot(bb.y));
+      }
+      const distance = delta.length();
+      if (distance <= EPS || distance > reach || !potentialPair(a, b)) continue;
+      found.set(delta.toArray().map(n => n.toFixed(2)).join(), delta.toArray());
+    }
+    return [...found.values()];
   };
 }
 

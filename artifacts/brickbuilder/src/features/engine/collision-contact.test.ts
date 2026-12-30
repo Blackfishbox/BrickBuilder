@@ -8,7 +8,7 @@ import { CollisionPairIndex } from "./collision-pairs";
 import { localPartBounds } from "./stacking";
 import { worldMatrix } from "./ldraw-geometry";
 import { contactStack, contactTransforms, stackParts, transformContacts } from "./collision-contact-fixtures";
-import { containmentCases, containmentExpected, containmentFixture } from "./collision-containment-fixtures";
+import { containmentCases, containmentFixture, containmentReported } from "./collision-containment-fixtures";
 
 const signal = () => new AbortController().signal;
 const keys = (result: { boxes: Map<string, unknown> }) => [...result.boxes.keys()].sort();
@@ -26,7 +26,8 @@ describe.each(contactTransforms)("licensed ordinary connections (%s)", transform
       const expectedContacts = activeConnections(baseline, baseline.instances[1].id).length;
       const legal = contactStack(bottom, top, transform);
       const nearContact = contactStack(bottom, top, transform, .02); // 0.008 mm nominal sliver.
-      const penetrating = contactStack(bottom, top, transform, .5); // 0.2 mm actual body penetration.
+      const slack = contactStack(bottom, top, transform, .5); // 0.2 mm: real bricks give way.
+      const penetrating = contactStack(bottom, top, transform, 2.5); // 1 mm actual body penetration.
       for (const model of [legal, penetrating]) {
         if (model === legal) {
           expect(activeConnections(model, model.instances[1].id)).toHaveLength(expectedContacts);
@@ -39,11 +40,15 @@ describe.each(contactTransforms)("licensed ordinary connections (%s)", transform
       for (let warm = 0; warm < 2; warm++) {
         expect(query(legal)).toBe("clear");
         expect(query(nearContact)).toBe("clear");
+        expect(query(slack)).toBe("overlap");
         expect(query(penetrating)).toBe("overlap");
       }
       const clear = await collisionWarnings([], legal, signal());
       expect(keys(clear)).toEqual([]);
       expect(clear.uncertainIds).toEqual([]);
+      const tolerated = await collisionWarnings([], slack, signal());
+      expect(keys(tolerated)).toEqual([]);
+      expect(tolerated.uncertain).toBe(false);
       const warnings = await collisionWarnings([], penetrating, signal());
       expect(keys(warnings)).toEqual(ids(penetrating));
       expect(warnings.uncertain).toBe(false);
@@ -81,7 +86,7 @@ it("agrees through snapshots and the actual persistent worker for contact, penet
     return result;
   }
   for (const kind of containmentCases) {
-    const model = containmentFixture(kind), expected = containmentExpected(kind);
+    const model = containmentFixture(kind), expected = containmentReported(kind);
     for (let warm = 0; warm < 2; warm++) {
       const result = await ask(model);
       expect(result.boxes.map(([id]: [string]) => id).sort()).toEqual(expected === "overlap" ? ids(model) : []);
@@ -122,7 +127,8 @@ it("agrees through snapshots and the actual persistent worker for contact, penet
     expect(certified.uncertainIds).toEqual([]);
     expect((await ask(legal)).boxes).toEqual([]); // Warm snapshot/pair cache.
     expect((await ask(contactStack(bottom, top, transform, .02))).boxes).toEqual([]);
-    expect((await ask(contactStack(bottom, top, transform, .5))).boxes).toHaveLength(2);
+    expect((await ask(contactStack(bottom, top, transform, .5))).boxes).toEqual([]);
+    expect((await ask(contactStack(bottom, top, transform, 2.5))).boxes).toHaveLength(2);
   }
   // Representative supported joint fixtures also use the same snapshot handler.
   for (const [target, moving, x, y, position, basis] of [
@@ -161,7 +167,7 @@ it("agrees through snapshots and the actual persistent worker for contact, penet
       partLine(target), partLine(moving, target === "4085a" ? 4 : 0),
     ].join("\n")))).boxes).toHaveLength(2);
   }
-  const source = contactStack("3003", "3001", "rounded", .5);
+  const source = contactStack("3003", "3001", "rounded", 2.5);
   const [a, b] = source.instances;
   const distant = source.instances.map(i => ({ ...i, id: `far-${i.id}`, matrix: [...i.matrix] as typeof i.matrix }));
   distant.forEach(i => { i.matrix[3] += 400; });

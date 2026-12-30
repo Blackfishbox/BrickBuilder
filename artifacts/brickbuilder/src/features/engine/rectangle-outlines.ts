@@ -58,9 +58,18 @@ export class RectangleOutlines {
     if (right < 0 || bottom < 0 || left > width || top > height || !Number.isFinite(left + top + right + bottom)) return;
     left = Math.max(2, left - 2); top = Math.max(2, top - 2);
     right = Math.min(width - 2, right + 2); bottom = Math.min(height - 2, bottom + 2);
+    this.push(`M${left.toFixed(1)},${top.toFixed(1)}H${right.toFixed(1)}V${bottom.toFixed(1)}H${left.toFixed(1)}Z`, color, strokeWidth);
+  }
+  /** A closed outline given in screen coordinates. */
+  addPolygon(points: readonly (readonly [number, number])[], width: number, height: number, color: string, strokeWidth = 2): void {
+    if (points.length < 3 || points.every(p => p[0] < 0) || points.every(p => p[0] > width) ||
+      points.every(p => p[1] < 0) || points.every(p => p[1] > height)) return;
+    this.push(`M${points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L")}Z`, color, strokeWidth);
+  }
+  private push(command: string, color: string, strokeWidth: number): void {
     const key = `${color}\u0000${strokeWidth}`;
     const paths = this.pending.get(key) ?? { color, strokeWidth, commands: [] };
-    paths.commands.push(`M${left.toFixed(1)},${top.toFixed(1)}H${right.toFixed(1)}V${bottom.toFixed(1)}H${left.toFixed(1)}Z`);
+    paths.commands.push(command);
     this.pending.set(key, paths);
   }
   finishFrame(): void {

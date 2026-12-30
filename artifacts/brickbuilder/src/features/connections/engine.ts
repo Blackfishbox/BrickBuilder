@@ -16,6 +16,7 @@ export {
   diagnosticMatingRegions,
   diagnoseConnectionPair,
   hasUsableConnections,
+  nearMissMovements,
   previewConnections,
 } from "./engine-contacts";
 

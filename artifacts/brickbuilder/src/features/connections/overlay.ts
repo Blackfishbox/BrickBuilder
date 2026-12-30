@@ -2,6 +2,7 @@ import { Box3, PerspectiveCamera, Vector3 } from "three";
 import type { Contact } from "./types";
 import { PartOutlines, type OutlinePart } from "../engine/part-outlines";
 import { RectangleOutlines } from "../engine/rectangle-outlines";
+import { WarningOutlines, type WarningMark } from "../engine/warning-outlines";
 
 /** Draw at most 32 suggested and 32 committed markers per frame (64 total). */
 export const MARKER_LIMIT = 32;
@@ -25,12 +26,14 @@ export class ConnectionOverlay {
   selectionAccents: ReadonlyMap<string, { color: string; strokeWidth: number }> = new Map();
   private readonly outlines = new PartOutlines();
   private readonly rectangles: RectangleOutlines;
+  private readonly warnings: WarningOutlines;
   private selectionOutlineOffset = 0;
   visible = true;
   constructor(host: HTMLElement) {
     this.canvas.dataset.testid = "connection-overlay";
     this.canvas.setAttribute("aria-hidden", "true");
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: "2" });
+    this.warnings = new WarningOutlines(host);
     host.appendChild(this.canvas);
     this.rectangles = new RectangleOutlines(host);
   }
@@ -110,41 +113,37 @@ export class ConnectionOverlay {
       this.selectionOutlineOffset = (start + 1) % selectedIds.length;
       selectedIds.push(...selectedIds.splice(0, start));
     }
-    const priorityIds = new Set([...selectedIds, ...focusedCollisionIds]);
-    const hasPriority = priorityIds.size > 0;
-    const drawPart = (id: string, color: string, priority = true, strokeWidth = 2, selection = false) => {
+    const drawPart = (id: string, color: string, strokeWidth = 2, selection = false) => {
       let part: OutlinePart | null = null;
       try {
-        const canDraw = context && this.outlines.canDraw(priority, selection);
+        const canDraw = context && this.outlines.canDraw(true, selection);
         part = partGeometry?.(id, selection ? false : !canDraw) ?? null;
-        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, priority, strokeWidth, selection)) return;
+        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, true, strokeWidth, selection)) return;
       } catch {
         // A failed mask/geometry read must not suppress the remaining markers.
       }
-      if (!part && !selection) {
-        try { part = partGeometry?.(id, true) ?? null; } catch { /* Use diagnostic bounds below. */ }
-      }
       if (selection) return;
       let box = part?.bounds;
-      if (!box || box.isEmpty()) {
-        let fallback = this.collisions.get(id) ?? this.floating.get(id);
-        try { fallback = bounds(id) ?? fallback; } catch { /* Keep the diagnostic snapshot. */ }
-        if (fallback) box = fallback.clone().translate(new Vector3(0, offset, 0));
-      }
+      if (!box || box.isEmpty()) box = extent(id) ?? undefined;
       if (box) this.rectangles.add(box, width, height, color, strokeWidth);
     };
-    for (const id of priorityIds) {
+    const extent = (id: string): Box3 | null => {
+      let box = this.collisions.get(id) ?? this.floating.get(id);
+      try { box = bounds(id) ?? box; } catch { /* Keep the diagnostic snapshot. */ }
+      return box ? box.clone().translate(new Vector3(0, offset, 0)) : null;
+    };
+    for (const id of selectedIds) {
       const accent = this.selectionAccents.get(id);
-      const selected = this.selection.has(id);
-      if (accent) drawPart(id, accent.color, true, accent.strokeWidth, selected);
-      const color = marked.get(id);
-      if (!color) continue;
-      drawPart(id, color, true, 2, selected);
+      if (accent) drawPart(id, accent.color, accent.strokeWidth, true);
+      drawPart(id, marked.get(id)!, 2, true);
     }
-    for (const [id, color] of marked) {
-      if (priorityIds.has(id)) continue;
-      drawPart(id, color, !hasPriority);
-    }
+    const focused = new Set(focusedCollisionIds);
+    const warnings = [...marked].filter(([id]) => !this.selection.has(id)).map(([id, color]): WarningMark => {
+      let part: OutlinePart | null = null;
+      try { part = partGeometry?.(id) ?? null; } catch { /* Its extent still marks the part. */ }
+      return { id, color, part, priority: focused.has(id), box: part ? null : extent(id) };
+    }).sort((a, b) => Number(b.priority) - Number(a.priority));
+    this.warnings.draw(camera, width, height, warnings);
     const outlined = new Set(marked.keys());
     if (!context) { this.rectangles.finishFrame(); return; }
     for (const { contact, anchor, marker } of previews) {
@@ -202,6 +201,6 @@ export class ConnectionOverlay {
     this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear();
     this.focusedCollisions = new Set(); this.selection = new Set();
     this.selectionColors = new Map(); this.selectionAccents = new Map();
-    this.outlines.dispose(); this.rectangles.dispose(); this.canvas.remove();
+    this.outlines.dispose(); this.rectangles.dispose(); this.warnings.dispose(); this.canvas.remove();
   }
 }

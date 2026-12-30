@@ -10,7 +10,7 @@ import { activeConnections, snapConnection } from "../connections/engine";
 import { importedBrickWarningQuery, importedWarningQuery } from "./imported-collision";
 import { worldMatrix } from "./ldraw-geometry";
 import { stackingBounds } from "./stacking";
-import { containmentCases, containmentExpected, containmentFixture } from "./collision-containment-fixtures";
+import { containmentCases, containmentExpected, containmentFixture, containmentReported } from "./collision-containment-fixtures";
 
 const brick: Brick = { id: "a", type: "brick-1x2", color: "#fff", x: 0, y: 0, z: 0, rotation: 0 };
 function rotateAssemblyMatrix(matrix: Affine, rotation: Matrix4): Affine {
@@ -61,11 +61,11 @@ describe("optional collision diagnostics", () => {
       expect(query(a.reference, a.matrix, b.reference, b.matrix)).toBe(expected);
       expect(query(b.reference, b.matrix, a.reference, a.matrix)).toBe(expected);
     }
-    const warnings = await collisionWarnings([], model, new AbortController().signal);
-    expect([...warnings.boxes.keys()].sort()).toEqual(expected === "overlap" ? [a.id, b.id].sort() : []);
+    const warnings = await collisionWarnings([], model, new AbortController().signal), reported = containmentReported(kind);
+    expect([...warnings.boxes.keys()].sort()).toEqual(reported === "overlap" ? [a.id, b.id].sort() : []);
     // A separate open sheet still prevents a clearance guarantee.
-    expect(warnings.uncertain).toBe(expected === "unknown");
-    expect(warnings.uncertainIds).toEqual(expected === "unknown" ? [a.id, b.id].sort() : []);
+    expect(warnings.uncertain).toBe(reported === "unknown");
+    expect(warnings.uncertainIds).toEqual(reported === "unknown" ? [a.id, b.id].sort() : []);
   });
   it("recognizes a local brick enclosed by a closed component with an open appendage", () => {
     const model = containmentFixture("contained"), outer = model.instances[0];

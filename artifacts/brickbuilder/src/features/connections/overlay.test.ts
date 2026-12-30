@@ -66,11 +66,15 @@ it("isolates a failed part mask, preserves other silhouettes and retries next fr
   const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
   overlay.collisions.set("broken", box); overlay.collisions.set("working", box); overlay.visible = false;
   const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
-  overlay.draw(camera, 0, () => box, () => part);
-  expect(draw).toHaveBeenCalledTimes(2);
-  expect(host.querySelector("path")?.getAttribute("d")?.match(/M/g)).toHaveLength(1);
-  overlay.draw(camera, 0, () => box, () => part);
-  expect(host.querySelector("path")?.getAttribute("d")).toBe("");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    overlay.draw(camera, 0, () => box, () => part);
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(host.querySelector("path")?.getAttribute("d")?.match(/M/g)).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    expect(draw).toHaveBeenCalledTimes(3);
+    expect(host.querySelector("path")?.getAttribute("d")).toBe("");
+  } finally { vi.useRealTimers(); }
   overlay.dispose();
 });
 it("draws independent shape contours for warnings and selection without screen rectangles", () => {
@@ -203,16 +207,17 @@ it("marks floating parts even with connection markers disabled and clears them a
   expect(draw.mock.calls[0][5]).toBe("#c52236");
   expect(context.strokeRect).not.toHaveBeenCalled();
   overlay.floating.clear();
+  context.clearRect.mockClear();
   overlay.draw(camera, 0, () => null, () => part);
-  expect(context.clearRect).toHaveBeenCalledTimes(2);
+  expect(context.clearRect).toHaveBeenCalledTimes(2); // Markers and warning contours.
   expect(draw).toHaveBeenCalledTimes(1);
   overlay.dispose();
 });
 
-it("reserves silhouette budget for selected parts when warnings are also present", () => {
+it("gives selected parts and warnings separate silhouette budgets", () => {
   const context = { clearRect: vi.fn(), strokeRect: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
-  const canDraw = vi.spyOn(PartOutlines.prototype, "canDraw").mockImplementation((priority = true) => priority);
+  const begin = vi.spyOn(PartOutlines.prototype, "beginFrame");
   const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
   const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
   vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
@@ -222,10 +227,9 @@ it("reserves silhouette budget for selected parts when warnings are also present
   overlay.selectionColor = "#00b8d9"; overlay.visible = false;
   const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
   overlay.draw(new PerspectiveCamera(), 0, () => box, () => part);
-  expect(canDraw.mock.calls.map(([priority]) => priority)).toEqual([true, false]);
-  expect(draw).toHaveBeenCalledTimes(1);
-  expect(draw.mock.calls[0][5]).toBe("#00b8d9");
-  expect(draw.mock.calls[0][6]).toBe(true);
+  expect(draw.mock.calls.map(call => call[5])).toEqual(["#00b8d9", "#e87918"]);
+  expect(new Set(begin.mock.contexts).size).toBe(2);
+  expect(draw.mock.contexts[0]).not.toBe(draw.mock.contexts[1]);
   overlay.dispose();
 });
 
@@ -253,24 +257,20 @@ it("rotates selected outline order so each oversized part gets a frame opportuni
   overlay.dispose();
 });
 
-it("highlights a focused collision pair with priority and distinct color from other collision warnings", () => {
+it("highlights a focused collision pair first and in a distinct color from other collision warnings", () => {
   const context = { clearRect: vi.fn(), strokeRect: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
   const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
   vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
   const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  overlay.collisions.set("other-warning", box);
   overlay.collisions.set("pair-a", box);
   overlay.collisions.set("pair-b", box);
-  overlay.collisions.set("other-warning", box);
   overlay.focusedCollisions = new Set(["pair-a", "pair-b", "stale-id"]);
   overlay.visible = false;
   const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
   overlay.draw(new PerspectiveCamera(), 0, () => box, () => part);
-  expect(draw.mock.calls.map(call => [call[5], call[6]])).toEqual([
-    ["#00b8d9", true],
-    ["#00b8d9", true],
-    ["#e87918", false],
-  ]);
+  expect(draw.mock.calls.map(call => call[5])).toEqual(["#00b8d9", "#00b8d9", "#e87918"]);
   overlay.dispose();
 });

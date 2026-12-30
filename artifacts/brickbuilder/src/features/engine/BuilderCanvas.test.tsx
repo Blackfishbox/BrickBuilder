@@ -2782,7 +2782,7 @@ describe("frame-coalesced drag transactions", () => {
     await act(async () => uncertainParts[1].click());
     expect(props.onInspectPart).toHaveBeenLastCalledWith(uncertainParts[1].dataset.uncertainPartId);
     expect(props.onSelect).not.toHaveBeenCalled();
-    const collidingModel = contactStack("3003", "3001", "rounded", .5);
+    const collidingModel = contactStack("3003", "3001", "rounded", 2.5);
     collidingModel.instances[0].part.name = "Catalog square brick";
     collidingModel.instances[1].part.name = "";
     await act(async () => root.render(<BuilderCanvas {...props} imported={collidingModel} />));
@@ -2805,7 +2805,7 @@ describe("frame-coalesced drag transactions", () => {
     ];
 
     for (const [index, { names, labels }] of cases.entries()) {
-      const model = contactStack("3001", "3001", "rounded", .5);
+      const model = contactStack("3001", "3001", "rounded", 2.5);
       model.instances.forEach((instance, partIndex) => { instance.part.name = names[partIndex]; });
       await act(async () => root.render(<BuilderCanvas {...props} projectId={`repeated-imported-collision-${index}`} imported={model} />));
       const toggle = element.querySelector<HTMLButtonElement>("[aria-label='Kollisionswarnung anzeigen']")!;
@@ -2822,7 +2822,7 @@ describe("frame-coalesced drag transactions", () => {
   it("shows each imported part ID when colliding catalog names match", async () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const,
       selectedColor: "#fff", toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
-    const model = contactStack("3003", "3001", "rounded", .5);
+    const model = contactStack("3003", "3001", "rounded", 2.5);
     model.instances.forEach(instance => { instance.part.name = "Shared catalog name"; });
     await act(async () => root.render(
       <BuilderCanvas {...props} projectId="same-catalog-name-different-ids" imported={model} />,
@@ -2845,7 +2845,7 @@ describe("frame-coalesced drag transactions", () => {
     const props = { projectId: "partial-repeated-imported-collisions", bricks: [], selectedId: null,
       selectedType: "brick-1x2" as const, selectedColor: "#fff", toolMode: "select" as const,
       onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
-    const source = contactStack("3001", "3001", "rounded", .5);
+    const source = contactStack("3001", "3001", "rounded", 2.5);
     const instanceIds = Array.from({ length: 6 }, (_, index) => `same-part-${index}`);
     const modelWithPairs = (pairs: [number, number][]) => {
       const pairByInstance = new Map<number, { pairIndex: number; partIndex: number }>();

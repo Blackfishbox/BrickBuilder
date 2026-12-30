@@ -31,12 +31,13 @@ export class PartOutlines {
   private selectionDeadline = Infinity;
   private warningDeadline = Infinity;
   constructor(private readonly now: () => number = () => performance.now()) {}
-  beginFrame(): void {
+  /** `selectionBudget`: milliseconds after which a selection contour is given up. */
+  beginFrame(selectionBudget = SELECTION_FRAME_BUDGET_MS): void {
     this.triangles = this.pixels = 0;
     this.oversizedSelectionDrawn = false;
     const start = this.now();
     this.deadline = start + FRAME_BUDGET_MS;
-    this.selectionDeadline = start + SELECTION_FRAME_BUDGET_MS;
+    this.selectionDeadline = start + selectionBudget;
     this.warningDeadline = start + FRAME_BUDGET_MS / 2;
   }
   canDraw(priority = true, selection = false): boolean {
