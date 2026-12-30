@@ -105,7 +105,7 @@ export default function InstructionsPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
-  const [exportSuccess, setExportSuccess] = useState(false);
+  const [successToast, setSuccessToast] = useState<"export" | "autoGenerate" | null>(null);
   const [autoProgress, setAutoProgress] = useState<AutoInstructionProgress | null>(null);
   const autoProgressMessage = autoProgress?.phase === "analysis"
     ? "instruction.autoGeneratingAnalysis"
@@ -121,7 +121,7 @@ export default function InstructionsPanel({
   const [resumeStatus, setResumeStatus] = useState<{ id: string; available: boolean; unreadable?: boolean } | null>(null);
   const resumeCache = resumeStatus?.id === document.id && resumeStatus.available;
   const [restartExport, setRestartExport] = useState(false);
-  const exportSuccessTimer = useRef<number | null>(null);
+  const successToastTimer = useRef<number | null>(null);
   useEffect(() => { setRestartExport(false); }, [document.id]);
   useEffect(() => {
     let disposed = false;
@@ -149,7 +149,7 @@ export default function InstructionsPanel({
   useEffect(() => () => {
     abortRef.current?.abort();
     autoAbortRef.current?.abort();
-    if (exportSuccessTimer.current !== null) window.clearTimeout(exportSuccessTimer.current);
+    if (successToastTimer.current !== null) window.clearTimeout(successToastTimer.current);
   }, []);
 
   // Lookup tables are built once per document, not per render of each row.
@@ -216,19 +216,20 @@ export default function InstructionsPanel({
 
   const commit = (steps: InstructionStep[]) => onChange({ ...plan, edited: true, steps });
   const patchStep = (patch: Partial<InstructionStep>) => commit(plan.steps.map((s, i) => (i === current ? { ...s, ...patch } : s)));
-  const clearExportSuccess = () => {
-    if (exportSuccessTimer.current !== null) window.clearTimeout(exportSuccessTimer.current);
-    exportSuccessTimer.current = null;
-    setExportSuccess(false);
+  const clearSuccessToast = () => {
+    if (successToastTimer.current !== null) window.clearTimeout(successToastTimer.current);
+    successToastTimer.current = null;
+    setSuccessToast(null);
   };
-  const showExportSuccess = () => {
-    if (exportSuccessTimer.current !== null) window.clearTimeout(exportSuccessTimer.current);
-    setExportSuccess(true);
-    exportSuccessTimer.current = window.setTimeout(() => {
-      exportSuccessTimer.current = null;
-      setExportSuccess(false);
+  const showSuccessToast = (kind: "export" | "autoGenerate") => {
+    if (successToastTimer.current !== null) window.clearTimeout(successToastTimer.current);
+    setSuccessToast(kind);
+    successToastTimer.current = window.setTimeout(() => {
+      successToastTimer.current = null;
+      setSuccessToast(null);
     }, 4000);
   };
+  const showExportSuccess = () => showSuccessToast("export");
 
   const go = (i: number) => {
     setIndex(Math.max(0, Math.min(plan.steps.length - 1, i)));
@@ -294,6 +295,7 @@ export default function InstructionsPanel({
   const generateSteps = async () => {
     setShowAutoConfirm(false);
     setAutoError(null);
+    clearSuccessToast();
     const controller = new AbortController();
     autoAbortRef.current = controller;
     setAutoProgress({ phase: "analysis", completed: 0, total: parts.size });
@@ -351,6 +353,7 @@ export default function InstructionsPanel({
       setScope("step");
       setLimit(PAGE);
       onTourAutoGenerateComplete?.();
+      showSuccessToast("autoGenerate");
     } catch (error) {
       if (!controller.signal.aborted) {
         setAutoError(error instanceof InsertionOrderError ? t("instruction.autoInsertionConflict") :
@@ -382,7 +385,7 @@ export default function InstructionsPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     setExportError(null);
-    clearExportSuccess();
+    clearSuccessToast();
     setResumeWarning(null);
     setExporting({ done: 0, total: exportPlan.steps.length });
     try {
@@ -406,7 +409,7 @@ export default function InstructionsPanel({
   const retryShare = async () => {
     if (!onRetryExport || exporting || retryingShare) return;
     setExportError(null);
-    clearExportSuccess();
+    clearSuccessToast();
     setRetryingShare(true);
     try {
       const sharedExistingFile = await onRetryExport();
@@ -531,10 +534,11 @@ export default function InstructionsPanel({
           <button className="ins-ghost" onClick={() => setExportError(null)} aria-label={t("common.close")} data-testid="button-instructions-export-dismiss"><X size={14} /></button>
         </div>
       )}
-      {exportSuccess && (
-        <div className="ins-export-toast" role="status" aria-live="polite" data-testid="toast-instructions-export-success">
+      {successToast && (
+        <div className="ins-export-toast" role="status" aria-live="polite"
+          data-testid={successToast === "export" ? "toast-instructions-export-success" : "toast-instructions-auto-generate-success"}>
           <CheckCircle2 size={18} aria-hidden="true" />
-          <span>{t("instruction.exportSuccess")}</span>
+          <span>{t(successToast === "export" ? "instruction.exportSuccess" : "instruction.autoGenerateSuccess")}</span>
         </div>
       )}
 

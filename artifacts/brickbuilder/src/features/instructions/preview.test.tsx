@@ -511,6 +511,42 @@ it("shows step and route progress and cancels automatic generation", async () =>
   });
   expect(receivedSignal?.aborted).toBe(true);
   expect(host.querySelector('[data-testid="status-instructions-auto-generate"]')).toBeNull();
+  expect(host.querySelector('[data-testid="toast-instructions-auto-generate-success"]')).toBeNull();
+});
+
+it.each([
+  ["de", "Anleitungsschritte erfolgreich erstellt."],
+  ["en", "Instruction steps generated successfully."],
+] as const)("shows the instruction-generation success toast only after generation finishes in %s", async (language, message) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  const source = createEmptyDocument("Generated instruction steps");
+  source.bricks = [{ id: "base", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  let finishGeneration!: (result: Awaited<ReturnType<typeof generateAutomaticInstructionSteps>>) => void;
+  vi.mocked(generateAutomaticInstructionSteps).mockImplementationOnce(() =>
+    new Promise(resolve => { finishGeneration = resolve; }));
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
+    onExportPDF={async () => {}} />));
+
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+  });
+  expect(host.querySelector('[data-testid="toast-instructions-auto-generate-success"]')).toBeNull();
+
+  await act(async () => {
+    finishGeneration({
+      steps: [{ id: "generated-step-1", title: "Step 1", notes: "", partIds: ["base"] }],
+      unconnectedPartIds: [],
+      missingGeometryPartIds: [],
+      fallbackPartIds: [],
+      insertionWarningPartIds: [],
+      constrainedSteps: [],
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(host.querySelector('[data-testid="toast-instructions-auto-generate-success"]')?.textContent).toContain(message);
 });
 
 it.each([
