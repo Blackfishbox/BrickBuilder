@@ -402,14 +402,25 @@ export async function generateAutomaticInstructionSteps(
     };
 
     let assessment = await assessSequence(batches, !!assembly);
+    const coverViolationCount = (sequence: readonly string[][]) => {
+      const positions = new Map(sequence.flat().map((id, index) => [id, index] as const));
+      return (preferred.coverDependencies ?? []).filter(([part, cover]) => {
+        const coverPosition = positions.get(cover);
+        const partPosition = positions.get(part);
+        return coverPosition !== undefined && partPosition !== undefined && coverPosition < partPosition;
+      }).length;
+    };
+    const originalCoverViolations = coverViolationCount(original);
+    const preferredCoverViolations = coverViolationCount(batches);
+    const improvesMountedCoverAccess = preferredCoverViolations < originalCoverViolations;
     if (batches !== original && assessment.unsafe.size) {
       if (assembly) {
         const originalAssessment = await assessSequence(original, true);
-        if (originalAssessment.unsafe.size < assessment.unsafe.size) {
+        if (originalAssessment.unsafe.size < assessment.unsafe.size && !improvesMountedCoverAccess) {
           batches = original;
           assessment = originalAssessment;
         }
-      } else if ([...assessment.unsafe].some(id => !previousWarnings.has(id))) {
+      } else if ([...assessment.unsafe].some(id => !previousWarnings.has(id)) && !improvesMountedCoverAccess) {
         // Never accept a reorder that makes an already selected prefix unsafe.
         // The primary planner checked its original order as parts were placed.
         batches = original;

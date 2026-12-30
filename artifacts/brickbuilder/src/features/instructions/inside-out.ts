@@ -50,6 +50,56 @@ function earlierAssemblyCovers(parts: readonly Part[][], scope: ReadonlyMap<stri
   return covers;
 }
 
+/** Keep an already-scheduled nested cover out of the build until its covered
+ * parent parts are in place. Move the cover, not the whole mixed-scope step.
+ */
+function deferMountedCovers(
+  batches: string[][],
+  coversByPart: ReadonlyMap<string, ReadonlySet<string>>,
+) {
+  const result = batches.map(batch => [...batch]);
+  const partsByCover = new Map<string, Set<string>>();
+  for (const [part, covers] of coversByPart) for (const cover of covers) {
+    const parts = partsByCover.get(cover) ?? new Set<string>();
+    parts.add(part);
+    partsByCover.set(cover, parts);
+  }
+  const dependencies: [part: string, cover: string][] = [];
+  const originalOrder = new Map(batches.flat().map((id, index) => [id, index]));
+  const flattenedPositions = new Map(result.flat().map((id, index) => [id, index]));
+  const moved = new Set<string>();
+  const destinations = new Map<string, Set<string>>();
+  const flattenedPosition = (id: string) => flattenedPositions.get(id) ?? -1;
+  for (const [cover, parts] of partsByCover) {
+    dependencies.push(...[...parts].map(part => [part, cover] as [string, string]));
+    const coverPosition = flattenedPosition(cover);
+    const covered = [...parts].map(part => ({ id: part, position: flattenedPosition(part) }))
+      .filter(part => part.position >= 0);
+    const lastCovered = covered.sort((a, b) => b.position - a.position)[0];
+    if (coverPosition < 0 || !lastCovered || coverPosition > lastCovered.position) continue;
+    const anchorBatch = result.find(step => step.includes(lastCovered.id))!;
+    const anchor = anchorBatch[0];
+    moved.add(cover);
+    const group = destinations.get(anchor) ?? new Set<string>();
+    group.add(cover);
+    destinations.set(anchor, group);
+  }
+  const remaining = result
+    .map(batch => batch.filter(id => !moved.has(id)))
+    .filter(batch => batch.length > 0);
+  const anchors = [...destinations.keys()].sort((a, b) =>
+    originalOrder.get(a)! - originalOrder.get(b)!);
+  for (const anchor of anchors) {
+    const after = remaining.findIndex(batch => batch.includes(anchor));
+    if (after < 0) continue;
+    const covers = [...destinations.get(anchor)!].sort((a, b) => originalOrder.get(a)! - originalOrder.get(b)!);
+    const groups: string[][] = [];
+    for (let index = 0; index < covers.length; index += 4) groups.push(covers.slice(index, index + 4));
+    remaining.splice(after + 1, 0, ...groups);
+  }
+  return { batches: remaining, dependencies };
+}
+
 /** Index projected footprints rather than scanning the entire model for each
  * part. A wall can block a route without sharing a single connector. */
 async function enclosure(parts: Part[], pause: () => Promise<void>) {
@@ -253,5 +303,6 @@ export async function insideOutOrder(
     if (!split.has(id) && last && group.get(last[0]) === group.get(id)) last.push(id);
     else result.push([id]);
   }
-  return { batches: result, conflicts };
+  const deferred = deferMountedCovers(result, installedCovers);
+  return { batches: deferred.batches, conflicts, coverDependencies: deferred.dependencies };
 }

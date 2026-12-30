@@ -133,7 +133,47 @@ it("moves a complete step ahead of an already installed nested plate", async () 
   const order = result.batches.flat();
 
   expect(order.indexOf("parent-core")).toBeLessThan(order.indexOf("nested-cover"));
-  expect(result.batches.map(batch => batch.length)).toEqual([4, 4]);
+  expect(result.batches.every(batch => batch.length <= 4)).toBe(true);
+  expect([...order].sort()).toEqual(batches.flat().sort());
+});
+
+it("defers a nested plate instead of leaving parent parts underneath it", async () => {
+  const batches = [
+    ["foundation-a", "foundation-b", "foundation-c", "foundation-d"],
+    ["parent-side-a", "nested-cover", "parent-side-b", "parent-side-c"],
+    ["parent-wall-a", "parent-wall-b", "parent-wall-c", "parent-wall-d"],
+    ["parent-floor", "nested-detail", "parent-core-a", "parent-core-b"],
+  ];
+  const bounds = new Map<string, Box3>([
+    ["foundation-a", new Box3(new Vector3(20, 0, 20), new Vector3(21, 0.4, 21))],
+    ["foundation-b", new Box3(new Vector3(22, 0, 20), new Vector3(23, 0.4, 21))],
+    ["foundation-c", new Box3(new Vector3(24, 0, 20), new Vector3(25, 0.4, 21))],
+    ["foundation-d", new Box3(new Vector3(26, 0, 20), new Vector3(27, 0.4, 21))],
+    ["parent-side-a", new Box3(new Vector3(30, 0, 30), new Vector3(31, 0.4, 31))],
+    ["nested-cover", new Box3(new Vector3(0, 1.2, 0), new Vector3(4, 1.8, 4))],
+    ["parent-side-b", new Box3(new Vector3(32, 0, 30), new Vector3(33, 0.4, 31))],
+    ["parent-side-c", new Box3(new Vector3(34, 0, 30), new Vector3(35, 0.4, 31))],
+    ["parent-wall-a", new Box3(new Vector3(40, 0, 40), new Vector3(41, 0.4, 41))],
+    ["parent-wall-b", new Box3(new Vector3(42, 0, 40), new Vector3(43, 0.4, 41))],
+    ["parent-wall-c", new Box3(new Vector3(44, 0, 40), new Vector3(45, 0.4, 41))],
+    ["parent-wall-d", new Box3(new Vector3(46, 0, 40), new Vector3(47, 0.4, 41))],
+    ["parent-floor", new Box3(new Vector3(8, 0, 8), new Vector3(9, 0.4, 9))],
+    ["nested-detail", new Box3(new Vector3(10, 0, 10), new Vector3(11, 0.4, 11))],
+    ["parent-core-a", new Box3(new Vector3(1, 0.4, 1), new Vector3(2, 1.2, 2))],
+    ["parent-core-b", new Box3(new Vector3(2, 0.4, 2), new Vector3(3, 1.2, 3))],
+  ]);
+  const scope = new Map<string, string>([
+    ...batches.flatMap(batch => batch.map(id => [
+      id, id === "nested-cover" || id === "nested-detail" ? "parent/subassembly" : "parent",
+    ] as const)),
+  ]);
+  const links = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  const result = await insideOutOrder(batches, bounds, links, links, insertionOrder(undefined, []),
+    0, () => Promise.resolve(), scope);
+  const order = result.batches.flat();
+
+  expect(order.indexOf("parent-core-a")).toBeLessThan(order.indexOf("nested-cover"));
+  expect(order.indexOf("parent-core-b")).toBeLessThan(order.indexOf("nested-cover"));
 });
 
 it("does not treat a not-yet-mounted sibling cover as an installed obstacle", async () => {
