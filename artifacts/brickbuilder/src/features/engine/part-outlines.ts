@@ -10,6 +10,9 @@ export interface OutlinePart { bounds: Box3; geometry: OutlineGeometry[] }
 export const OUTLINE_TRIANGLE_BUDGET = 8_000;
 const PIXEL_BUDGET = 2_500_000;
 const FRAME_BUDGET_MS = 16;
+const SELECTION_TRIANGLE_BUDGET = 40_000;
+const SELECTION_PIXEL_BUDGET = 5_000_000;
+const SELECTION_FRAME_BUDGET_MS = 32;
 
 /** Real projected triangles, not a hull, construction box, or sampled edges.
  * Two reusable cropped canvases keep working memory independent of part count.
@@ -22,30 +25,40 @@ export class PartOutlines {
   private readonly combined = new Matrix4();
   private readonly vertices = [new Vector4(), new Vector4(), new Vector4()];
   private triangles = 0;
+  private oversizedSelectionDrawn = false;
   private pixels = 0;
   private deadline = Infinity;
+  private selectionDeadline = Infinity;
   private warningDeadline = Infinity;
   constructor(private readonly now: () => number = () => performance.now()) {}
   beginFrame(): void {
     this.triangles = this.pixels = 0;
+    this.oversizedSelectionDrawn = false;
     const start = this.now();
     this.deadline = start + FRAME_BUDGET_MS;
+    this.selectionDeadline = start + SELECTION_FRAME_BUDGET_MS;
     this.warningDeadline = start + FRAME_BUDGET_MS / 2;
   }
-  canDraw(priority = true): boolean {
+  canDraw(priority = true, selection = false): boolean {
+    const triangleBudget = selection ? SELECTION_TRIANGLE_BUDGET : OUTLINE_TRIANGLE_BUDGET;
+    const pixelBudget = selection ? SELECTION_PIXEL_BUDGET : PIXEL_BUDGET;
     if (priority) {
-      return this.triangles < OUTLINE_TRIANGLE_BUDGET && this.pixels < PIXEL_BUDGET;
+      return this.triangles < triangleBudget && this.pixels < pixelBudget;
     }
-    return this.triangles < OUTLINE_TRIANGLE_BUDGET / 2 && this.pixels < PIXEL_BUDGET / 2 && this.now() <= this.warningDeadline;
+    return this.triangles < triangleBudget / 2 && this.pixels < pixelBudget / 2 && this.now() <= this.warningDeadline;
   }
 
   draw(
     target: CanvasRenderingContext2D, camera: Camera, part: OutlinePart,
-    width: number, height: number, color: string, priority = true, strokeWidth = 2,
+    width: number, height: number, color: string, priority = true, strokeWidth = 2, selection = false,
   ): boolean {
-    if (!width || !height || part.bounds.isEmpty() || !part.geometry.length || !this.canDraw(priority)) return false;
+    if (!width || !height || part.bounds.isEmpty() || !part.geometry.length || !this.canDraw(priority, selection)) return false;
     const triangles = part.geometry.reduce((sum, draw) => sum + (draw.indices?.length ?? draw.positions.length / 3) / 3, 0);
-    if (!Number.isFinite(triangles) || triangles + this.triangles > OUTLINE_TRIANGLE_BUDGET) return false;
+    const triangleBudget = selection ? SELECTION_TRIANGLE_BUDGET : OUTLINE_TRIANGLE_BUDGET;
+    const pixelBudget = selection ? SELECTION_PIXEL_BUDGET : PIXEL_BUDGET;
+    const exceedsTriangleBudget = triangles + this.triangles > triangleBudget;
+    const firstOversizedSelection = selection && !this.oversizedSelectionDrawn && triangles > triangleBudget;
+    if (!Number.isFinite(triangles) || (exceedsTriangleBudget && !firstOversizedSelection)) return false;
     camera.updateMatrixWorld(true);
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const corners: Vector4[] = [];
@@ -68,8 +81,10 @@ export class PartOutlines {
     const tileWidth = right - left, tileHeight = bottom - top;
     if (!Number.isFinite(tileWidth + tileHeight)) return false;
     if (tileWidth <= 0 || tileHeight <= 0) return true;
-    if (this.pixels + tileWidth * tileHeight > PIXEL_BUDGET) return false;
-    this.triangles += triangles; this.pixels += tileWidth * tileHeight;
+    if (this.pixels + tileWidth * tileHeight > pixelBudget) return false;
+    if (firstOversizedSelection) this.oversizedSelectionDrawn = true;
+    else this.triangles += triangles;
+    this.pixels += tileWidth * tileHeight;
     if (this.mask.width !== tileWidth) this.mask.width = tileWidth;
     if (this.mask.height !== tileHeight) this.mask.height = tileHeight;
     const context = this.mask.getContext("2d");
@@ -97,7 +112,7 @@ export class PartOutlines {
       for (let i = 0; i + 2 < count; i += 3) {
         if (i > 0 && i % 768 === 0) {
           if (!priority && this.now() > this.warningDeadline) return false;
-          if (priority && this.now() > this.deadline) return false;
+          if (priority && this.now() > (selection ? this.selectionDeadline : this.deadline)) return false;
         }
         const i0 = (indices ? indices[i] : i) * 3;
         const i1 = (indices ? indices[i + 1] : i + 1) * 3;

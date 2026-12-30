@@ -58,6 +58,7 @@ interface PartInfo { id: string; label: string; color: string; searchText?: stri
 
 const PAGE = 60;
 const noop = () => undefined;
+const EMPTY_SELECTION = new Set<string>();
 
 export default function InstructionsPanel({
   document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport,
@@ -91,6 +92,8 @@ export default function InstructionsPanel({
   }, [document, t]);
   const planRef = useRef(plan);
   planRef.current = plan;
+  const currentDocumentIdRef = useRef(document.id);
+  currentDocumentIdRef.current = document.id;
   const [index, setIndex] = useState(0);
   const current = Math.min(index, plan.steps.length - 1);
   const step = plan.steps[current];
@@ -101,7 +104,15 @@ export default function InstructionsPanel({
   const [scope, setScope] = useState<"step" | "all">("step");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selection, setSelection] = useState(() => ({ documentId: document.id, ids: new Set<string>() }));
+  const selected = selection.documentId === document.id ? selection.ids : EMPTY_SELECTION;
+  useEffect(() => {
+    setIndex(0);
+    setScope("step");
+    setQuery("");
+    setLimit(PAGE);
+    setSelection({ documentId: document.id, ids: new Set() });
+  }, [document.id]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
@@ -136,21 +147,28 @@ export default function InstructionsPanel({
     return () => { disposed = true; };
   }, [document.id]);
   const abortRef = useRef<AbortController | null>(null);
-  const autoAbortRef = useRef<AbortController | null>(null);
+  const autoAbortRef = useRef<{ controller: AbortController; documentId: string } | null>(null);
   useAndroidBackLayer(true, () => {
     if (showHelp) setShowHelp(false);
     else if (confirmDelete) setConfirmDelete(false);
     else if (confirmDeleteAll) setConfirmDeleteAll(false);
     else if (showAutoConfirm) setShowAutoConfirm(false);
     else if (exporting) abortRef.current?.abort();
-    else if (autoProgress) autoAbortRef.current?.abort();
+    else if (autoProgress) autoAbortRef.current?.controller.abort();
     else onClose();
   }, 20);
   useEffect(() => () => {
     abortRef.current?.abort();
-    autoAbortRef.current?.abort();
+    autoAbortRef.current?.controller.abort();
     if (successToastTimer.current !== null) window.clearTimeout(successToastTimer.current);
   }, []);
+  useEffect(() => {
+    const generation = autoAbortRef.current;
+    if (generation && generation.documentId !== document.id) {
+      generation.controller.abort();
+      setAutoProgress(null);
+    }
+  }, [document.id]);
 
   // Lookup tables are built once per document, not per render of each row.
   const parts = useMemo(() => {
@@ -270,7 +288,7 @@ export default function InstructionsPanel({
       studioLayout: undefined,
     });
     setIndex(0);
-    setSelected(new Set());
+    setSelection({ documentId: document.id, ids: new Set() });
     setScope("all");
     setLimit(PAGE);
     setConfirmDelete(false);
@@ -290,21 +308,26 @@ export default function InstructionsPanel({
       const kept = s.partIds.filter(id => !moving.has(id));
       return i === target ? { ...s, partIds: [...kept, ...ids] } : { ...s, partIds: kept };
     }));
-    setSelected(new Set());
+    setSelection({ documentId: document.id, ids: new Set() });
   };
   const generateSteps = async () => {
     setShowAutoConfirm(false);
     setAutoError(null);
     clearSuccessToast();
     const controller = new AbortController();
-    autoAbortRef.current = controller;
+    const generation = { controller, documentId: document.id };
+    autoAbortRef.current = generation;
+    const isCurrentGeneration = () =>
+      currentDocumentIdRef.current === generation.documentId && autoAbortRef.current === generation;
     setAutoProgress({ phase: "analysis", completed: 0, total: parts.size });
     try {
       await new Promise(resolve => setTimeout(resolve, 0));
+      if (!isCurrentGeneration()) return;
       let lastPaint = -Infinity;
       let phase: AutoInstructionProgress["phase"] | undefined;
       const result = await withStepGeneration(locale, controller.signal, (signal, notify) =>
         generateAutomaticInstructionSteps(document, signal, progress => {
+          if (!isCurrentGeneration()) return;
           const now = performance.now();
           if (phase === progress.phase && now - lastPaint < 80 && progress.completed < progress.total) return;
           phase = progress.phase;
@@ -316,6 +339,7 @@ export default function InstructionsPanel({
           notify(progress.completed, progress.total, t(key, { done: progress.completed, total: progress.total }));
         }, yieldInstructionExecution));
       controller.signal.throwIfAborted();
+      if (!isCurrentGeneration()) return;
       const labelsFor = (ids: string[]) => ids.map(id => parts.get(id)?.label ?? id).join("; ");
       const warnings = [
         t("instruction.autoSequenceHeuristic"),
@@ -349,22 +373,28 @@ export default function InstructionsPanel({
         studioLayout: undefined,
       });
       setIndex(0);
-      setSelected(new Set());
+      setSelection({ documentId: document.id, ids: new Set() });
       setScope("step");
       setLimit(PAGE);
       onTourAutoGenerateComplete?.();
       showSuccessToast("autoGenerate");
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (isCurrentGeneration() && !controller.signal.aborted) {
         setAutoError(error instanceof InsertionOrderError ? t("instruction.autoInsertionConflict") :
           error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
       }
     } finally {
-      autoAbortRef.current = null;
-      setAutoProgress(null);
+      if (autoAbortRef.current === generation) {
+        autoAbortRef.current = null;
+        setAutoProgress(null);
+      }
     }
   };
-  const toggle = (id: string) => setSelected(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggle = (id: string) => setSelection(prev => {
+    const n = new Set(prev.documentId === document.id ? prev.ids : []);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return { documentId: document.id, ids: n };
+  });
 
   const rotation = useMemo(() => instructionRotationFromCameraPose(
     step.camera?.theta ?? DEFAULT_INSTRUCTION_THETA,
@@ -675,7 +705,7 @@ export default function InstructionsPanel({
                 <span>{t(autoProgressMessage, {
                   done: autoProgress.completed, total: autoProgress.total,
                 })}</span>
-                <button className="ins-ghost" onClick={() => autoAbortRef.current?.abort()} data-testid="button-instructions-auto-stop">{t("inventory.cancel")}</button>
+                <button className="ins-ghost" onClick={() => autoAbortRef.current?.controller.abort()} data-testid="button-instructions-auto-stop">{t("inventory.cancel")}</button>
                 <progress className="ins-auto-progress-bar" value={autoProgress.completed}
                   max={autoProgress.total || 1} aria-label={t(autoProgressMessage, {
                     done: autoProgress.completed, total: autoProgress.total,
@@ -701,7 +731,7 @@ export default function InstructionsPanel({
               <div className="ins-selbar" data-testid="status-instructions-selection">
                 <span>{t("instruction.selected", { count: selected.size })}</span>
                 <button className="ins-primary" onClick={() => assign([...selected], current)} data-testid="button-instructions-assign-selected">{t("instruction.assignTo", { number: current + 1 })}</button>
-                <button className="ins-ghost" onClick={() => setSelected(new Set())} data-testid="button-instructions-clear-selection">{t("instruction.clearSelection")}</button>
+                <button className="ins-ghost" onClick={() => setSelection({ documentId: document.id, ids: new Set() })} data-testid="button-instructions-clear-selection">{t("instruction.clearSelection")}</button>
               </div>
             )}
             {listed.length === 0 ? (
@@ -729,7 +759,7 @@ export default function InstructionsPanel({
               <button className="ins-ghost ins-more" onClick={() => setLimit(l => l + PAGE)} data-testid="button-instructions-more-parts">{t("instruction.showMore", { shown: Math.min(PAGE, listed.length - limit), total: listed.length - limit })}</button>
             )}
             {listed.length > 0 && (
-              <button className="ins-ghost ins-more" onClick={() => setSelected(new Set(listed.slice(0, limit)))} data-testid="button-instructions-select-visible">{t("instruction.selectVisible")}</button>
+              <button className="ins-ghost ins-more" onClick={() => setSelection({ documentId: document.id, ids: new Set(listed.slice(0, limit)) })} data-testid="button-instructions-select-visible">{t("instruction.selectVisible")}</button>
             )}
           </div>
 

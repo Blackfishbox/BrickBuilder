@@ -19,6 +19,7 @@ import { LANGUAGE_STORAGE_KEY } from "../../i18n/I18nProvider";
 import InstructionsPanel from "./InstructionsPanel";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
 import { sourceInstructionPlan, updateInstructions } from "./model";
+import type { InstructionPlan } from "./types";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "../../platform/android-back";
 import { readStudioInstructions } from "./studio";
@@ -198,6 +199,91 @@ it("highlights checked native and imported parts without changing their steps", 
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-clear-selection"]')!.click());
   expect(props().instructionSelectionIds).toEqual(new Set());
   expect(onChange).not.toHaveBeenCalled();
+});
+
+it("clears checked parts when switching to a document with matching part IDs", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const first = createEmptyDocument("First instruction model");
+  first.bricks = [
+    { id: "base", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "shared-part", type: "brick-1x2", color: "#00ff00", x: 0, y: 1, z: 0, rotation: 0 },
+  ];
+  first.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "first-step", title: "Step 1", notes: "", partIds: ["base"] },
+    { id: "second-step", title: "Step 2", notes: "", partIds: ["shared-part"] },
+  ] };
+  const second = createEmptyDocument("Second instruction model");
+  second.bricks = [...first.bricks];
+  second.instructions = { ...first.instructions, steps: first.instructions.steps.map(step => ({ ...step })) };
+
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={first} onChange={() => {}}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
+  const sharedCheckbox = () => host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-part-shared-part"]')!;
+  act(() => sharedCheckbox().click());
+  expect(sharedCheckbox().checked).toBe(true);
+  expect(host.querySelector('[data-testid="button-instructions-assign-selected"]')).not.toBeNull();
+
+  act(() => root!.render(<InstructionsPanel document={second} onChange={() => {}}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
+  const previewProps = preview.mock.lastCall![0] as {
+    instructionSelectionIds?: ReadonlySet<string>;
+    bricks: { id: string }[];
+  };
+  expect(sharedCheckbox().checked).toBe(false);
+  expect(host.querySelector('[data-testid="button-instructions-assign-selected"]')).toBeNull();
+  expect(previewProps.instructionSelectionIds).toEqual(new Set());
+  expect(previewProps.bricks.map(part => part.id)).toEqual(["base"]);
+});
+
+it("resets the instruction list and step when switching documents while filtered and paged", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const makeDocument = (name: string) => {
+    const source = createEmptyDocument(name);
+    source.bricks = Array.from({ length: 125 }, (_, index) => ({
+      id: `part-${index}`,
+      type: "brick-1x2" as const,
+      color: "#ff0000",
+      x: index * 2,
+      y: 0,
+      z: 0,
+      rotation: 0,
+    }));
+    source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+      { id: "step-one", title: "Step 1", notes: "", partIds: source.bricks.slice(0, 65).map(part => part.id) },
+      { id: "step-two", title: "Step 2", notes: "", partIds: source.bricks.slice(65).map(part => part.id) },
+    ] };
+    return source;
+  };
+  const first = makeDocument("First paged instruction model");
+  const second = makeDocument("Second paged instruction model");
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={first} onChange={() => {}}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
+  const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "brick");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-more-parts"]')!.click());
+  expect(host.querySelectorAll(".ins-list input[type=checkbox]")).toHaveLength(120);
+  expect(host.querySelector<HTMLInputElement>('[data-testid="input-instructions-step-number"]')?.value).toBe("2");
+
+  act(() => root!.render(<InstructionsPanel document={second} onChange={() => {}}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+
+  expect(host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')?.value).toBe("");
+  expect(host.querySelector('[data-testid="tab-instructions-step-parts"]')?.getAttribute("aria-selected")).toBe("true");
+  expect(host.querySelector('[data-testid="tab-instructions-all-parts"]')?.getAttribute("aria-selected")).toBe("false");
+  expect(host.querySelector<HTMLInputElement>('[data-testid="input-instructions-step-number"]')?.value).toBe("1");
+  expect(host.querySelectorAll(".ins-list input[type=checkbox]")).toHaveLength(60);
+  expect(host.querySelector('[data-testid="button-instructions-more-parts"]')).not.toBeNull();
 });
 
 it("keeps restart consent specific to each cached Android project", async () => {
@@ -547,6 +633,68 @@ it.each([
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   expect(host.querySelector('[data-testid="toast-instructions-auto-generate-success"]')?.textContent).toContain(message);
+});
+
+it("discards deferred automatic generation after switching documents", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "en");
+  const first = createEmptyDocument("Generation source");
+  first.bricks = [{ id: "first-part", type: "brick-2x4", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
+  const second = createEmptyDocument("Generation destination");
+  second.bricks = [
+    { id: "second-part", type: "brick-1x2", color: "#0000ff", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "another-second-part", type: "brick-1x2", color: "#00ff00", x: 2, y: 0, z: 0, rotation: 0 },
+  ];
+  second.instructions = { version: 1, edited: true, source: "manual", warnings: [], steps: [
+    { id: "destination-step", title: "Keep this step", notes: "Keep this note", partIds: ["second-part"] },
+    { id: "destination-step-two", title: "Keep this too", notes: "", partIds: ["another-second-part"] },
+  ] };
+  const expectedInstructions = JSON.stringify(second.instructions);
+  let resolveGeneration!: (result: Awaited<ReturnType<typeof generateAutomaticInstructionSteps>>) => void;
+  let generationSignal: AbortSignal | undefined;
+  vi.mocked(generateAutomaticInstructionSteps).mockImplementationOnce((_document, signal) => {
+    generationSignal = signal;
+    return new Promise(resolve => { resolveGeneration = resolve; });
+  });
+  const onChange = vi.fn<(plan: InstructionPlan) => void>();
+
+  function Harness() {
+    const [current, setCurrent] = useState(first);
+    onChange.mockImplementation(plan => setCurrent(document => updateInstructions(document, plan)));
+    return <>
+      <button data-testid="switch-generation-document" onClick={() => setCurrent(second)}>Switch document</button>
+      <InstructionsPanel document={current} onChange={onChange}
+        onClose={() => {}} onExportPDF={async () => {}} />
+    </>;
+  }
+
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  await act(async () => root!.render(<Harness />));
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 10));
+  });
+  expect(generationSignal).toBeDefined();
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="switch-generation-document"]')!.click());
+  expect(generationSignal?.aborted).toBe(true);
+
+  await act(async () => {
+    resolveGeneration({
+      steps: [{ id: "generated-step", title: "Step 1", notes: "", partIds: ["first-part"] }],
+      unconnectedPartIds: [],
+      missingGeometryPartIds: [],
+      fallbackPartIds: [],
+      insertionWarningPartIds: [],
+      constrainedSteps: [],
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+
+  expect(onChange).not.toHaveBeenCalled();
+  expect(JSON.stringify(second.instructions)).toBe(expectedInstructions);
+  expect(host.querySelector('[data-testid="text-instructions-summary"]')?.textContent).toBe("2 steps · 2 parts");
+  expect(host.querySelector('[data-testid="toast-instructions-auto-generate-success"]')).toBeNull();
 });
 
 it.each([

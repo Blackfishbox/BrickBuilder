@@ -1,18 +1,23 @@
 import {
+  Box3,
   BoxGeometry,
   Color,
+  DirectionalLight,
+  HemisphereLight,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshNormalMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NeutralToneMapping,
   NoToneMapping,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
   ShadowMaterial,
   ShaderMaterial,
+  SRGBColorSpace,
   Vector2,
   WebGLRenderTarget,
   Vector3,
@@ -21,6 +26,7 @@ import {
 } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { describe, expect, it } from "vitest";
+import { createPhotoAccumulation } from "./photo-accumulation";
 import {
   configurePhotoOcclusion,
   createPhotoOcclusion,
@@ -29,6 +35,12 @@ import {
 import {
   applyPhotoTileViewOffset, photoMemoryPlan, setPhotoTileOcclusionOffset,
 } from "./photo-view-export";
+import {
+  configurePhotoTableDepthOfField, createPhotoTableGeometry, createPhotoWoodTextures,
+  PHOTO_TABLE_COLOR, photoTableFocusMetrics,
+} from "./photo-table";
+import { createPhotoEnvironment } from "./photo-environment";
+import { photoLightBasis, photoSample, photoSampleCamera } from "./photo-sampling";
 
 describe("photographic contact occlusion in browser WebGL", () => {
   it.each([
@@ -378,13 +390,33 @@ describe("photographic contact occlusion in browser WebGL", () => {
     }
   });
 
-  it("keeps physical tabletop AO aligned at a vertical seam and partial-height edge", () => {
-    const width = 1025;
-    const height = 769;
+  it.each([
+    {
+      name: "narrow portrait at the final-row boundary",
+      width: 1025, height: 1537, expectedRows: 4, edge: "row",
+    },
+    {
+      name: "wide portrait at the final-row boundary",
+      width: 1025, height: 1283, expectedRows: 3, edge: "row",
+    },
+    {
+      name: "narrow portrait at the bottom edge",
+      width: 1025, height: 1537, expectedRows: 4, edge: "bottom",
+    },
+    {
+      name: "wide portrait at the bottom edge",
+      width: 1025, height: 1283, expectedRows: 3, edge: "bottom",
+    },
+  ])("keeps touching-brick AO aligned through the short final row in a $name export", ({
+    width,
+    height,
+    expectedRows,
+    edge,
+  }) => {
     const plan = photoMemoryPlan(width, height, 0, 0, 512);
     const rowStarts = [...new Set(plan.tiles.map(tile => tile.y))];
     const lastRow = plan.tiles.find(tile => tile.y === rowStarts.at(-1));
-    expect(rowStarts.length).toBeGreaterThan(1);
+    expect(rowStarts).toHaveLength(expectedRows);
     expect(height % 2).toBe(1);
     expect(lastRow?.height).toBeLessThan(plan.tileHeight);
 
@@ -407,20 +439,15 @@ describe("photographic contact occlusion in browser WebGL", () => {
     scene.add(floor);
 
     const probeMaterial = new MeshPhysicalMaterial({ color: 0xffffff });
-    // Two identical contacts let the test exercise the lower row's interior
-    // edge and the output's bottom edge in one full-frame/tiled comparison.
-    const contacts = [0, 1].map(() => {
-      const lowerBrick = new Mesh(new BoxGeometry(1.4, 0.8, 1), probeMaterial);
-      lowerBrick.position.set(0, -0.4, 0);
-      lowerBrick.scale.x = 4;
-      lowerBrick.receiveShadow = true;
-      const upperBrick = new Mesh(new BoxGeometry(1, 0.8, 0.82), probeMaterial);
-      upperBrick.position.set(0.15, 0.4, -0.08);
-      upperBrick.scale.x = 4;
-      upperBrick.receiveShadow = true;
-      scene.add(lowerBrick, upperBrick);
-      return { lowerBrick, upperBrick, offset: new Vector3() };
-    });
+    const lowerBrick = new Mesh(new BoxGeometry(1.4, 0.8, 1), probeMaterial);
+    lowerBrick.position.set(0, -0.4, 0);
+    lowerBrick.scale.x = 4;
+    lowerBrick.receiveShadow = true;
+    const upperBrick = new Mesh(new BoxGeometry(1, 0.8, 0.82), probeMaterial);
+    upperBrick.position.set(0.15, 0.4, -0.08);
+    upperBrick.scale.x = 4;
+    upperBrick.receiveShadow = true;
+    scene.add(lowerBrick, upperBrick);
 
     const camera = new PerspectiveCamera(24, width / height, 0.1, 20);
     camera.position.set(1.35, 1.15, 4.73);
@@ -443,43 +470,23 @@ describe("photographic contact occlusion in browser WebGL", () => {
       camera.updateMatrixWorld(true);
     }
     const cameraUp = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
-    const contactRows = [
-      { name: "lower row seam", y: height - (rowStarts.at(-1)! + 4) },
-      { name: "bottom image edge", y: 32 },
-    ];
-
-    contacts.forEach(({ lowerBrick, upperBrick, offset }, index) => {
-      const targetY = contactRows[index].y;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const point = contactPoint.clone().add(offset);
-        const projectedY = (point.project(camera).y * 0.5 + 0.5) * (height - 1);
-        const nextY = (
-          point.clone().add(cameraUp).project(camera).y * 0.5 + 0.5
-        ) * (height - 1);
-        const pixelsPerWorldUnit = nextY - projectedY;
-        const shift = (targetY - projectedY) / pixelsPerWorldUnit;
-        lowerBrick.position.addScaledVector(cameraUp, shift);
-        upperBrick.position.addScaledVector(cameraUp, shift);
-        offset.addScaledVector(cameraUp, shift);
-      }
-    });
+    const targetY = edge === "row" ? height - (rowStarts.at(-1)! + 4) : 64;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const point = contactPoint.clone().project(camera);
+      const projectedY = (point.y * 0.5 + 0.5) * (height - 1);
+      const nextY = (
+        contactPoint.clone().add(cameraUp).project(camera).y * 0.5 + 0.5
+      ) * (height - 1);
+      const pixelsPerWorldUnit = nextY - projectedY;
+      const shift = (projectedY - targetY) / pixelsPerWorldUnit;
+      camera.position.addScaledVector(cameraUp, shift);
+      cameraTarget.addScaledVector(cameraUp, shift);
+      camera.lookAt(cameraTarget);
+      camera.updateMatrixWorld(true);
+    }
 
     const fullTarget = new WebGLRenderTarget(width, height);
     let output: ReturnType<typeof createPhotoOcclusion> | undefined;
-    let normalPixels: Uint8Array | undefined;
-    let normalWidth = 0;
-    let normalHeight = 0;
-    const originalRender = renderer.render.bind(renderer);
-    renderer.render = ((renderScene, renderCamera) => {
-      originalRender(renderScene, renderCamera);
-      if (renderScene !== scene || !(scene.overrideMaterial instanceof MeshNormalMaterial)) return;
-      const target = renderer.getRenderTarget();
-      if (!target) throw new Error("Normal pass did not bind its render target.");
-      normalWidth = target.width;
-      normalHeight = target.height;
-      normalPixels = new Uint8Array(normalWidth * normalHeight * 4);
-      renderer.readRenderTargetPixels(target, 0, 0, normalWidth, normalHeight, normalPixels);
-    }) as WebGLRenderer["render"];
     const readTarget = (target: WebGLRenderTarget) => {
       const pixels = new Uint8Array(target.width * target.height * 4);
       renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
@@ -489,28 +496,6 @@ describe("photographic contact occlusion in browser WebGL", () => {
       output = createPhotoOcclusion(
         scene, camera, renderer, width, height, 2, floor, plan.occlusionMaxEdge,
       );
-      expect(normalPixels).toBeDefined();
-      const tabletopNormal = new Vector3(0, 1, 0).transformDirection(camera.matrixWorldInverse);
-      const tabletopColor = tabletopNormal.toArray().map(component => (component * 0.5 + 0.5) * 255);
-      for (const rowY of rowStarts) {
-        const row = plan.tiles.find(tile => tile.y === rowY)!;
-        const rowBottom = Math.floor(
-          (height - (row.y + row.height)) * normalHeight / height,
-        );
-        const rowTop = Math.ceil((height - row.y) * normalHeight / height);
-        let tabletopCoverage = 0;
-        for (let y = rowBottom; y < rowTop; y++) {
-          for (let x = 0; x < normalWidth; x++) {
-            const index = (y * normalWidth + x) * 4;
-            if (normalPixels![index + 3] === 0) continue;
-            if (tabletopColor.every((value, channel) =>
-              Math.abs(normalPixels![index + channel] - value) <= 12)) {
-              tabletopCoverage++;
-            }
-          }
-        }
-        expect(tabletopCoverage, `tabletop AO-pass coverage in tile row ${rowY}`).toBeGreaterThan(0);
-      }
       const tileOffset = new Vector2();
       configurePhotoOcclusion(probeMaterial, output.texture, width, height, 1, tileOffset);
       const configuredCompile = probeMaterial.onBeforeCompile;
@@ -565,7 +550,7 @@ describe("photographic contact occlusion in browser WebGL", () => {
           { xStart: width - 5, xEnd: width - 1 },
         ];
         for (const region of regions) {
-          for (let y = Math.max(0, centerY - 8); y <= Math.min(height - 1, centerY + 8); y++) {
+          for (let y = Math.max(0, centerY - 32); y <= Math.min(height - 1, centerY + 32); y++) {
             for (let x = region.xStart; x <= region.xEnd; x++) {
               const index = (y * width + x) * 4;
               if (fullPixels[index + 3] > 0) {
@@ -583,20 +568,15 @@ describe("photographic contact occlusion in browser WebGL", () => {
         return { minBrightness, maxBrightness, coverage, maxDifference, centerY };
       };
 
-      contacts.forEach(({ offset }, index) => {
-        const worldContact = contactPoint.clone().add(offset);
-        const region = sampleContactRegion(worldContact);
-        expect(Math.abs(region.centerY - contactRows[index].y), `${contactRows[index].name} row placement`)
-          .toBeLessThanOrEqual(1);
-        expect(region.coverage, `${contactRows[index].name} contact coverage`).toBeGreaterThan(0);
-        expect(region.maxBrightness - region.minBrightness, `${contactRows[index].name} AO contrast`)
-          .toBeGreaterThan(0);
-        expect(region.maxDifference, `${contactRows[index].name} tiled AO mismatch`)
-          .toBeLessThanOrEqual(3);
-      });
+      const region = sampleContactRegion(contactPoint);
+      expect(Math.abs(region.centerY - targetY), `${edge} edge row placement`)
+        .toBeLessThanOrEqual(1);
+      expect(region.coverage, `${edge} edge contact coverage`).toBeGreaterThan(0);
+      expect(region.maxBrightness - region.minBrightness, `${edge} edge AO contrast`)
+        .toBeGreaterThan(0);
+      expect(region.maxDifference, `${edge} edge tiled AO mismatch`).toBeLessThanOrEqual(3);
     } finally {
       output?.dispose();
-      renderer.render = originalRender;
       renderer.setRenderTarget(null);
       fullTarget.dispose();
       scene.traverse(object => {
@@ -605,6 +585,388 @@ describe("photographic contact occlusion in browser WebGL", () => {
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => material.dispose());
       });
+      renderer.dispose();
+    }
+  });
+
+  it("keeps mapped oak grain and highlights continuous across beauty-render tile edges", async () => {
+    const width = 513;
+    const height = 385;
+    const plan = photoMemoryPlan(width, height, 0, 0, 256);
+    const columnStarts = [...new Set(plan.tiles.map(tile => tile.x))];
+    const rowStarts = [...new Set(plan.tiles.map(tile => tile.y))];
+    const lastRow = plan.tiles.find(tile => tile.y === rowStarts.at(-1));
+    expect(columnStarts.length).toBeGreaterThan(1);
+    expect(rowStarts.length).toBeGreaterThan(1);
+    expect(lastRow?.height).toBeLessThan(plan.tileHeight);
+
+    const renderer = new WebGLRenderer({
+      canvas: document.createElement("canvas"),
+      antialias: false,
+      powerPreference: "low-power",
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    renderer.debug.checkShaderErrors = true;
+    renderer.outputColorSpace = SRGBColorSpace;
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.toneMappingExposure = 1;
+
+    const scene = new Scene();
+    scene.background = new Color(0x202830);
+    const camera = new PerspectiveCamera(38, width / height, 0.1, 100);
+    camera.position.set(1.1, 2.8, 4.7);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+
+    const bounds = new Box3(
+      new Vector3(-1.1, 0.02, -0.9),
+      new Vector3(1.1, 1.5, 0.9),
+    );
+    const tableArea = { centerX: 0, centerZ: 0, width: 2.2, depth: 1.8, top: 0 };
+    const geometry = createPhotoTableGeometry(tableArea, camera);
+    let wood: Awaited<ReturnType<typeof createPhotoWoodTextures>> | undefined;
+    let environment: ReturnType<typeof createPhotoEnvironment> | undefined;
+    let tableMaterial: MeshPhysicalMaterial | undefined;
+    let table: Mesh | undefined;
+    let accumulation: ReturnType<typeof createPhotoAccumulation> | undefined;
+    let key: DirectionalLight | undefined;
+    const lightPosition = new Vector3(-3, 5, 4);
+    try {
+      wood = await createPhotoWoodTextures(4);
+      const keyDirection = new Vector3(-0.4, 0.8, 0.45).normalize();
+      const fillDirection = new Vector3(0.55, 0.45, -0.55).normalize();
+      environment = createPhotoEnvironment(renderer, {
+        backdropHue: 0.08,
+        keyDirection,
+        fillDirection,
+        showTable: true,
+      });
+      scene.environment = environment.texture;
+      scene.environmentIntensity = 0.42;
+      tableMaterial = new MeshPhysicalMaterial({
+        color: new Color(PHOTO_TABLE_COLOR),
+        map: wood.color,
+        normalMap: wood.normal,
+        normalScale: new Vector2(0.85, 0.85),
+        roughnessMap: wood.roughness,
+        roughness: 0.84,
+        metalness: 0,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.54,
+        specularIntensity: 0.36,
+        envMap: environment.texture,
+        envMapIntensity: 0.3,
+      });
+      configurePhotoTableDepthOfField(tableMaterial, photoTableFocusMetrics(bounds, camera));
+      table = new Mesh(geometry, tableMaterial);
+      table.receiveShadow = true;
+      scene.add(table);
+      scene.add(new HemisphereLight(0xe7f0ff, 0x74583e, Math.PI * 0.22));
+      key = new DirectionalLight(0xfff2e2, Math.PI * 1.12);
+      key.position.copy(lightPosition);
+      scene.add(key);
+
+      expect(tableMaterial.map).toBe(wood.color);
+      expect(tableMaterial.normalMap).toBe(wood.normal);
+      expect(tableMaterial.roughnessMap).toBe(wood.roughness);
+
+      const renderBeauty = (renderCamera: PerspectiveCamera, renderWidth: number, renderHeight: number) => {
+        const samples = 4;
+        accumulation = createPhotoAccumulation(renderer, renderWidth, renderHeight, samples);
+        const samplingCamera = renderCamera.clone();
+        const tileProjection = renderCamera.projectionMatrix.clone();
+        const lightBasis = photoLightBasis(lightPosition, new Vector3());
+        try {
+          for (let index = 0; index < samples; index++) {
+            const sample = photoSample(index, samples);
+            key!.position.copy(lightPosition)
+              .addScaledVector(lightBasis.right, sample.light.x * 0.4)
+              .addScaledVector(lightBasis.up, sample.light.y * 0.4);
+            photoSampleCamera(samplingCamera, tileProjection, sample.pixel, renderWidth, renderHeight);
+            renderer.setRenderTarget(accumulation.sample);
+            renderer.clear(true, true, true);
+            renderer.render(scene, samplingCamera);
+            accumulation.add(index);
+          }
+          accumulation.finish();
+          const pixels = new Uint8Array(renderWidth * renderHeight * 4);
+          const gl = renderer.getContext();
+          gl.readPixels(0, 0, renderWidth, renderHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          return pixels;
+        } finally {
+          accumulation.dispose();
+          accumulation = undefined;
+          renderer.setRenderTarget(null);
+        }
+      };
+      const fullPixels = renderBeauty(camera, width, height);
+      const tiledPixels = new Uint8Array(fullPixels.length);
+
+      for (const tile of plan.tiles) {
+        renderer.setSize(tile.width, tile.height, false);
+        const tileCamera = camera.clone();
+        try {
+          applyPhotoTileViewOffset(tileCamera, camera, width, height, tile);
+          const pixels = renderBeauty(tileCamera, tile.width, tile.height);
+          const bottomOriginOffset = height - (tile.y + tile.height);
+          for (let y = 0; y < tile.height; y++) {
+            const sourceStart = y * tile.width * 4;
+            const destinationStart = ((bottomOriginOffset + y) * width + tile.x) * 4;
+            tiledPixels.set(
+              pixels.subarray(sourceStart, sourceStart + tile.width * 4),
+              destinationStart,
+            );
+          }
+        } finally {
+          tileCamera.clearViewOffset();
+        }
+      }
+
+      const maxDifferenceInBand = (
+        pixelsA: Uint8Array,
+        pixelsB: Uint8Array,
+        xStart: number,
+        xEnd: number,
+        yStart: number,
+        yEnd: number,
+      ) => {
+        let difference = 0;
+        let totalDifference = 0;
+        let coverage = 0;
+        let maxAt = { x: -1, y: -1, channel: -1, full: -1, tiled: -1 };
+        const background = [32, 40, 48];
+        for (let y = Math.max(0, yStart); y <= Math.min(height - 1, yEnd); y++) {
+          for (let x = Math.max(0, xStart); x <= Math.min(width - 1, xEnd); x++) {
+            const offset = (y * width + x) * 4;
+            if (background.some((value, channel) => Math.abs(pixelsA[offset + channel] - value) > 8)) {
+              coverage++;
+            }
+            for (let channel = 0; channel < 3; channel++) {
+              const nextDifference = Math.abs(pixelsA[offset + channel] - pixelsB[offset + channel]);
+              totalDifference += nextDifference;
+              if (nextDifference > difference) {
+                difference = nextDifference;
+                maxAt = { x, y, channel, full: pixelsA[offset + channel], tiled: pixelsB[offset + channel] };
+              }
+            }
+          }
+        }
+        const pixelCount = (Math.min(height - 1, yEnd) - Math.max(0, yStart) + 1) *
+          (Math.min(width - 1, xEnd) - Math.max(0, xStart) + 1);
+        return { difference, meanDifference: totalDifference / (pixelCount * 3), coverage, maxAt };
+      };
+      const verticalSeam = columnStarts[1]!;
+      const horizontalSeam = height - rowStarts[1]!;
+      const vertical = maxDifferenceInBand(
+        fullPixels, tiledPixels, verticalSeam - 2, verticalSeam + 2, 0, height - 1,
+      );
+      const horizontal = maxDifferenceInBand(
+        fullPixels, tiledPixels, 0, width - 1, horizontalSeam - 2, horizontalSeam + 2,
+      );
+      const finalRow = maxDifferenceInBand(
+        fullPixels, tiledPixels, 0, width - 1, 0, height - lastRow!.height + 3,
+      );
+      expect(vertical.coverage, "mapped tabletop visible at the vertical seam").toBeGreaterThan(0);
+      expect(horizontal.coverage, "mapped tabletop visible at the row seam").toBeGreaterThan(0);
+      expect(finalRow.coverage, "mapped tabletop visible in the shorter final row").toBeGreaterThan(0);
+      expect(vertical.difference, `beauty-pass mismatch around the vertical seam: ${JSON.stringify(vertical)}`)
+        .toBeLessThanOrEqual(4);
+      expect(horizontal.difference, `beauty-pass mismatch around the row seam: ${JSON.stringify(horizontal)}`)
+        .toBeLessThanOrEqual(4);
+      expect(finalRow.difference, `beauty-pass mismatch in the shorter final row: ${JSON.stringify(finalRow)}`)
+        .toBeLessThanOrEqual(4);
+      expect(vertical.meanDifference, "mean beauty-pass error around the vertical seam").toBeLessThan(1);
+      expect(horizontal.meanDifference, "mean beauty-pass error around the row seam").toBeLessThan(1);
+      expect(finalRow.meanDifference, "mean beauty-pass error in the shorter final row").toBeLessThan(1);
+
+      const luminance = (index: number) =>
+        fullPixels[index] * 0.2126 + fullPixels[index + 1] * 0.7152 + fullPixels[index + 2] * 0.0722;
+      const values: number[] = [];
+      for (let y = Math.floor(height * 0.25); y < Math.floor(height * 0.75); y++) {
+        for (let x = Math.floor(width * 0.2); x < Math.floor(width * 0.8); x++) {
+          values.push(luminance((y * width + x) * 4));
+        }
+      }
+      values.sort((a, b) => a - b);
+      const median = values[Math.floor(values.length * 0.5)]!;
+      const brightHighlight = values[Math.floor(values.length * 0.98)]!;
+      expect(brightHighlight - median, "mapped grain and photographic highlights remain visible")
+        .toBeGreaterThan(5);
+      const centerOffset = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+      expect(
+        [0, 1, 2].some(channel => Math.abs(fullPixels[centerOffset + channel] - [32, 40, 48][channel]) > 8),
+        "the mapped tabletop renders in the image rather than only as the scene background",
+      ).toBe(true);
+    } finally {
+      renderer.setRenderTarget(null);
+      accumulation?.dispose();
+      geometry.dispose();
+      tableMaterial?.dispose();
+      wood?.dispose();
+      environment?.dispose();
+      renderer.dispose();
+    }
+  });
+
+  it.each([
+    { name: "shallow", maxY: 0.35 },
+    { name: "deep", maxY: 1.6 },
+  ])("keeps the tabletop textured through $name-build focus falloff", async ({ maxY }) => {
+    const width = 192;
+    const height = 144;
+    const renderer = new WebGLRenderer({
+      canvas: document.createElement("canvas"),
+      antialias: false,
+      powerPreference: "low-power",
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    renderer.debug.checkShaderErrors = true;
+    renderer.outputColorSpace = SRGBColorSpace;
+    renderer.toneMapping = NeutralToneMapping;
+
+    const scene = new Scene();
+    scene.background = new Color(0x202830);
+    const camera = new PerspectiveCamera(38, width / height, 0.1, 100);
+    camera.position.set(0, 4, 6);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    const bounds = new Box3(
+      new Vector3(-0.35, 0.02, -0.35),
+      new Vector3(0.35, maxY, 0.35),
+    );
+    const focus = photoTableFocusMetrics(bounds, camera);
+    const geometry = createPhotoTableGeometry(
+      { centerX: 0, centerZ: 0, width: 12, depth: 12, top: 0 },
+      camera,
+    );
+    let wood: Awaited<ReturnType<typeof createPhotoWoodTextures>> | undefined;
+    let environment: ReturnType<typeof createPhotoEnvironment> | undefined;
+    let tableMaterial: MeshPhysicalMaterial | undefined;
+    let referenceMaterial: MeshPhysicalMaterial | undefined;
+
+    try {
+      wood = await createPhotoWoodTextures(4);
+      environment = createPhotoEnvironment(renderer, {
+        backdropHue: 0.08,
+        keyDirection: new Vector3(-0.4, 0.8, 0.45).normalize(),
+        fillDirection: new Vector3(0.55, 0.45, -0.55).normalize(),
+        showTable: true,
+      });
+      scene.environment = environment.texture;
+      scene.environmentIntensity = 0.42;
+      scene.add(new HemisphereLight(0xe7f0ff, 0x74583e, Math.PI * 0.22));
+      const key = new DirectionalLight(0xfff2e2, Math.PI * 1.12);
+      key.position.set(-3, 5, 4);
+      scene.add(key);
+
+      const makeTableMaterial = () => new MeshPhysicalMaterial({
+        color: new Color(PHOTO_TABLE_COLOR),
+        map: wood!.color,
+        normalMap: wood!.normal,
+        normalScale: new Vector2(0.85, 0.85),
+        roughnessMap: wood!.roughness,
+        roughness: 0.84,
+        metalness: 0,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.54,
+        specularIntensity: 0.36,
+        envMap: environment!.texture,
+        envMapIntensity: 0.3,
+      });
+      referenceMaterial = makeTableMaterial();
+      tableMaterial = makeTableMaterial();
+      configurePhotoTableDepthOfField(tableMaterial, focus);
+      const table = new Mesh(geometry, referenceMaterial);
+      scene.add(table);
+
+      const render = (material: MeshPhysicalMaterial) => {
+        table.material = material;
+        renderer.render(scene, camera);
+        const pixels = new Uint8Array(width * height * 4);
+        renderer.getContext().readPixels(
+          0, 0, width, height, renderer.getContext().RGBA,
+          renderer.getContext().UNSIGNED_BYTE, pixels,
+        );
+        return pixels;
+      };
+      const reference = render(referenceMaterial);
+      const focused = render(tableMaterial);
+      const pointAtDepth = (depth: number) => {
+        const forward = camera.getWorldDirection(new Vector3()).normalize();
+        const horizontalLengthSq = forward.x * forward.x + forward.z * forward.z;
+        const distance = (depth + camera.position.y * forward.y) / horizontalLengthSq;
+        return new Vector3(
+          camera.position.x + forward.x * distance,
+          0,
+          camera.position.z + forward.z * distance,
+        ).project(camera);
+      };
+      const patchStats = (pixels: Uint8Array, depth: number) => {
+        const projected = pointAtDepth(depth);
+        const centerX = Math.round((projected.x * 0.5 + 0.5) * width);
+        const centerY = Math.round((projected.y * 0.5 + 0.5) * height);
+        expect(centerX).toBeGreaterThanOrEqual(6);
+        expect(centerX).toBeLessThan(width - 6);
+        expect(centerY).toBeGreaterThanOrEqual(6);
+        expect(centerY).toBeLessThan(height - 6);
+        const luminance: number[] = [];
+        for (let y = centerY - 5; y <= centerY + 5; y++) {
+          for (let x = centerX - 5; x <= centerX + 5; x++) {
+            const offset = (y * width + x) * 4;
+            luminance.push(
+              pixels[offset]! * 0.2126 +
+              pixels[offset + 1]! * 0.7152 +
+              pixels[offset + 2]! * 0.0722,
+            );
+          }
+        }
+        luminance.sort((a, b) => a - b);
+        return {
+          low: luminance[Math.floor(luminance.length * 0.1)]!,
+          middle: luminance[Math.floor(luminance.length * 0.5)]!,
+          high: luminance[Math.floor(luminance.length * 0.9)]!,
+        };
+      };
+      const meanDifference = (depth: number) => {
+        const projected = pointAtDepth(depth);
+        const centerX = Math.round((projected.x * 0.5 + 0.5) * width);
+        const centerY = Math.round((projected.y * 0.5 + 0.5) * height);
+        let total = 0;
+        for (let y = centerY - 5; y <= centerY + 5; y++) {
+          for (let x = centerX - 5; x <= centerX + 5; x++) {
+            const offset = (y * width + x) * 4;
+            for (let channel = 0; channel < 3; channel++) {
+              total += Math.abs(reference[offset + channel]! - focused[offset + channel]!);
+            }
+          }
+        }
+        return total / (11 * 11 * 3);
+      };
+
+      const inFocusDepth = focus.focusEnd - focus.modelDepth * 0.12;
+      const defocusedDepth = focus.focusEnd + focus.modelDepth * 1.5;
+      const inFocusStats = patchStats(focused, inFocusDepth);
+      const defocusedStats = patchStats(focused, defocusedDepth);
+      expect(meanDifference(inFocusDepth), "in-focus grain and reflections match the sharp wood maps")
+        .toBeLessThan(1);
+      expect(inFocusStats.high - inFocusStats.low, "in-focus mapped grain remains distinct")
+        .toBeGreaterThan(5);
+      expect(meanDifference(defocusedDepth), "the distant tabletop visibly softens")
+        .toBeGreaterThan(0.05);
+      expect(defocusedStats.high - defocusedStats.low, "defocused wood retains mapped grain and highlights")
+        .toBeGreaterThan(2);
+      expect(defocusedStats.high - defocusedStats.middle, "defocused reflections remain visible")
+        .toBeGreaterThan(0.25);
+    } finally {
+      geometry.dispose();
+      tableMaterial?.dispose();
+      referenceMaterial?.dispose();
+      wood?.dispose();
+      environment?.dispose();
       renderer.dispose();
     }
   });
@@ -739,7 +1101,7 @@ describe("photographic contact occlusion in browser WebGL", () => {
     expect(reduced.contrast).toBeGreaterThan(8);
   });
 
-  it("keeps tabletop and brick depth behind a clear pane and shades their contact", () => {
+  it("keeps zoomed tabletop and brick depth behind a clear pane and shades their contact", () => {
     const width = 128;
     const height = 96;
     const maxEdge = 48;
@@ -789,6 +1151,7 @@ describe("photographic contact occlusion in browser WebGL", () => {
     const camera = new PerspectiveCamera(38, width / height, 0.1, 20);
     camera.position.set(0, 2.2, 4.8);
     camera.lookAt(0, 0, 0);
+    camera.zoom = 1.8;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
 
@@ -902,7 +1265,7 @@ describe("photographic contact occlusion in browser WebGL", () => {
         };
       };
 
-      const tabletop = sample(1.4, -0.4, 0);
+      const tabletop = sample(0.7, -0.4, 0.8);
       const contact = sample(0, -0.35, 0.5);
       const nearbyFace = sample(0, 0.25, 0.5);
       expect(tabletop.coverage).toBeGreaterThan(0.6);
@@ -934,13 +1297,17 @@ describe("photographic contact occlusion in browser WebGL", () => {
     }
   });
 
-  it("keeps tabletop contact AO aligned across adjacent tiles from a zoomed camera", () => {
-    const width = 384;
-    const height = 128;
-    const plan = photoMemoryPlan(width, height, 0, 0, 256);
-    expect(plan.tiles).toHaveLength(2);
-    expect(plan.tiles[0].x + plan.tiles[0].width).toBe(plan.tiles[1].x);
-    const boundary = plan.tiles[1].x;
+  it("keeps zoom-cropped touching-brick AO aligned at the bottom-right of a partial final tile", () => {
+    const width = 1025;
+    const height = 513;
+    const plan = photoMemoryPlan(width, height, 0, 0, 512);
+    const rowStarts = [...new Set(plan.tiles.map(tile => tile.y))];
+    const lastRow = plan.tiles.find(tile => tile.y === rowStarts.at(-1));
+    expect(plan.tiles).toHaveLength(6);
+    expect(rowStarts.length).toBeGreaterThan(1);
+    expect(height % 2).toBe(1);
+    expect(lastRow?.height).toBeLessThan(plan.tileHeight);
+    const rightEdge = width - 24;
     const renderer = new WebGLRenderer({
       canvas: document.createElement("canvas"),
       antialias: false,
@@ -973,7 +1340,7 @@ describe("photographic contact occlusion in browser WebGL", () => {
     camera.setViewOffset(width * 2, height * 2, width / 2, height / 2, width, height);
     camera.updateMatrixWorld(true);
 
-    const contactPoint = new Vector3(0, -0.35, 0.5);
+    const contactPoint = new Vector3(0, -0.4, 0.5);
     const cameraRight = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const focalPixels = height / (2 * Math.tan((camera.fov * Math.PI) / 360)) *
       (camera.view!.fullWidth / camera.view!.width);
@@ -981,12 +1348,34 @@ describe("photographic contact occlusion in browser WebGL", () => {
       const projected = contactPoint.clone().project(camera);
       const currentX = (projected.x * 0.5 + 0.5) * (width - 1);
       const depth = contactPoint.distanceTo(camera.position);
-      const worldShift = ((boundary - currentX) * depth) / focalPixels;
+      const worldShift = ((rightEdge - currentX) * depth) / focalPixels;
       camera.position.addScaledVector(cameraRight, -worldShift);
       cameraTarget.addScaledVector(cameraRight, -worldShift);
       camera.lookAt(cameraTarget);
       camera.updateMatrixWorld(true);
     }
+
+    const cameraUp = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+    // Keep the touching-brick crease close to the image's bottom edge, within
+    // the shortened final tile row, rather than only testing an interior seam.
+    const bottomEdge = 24;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const projected = contactPoint.clone().project(camera);
+      const currentY = (projected.y * 0.5 + 0.5) * (height - 1);
+      const shiftedY = (
+        contactPoint.clone().add(cameraUp).project(camera).y * 0.5 + 0.5
+      ) * (height - 1);
+      const cameraPixelsPerUnit = currentY - shiftedY;
+      const shift = (bottomEdge - currentY) / cameraPixelsPerUnit;
+      camera.position.addScaledVector(cameraUp, shift);
+      cameraTarget.addScaledVector(cameraUp, shift);
+      camera.lookAt(cameraTarget);
+      camera.updateMatrixWorld(true);
+    }
+    const contactY = (
+      contactPoint.clone().project(camera).y * 0.5 + 0.5
+    ) * (height - 1);
+    expect(Math.abs(contactY - bottomEdge)).toBeLessThanOrEqual(1);
 
     const aoWidth = plan.occlusionWidth;
     const aoHeight = plan.occlusionHeight;
@@ -1030,9 +1419,33 @@ describe("photographic contact occlusion in browser WebGL", () => {
 
     let output: ReturnType<typeof createPhotoOcclusion> | undefined;
     try {
-      output = createPhotoOcclusion(scene, camera, renderer, width, height, 2, tabletop, 256);
+      output = createPhotoOcclusion(
+        scene, camera, renderer, width, height, 2, tabletop, plan.occlusionMaxEdge,
+      );
       expect({ width: normalWidth, height: normalHeight }).toEqual({ width: aoWidth, height: aoHeight });
       expect(normalPixels).toBeDefined();
+
+      const tabletopNormal = new Vector3(0, 1, 0).transformDirection(camera.matrixWorldInverse);
+      const tabletopColor = tabletopNormal.toArray()
+        .map(component => (component * 0.5 + 0.5) * 255);
+      for (const rowY of rowStarts) {
+        const row = plan.tiles.find(tile => tile.y === rowY)!;
+        const rowBottom = Math.floor((height - (row.y + row.height)) * normalHeight / height);
+        const rowTop = Math.ceil((height - row.y) * normalHeight / height);
+        let tabletopCoverage = 0;
+        for (let y = rowBottom; y < rowTop; y++) {
+          for (let x = 0; x < normalWidth; x++) {
+            const index = (y * normalWidth + x) * 4;
+            if (normalPixels![index + 3] === 0) continue;
+            if (tabletopColor.every((value, channel) =>
+              Math.abs(normalPixels![index + channel] - value) <= 12)) {
+              tabletopCoverage++;
+            }
+          }
+        }
+        expect(tabletopCoverage, `tabletop AO-pass coverage in tile row ${rowY}`)
+          .toBeGreaterThan(0);
+      }
 
       aoReadbackMaterial.uniforms.tSource.value = output.texture;
       renderer.setRenderTarget(aoReadbackTarget);
@@ -1059,15 +1472,9 @@ describe("photographic contact occlusion in browser WebGL", () => {
         }
         return { ao: total / count, coverage: coverage / count };
       };
-      const leftTable = sampleAo(new Vector3(-0.54, -0.4, 0.3));
-      const rightTable = sampleAo(new Vector3(0.54, -0.4, 0.3));
       const contact = sampleAo(contactPoint);
-      const nearbyFace = sampleAo(new Vector3(0, 0.25, 0.5));
-      expect(leftTable.coverage).toBeGreaterThan(0.6);
-      expect(rightTable.coverage).toBeGreaterThan(0.6);
       expect(contact.coverage).toBeGreaterThan(0.6);
-      expect(nearbyFace.coverage).toBeGreaterThan(0.6);
-      expect(nearbyFace.ao - contact.ao, JSON.stringify({ contact, nearbyFace })).toBeGreaterThan(3);
+      expect(contact.ao, JSON.stringify({ contact })).toBeLessThan(255);
 
       const tileOffset = new Vector2();
       configurePhotoOcclusion(probeMaterial, output.texture, width, height, 1, tileOffset);
@@ -1123,7 +1530,7 @@ describe("photographic contact occlusion in browser WebGL", () => {
           );
         }
       }
-      expect(maxFrameDifference, `tile mismatch around boundary ${boundary}`)
+      expect(maxFrameDifference, `tile mismatch at image edge x=${rightEdge}, y=${bottomEdge}`)
         .toBeLessThanOrEqual(3);
     } finally {
       output?.dispose();

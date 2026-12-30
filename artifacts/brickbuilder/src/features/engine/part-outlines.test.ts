@@ -109,6 +109,92 @@ describe("actual part silhouettes", () => {
     expect(target.drawImage).not.toHaveBeenCalled();
     outlines.dispose();
   });
+  it("keeps selected contours above the diagnostic triangle budget", () => {
+    const target = context(), outlines = new PartOutlines(() => 0);
+    const highPoly = new Float32Array((OUTLINE_TRIANGLE_BUDGET + 1) * 9);
+    for (let i = 0; i < highPoly.length; i += 9) highPoly.set([0, 0, 0, 2, 0, 0, 2, 1, 0], i);
+    const entry: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)),
+      geometry: [{ positions: highPoly, matrix: new Matrix4() }],
+    };
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), entry, 200, 200, "#e45e32",
+      true, 2, true)).toBe(true);
+    expect(target.drawImage).toHaveBeenCalledOnce();
+    outlines.dispose();
+  });
+  it("traces one oversized selected silhouette without spending the ordinary selection budget", () => {
+    const target = context(), outlines = new PartOutlines(() => 0);
+    outlines.beginFrame();
+    const highPoly = new Float32Array(40_001 * 9);
+    for (let i = 0; i < highPoly.length; i += 9) highPoly.set([0, 0, 0, 2, 0, 0, 2, 1, 0], i);
+    const oversized: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)),
+      geometry: [{ positions: highPoly, matrix: new Matrix4() }],
+    };
+
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), oversized, 200, 200, "#e45e32",
+      true, 2, true)).toBe(true);
+    expect(canvases[0].context.moveTo).toHaveBeenCalledTimes(40_001);
+    expect(target.drawImage).toHaveBeenCalledOnce();
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), part(), 200, 200, "#e45e32",
+      true, 2, true)).toBe(true);
+    expect(outlines.canDraw(true, true)).toBe(true);
+    expect(target.drawImage).toHaveBeenCalledTimes(2);
+    const ordinaryOverBudget: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)),
+      geometry: [{ positions: new Float32Array(40_001 * 9), matrix: new Matrix4() }],
+    };
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), ordinaryOverBudget, 200, 200, "#e45e32",
+      true, 2, true)).toBe(false);
+    expect(target.drawImage).toHaveBeenCalledTimes(2);
+    outlines.dispose();
+  });
+  it("allows at most one oversized selected silhouette in each frame", () => {
+    const target = context(), outlines = new PartOutlines(() => 0);
+    const highPoly = new Float32Array(40_001 * 9);
+    for (let i = 0; i < highPoly.length; i += 9) highPoly.set([0, 0, 0, 2, 0, 0, 2, 1, 0], i);
+    const oversized: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)),
+      geometry: [{ positions: highPoly, matrix: new Matrix4() }],
+    };
+    const tooManyPixels: OutlinePart = {
+      ...oversized,
+      bounds: new Box3(new Vector3(-100, -100, -1), new Vector3(100, 100, 1)),
+    };
+    outlines.beginFrame();
+
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), tooManyPixels, 2_500, 2_500, "#e45e32",
+      true, 2, true)).toBe(false);
+    expect(target.drawImage).not.toHaveBeenCalled();
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), oversized, 200, 200, "#e45e32",
+      true, 2, true)).toBe(true);
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), oversized, 200, 200, "#00b8d9",
+      true, 2, true)).toBe(false);
+    expect(target.drawImage).toHaveBeenCalledTimes(1);
+
+    outlines.beginFrame();
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), oversized, 200, 200, "#00b8d9",
+      true, 2, true)).toBe(true);
+    expect(target.drawImage).toHaveBeenCalledTimes(2);
+    outlines.dispose();
+  });
+  it("stops oversized selected silhouettes at the selection frame deadline", () => {
+    let time = 0;
+    const target = context(), outlines = new PartOutlines(() => time);
+    const highPoly = new Float32Array(40_001 * 9);
+    for (let i = 0; i < highPoly.length; i += 9) highPoly.set([0, 0, 0, 2, 0, 0, 2, 1, 0], i);
+    const oversized: OutlinePart = {
+      bounds: new Box3(new Vector3(0, 0, 0), new Vector3(2, 2, 0)),
+      geometry: [{ positions: highPoly, matrix: new Matrix4() }],
+    };
+    outlines.beginFrame();
+    time = 33;
+
+    expect(outlines.draw(target as unknown as CanvasRenderingContext2D, camera(), oversized, 200, 200, "#e45e32",
+      true, 2, true)).toBe(false);
+    expect(target.drawImage).not.toHaveBeenCalled();
+    outlines.dispose();
+  });
   it("requests fallback when the frame deadline is reached and recovers on a fresh frame", () => {
     let time = 0;
     const target = context(), outlines = new PartOutlines(() => time);

@@ -25,6 +25,7 @@ export class ConnectionOverlay {
   selectionAccents: ReadonlyMap<string, { color: string; strokeWidth: number }> = new Map();
   private readonly outlines = new PartOutlines();
   private readonly rectangles: RectangleOutlines;
+  private selectionOutlineOffset = 0;
   visible = true;
   constructor(host: HTMLElement) {
     this.canvas.dataset.testid = "connection-overlay";
@@ -103,20 +104,27 @@ export class ConnectionOverlay {
       marked.delete(id);
       marked.set(id, this.selectionColors.get(id) ?? this.selectionColor);
     }
-    const priorityIds = new Set([...this.selection, ...focusedCollisionIds]);
+    const selectedIds = [...this.selection];
+    if (selectedIds.length) {
+      const start = this.selectionOutlineOffset % selectedIds.length;
+      this.selectionOutlineOffset = (start + 1) % selectedIds.length;
+      selectedIds.push(...selectedIds.splice(0, start));
+    }
+    const priorityIds = new Set([...selectedIds, ...focusedCollisionIds]);
     const hasPriority = priorityIds.size > 0;
-    const drawPart = (id: string, color: string, priority = true, strokeWidth = 2) => {
+    const drawPart = (id: string, color: string, priority = true, strokeWidth = 2, selection = false) => {
       let part: OutlinePart | null = null;
       try {
-        const canDraw = context && this.outlines.canDraw(priority);
-        part = partGeometry?.(id, !canDraw) ?? null;
-        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, priority, strokeWidth)) return;
+        const canDraw = context && this.outlines.canDraw(priority, selection);
+        part = partGeometry?.(id, selection ? false : !canDraw) ?? null;
+        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, priority, strokeWidth, selection)) return;
       } catch {
         // A failed mask/geometry read must not suppress the remaining markers.
       }
-      if (!part) {
+      if (!part && !selection) {
         try { part = partGeometry?.(id, true) ?? null; } catch { /* Use diagnostic bounds below. */ }
       }
+      if (selection) return;
       let box = part?.bounds;
       if (!box || box.isEmpty()) {
         let fallback = this.collisions.get(id) ?? this.floating.get(id);
@@ -127,10 +135,11 @@ export class ConnectionOverlay {
     };
     for (const id of priorityIds) {
       const accent = this.selectionAccents.get(id);
-      if (accent) drawPart(id, accent.color, true, accent.strokeWidth);
+      const selected = this.selection.has(id);
+      if (accent) drawPart(id, accent.color, true, accent.strokeWidth, selected);
       const color = marked.get(id);
       if (!color) continue;
-      drawPart(id, color, true);
+      drawPart(id, color, true, 2, selected);
     }
     for (const [id, color] of marked) {
       if (priorityIds.has(id)) continue;

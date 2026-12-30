@@ -9,7 +9,7 @@ import { Matrix4 } from "three";
 afterEach(() => vi.restoreAllMocks());
 // Contour timing is tested with an injected clock in part-outlines.test.ts.
 beforeEach(() => { vi.spyOn(PartOutlines.prototype, "canDraw").mockReturnValue(true); });
-it("keeps every warning and selection marked when a large frame exhausts its contour budget", () => {
+it("keeps warnings boxed but never replaces selected geometry with a rectangle when the contour budget is exhausted", () => {
   const context = { clearRect: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
   vi.spyOn(PartOutlines.prototype, "canDraw").mockReturnValue(false);
@@ -22,16 +22,18 @@ it("keeps every warning and selection marked when a large frame exhausts its con
   for (let i = 0; i < 2_000; i++) overlay.collisions.set(`part-${i}`, box);
   overlay.floating.set("floating", box);
   overlay.selection = new Set(["selected"]); overlay.visible = false;
-  const geometry = vi.fn((_id: string, boundsOnly?: boolean) => {
-    expect(boundsOnly).toBe(true);
-    return { bounds: box, geometry: [] };
+  const geometry = vi.fn((id: string, boundsOnly?: boolean) => {
+    expect(boundsOnly).toBe(id !== "selected");
+    return { bounds: box, geometry: id === "selected"
+      ? [{ positions: new Float32Array(9), matrix: new Matrix4() }]
+      : [] };
   });
   overlay.draw(camera, 0, () => box, geometry);
   expect(draw).not.toHaveBeenCalled();
   expect(geometry).toHaveBeenCalledTimes(2_002);
   const paths = [...host.querySelectorAll("path")];
-  expect(paths).toHaveLength(3);
-  expect(paths.reduce((n, path) => n + (path.getAttribute("d")?.match(/M/g)?.length ?? 0), 0)).toBe(2_002);
+  expect(paths).toHaveLength(2);
+  expect(paths.reduce((n, path) => n + (path.getAttribute("d")?.match(/M/g)?.length ?? 0), 0)).toBe(2_001);
   overlay.collisions.clear(); overlay.floating.clear(); overlay.selection = new Set();
   overlay.draw(camera, 0, () => box, geometry);
   expect(paths.every(path => path.getAttribute("d") === "")).toBe(true);
@@ -107,7 +109,7 @@ it("distinguishes checked parts from active-step highlights, including their ove
   expect(context.strokeRect).not.toHaveBeenCalled();
   overlay.dispose();
 });
-it("preserves both instruction marks when geometric outlines fall back to bounds", () => {
+it("does not replace instruction selection marks with rectangles when the overlay canvas is unavailable", () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
   vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
@@ -116,11 +118,13 @@ it("preserves both instruction marks when geometric outlines fall back to bounds
   overlay.selectionColors = new Map([["both", "#00b8d9"]]);
   overlay.selectionAccents = new Map([["both", { color: "#e45e32", strokeWidth: 4 }]]);
 
-  overlay.draw(new PerspectiveCamera(), 0, () => box, () => ({ bounds: box, geometry: [] }));
-  const paths = [...host.querySelectorAll("path")];
-  expect(paths.map(path => [path.getAttribute("stroke"), path.getAttribute("stroke-width")])).toEqual([
-    ["#e45e32", "4"], ["#00b8d9", "2"],
-  ]);
+  const geometry = vi.fn((_id: string, boundsOnly?: boolean) => {
+    expect(boundsOnly).toBe(false);
+    return { bounds: box, geometry: [] };
+  });
+  overlay.draw(new PerspectiveCamera(), 0, () => box, geometry);
+  expect(geometry).toHaveBeenCalledTimes(2);
+  expect(host.querySelectorAll("path")).toHaveLength(0);
   overlay.dispose();
 });
 it("bounds marker work and does not take pointer gestures in either renderer", () => {
@@ -222,6 +226,30 @@ it("reserves silhouette budget for selected parts when warnings are also present
   expect(draw).toHaveBeenCalledTimes(1);
   expect(draw.mock.calls[0][5]).toBe("#00b8d9");
   expect(draw.mock.calls[0][6]).toBe(true);
+  overlay.dispose();
+});
+
+it("rotates selected outline order so each oversized part gets a frame opportunity", () => {
+  const context = { clearRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
+  const overlay = new ConnectionOverlay(document.createElement("div"));
+  vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
+  const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
+  const geometry = vi.fn(() => part);
+  overlay.selection = new Set(["first", "second", "third"]);
+
+  for (let frame = 0; frame < 3; frame++) {
+    overlay.draw(new PerspectiveCamera(), 0, () => box, geometry);
+  }
+
+  expect(geometry.mock.calls.map(call => call[0])).toEqual([
+    "first", "second", "third",
+    "second", "third", "first",
+    "third", "first", "second",
+  ]);
+  expect(draw).toHaveBeenCalledTimes(9);
   overlay.dispose();
 });
 
