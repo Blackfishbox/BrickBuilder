@@ -996,7 +996,7 @@ export function BuilderCanvas({
           ? new Set(activeCollisionPairRef.current)
           : new Set();
         overlay.selectionColor = instructionHighlights?.size
-          ? "#e32620"
+          ? "#e45e32"
           : showCollisionsRef.current ? "#00b8d9" : "#e45e32";
         const overlayHidden = current.hiddenIds;
         const outlineBounds = (id: string) => {

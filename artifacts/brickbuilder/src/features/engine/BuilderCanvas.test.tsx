@@ -1943,7 +1943,7 @@ for (const webgl of [true, false]) {
     flushFrame();
     const overlay = drawing.mock.contexts.at(-1)!;
     expect([...overlay.selection].sort()).toEqual([...focus].sort());
-    expect(overlay.selectionColor).toBe("#e32620");
+    expect(overlay.selectionColor).toBe("#e45e32");
     const partGeometry = drawing.mock.lastCall![3]!;
     expect(partGeometry(imported.instances[0].id)?.geometry.length).toBeGreaterThan(0);
     expect(partGeometry(brick.id)?.geometry.length).toBeGreaterThan(0);
