@@ -1,7 +1,7 @@
 import { BoxGeometry, Mesh, MeshLambertMaterial, MeshPhysicalMaterial, Scene, Texture } from "three";
 import { describe, expect, it } from "vitest";
 import { photoMaterial } from "./photo-material";
-import { photoContactRadius, PHOTO_CONTACT_BLUR } from "./photo-occlusion";
+import { photoContactRadius, PHOTO_CONTACT_AO, PHOTO_CONTACT_BLUR } from "./photo-occlusion";
 
 function compile(material: MeshPhysicalMaterial) {
   const shader = {
@@ -57,5 +57,14 @@ describe("photographic microsurface integration", () => {
     expect(PHOTO_CONTACT_BLUR).toContain("edgeNormalDiff");
     expect(PHOTO_CONTACT_BLUR).toContain("edgeDepthDiff");
     expect(PHOTO_CONTACT_BLUR).toContain("crease");
+  });
+
+  it("computes contact occlusion from reconstructed view-space samples", () => {
+    expect(PHOTO_CONTACT_AO).toContain("cameraProjectionMatrixInverse * clipPosition");
+    expect(PHOTO_CONTACT_AO).toContain("cameraProjectionMatrix * vec4(samplePosition, 1.0)");
+    expect(PHOTO_CONTACT_AO).toContain("const int sampleCount = 16");
+    expect(PHOTO_CONTACT_AO).toContain("observedPosition.z");
+    expect(PHOTO_CONTACT_AO).toContain("contactRadius");
+    expect(PHOTO_CONTACT_AO).toContain("if (depth >= 1.0)");
   });
 });

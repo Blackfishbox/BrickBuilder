@@ -1,9 +1,10 @@
 import {
-  DoubleSide, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShadowMaterial,
-  UnsignedByteType, Vector2,
-  type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
+  Color, DoubleSide, DepthTexture, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshNormalMaterial,
+  MeshPhysicalMaterial, MeshStandardMaterial, NoBlending, NoColorSpace, Scene, ShadowMaterial,
+  ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget,
+  type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from "three";
-import { SSAOPass } from "three/examples/jsm/postprocessing/SSAOPass.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { correctPhotoNormals } from "./photo-material";
 
 /** Use typical part thickness, not only overall model size, for small joints. */
@@ -34,6 +35,69 @@ export function photoContactRadius(scene: Scene, extent: number, floor: Mesh): n
   const typical = sizes.length ? sizes[Math.floor(sizes.length / 2)] : extent * 0.072;
   return Math.max(extent * 0.0005, Math.min(extent * 0.018, typical * 0.25));
 }
+
+/** View-space hemisphere sampling for local, scale-aware photographic contact occlusion. */
+export const PHOTO_CONTACT_AO = `
+  #include <packing>
+  uniform sampler2D tDepth;
+  uniform sampler2D tNormal;
+  uniform mat4 cameraProjectionMatrix;
+  uniform mat4 cameraProjectionMatrixInverse;
+  uniform float contactRadius;
+  varying vec2 vUv;
+
+  vec3 photoViewPosition(vec2 uv, float depth) {
+    vec4 clipPosition = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec4 viewPosition = cameraProjectionMatrixInverse * clipPosition;
+    return viewPosition.xyz / max(viewPosition.w, 1e-6);
+  }
+
+  float photoRandom(vec2 pixel) {
+    return fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453);
+  }
+
+  void main() {
+    float depth = texture2D(tDepth, vUv).x;
+    if (depth >= 1.0) { gl_FragColor = vec4(1.0); return; }
+
+    vec3 center = photoViewPosition(vUv, depth);
+    vec3 normal = normalize(unpackRGBToNormal(texture2D(tNormal, vUv).xyz));
+    vec3 reference = abs(normal.z) < 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    vec3 tangent = normalize(cross(reference, normal));
+    vec3 bitangent = cross(normal, tangent);
+    float rotation = photoRandom(gl_FragCoord.xy) * 6.28318530718;
+    float occlusion = 0.0;
+    const int sampleCount = 16;
+
+    for (int i = 0; i < sampleCount; i++) {
+      float fraction = (float(i) + 0.5) / float(sampleCount);
+      float hemisphereZ = 1.0 - fraction;
+      float ring = sqrt(max(0.0, 1.0 - hemisphereZ * hemisphereZ));
+      float angle = rotation + float(i) * 2.39996322973;
+      vec3 localDirection = vec3(cos(angle) * ring, sin(angle) * ring, hemisphereZ);
+      vec3 direction = normalize(tangent * localDirection.x
+        + bitangent * localDirection.y + normal * localDirection.z);
+      float sampleRadius = contactRadius * (0.1 + 0.9 * fraction * fraction);
+      vec3 samplePosition = center + direction * sampleRadius;
+      vec4 clipPosition = cameraProjectionMatrix * vec4(samplePosition, 1.0);
+      if (clipPosition.w <= 0.0) continue;
+
+      vec2 sampleUv = clipPosition.xy / clipPosition.w * 0.5 + 0.5;
+      if (any(lessThan(sampleUv, vec2(0.0))) || any(greaterThan(sampleUv, vec2(1.0)))) continue;
+      float sampleDepth = texture2D(tDepth, sampleUv).x;
+      if (sampleDepth >= 1.0) continue;
+
+      vec3 observedPosition = photoViewPosition(sampleUv, sampleDepth);
+      float depthDelta = abs(observedPosition.z - center.z);
+      float rangeWeight = 1.0 - smoothstep(contactRadius * 0.7, contactRadius * 2.0, depthDelta);
+      float isOccluded = step(samplePosition.z + contactRadius * 0.035, observedPosition.z);
+      occlusion += isOccluded * rangeWeight;
+    }
+
+    float visibility = 1.0 - clamp(occlusion * (1.35 / float(sampleCount)), 0.0, 0.72);
+    gl_FragColor = vec4(vec3(visibility), 1.0);
+  }
+`;
 
 /** Nine-tap depth/normal bilateral integration, never an image-space beauty filter. */
 export const PHOTO_CONTACT_BLUR = `
@@ -134,42 +198,93 @@ export function createPhotoOcclusion(
   maxEdge = 1536,
 ) {
   const scale = Math.min(1, maxEdge / Math.max(width, height));
-  const pass = new SSAOPass(scene, camera, Math.max(1, Math.round(width * scale)),
-    Math.max(1, Math.round(height * scale)), 32);
+  const targetWidth = Math.max(1, Math.round(width * scale));
+  const targetHeight = Math.max(1, Math.round(height * scale));
+  const depthTexture = new DepthTexture(targetWidth, targetHeight);
+  const normalTarget = new WebGLRenderTarget(targetWidth, targetHeight, {
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    type: UnsignedByteType,
+    colorSpace: NoColorSpace,
+    depthBuffer: true,
+    stencilBuffer: false,
+    depthTexture,
+  });
+  const aoTarget = new WebGLRenderTarget(targetWidth, targetHeight, {
+    minFilter: LinearFilter, magFilter: LinearFilter, type: UnsignedByteType, colorSpace: NoColorSpace,
+    depthBuffer: false, stencilBuffer: false,
+  });
+  const contactTarget = new WebGLRenderTarget(targetWidth, targetHeight, {
+    minFilter: LinearFilter, magFilter: LinearFilter, type: UnsignedByteType, colorSpace: NoColorSpace,
+    depthBuffer: false, stencilBuffer: false,
+  });
+  const normalMaterial = new MeshNormalMaterial({ side: DoubleSide });
+  normalMaterial.blending = NoBlending;
+  correctPhotoNormals(normalMaterial);
+  const radius = photoContactRadius(scene, extent, floor);
+  const aoMaterial = new ShaderMaterial({
+    uniforms: {
+      tDepth: { value: depthTexture },
+      tNormal: { value: normalTarget.texture },
+      cameraProjectionMatrix: { value: camera.projectionMatrix },
+      cameraProjectionMatrixInverse: { value: camera.projectionMatrixInverse },
+      contactRadius: { value: radius },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: PHOTO_CONTACT_AO,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    toneMapped: false,
+  });
+  const blurMaterial = new ShaderMaterial({
+    uniforms: {
+      tDiffuse: { value: aoTarget.texture },
+      tDepth: { value: depthTexture },
+      tNormal: { value: normalTarget.texture },
+      resolution: { value: new Vector2(targetWidth, targetHeight) },
+      cameraNear: { value: camera.near },
+      cameraFar: { value: camera.far },
+      contactRadius: { value: radius },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: PHOTO_CONTACT_BLUR,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    toneMapped: false,
+  });
+  const quad = new FullScreenQuad(aoMaterial);
   let intermediateDisposed = false;
+  let disposed = false;
   const disposeIntermediate = () => {
     if (intermediateDisposed) return;
     intermediateDisposed = true;
-    pass.normalRenderTarget.dispose();
-    pass.ssaoRenderTarget.dispose();
-    pass.normalMaterial.dispose();
-    pass.ssaoMaterial.dispose();
-    pass.blurMaterial.dispose();
-    pass.noiseTexture.dispose();
+    normalTarget.dispose();
+    aoTarget.dispose();
+    normalMaterial.dispose();
+    aoMaterial.dispose();
+    blurMaterial.dispose();
+    quad.dispose();
   };
   const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     disposeIntermediate();
-    pass.blurRenderTarget.dispose();
-    pass.dispose();
+    contactTarget.dispose();
   };
-  pass.normalRenderTarget.texture.type = UnsignedByteType;
-  pass.ssaoRenderTarget.texture.type = UnsignedByteType;
-  pass.blurRenderTarget.texture.type = UnsignedByteType;
-  pass.normalMaterial.side = DoubleSide;
-  correctPhotoNormals(pass.normalMaterial);
-  pass.kernelRadius = photoContactRadius(scene, extent, floor);
-  pass.blurMaterial.fragmentShader = PHOTO_CONTACT_BLUR;
-  Object.assign(pass.blurMaterial.uniforms, {
-    tDepth: { value: pass.normalRenderTarget.depthTexture },
-    tNormal: { value: pass.normalRenderTarget.texture },
-    cameraNear: { value: camera.near },
-    cameraFar: { value: camera.far },
-    contactRadius: { value: pass.kernelRadius },
-  });
-  pass.minDistance = extent * 0.00006 / (camera.far - camera.near);
-  pass.maxDistance = extent * 0.05 / (camera.far - camera.near);
-  pass.output = SSAOPass.OUTPUT.Blur;
-  pass.renderToScreen = true;
   const hidden: Mesh[] = [];
   const floorIsShadowOnly = floor.material instanceof ShadowMaterial;
   scene.traverseVisible(object => {
@@ -183,20 +298,46 @@ export function createPhotoOcclusion(
     }
   });
   const background = scene.background;
+  const overrideMaterial = scene.overrideMaterial;
+  const previousTarget = renderer.getRenderTarget();
+  const previousAutoClear = renderer.autoClear;
+  const previousClearColor = renderer.getClearColor(new Color()).clone();
+  const previousClearAlpha = renderer.getClearAlpha();
   for (const mesh of hidden) mesh.visible = false;
   scene.background = null;
   try {
-    pass.render(renderer, undefined as never, undefined as never, 0, false);
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    renderer.autoClear = false;
+    renderer.setClearColor(0x000000, 0);
+
+    scene.overrideMaterial = normalMaterial;
+    renderer.setRenderTarget(normalTarget);
+    renderer.clear(true, true, true);
+    renderer.render(scene, camera);
+
+    scene.overrideMaterial = null;
+    renderer.setRenderTarget(aoTarget);
+    renderer.clear(true, false, false);
+    quad.material = aoMaterial;
+    quad.render(renderer);
+
+    renderer.setRenderTarget(contactTarget);
+    renderer.clear(true, false, false);
+    quad.material = blurMaterial;
+    quad.render(renderer);
   } catch (error) {
     dispose();
     throw error;
   } finally {
-    scene.overrideMaterial = null;
+    scene.overrideMaterial = overrideMaterial;
     scene.background = background;
     for (const mesh of hidden) mesh.visible = true;
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(previousTarget);
+    renderer.setClearColor(previousClearColor, previousClearAlpha);
+    renderer.autoClear = previousAutoClear;
   }
-  // Free normal/depth/raw-SSAO targets before allocating beauty accumulation buffers.
+  // Free G-buffer and raw AO memory before allocating the beauty accumulation buffers.
   disposeIntermediate();
-  return { texture: pass.blurRenderTarget.texture, dispose };
+  return { texture: contactTarget.texture, dispose };
 }

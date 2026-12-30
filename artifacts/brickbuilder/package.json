@@ -55,7 +55,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "catalog:",
     "@workspace/api-client-react": "workspace:*",
     "@workspace/ldraw-source": "workspace:*",
@@ -101,7 +101,7 @@
     "fflate": "^0.8.4",
     "jspdf": "^4.2.1",
     "pdfjs-dist": "^6.5.438",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "workbox-window": "^7.4.1"
   }
 }
