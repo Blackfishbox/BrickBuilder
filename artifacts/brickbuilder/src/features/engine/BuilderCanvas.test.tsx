@@ -1952,6 +1952,48 @@ for (const webgl of [true, false]) {
     flushFrame();
     expect([...drawing.mock.contexts.at(-1)!.selection]).toEqual([]);
   });
+
+  it(`draws instruction-list checks as geometry-only outlines in ${webgl ? "WebGL" : "software"} preview`, async () => {
+    observed.webglEnabled = webgl;
+    const imported = engineFixture(2, 1);
+    const brick: Brick = { id: "instruction-list-local", type: "brick-2x2", color: "#ff0000", x: 6, y: 0, z: 6, rotation: 0 };
+    const selected = new Set([imported.instances[0]!.id, brick.id]);
+    const activeStep = new Set([imported.instances[0]!.id]);
+    const drawing = vi.spyOn(ConnectionOverlay.prototype, "draw");
+    const onSelect = vi.fn();
+    const props = { bricks: [brick], imported, instructionSelectionIds: selected, instructionFocusIds: activeStep,
+      showConstructionControls: false, hideConnections: true, viewPartSelectionEnabled: false,
+      selectedId: null, selectedType: "brick-2x2" as const, selectedColor: "#ff0000", toolMode: "view" as const,
+      onPlace: vi.fn(), onSelect, onMove: vi.fn() };
+    await act(async () => root.render(<BuilderCanvas {...props} />));
+    await act(async () => {
+      await vi.waitFor(() => expect(webgl
+        ? observed.scene3d?.children.some(child => instanceIndex(child as Group))
+        : observed.scene).toBeTruthy());
+    });
+    flushFrame();
+    const overlay = drawing.mock.contexts.at(-1)!;
+    expect([...overlay.selection].sort()).toEqual([...selected].sort());
+    expect(overlay.selectionColor).toBe("#e45e32");
+    expect(overlay.selectionColors).toEqual(new Map([
+      [imported.instances[0]!.id, "#00b8d9"], [brick.id, "#00b8d9"],
+    ]));
+    expect(overlay.selectionAccents).toEqual(new Map([
+      [imported.instances[0]!.id, { color: "#e45e32", strokeWidth: 4 }],
+    ]));
+    expect(overlay.contacts).toEqual([]);
+    expect(overlay.previews).toEqual([]);
+    const partGeometry = drawing.mock.lastCall![3]!;
+    expect(partGeometry(imported.instances[0]!.id)?.geometry.length).toBeGreaterThan(0);
+    expect(partGeometry(brick.id)?.geometry.length).toBeGreaterThan(0);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    await act(async () => root.render(<BuilderCanvas {...props} instructionSelectionIds={new Set()} />));
+    flushFrame();
+    expect([...drawing.mock.contexts.at(-1)!.selection]).toEqual([imported.instances[0]!.id]);
+    expect(drawing.mock.contexts.at(-1)!.selectionColors).toEqual(new Map());
+    expect(drawing.mock.contexts.at(-1)!.selectionAccents).toEqual(new Map());
+  });
 }
 
 it("hides compact large-model edges when off, including after rebuilding and switching projects", async () => {

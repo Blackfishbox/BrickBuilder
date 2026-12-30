@@ -7,7 +7,7 @@ export function stabilizeBatches(
   batches: string[][],
   neighbours: ReadonlyMap<string, ReadonlySet<string>>,
   grounded: ReadonlySet<string>,
-  maxParts = 8,
+  maxParts = 4,
 ) {
   const output: string[][] = [];
   const built = new Set<string>();

@@ -7,7 +7,9 @@ import { constructionTransform } from "../connections/engine";
 import { affine, matrix4, describeConnections } from "../connections/description";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { connectionFixture, partLine } from "../connections/fixtures";
+import { nativeBrickLinks } from "../connections/connected-move";
 import { attachInsertionWarnings, generateAutomaticInstructionSteps } from "./auto-generate";
+import { hasClearInsertionPath } from "./insertion-path";
 import { readZip, writeZip } from "../formats/zip";
 import { exportIO } from "../formats/io/export";
 import { sourceInstructionPlan } from "./model";
@@ -356,7 +358,12 @@ describe("automatic instruction sequencing", () => {
       brick("blocked", "brick-2x2", 0),
     ];
     const result = await generateAutomaticInstructionSteps(document);
-    expect(result.steps.flatMap(step => step.partIds).sort()).toEqual(["blocked", "installed"]);
+    const order = result.steps.flatMap(step => step.partIds);
+    expect(order.toSorted()).toEqual(["blocked", "installed"]);
+    expect(order.indexOf("installed")).toBeLessThan(order.indexOf("blocked"));
+    const parts = new Map(document.bricks.map(part => [part.id, part]));
+    expect(await hasClearInsertionPath("blocked", new Set(["installed"]), undefined, new Map(),
+      parts, nativeBrickLinks(undefined, document.bricks))).toBe(false);
     expect(result.fallbackPartIds).toContain("blocked");
     expect(result.insertionWarningPartIds).toContain("blocked");
   });
@@ -366,7 +373,7 @@ describe("automatic instruction sequencing", () => {
     document.bricks = Array.from({ length: 12 }, (_, index) => brick(`stack-${index}`, "brick-1x2", index * 1.2));
     const result = await generateAutomaticInstructionSteps(document);
     expect(result.steps.flatMap(step => step.partIds)).toHaveLength(document.bricks.length);
-    expect(result.steps.every(step => step.partIds.length <= 8)).toBe(true);
+    expect(result.steps.every(step => step.partIds.length <= 4)).toBe(true);
   });
 
   it("honors cancellation before analyzing the model", async () => {

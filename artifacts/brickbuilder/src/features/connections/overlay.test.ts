@@ -87,6 +87,42 @@ it("draws independent shape contours for warnings and selection without screen r
   expect(context.strokeRect).not.toHaveBeenCalled();
   overlay.dispose();
 });
+it("distinguishes checked parts from active-step highlights, including their overlap", () => {
+  const context = { clearRect: vi.fn(), strokeRect: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
+  const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
+  vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
+  const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  overlay.selection = new Set(["both", "checked-only", "step-only"]);
+  overlay.selectionColors = new Map([["both", "#00b8d9"], ["checked-only", "#00b8d9"]]);
+  overlay.selectionAccents = new Map([["both", { color: "#e45e32", strokeWidth: 4 }]]);
+  overlay.selectionColor = "#e45e32";
+  const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
+
+  overlay.draw(new PerspectiveCamera(), 0, () => box, () => part);
+  expect(draw.mock.calls.map(call => [call[5], call[7]])).toEqual([
+    ["#e45e32", 4], ["#00b8d9", 2], ["#00b8d9", 2], ["#e45e32", 2],
+  ]);
+  expect(context.strokeRect).not.toHaveBeenCalled();
+  overlay.dispose();
+});
+it("preserves both instruction marks when geometric outlines fall back to bounds", () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
+  vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
+  const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  overlay.selection = new Set(["both"]);
+  overlay.selectionColors = new Map([["both", "#00b8d9"]]);
+  overlay.selectionAccents = new Map([["both", { color: "#e45e32", strokeWidth: 4 }]]);
+
+  overlay.draw(new PerspectiveCamera(), 0, () => box, () => ({ bounds: box, geometry: [] }));
+  const paths = [...host.querySelectorAll("path")];
+  expect(paths.map(path => [path.getAttribute("stroke"), path.getAttribute("stroke-width")])).toEqual([
+    ["#e45e32", "4"], ["#00b8d9", "2"],
+  ]);
+  overlay.dispose();
+});
 it("bounds marker work and does not take pointer gestures in either renderer", () => {
   const context = { clearRect: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
     save: vi.fn(), restore: vi.fn(), setLineDash: vi.fn(), strokeRect: vi.fn() };

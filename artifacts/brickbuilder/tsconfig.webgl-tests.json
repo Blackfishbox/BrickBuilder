@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/features/engine/photo-occlusion.webgl.test.ts"],
+  "exclude": ["node_modules", "build", "dist"]
+}

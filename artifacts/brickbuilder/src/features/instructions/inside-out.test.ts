@@ -1,11 +1,31 @@
 import { expect, it } from "vitest";
 import { createEmptyDocument, type Brick } from "../editor/model";
+import { stackingBounds } from "../engine/stacking";
 import { connectionFixture, partLine } from "../connections/fixtures";
+import { nativeBrickLinks } from "../connections/connected-move";
+import { hasClearInsertionPath } from "./insertion-path";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
 
 const brick = (id: string, x: number, z: number, y = 0): Brick => ({
   id, x, y, z, rotation: 0, type: "brick-2x2", color: "#bbb",
 });
+
+async function expectClearBuildPrefixes(
+  doc: ReturnType<typeof createEmptyDocument>,
+  partIds: string[],
+  missingGeometryPartIds: string[] = [],
+) {
+  const importedBounds = doc.imported ? stackingBounds(doc.imported) : new Map();
+  const bricks = new Map(doc.bricks.map(part => [part.id, part]));
+  const connections = nativeBrickLinks(doc.imported, doc.bricks);
+  const placed = new Set<string>();
+  for (const id of partIds) {
+    if (!missingGeometryPartIds.includes(id)) {
+      expect(await hasClearInsertionPath(id, placed, doc.imported, importedBounds, bricks, connections)).toBe(true);
+    }
+    placed.add(id);
+  }
+}
 
 it("keeps a disconnected four-sided shell open for the core regardless of input order", async () => {
   for (const reverse of [false, true]) {
@@ -16,6 +36,7 @@ it("keeps a disconnected four-sided shell open for the core regardless of input 
     const result = await generateAutomaticInstructionSteps(doc);
     expect(result.steps[0].partIds).toEqual(["core"]);
     expect(result.steps.flatMap(s => s.partIds)).toHaveLength(5);
+    await expectClearBuildPrefixes(doc, result.steps.flatMap(step => step.partIds), result.missingGeometryPartIds);
   }
 });
 
@@ -44,8 +65,10 @@ it("protects flat imported and mixed models without axle or source step metadata
       ...(mixed ? [] : [partLine("3001")])].join("\n"));
     if (mixed) doc.bricks = [brick("center", 0, 0, -1.2)];
     const core = mixed ? "center" : doc.imported.instances[2].id;
-    const { steps } = await generateAutomaticInstructionSteps(doc);
+    const result = await generateAutomaticInstructionSteps(doc);
+    const { steps } = result;
     expect(steps[0].partIds).toEqual([core]);
+    await expectClearBuildPrefixes(doc, steps.flatMap(step => step.partIds), result.missingGeometryPartIds);
   }
 });
 

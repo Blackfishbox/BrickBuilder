@@ -39,6 +39,18 @@ it("retains a root part with no later mounting connection for a warning fallback
   expect(result.unresolved).toEqual(["isolated"]);
 });
 
+it("splits large connected batches into compact steps by default", () => {
+  const ids = Array.from({ length: 10 }, (_, index) => `part-${index}`);
+  const neighbours = new Map(ids.map((id, index) => [
+    id,
+    new Set([ids[index - 1], ids[index + 1]].filter((other): other is string => !!other)),
+  ]));
+
+  const result = stabilizeBatches([ids], neighbours, new Set([ids[0]]));
+  expect(result.batches.map(batch => batch.length)).toEqual([4, 4, 2]);
+  expect(result.batches.flat()).toEqual(ids);
+});
+
 it("moves a later nested mounting interface ahead of a loose module", () => {
   const batches = [["body"], ["head-core"], ["head-cover"], ["head-mount"]];
   const scope = new Map([
@@ -283,6 +295,68 @@ it("keeps three-level mounts with their parent, child, and grandchild sequences"
     ["parent-mount-a"], ["parent-mount-b"], ["parent-core"], ["parent-shell"],
     ["left-core"], ["left-cover"],
     ["right-mount-a"], ["right-mount-b"], ["right-core"], ["right-cover"],
+    ["leaf-mount-a"], ["leaf-mount-b"], ["leaf-core"], ["leaf-cover"], ["leaf-detail"],
+  ]);
+  expect(promoted.flat().sort()).toEqual(batches.flat().sort());
+});
+
+it("keeps four-level mounts with their own authored sibling sequences", () => {
+  const batches = [
+    ["foundation"],
+    ["parent-core"], ["parent-shell"],
+    ["left-core"], ["left-cover"],
+    ["right-core"], ["right-cover"],
+    ["middle-core"], ["middle-cover"],
+    ["leaf-core"], ["leaf-cover"], ["leaf-detail"],
+    ["leaf-mount-a", "right-mount-a", "parent-mount-a", "middle-mount-a", "left-mount-a"],
+    ["leaf-mount-b", "right-mount-b", "parent-mount-b", "middle-mount-b", "left-mount-b"],
+  ];
+  const scope = new Map([
+    ["foundation", ""],
+    ["parent-core", "parent"], ["parent-shell", "parent"],
+    ["parent-mount-a", "parent"], ["parent-mount-b", "parent"],
+    ["left-core", "parent/left"], ["left-cover", "parent/left"],
+    ["left-mount-a", "parent/left"], ["left-mount-b", "parent/left"],
+    ["right-core", "parent/right"], ["right-cover", "parent/right"],
+    ["right-mount-a", "parent/right"], ["right-mount-b", "parent/right"],
+    ["middle-core", "parent/left/middle"], ["middle-cover", "parent/left/middle"],
+    ["middle-mount-a", "parent/left/middle"], ["middle-mount-b", "parent/left/middle"],
+    ["leaf-core", "parent/left/middle/leaf"], ["leaf-cover", "parent/left/middle/leaf"],
+    ["leaf-detail", "parent/left/middle/leaf"],
+    ["leaf-mount-a", "parent/left/middle/leaf"], ["leaf-mount-b", "parent/left/middle/leaf"],
+  ]);
+  const neighbours = new Map([
+    ["foundation", new Set(["parent-mount-a", "parent-mount-b"])],
+    ["parent-core", new Set<string>()],
+    ["parent-shell", new Set<string>()],
+    ["parent-mount-a", new Set(["foundation"])],
+    ["parent-mount-b", new Set(["foundation"])],
+    ["left-core", new Set<string>()],
+    ["left-cover", new Set<string>()],
+    ["left-mount-a", new Set(["parent-shell"])],
+    ["left-mount-b", new Set(["parent-shell"])],
+    ["right-core", new Set<string>()],
+    ["right-cover", new Set<string>()],
+    ["right-mount-a", new Set(["parent-shell"])],
+    ["right-mount-b", new Set(["parent-shell"])],
+    ["middle-core", new Set<string>()],
+    ["middle-cover", new Set<string>()],
+    ["middle-mount-a", new Set(["left-cover"])],
+    ["middle-mount-b", new Set(["left-cover"])],
+    ["leaf-core", new Set<string>()],
+    ["leaf-cover", new Set<string>()],
+    ["leaf-detail", new Set<string>()],
+    ["leaf-mount-a", new Set(["middle-cover"])],
+    ["leaf-mount-b", new Set(["middle-cover"])],
+  ]);
+
+  const promoted = promoteMountingBatches(batches, neighbours, scope);
+  expect(promoted).toEqual([
+    ["foundation"],
+    ["parent-mount-a"], ["parent-mount-b"], ["parent-core"], ["parent-shell"],
+    ["left-mount-a"], ["left-mount-b"], ["left-core"], ["left-cover"],
+    ["right-mount-a"], ["right-mount-b"], ["right-core"], ["right-cover"],
+    ["middle-mount-a"], ["middle-mount-b"], ["middle-core"], ["middle-cover"],
     ["leaf-mount-a"], ["leaf-mount-b"], ["leaf-core"], ["leaf-cover"], ["leaf-detail"],
   ]);
   expect(promoted.flat().sort()).toEqual(batches.flat().sort());

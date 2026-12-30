@@ -57,6 +57,8 @@ export interface BuilderCanvasProps {
   onViewCameraChange?: (camera: InstructionCamera, rotation?: [number, number, number]) => void;
   /** Occurrence IDs for the current instruction step; undefined disables step focus. */
   instructionFocusIds?: ReadonlySet<string>;
+  /** Visual-only outlines for parts checked in the instruction list. */
+  instructionSelectionIds?: ReadonlySet<string>;
   /** Independently controls active-step outlines and fading of previous parts. */
   instructionHighlightEnabled?: boolean;
   instructionFadePreviousParts?: boolean;

@@ -13,7 +13,7 @@ import type { InstructionStep } from "./types";
 
 export class InsertionOrderError extends Error {}
 
-const MAX_PARTS_PER_STEP = 8;
+const MAX_PARTS_PER_STEP = 4;
 const LAYER_EPSILON = 0.025;
 const SUPPORT_HEIGHT_EPSILON = 0.08;
 
@@ -288,9 +288,7 @@ export async function generateAutomaticInstructionSteps(
         const inaccessible = !canThread(first.part.id);
         const constrained = insertion.constrained(first.part.id, placed);
         const closesPath = insertion.closesPath(first.part.id, placed);
-        if (pending.length || inaccessible || constrained || closesPath || isEligible(first.part)) {
-          insertionWarningPartIds.add(first.part.id);
-        }
+        insertionWarningPartIds.add(first.part.id);
         if (pending.length || inaccessible || constrained || closesPath) constrainedPartIds.add(first.part.id);
       }
       const groundSeed = safeFirst && first.part.y <= ground + LAYER_EPSILON &&
@@ -326,7 +324,8 @@ export async function generateAutomaticInstructionSteps(
           if (independent) batch.push(candidate.part);
         }
       }
-      for (let index = 0; index < batch.length; index += MAX_PARTS_PER_STEP) {
+      if (pending.length) groups.push(batch.map(part => part.id));
+      else for (let index = 0; index < batch.length; index += MAX_PARTS_PER_STEP) {
         groups.push(batch.slice(index, index + MAX_PARTS_PER_STEP).map(part => part.id));
       }
       for (const part of batch) {
@@ -359,47 +358,84 @@ export async function generateAutomaticInstructionSteps(
     original = stabilized.batches;
     unresolvedParts = stabilized.unresolved;
   }
-  const { batches, conflicts } = await insideOutOrder(original,
+  const preferred = await insideOutOrder(original,
     new Map([...nativeBounds, ...importedBounds]),
     neighbours, supports, insertion, ground, yieldToUI, assembly?.scope);
-  if (assembly || batches !== original) {
+  let batches = preferred.batches;
+  const conflicts = preferred.conflicts;
+  if (assembly || batches !== original || conflicts.length) {
     const phase = assembly ? "steps" : "access";
     onProgress?.({ phase, completed: 0, total: allParts.length });
     const oldPositions = new Map(original.flat().map((id, i) => [id, i]));
-    const uncertain = new Set(conflicts);
     const previousWarnings = new Set([...fallbackPartIds, ...unresolvedParts]);
     const missing = new Set(missingGeometryPartIds);
+    const assessSequence = async (sequence: string[][], checkEveryPart: boolean) => {
+      const built = new Set<string>();
+      const unsafe = new Set<string>();
+      const warnings = new Set<string>();
+      const constrained = new Set<string>();
+      let furthest = -1;
+      for (const partIds of sequence) {
+        for (const id of partIds) {
+          await yieldToUI();
+          const position = oldPositions.get(id)!;
+          const changed = checkEveryPart || furthest >= built.size || position !== built.size;
+          furthest = Math.max(furthest, position);
+          if (changed) {
+            const attached = [...neighbours.get(id)!].some(other => built.has(other) || partIds.includes(other));
+            const blocked = !insertion.accessible(id, built) ||
+              insertion.constrained(id, built) || insertion.closesPath(id, built);
+            const clear = await hasClearInsertionPath(id, built, imported, importedBounds, bricksById,
+              neighbours, signal, path => onProgress?.({
+                phase, completed: built.size, total: allParts.length, path,
+              }), yieldToUI, insertion.axleDirections(id));
+            const unsupported = !attached && nodes.get(id)!.y > ground + LAYER_EPSILON;
+            if (blocked) constrained.add(id);
+            if (blocked || !clear || unsupported) warnings.add(id);
+            if (!missing.has(id) && (blocked || !clear || unsupported)) unsafe.add(id);
+          }
+          built.add(id);
+          onProgress?.({ phase, completed: built.size, total: allParts.length });
+        }
+      }
+      return { unsafe, warnings, constrained };
+    };
+
+    let assessment = await assessSequence(batches, !!assembly);
+    if (batches !== original && assessment.unsafe.size) {
+      if (assembly) {
+        const originalAssessment = await assessSequence(original, true);
+        if (originalAssessment.unsafe.size < assessment.unsafe.size) {
+          batches = original;
+          assessment = originalAssessment;
+        }
+      } else if ([...assessment.unsafe].some(id => !previousWarnings.has(id))) {
+        // Never accept a reorder that makes an already selected prefix unsafe.
+        // The primary planner checked its original order as parts were placed.
+        batches = original;
+        assessment = {
+          unsafe: new Set<string>(),
+          warnings: new Set<string>(),
+          constrained: new Set<string>(),
+        };
+      }
+    }
+
+    const uncertain = new Set([
+      ...conflicts, ...previousWarnings, ...missing, ...assessment.warnings,
+    ]);
+    for (const id of assessment.constrained) constrainedPartIds.add(id);
+    for (const id of uncertain) insertionWarningPartIds.add(id);
     steps.length = fallbackPartIds.length = 0;
-    // A new placement set also starts a fresh obstacle index. Once a prefix
-    // contains exactly the original IDs its subsequent route checks are reusable.
-    const built = new Set<string>();
-    let furthest = -1;
     for (const partIds of batches) {
       const number = steps.length + 1;
-      for (const id of partIds) {
-        if (missing.has(id) || previousWarnings.has(id)) uncertain.add(id);
-        await yieldToUI();
-        const position = oldPositions.get(id)!;
-        const changed = furthest >= built.size || position !== built.size;
-        furthest = Math.max(furthest, position);
-        if (assembly || changed) {
-          const attached = [...neighbours.get(id)!].some(other => built.has(other) || partIds.includes(other));
-          const constrained = !insertion.accessible(id, built) || insertion.constrained(id, built);
-          if (constrained) constrainedPartIds.add(id);
-          const clear = await hasClearInsertionPath(id, built, imported, importedBounds, bricksById,
-            neighbours, signal, path => onProgress?.({
-              phase, completed: built.size, total: allParts.length, path,
-            }), yieldToUI, insertion.axleDirections(id));
-          if (constrained || !clear) insertionWarningPartIds.add(id);
-          if (constrained || !clear || (!attached && nodes.get(id)!.y > ground + LAYER_EPSILON)) uncertain.add(id);
-        }
-        built.add(id);
-        onProgress?.({ phase, completed: built.size, total: allParts.length });
-      }
       steps.push({ id: `auto-step-${number}`, title: `Step ${number}`, notes: "", partIds });
     }
-    for (const id of unresolvedParts) insertionWarningPartIds.add(id);
     fallbackPartIds.push(...uncertain);
+  }
+
+  for (const id of [...fallbackPartIds, ...missingGeometryPartIds, ...unresolvedParts]) {
+    insertionWarningPartIds.add(id);
   }
 
   const unconnectedPartIds = [...neighbours].filter(([, adjacent]) => adjacent.size === 0).map(([id]) => id);

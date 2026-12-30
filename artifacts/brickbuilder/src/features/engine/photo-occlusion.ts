@@ -36,6 +36,31 @@ export function photoContactRadius(scene: Scene, extent: number, floor: Mesh): n
   return Math.max(extent * 0.0005, Math.min(extent * 0.018, typical * 0.25));
 }
 
+export const PHOTO_AO_TARGET_BYTES_PER_PIXEL = 16;
+
+export interface PhotoOcclusionFootprint {
+  width: number;
+  height: number;
+  /** Peak for the RGBA8 normal, depth, raw AO and filtered AO attachments. */
+  peakGpuBytes: number;
+}
+
+/** Match the attachments allocated by createPhotoOcclusion and estimate their peak storage. */
+export function photoOcclusionFootprint(
+  width: number,
+  height: number,
+  maxEdge = 1536,
+): PhotoOcclusionFootprint {
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  const targetWidth = Math.max(1, Math.round(width * scale));
+  const targetHeight = Math.max(1, Math.round(height * scale));
+  return {
+    width: targetWidth,
+    height: targetHeight,
+    peakGpuBytes: targetWidth * targetHeight * PHOTO_AO_TARGET_BYTES_PER_PIXEL,
+  };
+}
+
 /** View-space hemisphere sampling for local, scale-aware photographic contact occlusion. */
 export const PHOTO_CONTACT_AO = `
   #include <packing>
@@ -197,9 +222,7 @@ export function createPhotoOcclusion(
   width: number, height: number, extent: number, floor: Mesh,
   maxEdge = 1536,
 ) {
-  const scale = Math.min(1, maxEdge / Math.max(width, height));
-  const targetWidth = Math.max(1, Math.round(width * scale));
-  const targetHeight = Math.max(1, Math.round(height * scale));
+  const { width: targetWidth, height: targetHeight } = photoOcclusionFootprint(width, height, maxEdge);
   const depthTexture = new DepthTexture(targetWidth, targetHeight);
   const normalTarget = new WebGLRenderTarget(targetWidth, targetHeight, {
     minFilter: LinearFilter,
@@ -290,9 +313,10 @@ export function createPhotoOcclusion(
   scene.traverseVisible(object => {
     if (!(object instanceof Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
-    // Keep a physical tabletop in the occlusion pass so bricks cast genuine contact
-    // shadows onto the oak surface and never look like they float.
-    if ((object === floor && floorIsShadowOnly) || materials.every(material =>
+    // Keep solid tabletops in the G-buffer for genuine brick contact shadows.
+    // Exclude clear physical meshes because overrideMaterial would make them opaque
+    // and let their normals and depth replace the solid surfaces behind them.
+    if ((object === floor && floorIsShadowOnly) || materials.some(material =>
       material instanceof MeshPhysicalMaterial && (material.transmission > 0 || material.transparent))) {
       hidden.push(object);
     }

@@ -15,7 +15,9 @@ export { classifyLdrawMaterial, correctPhotoNormals, photoMaterial } from "./pho
 import { createPhotoAccumulation } from "./photo-accumulation";
 import { createPhotoEnvironment } from "./photo-environment";
 import { fitPhotoShadow, photoLightBasis, photoSample, photoSampleCamera, PHOTO_SAMPLES } from "./photo-sampling";
-import { configurePhotoOcclusion, createPhotoOcclusion } from "./photo-occlusion";
+import {
+  configurePhotoOcclusion, createPhotoOcclusion, photoOcclusionFootprint,
+} from "./photo-occlusion";
 import { createPhotoBackdrop } from "./photo-backdrop";
 import { photoBackdropHue, photoShowsWholeModel } from "./photo-palette";
 import {
@@ -55,6 +57,9 @@ export interface PhotoMemoryPlan {
   samples: number;
   shadowMapSize: number;
   occlusionMaxEdge: number;
+  occlusionWidth: number;
+  occlusionHeight: number;
+  occlusionPeakGpuBytes: number;
   geometryBudget: number;
   bevelBudget: number;
 }
@@ -147,13 +152,21 @@ export function photoMemoryPlan(
       tiles.push({ x, y, width: w, height: h });
     }
   }
+  const occlusionMaxEdge = Math.min(
+    compactFallback ? 768 : (largeModel ? 1024 : 1536),
+    maxTextureSize,
+  );
+  const occlusion = photoOcclusionFootprint(width, height, occlusionMaxEdge);
   return {
     tileWidth,
     tileHeight,
     tiles,
     samples: compactFallback ? 8 : (largeModel ? 12 : PHOTO_SAMPLES),
     shadowMapSize: Math.min(compactFallback || largeModel ? 1024 : 2048, maxTextureSize),
-    occlusionMaxEdge: Math.min(compactFallback ? 768 : (largeModel ? 1024 : 1536), maxTextureSize),
+    occlusionMaxEdge,
+    occlusionWidth: occlusion.width,
+    occlusionHeight: occlusion.height,
+    occlusionPeakGpuBytes: occlusion.peakGpuBytes,
     geometryBudget: compactFallback ? 0 : PHOTO_GEOMETRY_BUDGET,
     bevelBudget: compactFallback ? 0 : (largeModel ? Math.floor(PHOTO_BEVEL_BUDGET * 2 / 3) : PHOTO_BEVEL_BUDGET),
   };
@@ -173,7 +186,7 @@ function compactPhotoGeometry(source: BufferGeometry): BufferGeometry {
   return compact;
 }
 
-function applyTileViewOffset(
+export function applyPhotoTileViewOffset(
   tileCamera: PerspectiveCamera,
   baseCamera: PerspectiveCamera,
   fullWidth: number,
@@ -182,6 +195,9 @@ function applyTileViewOffset(
 ): void {
   if (baseCamera.view?.enabled) {
     const view = baseCamera.view;
+    // Tile coordinates are measured in the export image, while an enabled
+    // view offset is measured in its original full frame. Map each tile as a
+    // fraction of the camera's current cropped view before composing offsets.
     const scaleX = view.width / fullWidth;
     const scaleY = view.height / fullHeight;
     tileCamera.setViewOffset(
@@ -198,6 +214,15 @@ function applyTileViewOffset(
     tileCamera.setViewOffset(fullWidth, fullHeight, tile.x, tile.y, tile.width, tile.height);
   }
   tileCamera.updateProjectionMatrix();
+}
+
+/** Convert top-origin export tile coordinates to bottom-origin AO texture offsets. */
+export function setPhotoTileOcclusionOffset(
+  offset: Vector2,
+  fullHeight: number,
+  tile: PhotoRenderTile,
+): void {
+  offset.set(tile.x, fullHeight - (tile.y + tile.height));
 }
 
 /** Smooth shallow facet joins, but retain molded corners and all source attributes. */
@@ -587,10 +612,10 @@ async function renderPhotoPass(
         renderer.setSize(tile.width, tile.height, false);
         accumulation.resize(tile.width, tile.height);
       }
-      tileOffset.set(tile.x, height - (tile.y + tile.height));
+      setPhotoTileOcclusionOffset(tileOffset, height, tile);
       backdrop.repeat.set(tile.width / width, tile.height / height);
       backdrop.offset.set(tile.x / width, (height - tile.y - tile.height) / height);
-      applyTileViewOffset(tileCamera, camera, width, height, tile);
+      applyPhotoTileViewOffset(tileCamera, camera, width, height, tile);
       const tileProjection = tileCamera.projectionMatrix.clone();
       for (let index = 0; index < plan.samples; index++) {
         options.onProgress?.({ phase: "photo", completed: completedSteps, total: totalSteps });

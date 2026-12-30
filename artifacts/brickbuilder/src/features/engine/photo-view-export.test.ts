@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LineBasicMaterial,
-  LineSegments, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector3,
+  LineSegments, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Scene, ShaderMaterial, ShadowMaterial, Vector3,
 } from "three";
 import {
   classifyLdrawMaterial, createPhotoModel, PHOTO_LIGHTING, photoGeometry, photoMaterial, photoMemoryPlan,
 } from "./photo-view-export";
+import { photoOcclusionFootprint, photoContactRadius } from "./photo-occlusion";
 import { renderView } from "./view-export";
 import { PerspectiveCamera } from "three";
 
@@ -312,6 +313,40 @@ describe("photographic PNG export", () => {
     expect(fallback.geometryBudget).toBe(0);
     expect(fallback.bevelBudget).toBe(0);
     expect(fallback.tiles.reduce((sum, t) => sum + t.width * t.height, 0)).toBe(3840 * 2160);
+  });
+
+  it("reports reproducible AO target and peak attachment memory for normal and tiled exports", () => {
+    const normal = photoMemoryPlan(1920, 1080, 2 * 1024 * 1024, 50_000, 8192);
+    expect(normal.tiles).toHaveLength(1);
+    expect([normal.occlusionWidth, normal.occlusionHeight]).toEqual([1536, 864]);
+    expect(normal.occlusionPeakGpuBytes).toBe(1536 * 864 * 16);
+    expect(normal.occlusionPeakGpuBytes / (1024 * 1024)).toBeCloseTo(20.25);
+
+    const large = photoMemoryPlan(3840, 2160, 24 * 1024 * 1024, 2_000_000, 4096);
+    expect(large.tiles).toHaveLength(6);
+    expect([large.occlusionWidth, large.occlusionHeight]).toEqual([1024, 576]);
+    expect(large.occlusionPeakGpuBytes).toBe(1024 * 576 * 16);
+    expect(large.occlusionPeakGpuBytes / (1024 * 1024)).toBe(9);
+    expect(photoOcclusionFootprint(3840, 2160, large.occlusionMaxEdge)).toEqual({
+      width: large.occlusionWidth,
+      height: large.occlusionHeight,
+      peakGpuBytes: large.occlusionPeakGpuBytes,
+    });
+  });
+
+  it("keeps contact radius tied to brick thickness rather than export resolution", () => {
+    const scene = new Scene();
+    const floor = new Mesh(new PlaneGeometry(10, 10), new ShadowMaterial());
+    const brick = new Mesh(new BoxGeometry(2, 1, 1), new MeshLambertMaterial());
+    brick.receiveShadow = true;
+    scene.add(brick, floor);
+    expect(photoContactRadius(scene, 20, floor)).toBeCloseTo(0.25);
+    expect(photoOcclusionFootprint(1920, 1080, 1536).height).toBe(864);
+    expect(photoOcclusionFootprint(3840, 2160, 1024).height).toBe(576);
+    floor.geometry.dispose();
+    (floor.material as ShadowMaterial).dispose();
+    brick.geometry.dispose();
+    (brick.material as MeshLambertMaterial).dispose();
   });
 
   it("keeps large indexed meshes compact without de-indexing when the geometry budget is exhausted", () => {

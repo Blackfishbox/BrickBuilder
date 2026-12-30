@@ -41,7 +41,7 @@ export class PartOutlines {
 
   draw(
     target: CanvasRenderingContext2D, camera: Camera, part: OutlinePart,
-    width: number, height: number, color: string, priority = true,
+    width: number, height: number, color: string, priority = true, strokeWidth = 2,
   ): boolean {
     if (!width || !height || part.bounds.isEmpty() || !part.geometry.length || !this.canDraw(priority)) return false;
     const triangles = part.geometry.reduce((sum, draw) => sum + (draw.indices?.length ?? draw.positions.length / 3) / 3, 0);
@@ -182,7 +182,7 @@ export class PartOutlines {
     if (!drawn) return false;
     context.fill();
     drawHighlightSilhouette(target, this.mask, tileWidth, tileHeight, {
-      color, strokeWidth: 2, scratch: this.scratch, x: left, y: top,
+      color, strokeWidth, scratch: this.scratch, x: left, y: top,
     });
     return true;
   }

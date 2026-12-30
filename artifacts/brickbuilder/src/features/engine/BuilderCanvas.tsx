@@ -41,7 +41,10 @@ import { InstanceIndex, instanceIndex } from "./instance-index";
 import {
   activeConnections, hasUsableConnections, rememberExistingConnection, snapFlexEndpoint,
 } from "../connections/engine";
-import { ConnectionOverlay } from "../connections/overlay";
+import {
+  ConnectionOverlay, INSTRUCTION_ACTIVE_COLOR, INSTRUCTION_CHECKBOX_COLOR,
+  OVERLAPPING_INSTRUCTION_STROKE_WIDTH,
+} from "../connections/overlay";
 import { partOutlineGeometry } from "./part-outline-geometry";
 import type { SelectionOperation } from "./selection-state";
 import { floatingParts, legacyBrickBounds } from "./floating";
@@ -156,6 +159,7 @@ export function BuilderCanvas({
   onViewCameraChange,
   finePositionBasisRef,
   instructionFocusIds,
+  instructionSelectionIds,
   instructionHighlightEnabled = true,
   instructionFadePreviousParts = true,
   projectId,
@@ -522,6 +526,7 @@ export function BuilderCanvas({
     hideConstructionGround, hideConnections, viewPartSelectionEnabled, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
+    instructionSelectionIds,
     instructionHighlightEnabled,
     instructionFadePreviousParts,
     hiddenIds,
@@ -651,6 +656,7 @@ export function BuilderCanvas({
     hideConstructionGround, hideConnections, viewPartSelectionEnabled, onViewCameraChange,
     finePositionBasisRef,
     instructionFocusIds,
+    instructionSelectionIds,
     instructionHighlightEnabled,
     instructionFadePreviousParts,
     hiddenIds,
@@ -991,12 +997,18 @@ export function BuilderCanvas({
         overlay.selection = new Set([
           ...(current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : []),
           ...(instructionHighlights ?? []),
+          ...(current.instructionSelectionIds ?? []),
         ]);
+        const instructionSelection = current.instructionSelectionIds ?? new Set<string>();
+        overlay.selectionColors = new Map([...instructionSelection].map(id => [id, INSTRUCTION_CHECKBOX_COLOR]));
+        overlay.selectionAccents = new Map([...instructionSelection]
+          .filter(id => instructionHighlights?.has(id))
+          .map(id => [id, { color: INSTRUCTION_ACTIVE_COLOR, strokeWidth: OVERLAPPING_INSTRUCTION_STROKE_WIDTH }]));
         overlay.focusedCollisions = showCollisionsRef.current && activeCollisionPairRef.current
           ? new Set(activeCollisionPairRef.current)
           : new Set();
         overlay.selectionColor = instructionHighlights?.size
-          ? "#e45e32"
+          ? INSTRUCTION_ACTIVE_COLOR
           : showCollisionsRef.current ? "#00b8d9" : "#e45e32";
         const overlayHidden = current.hiddenIds;
         const outlineBounds = (id: string) => {
@@ -1265,6 +1277,7 @@ export function BuilderCanvas({
   useEffect(() => { refreshInstructionFocus(); }, [
     automaticStepIds, instructionFocusIds, instructionHighlightEnabled, instructionFadePreviousParts,
   ]);
+  useEffect(() => { invalidatorRef.current?.(); }, [instructionSelectionIds]);
   useEffect(() => { if (viewStepId) restoreStepCamera(); }, [
     viewStepId, viewCamera, automaticStepIds, viewStudioCameraScale,
     viewStudioCameraTarget?.[0], viewStudioCameraTarget?.[1], viewStudioCameraTarget?.[2],

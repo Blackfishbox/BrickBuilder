@@ -10,7 +10,7 @@ const EDGES = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3],
 export class RectangleOutlines {
   readonly element = document.createElementNS(NS, "svg");
   private readonly paths = new Map<string, SVGPathElement>();
-  private readonly pending = new Map<string, string[]>();
+  private readonly pending = new Map<string, { color: string; strokeWidth: number; commands: string[] }>();
   private readonly projection = new Matrix4();
   constructor(host: HTMLElement) {
     this.element.dataset.testid = "part-outline-fallback";
@@ -27,7 +27,7 @@ export class RectangleOutlines {
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.element.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
   }
-  add(box: Box3, width: number, height: number, color: string): void {
+  add(box: Box3, width: number, height: number, color: string, strokeWidth = 2): void {
     if (box.isEmpty() || width <= 0 || height <= 0) return;
     const corners: Vector4[] = [];
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y])
@@ -58,21 +58,22 @@ export class RectangleOutlines {
     if (right < 0 || bottom < 0 || left > width || top > height || !Number.isFinite(left + top + right + bottom)) return;
     left = Math.max(2, left - 2); top = Math.max(2, top - 2);
     right = Math.min(width - 2, right + 2); bottom = Math.min(height - 2, bottom + 2);
-    const paths = this.pending.get(color) ?? [];
-    paths.push(`M${left.toFixed(1)},${top.toFixed(1)}H${right.toFixed(1)}V${bottom.toFixed(1)}H${left.toFixed(1)}Z`);
-    this.pending.set(color, paths);
+    const key = `${color}\u0000${strokeWidth}`;
+    const paths = this.pending.get(key) ?? { color, strokeWidth, commands: [] };
+    paths.commands.push(`M${left.toFixed(1)},${top.toFixed(1)}H${right.toFixed(1)}V${bottom.toFixed(1)}H${left.toFixed(1)}Z`);
+    this.pending.set(key, paths);
   }
   finishFrame(): void {
     for (const [color, path] of this.paths) if (!this.pending.has(color)) path.setAttribute("d", "");
-    for (const [color, commands] of this.pending) {
-      let path = this.paths.get(color);
+    for (const [key, style] of this.pending) {
+      let path = this.paths.get(key);
       if (!path) {
         path = document.createElementNS(NS, "path");
-        path.setAttribute("fill", "none"); path.setAttribute("stroke", color);
-        path.setAttribute("stroke-width", "2"); path.setAttribute("vector-effect", "non-scaling-stroke");
-        this.element.appendChild(path); this.paths.set(color, path);
+        path.setAttribute("fill", "none"); path.setAttribute("stroke", style.color);
+        path.setAttribute("stroke-width", String(style.strokeWidth)); path.setAttribute("vector-effect", "non-scaling-stroke");
+        this.element.appendChild(path); this.paths.set(key, path);
       }
-      path.setAttribute("d", commands.join(""));
+      path.setAttribute("d", style.commands.join(""));
     }
   }
   dispose(): void { this.pending.clear(); this.paths.clear(); this.element.remove(); }

@@ -140,6 +140,66 @@ it("renders the instruction 3D preview without part selection or connector overl
   }));
 });
 
+it("highlights checked native and imported parts without changing their steps", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument("Instruction checkbox highlights");
+  source.bricks = [
+    { id: "native-part", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 },
+    { id: "native-next", type: "brick-1x2", color: "#00ff00", x: 0, y: 1, z: 0, rotation: 0 },
+  ];
+  const sourceText = [
+    "1 4 0 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat",
+    "1 4 20 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat",
+  ].join("\n");
+  source.imported = {
+    version: 1, format: "ldr", sourceName: "Instruction checkbox highlights",
+    originalBytes: [], sourceText, ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  const importedIds = source.imported.instances.map(instance => instance.id);
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "step-one", title: "Step 1", notes: "", partIds: ["native-part", importedIds[0]!] },
+    { id: "step-two", title: "Step 2", notes: "", partIds: ["native-next", importedIds[1]!] },
+  ] };
+  const onChange = vi.fn();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={onChange}
+    onClose={() => {}} onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
+
+  const checkbox = (id: string) => host.querySelector<HTMLInputElement>(`[data-testid="checkbox-instructions-part-${id}"]`)!;
+  for (const id of ["native-next", importedIds[1]!]) act(() => checkbox(id).click());
+  const props = () => preview.mock.lastCall![0] as {
+    instructionSelectionIds?: ReadonlySet<string>;
+    selectedIds?: readonly string[];
+    viewPartSelectionEnabled?: boolean;
+    hideConnections?: boolean;
+    bricks: { id: string }[];
+    imported?: { instances: { id: string }[] };
+  };
+  expect(props().instructionSelectionIds).toEqual(new Set(["native-next", importedIds[1]!]));
+  expect(props().selectedIds).toBeUndefined();
+  expect(props().viewPartSelectionEnabled).toBe(false);
+  expect(props().hideConnections).toBe(true);
+  expect(props().bricks.map(part => part.id).sort()).toEqual(["native-next", "native-part"]);
+  expect(props().imported?.instances.map(instance => instance.id).sort()).toEqual([...importedIds].sort());
+  expect(onChange).not.toHaveBeenCalled();
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-clear-selection"]')!.click());
+  expect(props().instructionSelectionIds).toEqual(new Set());
+  expect(props().bricks.map(part => part.id)).toEqual(["native-part"]);
+  expect(props().imported?.instances.map(instance => instance.id)).toEqual([importedIds[0]]);
+  expect(onChange).not.toHaveBeenCalled();
+
+  for (const id of ["native-next", importedIds[1]!]) act(() => checkbox(id).click());
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
+  expect(props().instructionSelectionIds).toEqual(new Set(["native-next", importedIds[1]!]));
+  expect(onChange).not.toHaveBeenCalled();
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-clear-selection"]')!.click());
+  expect(props().instructionSelectionIds).toEqual(new Set());
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 it("keeps restart consent specific to each cached Android project", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   resume.native = true;

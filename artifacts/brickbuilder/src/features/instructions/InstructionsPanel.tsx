@@ -8,6 +8,7 @@ import BuilderCanvas from "@/features/engine/BuilderCanvas";
 import { AppLogo } from "@/features/engine/control-symbols";
 import InstructionsHelpDialog from "./InstructionsHelpDialog";
 import { effectiveInstructions, instructionView } from "./model";
+import { applyInstructionJointPoses } from "./joint-poses";
 import type { InstructionPlan, InstructionStep } from "./types";
 import {
   DEFAULT_INSTRUCTION_PHI,
@@ -174,7 +175,26 @@ export default function InstructionsPanel({
     plan.steps.forEach((s, i) => s.partIds.forEach(id => map.set(id, i)));
     return map;
   }, [plan]);
-  const view = useMemo(() => instructionView(document, plan, current), [document, plan, current]);
+  const view = useMemo(() => {
+    const visible = instructionView(document, plan, current);
+    if (!selected.size) return visible;
+    const posed = applyInstructionJointPoses(document, plan.steps[current]?.jointPoses);
+    const visibleBrickIds = new Set(visible.bricks.map(part => part.id));
+    const bricks = [
+      ...visible.bricks,
+      ...posed.bricks.filter(part => selected.has(part.id) && !visibleBrickIds.has(part.id)),
+    ];
+    let imported = visible.imported;
+    if (visible.imported && posed.imported) {
+      const visibleImportedIds = new Set(visible.imported.instances.map(part => part.id));
+      const extraInstances = posed.imported.instances.filter(part =>
+        selected.has(part.id) && !visibleImportedIds.has(part.id));
+      if (extraInstances.length) {
+        imported = { ...visible.imported, instances: [...visible.imported.instances, ...extraInstances] };
+      }
+    }
+    return { ...visible, bricks, imported };
+  }, [document, plan, current, selected]);
   const hasStudioSteps = useMemo(
     () => hasStudioPdfLayout(document, plan),
     [document.imported?.format, plan.studioLayout, plan.steps],
@@ -542,14 +562,16 @@ export default function InstructionsPanel({
               viewStudioCameraScale={step.camera ? undefined : step.studioCameraScale}
               viewStudioCameraTarget={step.camera ? undefined : step.studioCameraTarget}
               hideConstructionGround
-              automaticStepIds={step.id.startsWith("auto-step-") && !step.camera && !step.rotation && !step.studioViewRotation
-                ? step.partIds : undefined}
+              automaticStepIds={!step.camera && !step.rotation && !step.studioViewRotation &&
+                (step.id.startsWith("auto-step-") || selected.size > 0)
+                ? [...new Set([...step.partIds, ...selected])] : undefined}
               onViewCameraChange={(camera, rotation) => patchStep({
                 camera,
                 // Pan and zoom keep the step's rotation; only a new one replaces it.
                 ...(rotation ? { rotation, studioViewRotation: undefined } : {}),
               })}
               instructionFocusIds={focusIds}
+              instructionSelectionIds={selected}
               instructionHighlightEnabled={highlight}
               instructionFadePreviousParts={fadePreviousParts}
               projectId={`${document.id}-instructions`}

@@ -5,6 +5,9 @@ import { RectangleOutlines } from "../engine/rectangle-outlines";
 
 /** Draw at most 32 suggested and 32 committed markers per frame (64 total). */
 export const MARKER_LIMIT = 32;
+export const INSTRUCTION_CHECKBOX_COLOR = "#00b8d9";
+export const INSTRUCTION_ACTIVE_COLOR = "#e45e32";
+export const OVERLAPPING_INSTRUCTION_STROKE_WIDTH = 4;
 const SUGGESTION_MARKER_CLEARANCE = 16;
 /** One small renderer-independent overlay. It never participates in picking,
  * instancing, source geometry, inventory or persistence.
@@ -18,6 +21,8 @@ export class ConnectionOverlay {
   focusedCollisions: ReadonlySet<string> = new Set();
   selection: ReadonlySet<string> = new Set();
   selectionColor = "#e45e32";
+  selectionColors: ReadonlyMap<string, string> = new Map();
+  selectionAccents: ReadonlyMap<string, { color: string; strokeWidth: number }> = new Map();
   private readonly outlines = new PartOutlines();
   private readonly rectangles: RectangleOutlines;
   visible = true;
@@ -94,15 +99,18 @@ export class ConnectionOverlay {
       marked.delete(id);
       marked.set(id, "#00b8d9");
     }
-    for (const id of this.selection) { marked.delete(id); marked.set(id, this.selectionColor); }
+    for (const id of this.selection) {
+      marked.delete(id);
+      marked.set(id, this.selectionColors.get(id) ?? this.selectionColor);
+    }
     const priorityIds = new Set([...this.selection, ...focusedCollisionIds]);
     const hasPriority = priorityIds.size > 0;
-    const drawPart = (id: string, color: string, priority = true) => {
+    const drawPart = (id: string, color: string, priority = true, strokeWidth = 2) => {
       let part: OutlinePart | null = null;
       try {
         const canDraw = context && this.outlines.canDraw(priority);
         part = partGeometry?.(id, !canDraw) ?? null;
-        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, priority)) return;
+        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, priority, strokeWidth)) return;
       } catch {
         // A failed mask/geometry read must not suppress the remaining markers.
       }
@@ -115,9 +123,11 @@ export class ConnectionOverlay {
         try { fallback = bounds(id) ?? fallback; } catch { /* Keep the diagnostic snapshot. */ }
         if (fallback) box = fallback.clone().translate(new Vector3(0, offset, 0));
       }
-      if (box) this.rectangles.add(box, width, height, color);
+      if (box) this.rectangles.add(box, width, height, color, strokeWidth);
     };
     for (const id of priorityIds) {
+      const accent = this.selectionAccents.get(id);
+      if (accent) drawPart(id, accent.color, true, accent.strokeWidth);
       const color = marked.get(id);
       if (!color) continue;
       drawPart(id, color, true);
@@ -181,6 +191,8 @@ export class ConnectionOverlay {
   }
   dispose(): void {
     this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear();
-    this.focusedCollisions = new Set(); this.selection = new Set(); this.outlines.dispose(); this.rectangles.dispose(); this.canvas.remove();
+    this.focusedCollisions = new Set(); this.selection = new Set();
+    this.selectionColors = new Map(); this.selectionAccents = new Map();
+    this.outlines.dispose(); this.rectangles.dispose(); this.canvas.remove();
   }
 }
