@@ -1,3 +1,4 @@
+import { Box3, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { createEmptyDocument, type Brick } from "../editor/model";
 import { stackingBounds } from "../engine/stacking";
@@ -5,6 +6,8 @@ import { connectionFixture, partLine } from "../connections/fixtures";
 import { nativeBrickLinks } from "../connections/connected-move";
 import { hasClearInsertionPath } from "./insertion-path";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
+import { insideOutOrder } from "./inside-out";
+import { insertionOrder } from "./insertion-order";
 
 const brick = (id: string, x: number, z: number, y = 0): Brick => ({
   id, x, y, z, rotation: 0, type: "brick-2x2", color: "#bbb",
@@ -83,4 +86,66 @@ it("orders multiple concentric layers and permits cancellation during access che
   await expect(generateAutomaticInstructionSteps(doc, abort.signal, progress => {
     if (progress.phase === "access" && progress.completed === 1) abort.abort();
   })).rejects.toHaveProperty("name", "AbortError");
+});
+
+it("installs the core before a nested cover that was already mounted", async () => {
+  const batches = [["base"], ["nested-cover"], ["parent-core"]];
+  const bounds = new Map([
+    ["base", new Box3(new Vector3(0, 0, 0), new Vector3(4, 0.4, 4))],
+    ["nested-cover", new Box3(new Vector3(0, 1.2, 0), new Vector3(4, 1.6, 4))],
+    ["parent-core", new Box3(new Vector3(1, 0.4, 1), new Vector3(3, 1.2, 3))],
+  ]);
+  const scope = new Map([
+    ["base", "parent"],
+    ["nested-cover", "parent/mounted-subassembly"],
+    ["parent-core", "parent"],
+  ]);
+  const links = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  const result = await insideOutOrder(batches, bounds, links, links, insertionOrder(undefined, []),
+    0, () => Promise.resolve(), scope);
+  const order = result.batches.flat();
+
+  expect(order.indexOf("parent-core")).toBeLessThan(order.indexOf("nested-cover"));
+});
+
+it("moves a complete step ahead of an already installed nested plate", async () => {
+  const batches = [
+    ["cover-step-first", "nested-cover", "cover-step-third", "cover-step-fourth"],
+    ["core-step-first", "core-step-second", "parent-core", "core-step-fourth"],
+  ];
+  const bounds = new Map<string, Box3>([
+    ["cover-step-first", new Box3(new Vector3(20, 0, 20), new Vector3(21, 0.4, 21))],
+    ["nested-cover", new Box3(new Vector3(0, 1.2, 0), new Vector3(4, 1.8, 4))],
+    ["cover-step-third", new Box3(new Vector3(22, 0, 20), new Vector3(23, 0.4, 21))],
+    ["cover-step-fourth", new Box3(new Vector3(24, 0, 20), new Vector3(25, 0.4, 21))],
+    ["core-step-first", new Box3(new Vector3(30, 0, 30), new Vector3(31, 0.4, 31))],
+    ["core-step-second", new Box3(new Vector3(32, 0, 30), new Vector3(33, 0.4, 31))],
+    ["parent-core", new Box3(new Vector3(1, 0, 1), new Vector3(3, 1.2, 3))],
+    ["core-step-fourth", new Box3(new Vector3(34, 0, 30), new Vector3(35, 0.4, 31))],
+  ]);
+  const scope = new Map([
+    ...batches[0].map(id => [id, id === "nested-cover" ? "parent/subassembly" : "parent"] as const),
+    ...batches[1].map(id => [id, "parent"] as const),
+  ]);
+  const links = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  const result = await insideOutOrder(batches, bounds, links, links, insertionOrder(undefined, []),
+    0, () => Promise.resolve(), scope);
+  const order = result.batches.flat();
+
+  expect(order.indexOf("parent-core")).toBeLessThan(order.indexOf("nested-cover"));
+  expect(result.batches.map(batch => batch.length)).toEqual([4, 4]);
+});
+
+it("does not treat a not-yet-mounted sibling cover as an installed obstacle", async () => {
+  const batches = [["parent-core"], ["future-cover"]];
+  const bounds = new Map([
+    ["parent-core", new Box3(new Vector3(0, 0, 0), new Vector3(4, 0.4, 4))],
+    ["future-cover", new Box3(new Vector3(0, 0.4, 0), new Vector3(4, 0.8, 4))],
+  ]);
+  const scope = new Map([["parent-core", "parent"], ["future-cover", "parent/sibling"]]);
+  const links = new Map([...bounds.keys()].map(id => [id, new Set<string>()]));
+  const result = await insideOutOrder(batches, bounds, links, links, insertionOrder(undefined, []),
+    0, () => Promise.resolve(), scope);
+
+  expect(result.batches).toEqual(batches);
 });

@@ -6,6 +6,50 @@ const axes: Axis[] = ["x", "y", "z"];
 const epsilon = 0.025;
 interface Part { id: string; box: Box3; center: Vector3; sides: string[]; depth: number; above?: string }
 
+/** Find covers from nested assemblies that are already installed in the build.
+ * Later sibling assemblies remain independent preassemblies and are not blockers.
+ */
+function earlierAssemblyCovers(parts: readonly Part[][], scope: ReadonlyMap<string, string> | undefined,
+  index: ReadonlyMap<string, number>) {
+  const all = parts.flat();
+  const buckets = new Map<string, Part[]>(), wide: Part[] = [];
+  const cell = (n: number) => Math.floor(n / 2);
+  const oversized = (box: Box3) => (cell(box.max.x) - cell(box.min.x) + 1) *
+    (cell(box.max.z) - cell(box.min.z) + 1) > 256;
+  for (const part of all) {
+    const { min, max } = part.box;
+    if (oversized(part.box)) { wide.push(part); continue; }
+    for (let x = cell(min.x); x <= cell(max.x); x++) for (let z = cell(min.z); z <= cell(max.z); z++) {
+      const key = `${x}:${z}`;
+      const bucket = buckets.get(key) ?? [];
+      bucket.push(part);
+      buckets.set(key, bucket);
+    }
+  }
+  const covers = new Map<string, Set<string>>();
+  for (const part of all) {
+    const candidates = new Set(oversized(part.box) ? all : wide);
+    if (!oversized(part.box)) {
+      for (let x = cell(part.box.min.x); x <= cell(part.box.max.x); x++) {
+        for (let z = cell(part.box.min.z); z <= cell(part.box.max.z); z++) {
+          for (const other of buckets.get(`${x}:${z}`) ?? []) candidates.add(other);
+        }
+      }
+    }
+    for (const other of candidates) {
+      if (other === part || (scope?.get(other.id) ?? "") === (scope?.get(part.id) ?? "") ||
+          index.get(other.id)! >= index.get(part.id)! ||
+          other.box.min.y < part.box.max.y - 0.22 ||
+          other.box.max.x <= part.box.min.x + epsilon || other.box.min.x >= part.box.max.x - epsilon ||
+          other.box.max.z <= part.box.min.z + epsilon || other.box.min.z >= part.box.max.z - epsilon) continue;
+      const owners = covers.get(part.id) ?? new Set<string>();
+      owners.add(other.id);
+      covers.set(part.id, owners);
+    }
+  }
+  return covers;
+}
+
 /** Index projected footprints rather than scanning the entire model for each
  * part. A wall can block a route without sharing a single connector. */
 async function enclosure(parts: Part[], pause: () => Promise<void>) {
@@ -110,6 +154,8 @@ export async function insideOutOrder(
   for (const module of modules.values()) await enclosure(module, pause);
   const index = new Map(ids.map((id, i) => [id, i]));
   const group = new Map(batches.flatMap((batch, i) => batch.map(id => [id, i] as const)));
+  const installedCovers = scope ? earlierAssemblyCovers([...modules.values()], scope, index) :
+    new Map<string, Set<string>>();
   const fixed = new Set<number>();
   for (const [i, batch] of batches.entries()) {
     if (scope || batch.some(id => insertion.mechanical(id))) fixed.add(i);
@@ -142,6 +188,9 @@ export async function insideOutOrder(
     }
     if (!part) continue;
     if (part.above && !required.get(id)?.has(part.above)) depend(interior, part.above, id);
+    for (const cover of installedCovers.get(id) ?? []) {
+      if (!required.get(id)?.has(cover)) depend(interior, cover, id);
+    }
     for (const side of part.sides) {
       if (parts.get(side)!.depth < part.depth && !required.get(id)?.has(side)) depend(interior, side, id);
     }
