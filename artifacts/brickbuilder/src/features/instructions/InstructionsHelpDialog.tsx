@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Plus, ScanSquare, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Pencil, Plus, ScanSquare, Trash2 } from "lucide-react";
 import { AppLogo } from "@/features/engine/control-symbols";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -40,6 +40,7 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
             <section>
               <h3>{t("instruction.help.editTitle")}</h3>
               <ul className="gesture-guide-buttons">
+                {action(<Pencil size={18} />, "instruction.edit", "instruction.help.edit")}
                 {action(<Plus size={18} />, "instruction.addStep", "instruction.help.addStep")}
                 {action(<ListOrdered size={18} />, "instruction.autoGenerate", "instruction.help.generateSteps")}
                 {action(<span className="instruction-guide-arrow-pair"><ChevronLeft size={16} /><ChevronRight size={16} /></span>,

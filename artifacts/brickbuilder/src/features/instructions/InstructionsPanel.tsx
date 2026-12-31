@@ -62,6 +62,8 @@ interface PartInfo { id: string; label: string; color: string; searchText?: stri
 
 const PAGE = 60;
 const noop = () => undefined;
+/** The tools can be a few lines high; a question must not open out of sight. */
+const scrollToQuestion = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
 const EMPTY_SELECTION = new Set<string>();
 
 export default function InstructionsPanel({
@@ -84,7 +86,8 @@ export default function InstructionsPanel({
   const [showHelp, setShowHelp] = useState(false);
   // Upright screens show either a large model or the tools below it.
   const [editing, setEditing] = useState(() => effectiveInstructions(document).steps.length <= 1);
-  const toolsOpen = editing || tourHighlight === "autoGenerate";
+  // The tour asks for a button among the tools. They stay open when it is paused.
+  useEffect(() => { if (tourHighlight === "autoGenerate") setEditing(true); }, [tourHighlight]);
   const plan = useMemo(() => {
     const source = effectiveInstructions(document);
     return {
@@ -572,7 +575,7 @@ export default function InstructionsPanel({
         </div>
       )}
 
-      {!exporting && <div className={`ins-body${toolsOpen ? " is-editing" : ""}`}>
+      {!exporting && <div className={`ins-body${editing ? " is-editing" : ""}${tourNode ? " has-tour" : ""}`}>
         <section className="ins-preview" aria-label={`${t("format.preview")} ${t("instruction.stepNumber", { number: current + 1 })}`}>
           <div className="ins-model">
           {exporting ? (
@@ -646,8 +649,9 @@ export default function InstructionsPanel({
           </nav>
         </section>
 
-        <button type="button" className="ins-edit-toggle" aria-expanded={toolsOpen} aria-controls="instructions-tools"
-          onClick={() => setEditing(!toolsOpen)} data-testid="button-instructions-edit">
+        <button type="button" className="ins-edit-toggle" aria-expanded={editing} aria-controls="instructions-tools"
+          onClick={() => setEditing(!editing)} data-testid="button-instructions-edit"
+          data-tour-target={tourHighlight === "autoGenerate" && !editing ? "true" : undefined}>
           <Pencil size={16} aria-hidden="true" /> {t("instruction.edit")} <ChevronDown size={16} aria-hidden="true" />
         </button>
 
@@ -663,7 +667,7 @@ export default function InstructionsPanel({
               <ListOrdered size={15} /> {t("instruction.autoGenerate")}
             </button>
             {showAutoConfirm && (
-              <div className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
+              <div ref={scrollToQuestion} className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
                 <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
                 <p>{t("instruction.autoGenerateReliability")}</p>
                 <div>
@@ -718,7 +722,7 @@ export default function InstructionsPanel({
                 data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
             </div>
             {confirmDeleteAll && (
-              <div className="ins-auto-confirm ins-delete-all-confirm" role="alertdialog" aria-label={t("instruction.deleteAllSteps")} data-testid="dialog-instructions-delete-all">
+              <div ref={scrollToQuestion} className="ins-auto-confirm ins-delete-all-confirm" role="alertdialog" aria-label={t("instruction.deleteAllSteps")} data-testid="dialog-instructions-delete-all">
                 <p>{t(plan.studioLayout ? "instruction.deleteAllStepsConfirmStudio" : "instruction.deleteAllStepsConfirm")}</p>
                 <div>
                   <button className="ins-ghost" onClick={() => setConfirmDeleteAll(false)} data-testid="button-instructions-delete-all-cancel">{t("inventory.cancel")}</button>

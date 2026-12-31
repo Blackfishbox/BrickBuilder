@@ -156,10 +156,12 @@ ul.ins-note { flex-direction: column; padding-left: 26px; }
 /* One large model; the tools take the lower half only while they are open. */
 .ins-body:not(.is-editing) > .ins-side { display: none; }
 .ins-body.is-editing { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1.2fr); }
+/* The tour takes a third of the screen, so the tools need the rest more than the model. */
+.ins-body.is-editing.has-tour { grid-template-rows: minmax(0, 1fr) auto minmax(0, 2.5fr); }
 @media (orientation: landscape) and (min-width: 640px) {
   .ins-head { grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 16px; }
   .ins-head-controls { grid-column: 2; }
-  .ins-body, .ins-body.is-editing { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
+  .ins-body, .ins-body.is-editing, .ins-body.is-editing.has-tour { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
   .ins-body:not(.is-editing) > .ins-side { display: flex; }
   .ins-edit-toggle { display: none; }
   .ins-preview { border-bottom: 0; border-right: 1px solid #e3dfd2; }

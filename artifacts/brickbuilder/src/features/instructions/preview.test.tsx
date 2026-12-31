@@ -1507,6 +1507,24 @@ it("shows the model alone until the tools are opened, and pages by swiping over 
   swipe(bar, -45, 60);
   expect(number()).toBe("2"); // Mostly vertical.
 
+  // The tour asks for a button among the tools, so it opens them.
+  const renderTour = (tourHighlight?: "autoGenerate" | "pdfExport") => act(() => root!.render(
+    <InstructionsPanel key="tour" document={document_} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}}
+      tourHighlight={tourHighlight} tourNode={tourHighlight && <aside />} />,
+  ));
+  const targets = () => [...host.querySelectorAll<HTMLElement>('[data-tour-target="true"]')].map(target => target.dataset.testid);
+  renderTour("autoGenerate");
+  expect(isOpen()).toBe(true);
+  expect(targets()).toEqual(["button-instructions-auto-generate"]);
+  act(() => find("button-instructions-edit").click());
+  expect(isOpen()).toBe(false);
+  expect(targets()).toContain("button-instructions-edit");
+  act(() => find("button-instructions-edit").click());
+  renderTour(undefined); // Paused
+  expect(isOpen()).toBe(true);
+  renderTour("pdfExport");
+  expect(targets()).toEqual(["button-instructions-export-pdf"]);
+
   render({ ...document_, id: "without-steps", instructions: undefined });
   expect(isOpen()).toBe(true);
 });
@@ -1602,15 +1620,17 @@ it.each([
   expect(help.textContent).toContain(language === "de" ? "3D-Vorschau und Schritte" : "3D preview and steps");
   expect(help.textContent).toContain(language === "de" ? "Fußzeile" : "footer");
   expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(5);
-  expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(10);
+  expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(11);
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
   const helpIntro = help.querySelector<HTMLElement>(".gesture-guide-intro")!;
   expect(helpIntro.parentElement).toBe(help.querySelector(".gesture-guide-scroll-area"));
   expect(help.querySelector(".gesture-guide-header")?.contains(helpIntro)).toBe(false);
   expect(helpIntro.textContent).toContain(language === "de"
-    ? "Mit den Steuerelementen neben der Vorschau"
-    : "Use the controls beside the preview");
+    ? "Mit den Steuerelementen neben oder unter der Vorschau"
+    : "Use the controls beside or below the preview");
   const helpAction = (key: string) => help.querySelector<HTMLElement>(`[data-testid="instruction-help-action-${key}"]`)!;
+  expect(helpAction("instruction.edit").querySelector(".lucide-pencil")).not.toBeNull();
+  expect(host.querySelector('[data-testid="button-instructions-edit"] .lucide-pencil')).not.toBeNull();
   expect(helpAction("instruction.autoGenerate").querySelector(".lucide-list-ordered")).not.toBeNull();
   expect(helpAction("instruction.autoGenerate").textContent).toContain(language === "de"
     ? "Sie dient nur zur Orientierung und garantiert weder, dass sich das Modell bauen lässt, noch dass alle Verbindungen stimmen."
