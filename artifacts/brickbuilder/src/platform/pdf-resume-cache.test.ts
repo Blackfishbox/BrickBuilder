@@ -7,7 +7,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 const memory = vi.hoisted(() => new Map<string, string>());
 const nativeRenderer = vi.hoisted(() => ({ version: "1", build: "1" }));
 const storage = vi.hoisted(() => ({
-  projectDelete: vi.fn(),
+  projectDataDelete: vi.fn(async () => 0), projectDelete: vi.fn(),
   projectGet: vi.fn(),
   metadataGet: vi.fn(),
   metadataPut: vi.fn(),
@@ -39,6 +39,7 @@ vi.mock("../storage/database", () => ({
     projects: { delete: storage.projectDelete, get: storage.projectGet },
     projectHistory: { delete: vi.fn() },
     collisionResults: { delete: vi.fn() },
+    projectData: { where: () => ({ equals: () => ({ delete: storage.projectDataDelete }) }) },
     metadata: { get: storage.metadataGet, put: storage.metadataPut, delete: storage.metadataDelete },
     transaction: storage.transaction,
   },
@@ -303,6 +304,7 @@ it("deleting one project clears its PDF cache and preserves another project's re
 
   await removeStoredProject("deleted-project", "currently-open-project");
 
+  expect(storage.projectDataDelete).toHaveBeenCalledOnce();
   expect(await hasPdfResumeCache("deleted-project")).toBe(false);
   expect(await hasPdfResumeCache("retained-project")).toBe(true);
   const resumed = await openPdfResumeCache("retained-project", "normal", signal());
