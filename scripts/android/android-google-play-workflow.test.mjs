@@ -11,7 +11,7 @@ test("main pushes wait for production approval and upload directly to production
   assert.match(workflow, /push:\s*\n\s+branches:\s*\[main\]/);
   assert.match(
     workflow,
-    /production:\s*\n\s+name: Publish production release\s*\n\s+needs: \[android, tests\]\s*\n\s+if: "\$\{\{ github\.ref == 'refs\/heads\/main'/,
+    /production:\s*\n\s+name: Publish production release\s*\n\s+needs: \[android, tests, webgl-tests\]\s*\n\s+if: "\$\{\{ github\.ref == 'refs\/heads\/main'/,
   );
   assert.match(workflow, /environment: production/);
   assert.match(workflow, /name: Publish the signed bundle directly to production/);
@@ -33,6 +33,13 @@ test("production waits for every part of the complete app test suite", () => {
   assert.deepEqual(parts, Array.from({ length: shards }, (_, index) => index + 1));
   // No path filter: a new test file must never be left out.
   assert.match(workflow, /exec vitest run --shard=\S+ \S+ \S+ --testTimeout=\d+\n/);
+});
+
+test("production waits for the WebGL tests in a real browser", () => {
+  const job = /\n {2}webgl-tests:\n([\s\S]*?)\n {2}\w[\w-]*:\n/.exec(workflow)[1];
+  assert.match(job, /command -v google-chrome \|\| command -v chromium/);
+  assert.match(job, /pnpm --filter @workspace\/brickbuilder run test:webgl\n/);
+  assert.doesNotMatch(job, /continue-on-error/);
 });
 
 test("repeating only the production job finds the bundle of the attempt that built it", () => {

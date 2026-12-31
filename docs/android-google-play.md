@@ -258,11 +258,12 @@ cannot publish.
 
 1. A run from `main` checks all npm dependencies with
    `pnpm run audit:dependencies` (any reported advisory blocks the release), runs
-   the complete app test suite in four parallel jobs, builds the signed release
+   the complete app test suite in four parallel jobs and the WebGL tests in the
+   runner's Chrome, builds the signed release
    AAB, checks its signature/privacy policy and generates R8 mapping. The
    required OWASP scan retries temporary NVD HTTP 429/5xx responses up to three
    times; findings and persistent scan failures still block release. The
-   production job starts only if the build and all four test jobs succeed. Missing or
+   production job starts only if the build and all test jobs succeed. Missing or
    malformed publishing secrets fail early with a clear error.
 2. The AAB and matching `mapping.txt` remain available in the run's **Artifacts**
    for 14 days, even if the later Play upload fails, together with the Android
