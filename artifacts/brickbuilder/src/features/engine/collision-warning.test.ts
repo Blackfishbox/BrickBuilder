@@ -4,7 +4,8 @@ import { OBB } from "three/examples/jsm/math/OBB.js";
 import { BRICK_HEIGHT, type Brick } from "../editor/model";
 import type { Affine, ImportedModel } from "../formats/types";
 import { engineFixture } from "./engine-fixtures";
-import { collisionWarnings, collisionWarningsInWorker } from "./collision-warning";
+import { createCollisionChecker } from "./collision-checker";
+import { collisionWarnings } from "./collision-warning";
 import { connectionFixture, partLine } from "../connections/fixtures";
 import { activeConnections, snapConnection } from "../connections/engine";
 import { importedBrickWarningQuery, importedWarningQuery } from "./imported-collision";
@@ -313,24 +314,6 @@ describe("optional collision diagnostics", () => {
       expect(checking.slice(1).every((value, index) => value >= checking[index])).toBe(true);
     }
   });
-  it("terminates a running worker as soon as its model becomes obsolete", async () => {
-    let instance: { terminated: boolean } | undefined;
-    class WorkerStub {
-      onmessage: ((event: MessageEvent) => void) | null = null;
-      onerror: ((event: ErrorEvent) => void) | null = null;
-      onmessageerror: (() => void) | null = null;
-      terminated = false;
-      constructor() { instance = this; }
-      postMessage() {}
-      terminate() { this.terminated = true; }
-    }
-    vi.stubGlobal("Worker", WorkerStub);
-    const controller = new AbortController();
-    const result = collisionWarningsInWorker([brick], undefined, controller.signal);
-    controller.abort();
-    await expect(result).rejects.toHaveProperty("name", "AbortError");
-    expect(instance?.terminated).toBe(true);
-  });
   it("restores verified warning boxes returned by the worker", async () => {
     const progress: { phase: string; percent: number }[] = [];
     class WorkerStub {
@@ -340,8 +323,9 @@ describe("optional collision diagnostics", () => {
       constructor() {}
       postMessage() {
         queueMicrotask(() => {
-          this.onmessage?.({ data: { progress: { phase: "checking", percent: 42 } } } as MessageEvent);
+          this.onmessage?.({ data: { requestId: 1, progress: { phase: "checking", percent: 42 } } } as MessageEvent);
           this.onmessage?.({ data: {
+            requestId: 1,
             boxes: [["a", [0, 0, 0], [1, 1, 1]], ["b", [1, 0, 0], [2, 1, 1]]],
             pairs: [["a", "b"]],
             uncertain: true,
@@ -351,7 +335,7 @@ describe("optional collision diagnostics", () => {
       terminate() {}
     }
     vi.stubGlobal("Worker", WorkerStub);
-    const result = await collisionWarningsInWorker([brick], undefined, new AbortController().signal, undefined, value => progress.push(value));
+    const result = await createCollisionChecker().check([brick], undefined, new AbortController().signal, undefined, value => progress.push(value));
     expect([...result.boxes.keys()]).toEqual(["a", "b"]);
     expect(result.pairs).toEqual([["a", "b"]]);
     expect(result.boxes.get("a")?.min.toArray()).toEqual([0, 0, 0]);
@@ -374,13 +358,13 @@ describe("optional collision diagnostics", () => {
       onmessageerror: (() => void) | null = null;
       constructor() {}
       postMessage() {
-        queueMicrotask(() => this.onmessage?.({ data: { boxes: [], uncertain: false } } as MessageEvent));
+        queueMicrotask(() => this.onmessage?.({ data: { requestId: 1, boxes: [], uncertain: false } } as MessageEvent));
       }
       terminate() {}
     }
     vi.stubGlobal("Worker", WorkerStub);
     const progress: { phase: string; percent: number }[] = [];
-    await collisionWarningsInWorker([], model, new AbortController().signal, undefined, value => progress.push(value));
+    await createCollisionChecker().check([], model, new AbortController().signal, undefined, value => progress.push(value));
 
     const snapshot = progress.filter(value => value.phase === "snapshot").map(value => value.percent);
     expect(snapshot.length).toBeGreaterThan(2);
@@ -398,12 +382,12 @@ describe("optional collision diagnostics", () => {
       onmessageerror: (() => void) | null = null;
       postMessage(value: typeof payload) {
         payload = value;
-        queueMicrotask(() => this.onmessage?.({ data: { boxes: [], uncertain: false } } as MessageEvent));
+        queueMicrotask(() => this.onmessage?.({ data: { requestId: 1, boxes: [], uncertain: false } } as MessageEvent));
       }
       terminate() {}
     }
     vi.stubGlobal("Worker", WorkerStub);
-    await collisionWarningsInWorker([brick], model, new AbortController().signal);
+    await createCollisionChecker().check([brick], model, new AbortController().signal);
     expect(payload?.model?.geometryFallbacks).toEqual({ "test.dat": "base.dat" });
     expect(Object.keys(payload?.model?.resources ?? {})).toContain("parts/base.dat");
   });
@@ -422,7 +406,7 @@ describe("optional collision diagnostics", () => {
     const controller = new AbortController();
     const progress: { phase: string; percent: number }[] = [];
     let updatesAfterAbort = 0;
-    await expect(collisionWarningsInWorker([], model, controller.signal, undefined, value => {
+    await expect(createCollisionChecker().check([], model, controller.signal, undefined, value => {
       if (controller.signal.aborted) updatesAfterAbort++;
       progress.push(value);
       if (value.phase === "snapshot" && value.percent > 0) controller.abort();

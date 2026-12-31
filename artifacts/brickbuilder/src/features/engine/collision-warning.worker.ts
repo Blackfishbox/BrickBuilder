@@ -35,9 +35,11 @@ interface SerializedCollisionResult {
   uncertainIds: string[];
 }
 
+type Answer = SerializedCollisionResult | { progress: CollisionProgress } | { error: { name: string; message: string } };
+
 const workerScope = self as unknown as {
   onmessage: ((event: MessageEvent<CollisionWorkerRequest>) => void) | null;
-  postMessage: (message: SerializedCollisionResult | { progress: CollisionProgress } | { needHelpers: true }
+  postMessage: (message: (Answer & { requestId: number }) | { needHelpers: true }
     | { frames: NonNullable<ImportedModel["geometryFrames"]> } | { error: { name: string; message: string } }) => void;
 };
 
@@ -78,9 +80,7 @@ workerScope.onmessage = event => {
   // Sequential transactions retain the last complete result when a newer
   // edit cancels a check. Yield points let cancellation messages run promptly.
   queue = queue.catch(() => {}).then(async () => {
-    const post = (message: object) => workerScope.postMessage({
-      ...message, ...(request.requestId === undefined ? {} : { requestId: id }),
-    } as SerializedCollisionResult);
+    const post = (message: Answer) => workerScope.postMessage({ ...message, requestId: id });
     try {
       controller.signal.throwIfAborted();
       stabilizeCollisionSources(previous, request.model);

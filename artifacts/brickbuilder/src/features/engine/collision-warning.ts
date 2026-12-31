@@ -6,7 +6,6 @@ import { importedBrickWarningQuery, type CollisionResult } from "./imported-coll
 import { BUILDING_SLACK, createSlackTest } from "./collision-slack";
 import { localPartBounds } from "./stacking";
 import { worldMatrix } from "./ldraw-geometry";
-import { startCollisionWorker } from "./collision-worker";
 import { CollisionPairIndex, type CollisionEntry, type CollisionPair } from "./collision-pairs";
 import { localPoseRunner, PoseVerdicts, type PlacedPart, type PoseRunner } from "./collision-poses";
 import { collisionSourceSignature, contentHash } from "./collision-sources";
@@ -144,13 +143,6 @@ export async function collisionWarnings(
   return { boxes: result.boxes, pairs: result.pairs, uncertain: uncertainIds.length > 0, uncertainIds };
 }
 
-interface WorkerCollisionResult {
-  boxes: [string, [number, number, number], [number, number, number]][];
-  pairs?: CollisionPair[];
-  uncertain: boolean;
-  uncertainIds: string[];
-}
-
 function abortError(): DOMException {
   return new DOMException("Aborted", "AbortError");
 }
@@ -247,55 +239,4 @@ export async function collisionModelSnapshot(
     ...(model.geometryFrames ? { geometryFrames: model.geometryFrames } : {}),
     legalDocuments: [],
   };
-}
-
-/** Run the optional diagnostic off the UI thread. Terminating the dedicated
- * worker makes cancellation immediate, even during a synchronous geometry
- * compilation, connection-index build, or narrow-phase query.
- */
-export async function collisionWarningsInWorker(
-  bricks: Brick[], model: ImportedModel | undefined, signal: AbortSignal, importedOffset?: number,
-  onProgress?: (progress: CollisionProgress) => void,
-): Promise<CollisionWarnings> {
-  if (signal.aborted) throw abortError();
-  onProgress?.({ phase: "preparing", percent: 0 });
-  // Non-browser test and server environments have no Worker implementation.
-  if (typeof Worker === "undefined") return collisionWarnings(bricks, model, signal, importedOffset, onProgress);
-  if (model) onProgress?.({ phase: "snapshot", percent: 0 });
-  const snapshot = model ? await collisionModelSnapshot(model, signal, onProgress) : undefined;
-  if (signal.aborted) throw abortError();
-
-  const worker = startCollisionWorker();
-  return new Promise<CollisionWarnings>((resolve, reject) => {
-    let settled = false;
-    const finish = (callback: () => void) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener("abort", onAbort);
-      worker.terminate();
-      callback();
-    };
-    const onAbort = () => finish(() => reject(abortError()));
-    signal.addEventListener("abort", onAbort, { once: true });
-    worker.onmessage = (event: MessageEvent<WorkerCollisionResult | { progress: CollisionProgress } | { error: { name: string; message: string } }>) => {
-      const result = event.data;
-      if ("progress" in result) {
-        if (!signal.aborted) onProgress?.(result.progress);
-        return;
-      }
-      if ("error" in result) {
-        finish(() => reject(Object.assign(new Error(result.error.message), { name: result.error.name })));
-        return;
-      }
-      finish(() => resolve({
-        boxes: new Map(result.boxes.map(([id, min, max]) => [id, new Box3(new Vector3(...min), new Vector3(...max))])),
-        pairs: result.pairs ?? [],
-        uncertain: result.uncertain,
-        uncertainIds: result.uncertainIds ?? [],
-      }));
-    };
-    worker.onerror = event => finish(() => reject(new Error(event.message || "Collision worker failed")));
-    worker.onmessageerror = () => finish(() => reject(new Error("Collision worker response could not be read")));
-    worker.postMessage({ bricks, model: snapshot, importedOffset });
-  });
 }
