@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -410,6 +410,27 @@ async function buildProduction(outputDirectory, buildRevision) {
   return { smokeEntry, engineChunks, connectorChunks };
 }
 
+/** The workers are bundled on their own but must load the same data files. */
+async function checkDataIsShippedOnce() {
+  const outputDirectory = path.join(temporaryDirectory, "plain-build");
+  await build({
+    configFile: path.join(projectRoot, "vite.config.ts"),
+    mode: "production",
+    logLevel: "warn",
+    build: { outDir: outputDirectory, emptyOutDir: true },
+  });
+  const assetDirectory = path.join(outputDirectory, "assets");
+  const assets = await readdir(assetDirectory);
+  const blocks = assets.filter(name => /^connection-(hierarchy|shadow)-\d+-/.test(name));
+  assert.ok(blocks.length > 0, "Vite did not split out the connector data");
+  const names = blocks.map(name => /^connection-\w+-\d+/.exec(name)[0]);
+  assert.equal(new Set(names).size, names.length, `Connector data is shipped more than once: ${blocks.join(", ")}`);
+  for (const name of assets.filter(name => name.includes(".worker-"))) {
+    const { size } = await stat(path.join(assetDirectory, name));
+    assert.ok(size < 2_000_000, `${name} contains shared data (${size} bytes)`);
+  }
+}
+
 async function main() {
   let staticServer;
   let browser;
@@ -422,6 +443,7 @@ async function main() {
       NODE_ENV: "production",
     })) process.env[key] = value;
 
+    await checkDataIsShippedOnce();
     const firstBuild = await buildProduction(firstBuildDirectory, "first-build");
     staticServer = await startStaticServer(firstBuildDirectory);
     const address = staticServer.server.address();

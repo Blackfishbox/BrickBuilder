@@ -63,6 +63,13 @@ Extension boundaries
 - `use-canvas-*.ts` and `use-collision-parts.ts`: camera, collisions and
   connection status.
 
+## Connection data and workers
+
+The connection data in `features/connections/data/` is about 7 MB. The app and
+its workers are bundled separately; `vite.config.ts` gives both the same rule for
+splitting it, so they load the same files. `check:connection-engine-production`
+fails if a build contains a second copy.
+
 ## Original directory proposal
 
 This is the foundation proposal, not an exact current directory listing.

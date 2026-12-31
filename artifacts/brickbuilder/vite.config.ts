@@ -32,6 +32,14 @@ if (!basePath) {
   );
 }
 
+// The large, unchanging data blocks get files of their own. The app and its
+// workers are bundled separately but arrive at the same files, so that each
+// block is shipped, cached and loaded only once.
+function connectionDataChunk(id: string) {
+  const data = id.match(/\/features\/connections\/data\/(hierarchy-\d+|shadow-\d+|examples-\d+)\.ts(?:\?.*)?$/);
+  return data ? `connection-${data[1]}` : undefined;
+}
+
 export default defineConfig({
   base: basePath,
   plugins: [
@@ -135,11 +143,14 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('/node_modules/three/')) return 'three-engine';
-          const connectionData = id.match(/\/features\/connections\/data\/(hierarchy-\d+|shadow-\d+|examples-\d+)\.ts(?:\?.*)?$/);
-          if (connectionData) return `connection-${connectionData[1]}`;
+          return connectionDataChunk(id);
         },
       },
     },
+  },
+  worker: {
+    format: 'es',
+    rollupOptions: { output: { manualChunks: connectionDataChunk } },
   },
   server: {
     port,
