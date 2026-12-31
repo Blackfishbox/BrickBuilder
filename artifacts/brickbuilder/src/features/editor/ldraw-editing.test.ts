@@ -328,7 +328,7 @@ describe("editable imported LDraw instances", () => {
     expect(roundtrip.imported!.edited).toBe(true);
     expect(roundtrip.imported!.instances[0]).toMatchObject({ rotationY: 42.75, tiltX: 25, tiltZ: -13 });
     expect(roundtrip.imported!.instances[0].matrix).toEqual(edited.imported!.instances[0].matrix.map(value => value || 0));
-    expect(roundtrip.imported!.originalBytes).toEqual(original.imported.originalBytes);
+    expect([...roundtrip.imported!.originalBytes]).toEqual([...original.imported.originalBytes]);
   });
   it("exports edited effective parts rather than the stale original MPD source", () => {
     const original = fixture(), id = original.imported.instances[0].id;

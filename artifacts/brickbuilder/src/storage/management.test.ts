@@ -158,7 +158,7 @@ describe("user-controlled offline storage", () => {
     expect(compilePart(retained.imported!, "storage-test.dat", "4")[0].positions.length).toBeGreaterThan(0);
     expect(fetch).not.toHaveBeenCalled();
     const restored = importInternal(exportInternal(retained));
-    expect(restored.imported!.originalBytes).toEqual(project.imported!.originalBytes);
+    expect([...restored.imported!.originalBytes]).toEqual([...project.imported!.originalBytes]);
     expect(restored.imported!.resources).toEqual(project.imported!.resources);
     expect(restored.imported!.legalDocuments).toEqual(expect.arrayContaining(legalDocuments));
     expect(await builderDatabase.partPackages.count()).toBe(0);

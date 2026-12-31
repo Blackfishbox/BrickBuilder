@@ -16,7 +16,7 @@ describe("full-project backup size expansion", () => {
       author: "Fixture author", license: "CC-BY-4.0",
       content: "0 Backup fixture\n3 16 0 0 0 20 0 0 0 20 0\n",
     });
-    const text = `0 ${"a".repeat(8 * 1024 * 1024)}\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 backup.dat\n`;
+    const text = `0 ${"a".repeat(11 * 1024 * 1024)}\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 backup.dat\n`;
     const upload = new File([text], "large-original.ldr");
     expect(upload.size).toBeLessThan(32 * 1024 * 1024);
     const original = await importModelFile(upload, { online: false });

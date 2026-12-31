@@ -344,16 +344,29 @@ describe("geometry, formats and storage", () => {
     expect(reopened.imported?.instances[0].colorCode).toBe("987654");
     expect(Array.from(reopened.imported!.originalBytes)).toEqual(Array.from(doc.imported!.originalBytes));
   });
-  it("keeps uploaded model bytes compact in memory while preserving JSON backup arrays", async () => {
+  it("keeps uploaded model bytes compact in memory and in JSON backups", async () => {
     const bytes = encode(ref);
     const doc = await importLDraw(bytes, "compact.ldr", "ldr", bytes, { online: false });
     expect(doc.imported!.originalBytes).toBe(bytes);
-    expect(doc.imported!.originalBytes).toBeInstanceOf(Uint8Array);
 
     const backup = JSON.parse(new TextDecoder().decode(exportInternal(doc)));
-    expect(Array.isArray(backup.imported.originalBytes)).toBe(true);
-    expect(backup.imported.originalBytes).toEqual(Array.from(bytes));
-    expect(importInternal(exportInternal(doc)).imported!.originalBytes).toEqual(Array.from(bytes));
+    expect(backup.imported.originalBytes).toBe(Buffer.from(bytes).toString("base64"));
+    expect(importInternal(exportInternal(doc)).imported!.originalBytes).toEqual(bytes);
+    // An untouched import must not change the project it came from.
+    expect(doc.imported!.originalBytes).toBe(bytes);
+  });
+  it("restores every byte value and reads backups that list the bytes as numbers", async () => {
+    const bytes = Uint8Array.from({ length: 3 * 8192 * 2 + 1 }, (_, index) => index % 256);
+    const doc = await importLDraw(encode(ref), "bytes.ldr", "ldr", bytes, { online: false });
+    expect(importInternal(exportInternal(doc)).imported!.originalBytes).toEqual(bytes);
+
+    const legacy = JSON.parse(new TextDecoder().decode(exportInternal(doc)));
+    legacy.imported.originalBytes = [...bytes];
+    expect(importInternal(encode(JSON.stringify(legacy))).imported!.originalBytes).toEqual(bytes);
+    for (const invalid of [[256], [-1], [0.5], ["1"], "no base64!", 7, null, undefined]) {
+      legacy.imported.originalBytes = invalid;
+      expect(() => importInternal(encode(JSON.stringify(legacy)))).toThrow("Originaldatei");
+    }
   });
   it("imports legacy internal JSON without source occurrence IDs and preserves instance order", async () => {
     const line = ref.replace("3001.dat", "11211.dat");

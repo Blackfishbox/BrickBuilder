@@ -252,7 +252,7 @@ describe("durable stock allocations", () => {
     const backup = importInternal(exportInternal(reopened));
     expect(backup.inventory).toEqual(edited.inventory);
     expect(allocatedCounts(backup).get(choice.rowId)).toBe(1);
-    expect(backup.imported!.originalBytes).toEqual(edited.imported!.originalBytes);
+    expect([...backup.imported!.originalBytes]).toEqual([...edited.imported!.originalBytes]);
     expect(backup.imported!.sourceText).toBe(edited.imported!.sourceText);
     expect(backup.imported!.instances[0].colorCode).toBe("1");
     await createImportedProject(reopened, backup);

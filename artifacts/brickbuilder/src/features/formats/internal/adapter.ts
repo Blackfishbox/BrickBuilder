@@ -9,6 +9,7 @@ import { assemblyGroupSchema } from "@/features/editor/groups";
 import { jointSettingSchema } from "@/features/editor/joint-types";
 import { IO_GEOMETRY_LIMITS } from "../io/assemblies";
 import { isKnownGeometryRemapping } from "../geometry-fallback";
+import { decodeBase64, encodeBase64 } from "./base64";
 
 const finite = z.number().finite().min(-1e9).max(1e9);
 const legalDocument = z.object({
@@ -30,6 +31,16 @@ const unit = z.union([z.literal(-1), z.literal(0), z.literal(1)]), shift = z.num
 /** A quarter turn around the vertical axis and a small displacement. */
 const studioFrame = z.tuple([unit, z.literal(0), unit, shift, z.literal(0), z.literal(1), z.literal(0), shift, unit, z.literal(0), unit, shift])
   .refine(m => m[0] === m[10] && m[2] === -m[8] && Math.abs(m[0]) + Math.abs(m[2]) === 1);
+const MAX_ORIGINAL_BYTES = 32 * 1024 * 1024;
+/** Base64 text. Older project files list every byte as a number. */
+const originalBytes = z.unknown().transform((value, context) => {
+  const bytes = typeof value === "string" && value.length <= Math.ceil(MAX_ORIGINAL_BYTES / 3) * 4 ? decodeBase64(value)
+    : Array.isArray(value) && value.length <= MAX_ORIGINAL_BYTES &&
+      value.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255) ? Uint8Array.from(value as number[]) : null;
+  if (bytes && bytes.length <= MAX_ORIGINAL_BYTES) return bytes;
+  context.addIssue({ code: "custom", message: "Eingebettete Originaldatei ungültig oder zu groß." });
+  return z.NEVER;
+});
 const schema = z.object({
   instructions: instructionPlanSchema.optional(),
   inventory: inventorySchema.optional(),
@@ -46,7 +57,7 @@ const schema = z.object({
   imported: z.object({
     version: z.literal(1), format: z.enum(["io", "ldr", "mpd"]), sourceName: z.string(),
     edited: z.boolean().optional(),
-    originalBytes: z.array(z.number().int().min(0).max(255)).max(32 * 1024 * 1024),
+    originalBytes,
       sourceText: z.string().max(16 * 1024 * 1024), root: z.string(),
     sections: z.record(z.string(), z.array(z.string())),
     geometryFallbacks: z.record(
@@ -176,9 +187,8 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
 }
 export function exportInternal(document: BuilderDocument): Uint8Array {
   const imported = document.imported;
-  const originalBytes = imported?.originalBytes;
-  const serializable = originalBytes && ArrayBuffer.isView(originalBytes)
-    ? { ...document, imported: { ...imported, originalBytes: Array.from(originalBytes as Uint8Array) } }
+  const serializable = imported
+    ? { ...document, imported: { ...imported, originalBytes: encodeBase64(imported.originalBytes) } }
     : document;
   return new TextEncoder().encode(JSON.stringify(serializable));
 }

@@ -345,7 +345,7 @@ ${ref("b.dat")}`;
     const before = JSON.stringify(original);
     const edited = recolorImported(original, original.imported.instances[0].id, "#00852B", "2");
     const restored = importInternal(exportInternal(edited));
-    expect(restored.imported).toMatchObject({ originalBytes: Array.from(archive), sourceText: source,
+    expect(restored.imported).toMatchObject({ originalBytes: archive, sourceText: source,
       sections: original.imported.sections, unknownExtension: { nested: ["untouched"] } });
     expect(restored.imported!.instances[0]).toMatchObject({ sourceOccurrence: original.imported.instances[0].sourceOccurrence,
       unknownInstanceMetadata: "opaque" });
