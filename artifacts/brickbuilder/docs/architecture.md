@@ -70,6 +70,10 @@ its workers are bundled separately; `vite.config.ts` gives both the same rule fo
 splitting it, so they load the same files. `check:connection-engine-production`
 fails if a build contains a second copy.
 
+Generating instruction steps runs in `features/instructions/auto-generate.worker.ts`,
+so the interface stays usable. The worker receives the project without the imported
+file, and canceling ends it. Without workers, the same search runs between frames.
+
 ## Original directory proposal
 
 This is the foundation proposal, not an exact current directory listing.

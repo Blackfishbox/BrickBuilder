@@ -18,7 +18,8 @@ import {
 } from "../engine/instruction-camera";
 import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
-import { attachInsertionWarnings, generateAutomaticInstructionSteps, type AutoInstructionProgress } from "./auto-generate";
+import { attachInsertionWarnings, type AutoInstructionProgress } from "./auto-generate";
+import { generateSteps as generateInstructionSteps } from "./step-generation";
 import "./instructions.css";
 import { withStepGeneration, yieldInstructionExecution } from "../../platform/pdf-background";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -327,7 +328,7 @@ export default function InstructionsPanel({
       let lastPaint = -Infinity;
       let phase: AutoInstructionProgress["phase"] | undefined;
       const result = await withStepGeneration(locale, controller.signal, (signal, notify) =>
-        generateAutomaticInstructionSteps(document, signal, progress => {
+        generateInstructionSteps(document, signal, progress => {
           if (!isCurrentGeneration()) return;
           const now = performance.now();
           if (phase === progress.phase && now - lastPaint < 80 && progress.completed < progress.total) return;

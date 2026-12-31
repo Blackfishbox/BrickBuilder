@@ -12,5 +12,7 @@ function decode<T>(encoded: string): T {
 // Lazy decoding avoids penalizing the project list before the first model.
 let shadow: Record<string, ShadowRecord> | undefined;
 let hierarchy: Record<string, HierarchyRecord> | undefined;
+/** Frees the decoded records; they are decoded again if something asks for them. */
+export function releaseConnectionRecords() { shadow = undefined; hierarchy = undefined; }
 export function shadowRecords() { return shadow ??= decode<Record<string, ShadowRecord>>(shadowData); }
 export function hierarchyRecords() { return hierarchy ??= decode<Record<string, HierarchyRecord>>(hierarchyData); }
