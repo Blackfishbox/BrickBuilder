@@ -3,7 +3,7 @@
   background: #fff7e9;
   border: 1px solid #dfb578;
   border-radius: 14px;
-  padding: 10px 12px;
+  padding: 2px 4px 2px 12px;
   margin: 12px 0;
   font-size: 12px;
   line-height: 1.45;
@@ -13,11 +13,12 @@
 .import-part-notification-floating {
   position: fixed;
   z-index: 19;
-  top: calc(65px + env(safe-area-inset-top, 0px));
+  top: calc(104px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
-  width: min(520px, calc(100% - 24px));
-  max-height: calc(100dvh - 160px);
+  width: max-content;
+  max-width: min(520px, calc(100% - 40px));
+  max-height: calc(100dvh - 210px);
   overflow-y: auto;
   margin: 0;
   box-shadow: 0 8px 28px #20332826;
@@ -27,7 +28,21 @@
   align-items: center;
   gap: 8px;
 }
-.import-part-notification-heading > strong { flex: 1; font-size: 14px; }
+.import-part-notification-heading .import-part-notification-toggle {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+}
+.import-part-notification-heading .import-part-notification-toggle:last-child { padding-right: 10px; }
+.import-part-notification-toggle > svg { flex: none; }
+.import-part-notification-toggle > svg:last-child { margin-left: auto; }
+.import-part-notification-toggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
 .import-part-notification-heading button {
   flex: 0 0 44px;
   min-height: 44px;
@@ -42,12 +57,12 @@
 }
 .import-part-notification button:focus-visible,
 .import-part-notification ul:focus-visible { outline: 2px solid #96521e; outline-offset: 2px; }
-.import-part-notification p { margin: 4px 0 8px; }
+.import-part-notification p { margin: 2px 8px 8px 0; }
 .import-part-notification ul {
   list-style: none;
   padding: 0;
-  margin: 0 0 8px;
-  max-height: min(26dvh, 180px);
+  margin: 0 8px 8px 0;
+  max-height: min(32dvh, 240px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -61,7 +76,7 @@
   background: hsl(222 40% 13%);
   border-color: hsl(216 35% 30%);
 }
-.dark .import-part-notification-heading > svg { color: hsl(var(--primary)); }
+.dark .import-part-notification-toggle > svg:first-child { color: hsl(var(--primary)); }
 .dark .import-part-notification li { border-top-color: hsl(216 35% 30% / .65); }
 .dark .import-part-notification button:focus-visible,
 .dark .import-part-notification ul:focus-visible { outline-color: hsl(var(--primary)); }

@@ -58,26 +58,46 @@ describe('failed-part notifications', () => {
     expect(getImportPartFailures(doc)).toEqual([]);
     expect(getImportPartFailures()).toEqual([]);
     await act(async () => root.render(<ImportPartNotification model={doc} />));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[data-testid="notification-import-parts"]')).toBeNull();
   });
 
-  it('shows all part numbers and compilation failures in an accessible, dismissible alert', async () => {
+  const text = () => container.textContent;
+  const toggle = () => container.querySelector<HTMLButtonElement>('[data-testid="button-import-details"]')!;
+  const dismiss = () => container.querySelector<HTMLButtonElement>('[data-testid="button-dismiss-import-notification"]');
+
+  it('starts as one short line and shows part numbers and reasons on request', async () => {
     const doc = model([instance('3001.dat'), instance('3001.dat'), instance('99999.dat')]);
+    doc.instances[0].part.name = 'Brick  2 x  4';
     doc.issues = [{ code: 'geometry-invalid', reference: '99999.dat', message: 'Ungültige Geometrie.' }];
     await act(async () => root.render(<ImportPartNotification model={doc} floating />));
-    expect(container.querySelector('[role="alert"]')).not.toBeNull();
-    expect(container.textContent).toContain('LDraw 3001 · 2×');
-    expect(container.textContent).toContain('LDraw 99999 · 1×');
-    expect(container.textContent).toContain('LDraw-Datei 99999.dat konnte nicht verwendet werden');
-    expect(container.textContent).toContain('3 Instanzen · 2 Teilenummern');
-    expect(container.textContent).not.toMatch(/Quelldaten|source data|Ersatzsteine/i);
-    expect(container.textContent).not.toContain('BrickLink');
-    await act(async () => container.querySelector('button')!.click());
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(text()).toBe('3 Steine sind Platzhalter');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(text()).toContain('2× Brick 2 x 4');
+    expect(text()).toContain('1× LDraw 99999');
+    expect(text()).toContain('Die Formdatei 99999.dat ist unbrauchbar');
+    expect(text()).not.toContain('BrickLink');
+    await act(async () => toggle().click());
+    expect(text()).not.toContain('99999');
+    await act(async () => dismiss()!.click());
+    expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification model={doc} floating />));
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification model={model([instance('54321.dat')])} floating />));
-    expect(container.textContent).toContain('LDraw 54321');
+    expect(text()).toContain('1 Stein ist ein Platzhalter');
+  });
+
+  it('says a reason once if it is the same for all parts', async () => {
+    const doc = model([instance('1.dat'), instance('2.dat')]);
+    doc.issues = ['1.dat', '2.dat'].map(reference => ({
+      code: 'missing-part', reference, message: `${reference}: Geometriequelle: HTTP 404`,
+    }));
+    await act(async () => root.render(<ImportPartNotification model={doc} />));
+    await act(async () => toggle().click());
+    expect(text()!.split('In der Teilebibliothek gibt es dafür keine Form.')).toHaveLength(2);
+    expect(text()).not.toContain('HTTP');
   });
 
   it('shows a localized HTTP cause when online geometry could not be downloaded', async () => {
@@ -89,27 +109,30 @@ describe('failed-part notifications', () => {
     }];
     localStorage.setItem('brickbuilder-language', 'en');
     await act(async () => root.render(<ImportPartNotification model={doc} />));
-    expect(container.textContent).toContain('Geometry downloads are temporarily rate-limited (HTTP 429).');
+    await act(async () => toggle().click());
+    expect(text()).toContain('Geometry downloads are temporarily rate-limited (HTTP 429).');
 
     localStorage.setItem('brickbuilder-language', 'de');
     await act(async () => root.render(<ImportPartNotification model={doc} />));
-    expect(container.textContent).toContain('Geometrie-Downloads sind vorübergehend begrenzt (HTTP 429).');
+    expect(text()).toContain('Geometrie-Downloads sind vorübergehend begrenzt (HTTP 429).');
   });
 
   it('keeps the notification visible in previews and restores it when another project opens', async () => {
     const doc = model([instance('99999.dat')]);
     await act(async () => root.render(<ImportPartNotification model={doc} dismissible={false} />));
-    expect(container.querySelector('[role="alert"]')).not.toBeNull();
-    expect(container.querySelector('button')).toBeNull();
+    expect(toggle()).not.toBeNull();
+    expect(dismiss()).toBeNull();
     await act(async () => root.render(<ImportPartNotification key="first" model={doc} />));
-    await act(async () => container.querySelector('button')!.click());
+    await act(async () => dismiss()!.click());
+    expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification key="second" model={doc} />));
-    expect(container.textContent).toContain('LDraw 99999');
+    expect(text()).toContain('1 Stein ist ein Platzhalter');
   });
 
   it('renders imported references as text, never as markup', async () => {
     const doc = model([instance('<img src=x onerror=alert(1)>.dat')]);
     await act(async () => root.render(<ImportPartNotification model={doc} />));
+    await act(async () => toggle().click());
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
   });

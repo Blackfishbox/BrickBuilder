@@ -8,6 +8,7 @@ import type { BuilderDocument } from '@/features/editor/model';
 import type { ImportedModel } from './types';
 import { exportModel, importModelFile, preflightModelFile, validateImportFile } from './adapters';
 import ImportPartNotification from './ImportPartNotification';
+import { getImportPartFailures } from './import-failures';
 import { importDiagnostics } from './import-diagnostics';
 import CatalogPanel from '../catalog/CatalogPanel';
 import type { GeometryProgress } from './online-geometry';
@@ -61,13 +62,23 @@ interface Props {
   onImport(document: BuilderDocument): Promise<void>;
 }
 
+const PART_FAILURE_CODES = new Set(['missing-part', 'geometry-invalid']);
+
+function partsSummary(t: ReturnType<typeof useI18n>['t'], count: number, parts: number): string {
+  if (count === 1) return t('format.summaryParts.one');
+  return t(parts === 1 ? 'format.summaryParts.same' : 'format.summaryParts', { count, parts });
+}
+
 export function Report({ model, bricks }: { model?: ImportedModel; bricks: number }) {
   const { t } = useI18n();
   if (!model) return <p className="fmt-muted">{t('format.projectNoImport')}</p>;
   const parts = new Set(model.instances.map((i) => i.part.ldrawId)).size;
   const colors = new Set(model.instances.map((i) => i.colorCode)).size;
   const unsupported = model.instances.filter((i) => i.part.status !== 'resolved').length;
-  const { warnings, information } = importDiagnostics(model);
+  const failed = new Set(getImportPartFailures(model).map(part => part.reference.toLowerCase()));
+  const { warnings: allWarnings, information } = importDiagnostics(model);
+  // Missing parts have their own notice with the same details.
+  const warnings = allWarnings.filter(issue => !(PART_FAILURE_CODES.has(issue.code) && failed.has((issue.reference ?? '').toLowerCase())));
   const groups = new Map<string, { instance: ImportedModel['instances'][number]; count: number }>();
   for (const instance of model.instances) {
     const key = JSON.stringify([instance.reference, instance.colorCode]);
@@ -77,23 +88,20 @@ export function Report({ model, bricks }: { model?: ImportedModel; bricks: numbe
   }
   return (
     <div className="fmt-report" data-testid="format-report">
-      <CatalogPanel />
       <div className="fmt-source"><strong>{model.sourceName}</strong><span>{String(model.format).toUpperCase()}</span></div>
-      <div className="fmt-stats">
-        <div><b>{bricks + model.instances.length}</b><small>{t('format.total')}</small></div>
-        <div><b>{model.instances.length}</b><small>{t('format.instances')}</small></div>
-        <div><b>{parts}</b><small>{t('format.parts')}</small></div>
-        <div><b>{colors}</b><small>{t('format.colors')}</small></div>
-      </div>
+      <p className="fmt-summary" data-testid="import-summary">
+        <strong>{partsSummary(t, bricks + model.instances.length, parts)}</strong>
+        <span>{t(colors === 1 ? 'format.summaryColors.one' : 'format.summaryColors', { count: colors })}{unsupported ? '' : ` · ${t('format.summaryComplete')}`}</span>
+      </p>
       <ImportPartNotification model={model} dismissible={false} />
-      {(warnings.length > 0 || unsupported > 0) && (
+      {warnings.length > 0 && (
         <div className="fmt-warn" role="status">
           <AlertTriangle size={15} />
-          <span>{warnings.length === 1 ? t('format.warningCount.one') : t('format.warningCount', { count: warnings.length })}{unsupported ? ` · ${t('format.unsupported', { count: unsupported })}` : ''}. {t('format.detailsPreserved')}</span>
+          <span>{warnings.length === 1 ? t('format.warningCount.one') : t('format.warningCount', { count: warnings.length })}{'. '}{t('format.detailsPreserved')}</span>
         </div>
       )}
       {warnings.length > 0 && (
-        <details className="fmt-details" open>
+        <details className="fmt-details">
           <summary>{t('format.warningsTitle', { count: warnings.length })} <ChevronDown size={14} /></summary>
           <ul>{warnings.map((issue, n) => (
             <li key={n}><code>{issue.code}</code><span>{localizedImportIssue(issue, t, issue.message)}</span>
@@ -147,6 +155,7 @@ export function Report({ model, bricks }: { model?: ImportedModel; bricks: numbe
           </li>
         ))}</ul>
       </details>
+      <CatalogPanel />
       <p className="fmt-muted">{t('format.sourcePreserved', { count: Object.keys(model.resources ?? {}).length })}</p>
       <p className="fmt-muted">{t('format.exportDetails')}</p>
       <details className="fmt-details">
@@ -406,58 +415,22 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
                 <strong>{preflight.fileName}</strong>
                 <span>{preflight.format.toUpperCase()}</span>
               </div>
-              <div className="fmt-stats">
-                <div><b>{formatPreflightBytes(preflight.fileSizeBytes, locale)}</b><small>{t('format.preflightFileSize')}</small></div>
-                <div><b>{preflight.instanceCount}</b><small>{t('format.instances')}</small></div>
-                <div><b>{preflight.uniquePartCount}</b><small>{t('format.parts')}</small></div>
-                <div data-testid="import-preflight-local-parts">
-                  <b>{preflight.locallyAvailablePartCount}</b><small>{t('format.preflightPartsOffline')}</small>
-                </div>
-                <div data-testid="import-preflight-online-parts">
-                  <b>{preflight.requiresOnlineLookupPartCount}</b><small>{t('format.preflightPartsOnline')}</small>
-                </div>
-                <div><b>{preflight.submodelCount}</b><small>{t('format.preflightSubmodels')}</small></div>
-              </div>
-              {preflight.archive && (
-                <div className="fmt-preflight-archive" data-testid="import-preflight-archive">
-                  <strong>{t('format.preflightArchiveHeading')}</strong>
-                  <ul>
-                    <li>{t('format.preflightArchiveEntries', { count: preflight.archive.entryCount })}</li>
-                    <li>
-                      {preflight.archive.hasInstructions
-                        ? t(
-                            preflight.archive.instructionsSkipped
-                              ? 'format.preflightArchiveInstructionsSkipped'
-                              : 'format.preflightArchiveInstructions',
-                            { size: formatPreflightBytes(preflight.archive.instructionsBytes, locale) },
-                          )
-                        : t('format.preflightArchiveNoInstructions')}
-                    </li>
-                    {preflight.archive.customPartCount > 0 && (
-                      <li>{t('format.preflightArchiveCustomParts', {
-                        count: preflight.archive.customPartCount,
-                        size: formatPreflightBytes(preflight.archive.customPartBytes, locale),
-                      })}</li>
-                    )}
-                    {preflight.archive.embeddedAssemblyCount > 0 && (
-                      <li>{t('format.preflightArchiveAssemblies', { count: preflight.archive.embeddedAssemblyCount })}</li>
-                    )}
-                    {preflight.archive.skippedCustomPartCount > 0 && (
-                      <li>{t('format.preflightArchiveSkippedParts', { count: preflight.archive.skippedCustomPartCount })}</li>
-                    )}
-                    {preflight.archive.otherEntryCount > 0 && (
-                      <li>{t('format.preflightArchiveOther', { count: preflight.archive.otherEntryCount })}</li>
-                    )}
-                  </ul>
-                </div>
-              )}
-              {preflight.issues.length > 0 ? (
+              <p className="fmt-summary">
+                <strong>{partsSummary(t, preflight.instanceCount, preflight.uniquePartCount)}</strong>
+                {preflight.requiresOnlineLookupPartCount === 0
+                  ? <span data-testid="import-preflight-local-parts">{t('format.preflightAllOffline')}</span>
+                  : <>
+                    <span data-testid="import-preflight-local-parts">{t(preflight.locallyAvailablePartCount === 1 ? 'format.preflightPartsOffline.one' : 'format.preflightPartsOffline', { count: preflight.locallyAvailablePartCount })}</span>
+                    <span data-testid="import-preflight-online-parts">{t(preflight.requiresOnlineLookupPartCount === 1 ? 'format.preflightPartsOnline.one' : 'format.preflightPartsOnline', { count: preflight.requiresOnlineLookupPartCount })}</span>
+                  </>}
+              </p>
+              {preflight.issues.length > 0 && (
                 <>
                   <div className="fmt-warn" role="status" data-testid="import-preflight-warnings">
                     <AlertTriangle size={15} />
                     <span>{preflight.issues.length === 1 ? t('format.preflightRisks.one') : t('format.preflightRisks', { count: preflight.issues.length })}</span>
                   </div>
-                  <details className="fmt-details" open>
+                  <details className="fmt-details">
                     <summary>{t('format.warningsTitle', { count: preflight.issues.length })} <ChevronDown size={14} /></summary>
                     <ul>{preflight.issues.map((issue, index) => (
                       <li key={index}>
@@ -468,8 +441,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
                     ))}</ul>
                   </details>
                 </>
-              ) : (
-                <p className="fmt-muted" style={{ margin: 0 }}>{t('format.preflightReady')}</p>
               )}
               <div className="fmt-preflight-actions">
                 <button type="button" className="cancel-button fmt-preflight-cancel" onClick={cancelPreflight} data-testid="button-cancel-preflight">
@@ -479,6 +450,46 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
                   {t('format.preflightContinue')}
                 </button>
               </div>
+              <details className="fmt-details">
+                <summary>{t('format.fileDetails')} <ChevronDown size={14} /></summary>
+                <ul>
+                  <li>{t('format.preflightFileSize')}: {formatPreflightBytes(preflight.fileSizeBytes, locale)}</li>
+                  <li>{t('format.preflightSubmodels')}: {preflight.submodelCount}</li>
+                </ul>
+                {preflight.archive && (
+                  <div className="fmt-preflight-archive" data-testid="import-preflight-archive">
+                    <strong>{t('format.preflightArchiveHeading')}</strong>
+                    <ul>
+                      <li>{t('format.preflightArchiveEntries', { count: preflight.archive.entryCount })}</li>
+                      <li>
+                        {preflight.archive.hasInstructions
+                          ? t(
+                              preflight.archive.instructionsSkipped
+                                ? 'format.preflightArchiveInstructionsSkipped'
+                                : 'format.preflightArchiveInstructions',
+                              { size: formatPreflightBytes(preflight.archive.instructionsBytes, locale) },
+                            )
+                          : t('format.preflightArchiveNoInstructions')}
+                      </li>
+                      {preflight.archive.customPartCount > 0 && (
+                        <li>{t('format.preflightArchiveCustomParts', {
+                          count: preflight.archive.customPartCount,
+                          size: formatPreflightBytes(preflight.archive.customPartBytes, locale),
+                        })}</li>
+                      )}
+                      {preflight.archive.embeddedAssemblyCount > 0 && (
+                        <li>{t('format.preflightArchiveAssemblies', { count: preflight.archive.embeddedAssemblyCount })}</li>
+                      )}
+                      {preflight.archive.skippedCustomPartCount > 0 && (
+                        <li>{t('format.preflightArchiveSkippedParts', { count: preflight.archive.skippedCustomPartCount })}</li>
+                      )}
+                      {preflight.archive.otherEntryCount > 0 && (
+                        <li>{t('format.preflightArchiveOther', { count: preflight.archive.otherEntryCount })}</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+              </details>
             </div>
           )}
           {preview && (

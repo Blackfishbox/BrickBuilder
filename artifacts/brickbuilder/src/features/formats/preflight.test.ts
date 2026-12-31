@@ -32,8 +32,8 @@ describe("model import preflight without geometry resolution", () => {
       fileSizeBytes: ldrBytes.byteLength,
       instanceCount: 3,
       uniquePartCount: 2,
-      locallyAvailablePartCount: 0,
-      requiresOnlineLookupPartCount: 2,
+      locallyAvailablePartCount: 2,
+      requiresOnlineLookupPartCount: 0,
       submodelCount: 1,
       issues: [],
     });
@@ -52,8 +52,8 @@ describe("model import preflight without geometry resolution", () => {
       fileSizeBytes: mpdBytes.byteLength,
       instanceCount: 1,
       uniquePartCount: 1,
-      locallyAvailablePartCount: 0,
-      requiresOnlineLookupPartCount: 1,
+      locallyAvailablePartCount: 1,
+      requiresOnlineLookupPartCount: 0,
       submodelCount: 2,
     });
     expect(mpd.issues.map(issue => issue.code)).toContain("line-3");
@@ -86,8 +86,8 @@ describe("model import preflight without geometry resolution", () => {
       fileSizeBytes: bytes.byteLength,
       instanceCount: 2,
       uniquePartCount: 2,
-      locallyAvailablePartCount: 0,
-      requiresOnlineLookupPartCount: 2,
+      locallyAvailablePartCount: 2,
+      requiresOnlineLookupPartCount: 0,
       submodelCount: 2,
       issues: [],
       archive: {
@@ -169,8 +169,8 @@ describe("model import preflight without geometry resolution", () => {
     const summary = await preflightIO(bytes, "embedded.io");
     expect(summary).toMatchObject({
       uniquePartCount: 2,
-      locallyAvailablePartCount: 1,
-      requiresOnlineLookupPartCount: 1,
+      locallyAvailablePartCount: 2,
+      requiresOnlineLookupPartCount: 0,
     });
   });
 

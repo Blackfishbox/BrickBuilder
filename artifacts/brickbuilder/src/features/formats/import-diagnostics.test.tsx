@@ -49,7 +49,7 @@ describe("catalog information versus real import warnings", () => {
     const warned = renderToStaticMarkup(<Report model={model} bricks={0} />);
     expect(warned).toContain('class="fmt-warn"');
     expect(warned).toContain("1 import warning");
-    expect(warned).toContain("LDraw geometry for unavailable.dat is unavailable");
+    expect(warned).toContain("There is no shape for unavailable.dat");
   });
   it("shows affected parts and competing BrickLink color candidates in import warnings", () => {
     const model = modelFor([

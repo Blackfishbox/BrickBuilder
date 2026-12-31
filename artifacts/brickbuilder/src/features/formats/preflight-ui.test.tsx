@@ -206,6 +206,7 @@ describe("FormatDialog import preflight step", () => {
       online: true,
     }));
     expect(host.querySelector('[data-testid="import-preflight"]')).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-testid="button-import-details"]')!.click(); });
     expect(host.querySelector('[data-testid="notification-import-parts"]')?.textContent).toContain("99999");
     expect(host.querySelector('[data-testid="button-create-imported"]')).not.toBeNull();
     expect(onImport).not.toHaveBeenCalled();

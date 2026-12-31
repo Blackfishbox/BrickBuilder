@@ -107,7 +107,8 @@
 .dark .sle-meta div {
   background-color: hsl(var(--muted));
 }
-.dark .parts-drawer :is(.plib-favorite-toggle, .plib-several-toggle) {
+.dark .parts-drawer .plib-several-toggle,
+.dark .parts-drawer .plib-favorite-toggle {
   background-color: hsl(var(--input));
   border-color: hsl(var(--border));
   color: hsl(var(--muted-foreground));

@@ -157,7 +157,11 @@ describe("cancelling real import preflight", () => {
       await Promise.resolve();
     });
 
-    expect(host.querySelector('[data-testid="import-preflight"]')).not.toBeNull();
+    // The list of bundled files is loaded with the first check.
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+      expect(host!.querySelector('[data-testid="import-preflight"]')).not.toBeNull();
+    });
     expect(host.querySelector('[data-testid="import-preflight-warnings"]')).not.toBeNull();
     expect(onImport).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

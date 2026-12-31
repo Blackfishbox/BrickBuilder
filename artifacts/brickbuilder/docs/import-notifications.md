@@ -1,15 +1,16 @@
 # Missing-parts notifications
 
 For IO, LDR, MPD and internal JSON imports, recognizable part references with
-missing or invalid geometry are shown in a directly visible in-app notification:
+missing or invalid geometry are shown in a short in-app notice. A tap opens the details:
 
 - In the file preview before creating a project.
 - In the editor after successful creation and when reopening the project.
-- With LDraw part number, affected count and failure reason.
+- With part name, LDraw part number, affected count and failure reason. A reason
+  that applies to all parts appears once.
 - Also with the BrickLink part number if explicitly mapped.
 
 Repeated parts are grouped by reference. The list scrolls on small screens.
-The notification does not disappear automatically; it can be dismissed in the
+The notice does not cover the model and does not disappear automatically; it can be dismissed in the
 editor. Reopening or reloading shows it again while the project still contains
 missing geometry.
 
@@ -29,5 +30,10 @@ A completely unreadable file still produces a file error; part numbers cannot
 be listed without readable references.
 
 Automated DOM tests check visible IDs, grouping, reasons, dismissal, reappearance
-and safe text rendering. The notification is marked as an alert for screen
-readers. These notifications have not yet been tested on physical Android hardware.
+and safe text rendering. The notice is announced to screen readers as a
+status message. These notifications have not yet been tested on physical Android hardware.
+
+The preview before the import says how many different parts are included in the
+app and how many are looked up online. It counts uploaded, installed and cached
+files and the files listed in `bundled-geometry-files.json`; after replacing the
+bundled package run `node scripts/list-bundled-geometry.mjs`.

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import type { ImportedModel } from './types';
 import { getImportPartFailures } from './import-failures';
 import './import-part-notification.css';
@@ -14,43 +14,52 @@ interface Props {
 
 export default function ImportPartNotification({ model, dismissible = true, floating = false }: Props) {
   const { t } = useI18n();
-  const titleId = useId();
+  const detailsId = useId();
   const failures = useMemo(() => getImportPartFailures(model), [model]);
   const signature = JSON.stringify(failures);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   if (!failures.length || (dismissible && dismissed === signature)) return null;
   const count = failures.reduce((sum, part) => sum + part.count, 0);
+  const rows = failures.map(part => ({
+    part,
+    reason: localizedImportFailureDetail(part.reasons, t)
+      ?? part.reasonCodes.map(code => localizedImportIssue({ code, reference: part.reference }, t)).join(' '),
+  }));
+  // Usually every part is missing for the same reason; say it once.
+  const sharedReason = rows.length > 1 && rows.every(row => row.reason === rows[0].reason) ? rows[0].reason : undefined;
 
   return (
     <aside
       className={`import-part-notification${floating ? ' import-part-notification-floating' : ''}`}
-      role="alert"
-      aria-labelledby={titleId}
+      role="status"
       data-testid="notification-import-parts"
     >
       <div className="import-part-notification-heading">
-        <AlertTriangle size={20} aria-hidden="true" />
-        <strong id={titleId}>{t('import.incomplete')}</strong>
+        <button type="button" className="import-part-notification-toggle" aria-expanded={open} aria-controls={open ? detailsId : undefined}
+          onClick={() => setOpen(value => !value)} data-testid="button-import-details">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <span>{t(count === 1 ? 'import.placeholders.one' : 'import.placeholders', { count })}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
         {dismissible && (
-          <button type="button" onClick={() => setDismissed(signature)} aria-label={t('common.close')}>
-            <X size={19} aria-hidden="true" />
+          <button type="button" onClick={() => setDismissed(signature)} aria-label={t('common.close')} data-testid="button-dismiss-import-notification">
+            <X size={18} aria-hidden="true" />
           </button>
         )}
       </div>
-      <p>{t('import.notRendered')}: {count} {t(count === 1 ? 'import.instance' : 'import.instances')} · {failures.length} {t(failures.length === 1 ? 'import.partNumber' : 'import.partNumbers')}</p>
-      <ul aria-label={t('import.nonImportable')} tabIndex={0}>
-        {failures.map(part => {
-          const detail = localizedImportFailureDetail(part.reasons, t);
-          return (
+      {open && <div id={detailsId}>
+        <p>{t('import.placeholderNote')}{sharedReason && ` ${sharedReason}`}</p>
+        <ul aria-label={t('import.nonImportable')} tabIndex={0}>
+          {rows.map(({ part, reason }) => (
             <li key={part.reference.toLowerCase()}>
-              <strong>LDraw {part.ldrawId} · {part.count}×</strong>
-              {part.brickLinkIds.length > 0 && <span>BrickLink {part.brickLinkIds.join(', ')}</span>}
-              {part.reasonCodes.map(code => <span key={code}>{localizedImportIssue({ code, reference: part.reference }, t)}</span>)}
-              {detail && <small data-testid={`import-part-diagnostic-${part.ldrawId}`}>{detail}</small>}
+              <strong>{part.count}× {part.name ?? `LDraw ${part.ldrawId}`}</strong>
+              <span>LDraw {part.ldrawId}{part.brickLinkIds.length > 0 && ` · BrickLink ${part.brickLinkIds.join(', ')}`}</span>
+              {!sharedReason && <small data-testid={`import-part-diagnostic-${part.ldrawId}`}>{reason}</small>}
             </li>
-          );
-        })}
-      </ul>
+          ))}
+        </ul>
+      </div>}
     </aside>
   );
 }

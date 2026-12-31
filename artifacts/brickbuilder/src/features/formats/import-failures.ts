@@ -3,6 +3,7 @@ import type { ImportedModel } from './types';
 export interface ImportPartFailure {
   reference: string;
   ldrawId: string;
+  name?: string;
   brickLinkIds: string[];
   count: number;
   reasons: string[];
@@ -31,6 +32,7 @@ export function getImportPartFailures(model?: ImportedModel): ImportPartFailure[
       group = {
         reference: instance.reference,
         ldrawId: instance.part.ldrawId || instance.reference,
+        ...(instance.part.name && { name: instance.part.name.replace(/\s+/g, ' ') }),
         brickLinkIds: [],
         count: 0,
         reasons: [...new Set(reasons)],

@@ -16,6 +16,7 @@ import { candidates, dependencies, inspectFile, normalizeReference, OFFICIAL, UN
 import { findOnline, hashBytes, OnlineGeometry, type ResolveOptions } from "./online-geometry";
 import type { RetrievalSnapshot } from "./types";
 import { ensureCatalog, catalogManifest, getCatalogState } from "../catalog/client";
+import { bundledGeometryPaths } from "./bundled-geometry";
 import { baseGeometryFallback, printedGeometryReference } from "./geometry-fallback";
 
 interface Snapshot {
@@ -32,8 +33,9 @@ export interface LocalGeometryAvailability {
 
 /**
  * Count referenced roots whose full geometry closure already exists in the
- * uploaded file, installed library, or offline retrieval cache. This only
- * reads local stores; it never loads the bundled snapshot or contacts a server.
+ * uploaded file, installed library, offline retrieval cache or bundled package.
+ * This only reads local stores and the list of bundled files; it never unpacks
+ * the package or contacts a server.
  */
 export async function inspectLocalGeometryAvailability(
   references: string[],
@@ -51,13 +53,14 @@ export async function inspectLocalGeometryAvailability(
     available[file.path] ??= file;
   }
 
+  const bundled = await bundledGeometryPaths();
   const validatedCache = new Set<string>();
   const invalidCache = new Set<string>();
   const isComplete = async (path: string, chain: Set<string>, visited: Set<string>): Promise<boolean> => {
     if (chain.has(path) || chain.size > 48 || visited.size > 3000) return false;
     if (visited.has(path)) return true;
     const file = available[path];
-    if (!file) return false;
+    if (!file) return bundled.has(path);
     if (file.sha256 && !validatedCache.has(path)) {
       if (invalidCache.has(path)) return false;
       try {
@@ -74,7 +77,7 @@ export async function inspectLocalGeometryAvailability(
     const nextChain = new Set(chain).add(path);
     try {
       for (const reference of dependencies(file.content)) {
-        const child = candidates(reference).find(candidate => available[candidate]);
+        const child = candidates(reference).find(candidate => available[candidate] || bundled.has(candidate));
         if (!child || !await isComplete(child, nextChain, visited)) return false;
       }
     } catch {
@@ -91,7 +94,7 @@ export async function inspectLocalGeometryAvailability(
         .filter((candidate): candidate is string => Boolean(candidate));
       let complete = false;
       for (const candidate of [...new Set(alternatives)]) {
-        const root = candidates(candidate).find(path => available[path]);
+        const root = candidates(candidate).find(path => available[path] || bundled.has(path));
         if (root && await isComplete(root, new Set(), new Set())) {
           complete = true;
           break;
