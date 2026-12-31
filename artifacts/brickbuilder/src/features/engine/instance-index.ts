@@ -5,6 +5,7 @@ import {
 import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import { resolveColor } from "../formats/colors";
 import { compilePart, installCompiledPart, reuseGeometryCache, sameSceneSources, worldMatrix } from "./ldraw-geometry";
+import { visibleReference } from "./missing-part-box";
 import { createImportedGroup, disposeImportedScene, importedSceneDetail, measureImportedScene, DEFAULT_GEOMETRY_BUDGET, SceneBudgetExceeded } from "./imported-scene";
 import { FOCUS_ATTRIBUTE } from "./instruction-focus";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
@@ -88,7 +89,7 @@ export class InstanceIndex {
     }
     for (const entry of this.records.values()) this.refreshBounds(entry, entry.instance.matrix);
     for (const entry of this.records.values()) {
-      if (entry.instance.part.status === "resolved") this.recipes.set(this.recipeKey(entry.instance), entry.slots.map(slot => slot.draw.userData.batchKey as string));
+      if (entry.instance.part.status === "resolved" || entry.slots.length) this.recipes.set(this.recipeKey(entry.instance), entry.slots.map(slot => slot.draw.userData.batchKey as string));
     }
     indices.set(root, this);
   }
@@ -129,7 +130,7 @@ export class InstanceIndex {
     if (entry) this.preview(id, entry.instance.matrix);
   }
   private recipeKey(instance: ImportedInstance): string {
-    return `${instance.reference.toLowerCase()}|${resolveColor(instance.colorCode)?.alpha ?? 255}`;
+    return `${visibleReference(instance)}|${resolveColor(instance.colorCode)?.alpha ?? 255}`;
   }
   private grow(draw: Draw, required: number): Draw {
     let nextCapacity = capacity(draw);
@@ -215,7 +216,7 @@ export class InstanceIndex {
         if (old && old.reference === instance.reference && old.part.status === instance.part.status &&
           geometryReferenceFor(this.model, old.reference) === geometryReferenceFor(next, instance.reference) &&
           (resolveColor(old.colorCode)?.alpha ?? 255) === (resolveColor(instance.colorCode)?.alpha ?? 255)) continue;
-        if (instance.part.status !== "resolved") { desired.set(instance.id, []); continue; }
+        if (instance.part.status !== "resolved" && !importedSceneDetail(this.root).missingParts) { desired.set(instance.id, []); continue; }
         const recipe = this.recipes.get(this.recipeKey(instance));
         if (recipe) {
           const draws = recipe.map(key => this.batches.get(key) ?? staged.children.find(value => value.userData.batchKey === key) as Draw | undefined);
@@ -224,7 +225,9 @@ export class InstanceIndex {
         const templateModel = { ...next, instances: [instance] };
         reuseGeometryCache(next, templateModel);
         const template = createImportedGroup(templateModel, importedSceneDetail(this.root));
-        installCompiledPart(next, instance.reference, compilePart(templateModel, instance.reference, "16"));
+        if (instance.part.status === "resolved") {
+          installCompiledPart(next, instance.reference, compilePart(templateModel, instance.reference, "16"));
+        }
         const draws: Draw[] = [];
         for (const child of [...template.children] as Draw[]) {
           const key = child.userData.batchKey;

@@ -1,7 +1,8 @@
+import { visibleAlpha, visibleReference, visibleSurfaces } from "./missing-part-box";
 import { Box3, Color, Vector3 } from "three";
 import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
 import { resolveColor } from "../formats/colors";
-import { compilePart, reuseGeometryCache, sameSceneSources, visibleEdgeData, worldMatrix } from "./ldraw-geometry";
+import { reuseGeometryCache, sameSceneSources, visibleEdgeData, worldMatrix } from "./ldraw-geometry";
 import type { SceneBuildOptions } from "./imported-scene";
 import { instructionDisplayColor } from "./instruction-focus";
 import { softwareLightIntensity } from "./lighting";
@@ -55,7 +56,7 @@ interface SoftwareRecord {
 
 /** Prepare a bounded preview from real source triangles, not procedural bricks. */
 export async function createSoftwareScene(model: ImportedModel, options: SceneBuildOptions = {}): Promise<SoftwareScene> {
-  const instances = model.instances.filter(instance => instance.part.status === "resolved");
+  const instances = model.instances;
   const perInstance = Math.max(1, Math.floor(SOFTWARE_TRIANGLE_BUDGET / Math.max(1, instances.length)));
   const positions = new Float32Array(SOFTWARE_TRIANGLE_BUDGET * 9);
   const alpha = new Float32Array(positions.length / 9);
@@ -71,16 +72,17 @@ export async function createSoftwareScene(model: ImportedModel, options: SceneBu
   for (let instanceIndex = 0; instanceIndex < instances.length; instanceIndex++) {
     options.signal?.throwIfAborted();
     const instance = instances[instanceIndex];
-    const surfaces = compilePart(model, instance.reference, "16");
+    const surfaces = visibleSurfaces(model, instance);
     const matrix = worldMatrix(instance.matrix);
-    let box = boxes.get(instance.reference);
+    const referenceKey = visibleReference(instance);
+    let box = boxes.get(referenceKey);
     if (!box) {
       box = new Box3();
       for (const surface of surfaces) {
         for (let i = 0; i < surface.positions.length; i += 3) box.expandByPoint(vertex.fromArray(surface.positions, i));
         for (let i = 0; i < surface.edges.length; i += 3) box.expandByPoint(vertex.fromArray(surface.edges, i));
       }
-      boxes.set(instance.reference, box);
+      boxes.set(referenceKey, box);
     }
     const worldBounds = box.clone().applyMatrix4(matrix);
     bounds.union(worldBounds);
@@ -88,7 +90,6 @@ export async function createSoftwareScene(model: ImportedModel, options: SceneBu
     const total = surfaces.reduce((sum, surface) => sum + surface.positions.length / 9, 0);
     sourceTriangles += total;
     const count = Math.min(perInstance, total, SOFTWARE_TRIANGLE_BUDGET - triangles);
-    const referenceKey = instance.reference.toLowerCase();
     let partEdges = edgeBuffers.get(referenceKey);
     if (!partEdges) {
       partEdges = visibleEdgeData(surfaces);
@@ -133,7 +134,7 @@ export async function createSoftwareScene(model: ImportedModel, options: SceneBu
       const mapping = resolveColor(surface.colorCode === "16" ? instance.colorCode : surface.colorCode);
       colors.push(new Color(mapping?.hex ?? "#ff00ff").multiplyScalar(softwareLightIntensity(normal.dot(light))).getStyle());
       triangleIds.push(instance.id);
-      alpha[triangles++] = (mapping?.alpha ?? 255) / 255;
+      alpha[triangles++] = visibleAlpha(instance, mapping?.alpha) / 255;
     }
     if (performance.now() - slice > 6) {
       options.onProgress?.(instanceIndex + 1, instances.length);
@@ -161,7 +162,7 @@ export function previewSoftware(scene: SoftwareScene, id: string, matrix: Affine
     normal.copy(b).sub(a).cross(edge.copy(c).sub(a)).normalize();
     const mapping = resolveColor(record.codes[sample] === "16" ? (code ?? record.instance.colorCode) : record.codes[sample]);
     scene.colors[slot] = new Color(mapping?.hex ?? "#ff00ff").multiplyScalar(softwareLightIntensity(normal.dot(light))).getStyle();
-    scene.alpha[slot] = (mapping?.alpha ?? 255) / 255;
+    scene.alpha[slot] = visibleAlpha(record.instance, mapping?.alpha) / 255;
     scene.triangleIds[slot] = id;
   });
   scene.instanceBounds.set(id, record.localBounds.clone().applyMatrix4(transform));
@@ -203,8 +204,8 @@ export function updateSoftwareScene(scene: SoftwareScene, next: ImportedModel): 
   const prepared = new Map<string, SoftwareRecord>();
   for (const instance of next.instances) {
     const old = scene.records.get(instance.id);
-    if (instance.part.status !== "resolved" || old?.instance.reference === instance.reference) continue;
-    const surfaces = compilePart(next, instance.reference, "16"), localBounds = new Box3(), vertex = new Vector3();
+    if (old?.instance.reference === instance.reference) continue;
+    const surfaces = visibleSurfaces(next, instance), localBounds = new Box3(), vertex = new Vector3();
     let total = 0;
     for (const surface of surfaces) {
       total += surface.positions.length / 9;
@@ -240,7 +241,7 @@ export function updateSoftwareScene(scene: SoftwareScene, next: ImportedModel): 
       currentMatrix: [...instance.matrix], codes, localBounds, total,
     });
   }
-  const nextIds = new Set(next.instances.filter(i => i.part.status === "resolved").map(i => i.id));
+  const nextIds = new Set(next.instances.map(i => i.id));
   for (const [id, record] of scene.records) if (!nextIds.has(id) || prepared.has(id)) {
     for (const slot of record.slots) { scene.alpha[slot] = 0; scene.triangleIds[slot] = ""; scene.free.push(slot); }
     scene.sourceTriangles -= record.total; scene.records.delete(id); scene.instanceBounds.delete(id);

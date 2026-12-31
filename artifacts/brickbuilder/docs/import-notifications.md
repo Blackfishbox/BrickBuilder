@@ -18,7 +18,11 @@ import. Those issues remain in the detailed import report and are not reported
 as failed part geometry.
 
 Underlying references and source data are neither deleted nor replaced with
-other bricks. The notification itself does not download missing geometry; the import dialog does
+other bricks. The 3D view shows a translucent box where a part is missing, so it
+can be found, selected, moved or deleted. Its size is estimated from the part
+name ([`missing-part-box.ts`](../src/features/engine/missing-part-box.ts)). The box
+takes no part in collisions or connections and never appears in part images,
+instruction PDFs or exported model files. The notification itself does not download missing geometry; the import dialog does
 so where [online loading](../../../docs/setup-and-hosting.md#optional-ldraw-resolver)
 is available and permitted.
 A completely unreadable file still produces a file error; part numbers cannot

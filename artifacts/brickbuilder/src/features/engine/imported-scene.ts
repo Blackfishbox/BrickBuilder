@@ -9,6 +9,7 @@ import { resolveColor } from "../formats/colors";
 import { compilePart, visibleEdgeCount, visibleEdgeData, visibleEdgeLines, worldMatrix, type Surface } from "./ldraw-geometry";
 import { installInstructionFocus, FOCUS_ATTRIBUTE, FOCUS_FRAGMENT_HEADER, FOCUS_VERTEX, FOCUS_VERTEX_HEADER } from "./instruction-focus";
 import { expandWideLines, wideLineMaterial } from "./wide-lines";
+import { visibleAlpha, visibleReference, visibleSurfaces } from "./missing-part-box";
 import { compactFaceAttributes } from "./compact-faces";
 import { expandLegacyLines, legacyLineMaterial, LEGACY_EDGE_BYTES_PER_SEGMENT } from "./legacy-lines";
 const sharedAttributes = new WeakMap<Float32Array, BufferAttribute>();
@@ -26,11 +27,14 @@ export interface SceneBuildOptions {
   viewport?: SceneViewport;
   /** Full instruction surfaces with lossless packing and bounded edge buffers. */
   instruction?: boolean;
+  /** Draw translucent boxes for parts without geometry. */
+  missingParts?: boolean;
 }
 export interface ImportedSceneDetail {
   compactFaces: boolean;
   edges: "wide" | "thin" | "legacy" | "none";
   legacyEdgeStride?: number;
+  missingParts?: boolean;
 }
 const FULL_DETAIL: ImportedSceneDetail = { compactFaces: false, edges: "wide" };
 export function importedSceneDetail(root: Group): ImportedSceneDetail {
@@ -117,7 +121,7 @@ function addFaces(root: Group, surfaces: Surface[], instances: ImportedInstance[
   else if (surfaces.length > 0 && surfaces.every(surface => surface.colorCode === surfaces[0].colorCode)) {
     mesh.userData.fixedColorCode = surfaces[0].colorCode;
   }
-  mesh.userData.batchKey = `${instances[0].reference.toLowerCase()}|faces|${inherited ? "inherited" : "fixed"}|${alpha}`;
+  mesh.userData.batchKey = `${visibleReference(instances[0])}|faces|${inherited ? "inherited" : "fixed"}|${alpha}`;
   mesh.userData.inherited = inherited;
   installInstructionFocus(mesh);
   mesh.frustumCulled = false; // Per-ID bounds are maintained by the incremental index.
@@ -220,17 +224,17 @@ function addEdges(root: Group, surfaces: Surface[], instances: ImportedInstance[
   lines.userData.isWideEdgeMesh = mode !== "thin";
   lines.userData.legacyEdges = mode === "legacy";
   lines.userData.brickIds = instances.map(instance => instance.id);
-  lines.userData.batchKey = `${instances[0].reference.toLowerCase()}|edges`;
+  lines.userData.batchKey = `${visibleReference(instances[0])}|edges`;
   lines.userData.localBounds = local;
   if (mode !== "legacy") lines.renderOrder = 10;
   root.add(lines);
 }
 
-function instanceGroups(model: ImportedModel): Map<string, ImportedInstance[]> {
+function instanceGroups(model: ImportedModel, missingParts = false): Map<string, ImportedInstance[]> {
   const parts = new Map<string, ImportedInstance[]>();
   for (const instance of model.instances) {
-    if (instance.part.status !== "resolved") continue;
-    const key = instance.reference.toLowerCase();
+    if (instance.part.status !== "resolved" && !missingParts) continue;
+    const key = visibleReference(instance);
     const batch = parts.get(key) ?? [];
     batch.push(instance); parts.set(key, batch);
   }
@@ -241,7 +245,7 @@ function addPartFaces(root: Group, surfaces: Surface[], instances: ImportedInsta
   const inherited = surfaces.filter(surface => surface.colorCode === "16" && surface.positions.length);
   const variants = new Map<number, ImportedInstance[]>();
   for (const instance of instances) {
-    const alpha = resolveColor(instance.colorCode)?.alpha ?? 255;
+    const alpha = visibleAlpha(instance, resolveColor(instance.colorCode)?.alpha);
     const batch = variants.get(alpha) ?? [];
     batch.push(instance); variants.set(alpha, batch);
   }
@@ -260,8 +264,8 @@ export function createImportedGroup(model: ImportedModel, detail = FULL_DETAIL):
   const root = new Group();
   root.userData.importedSceneDetail = detail;
   try {
-    for (const [reference, instances] of instanceGroups(model)) {
-      const surfaces = compilePart(model, reference, "16");
+    for (const [reference, instances] of instanceGroups(model, detail.missingParts)) {
+      const surfaces = visibleSurfaces(model, instances[0]);
       addPartFaces(root, surfaces, instances, detail.compactFaces);
       addEdges(root, surfaces, instances, detail);
     }
@@ -295,8 +299,8 @@ function legacyEdgeStride(batches: { segments: number; instances: number }[], bu
 export async function createImportedGroupAsync(model: ImportedModel, options: SceneBuildOptions = {}): Promise<Group> {
   const root = new Group();
   const budget = options.maxGeometryBytes ?? DEFAULT_GEOMETRY_BUDGET;
-  const { signal, onProgress, viewport, instruction } = options;
-  const parts = instanceGroups(model);
+  const { signal, onProgress, viewport, instruction, missingParts } = options;
+  const parts = instanceGroups(model, missingParts);
   let slice = performance.now();
   const yieldFrame = async () => {
     if (performance.now() - slice >= 6) {
@@ -311,7 +315,7 @@ export async function createImportedGroupAsync(model: ImportedModel, options: Sc
     if (viewport || instruction) {
       for (const [reference, instances] of parts) {
         signal?.throwIfAborted();
-        const surfaces = compilePart(model, reference, "16");
+        const surfaces = visibleSurfaces(model, instances[0]);
         for (const surface of surfaces) {
           rawFaceBytes += surface.positions.byteLength * (surface.colorCode === "16" ? 2 : 3);
         }
@@ -335,7 +339,7 @@ export async function createImportedGroupAsync(model: ImportedModel, options: Sc
     const total = parts.size * 2;
     for (const [reference, instances] of parts) {
       signal?.throwIfAborted();
-      addPartFaces(root, compilePart(model, reference, "16"), instances, compactFaces);
+      addPartFaces(root, visibleSurfaces(model, instances[0]), instances, compactFaces);
       if (measureImportedScene(root).bufferBytes > budget) throw new SceneBudgetExceeded();
       onProgress?.(++done, total);
       await yieldFrame();
@@ -351,11 +355,12 @@ export async function createImportedGroupAsync(model: ImportedModel, options: Sc
     }
     // A PDF must not silently discard all seams to satisfy a viewport budget.
     if (instruction && thinEdgeBytes > 0 && detail.edges === "none") throw new SceneBudgetExceeded();
+    if (missingParts) detail.missingParts = true;
     root.userData.importedSceneDetail = detail;
     if (detail.edges !== "none") {
       for (const [reference, instances] of parts) {
         signal?.throwIfAborted();
-        addEdges(root, compilePart(model, reference, "16"), instances, detail);
+        addEdges(root, visibleSurfaces(model, instances[0]), instances, detail);
         if (measureImportedScene(root).bufferBytes > budget) throw new SceneBudgetExceeded();
         onProgress?.(++done, total);
         await yieldFrame();

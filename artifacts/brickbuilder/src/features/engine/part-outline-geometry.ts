@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Vector3 } from "three";
-import { compilePart, worldMatrix } from "./ldraw-geometry";
+import { worldMatrix } from "./ldraw-geometry";
+import { visibleSurfaces } from "./missing-part-box";
 import { instanceIndex } from "./instance-index";
 import type { SoftwareScene } from "./software-scene";
 import type { OutlineGeometry, OutlinePart } from "./part-outlines";
@@ -63,7 +64,7 @@ export function partOutlineGeometry(
   if (boundsOnly) return bounds.isEmpty() ? null : { geometry: [], bounds };
   // Software display sampling must not turn a part outline into disconnected
   // triangle fragments. Reuse the existing full compiled source buffers.
-  for (const surface of compilePart(software.model, record.instance.reference, "16")) {
+  for (const surface of visibleSurfaces(software.model, record.instance)) {
     geometry.push({ positions: surface.positions, matrix });
   }
   return geometry.length && !bounds.isEmpty() ? { geometry, bounds } : null;

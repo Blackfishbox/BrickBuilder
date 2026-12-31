@@ -33,6 +33,17 @@ interface ModelBuildOptions {
   updateImportedSelection(): void;
 }
 
+/** Boxes of missing parts are only estimated, so known parts decide where the floor is. */
+function modelBottom(model: ImportedModel, bounds: Box3, partBounds: (id: string) => Box3 | undefined): number {
+  let bottom = Infinity;
+  for (const instance of model.instances) {
+    if (instance.part.status !== "resolved") continue;
+    const box = partBounds(instance.id);
+    if (box && !box.isEmpty()) bottom = Math.min(bottom, box.min.y);
+  }
+  return Number.isFinite(bottom) ? bottom : bounds.min.y;
+}
+
 /** Updates the imported model in place or builds a new scene for it; returns the cancel function. */
 export function buildCanvasModel({
   refs, camera: { cameraStateRef, cameraReferenceRef, restoreStepCamera }, imported, projectId, buildAttempt,
@@ -152,7 +163,7 @@ export function buildCanvasModel({
       try {
         root = await createImportedGroupAsync(imported, {
           signal: controller.signal, onProgress: progress("canvas.sceneStage"), maxGeometryBytes,
-          viewport: profile,
+          viewport: profile, missingParts: true,
         });
       } catch (error) {
         if (!(error instanceof SceneBudgetExceeded)) throw error;
@@ -184,7 +195,8 @@ export function buildCanvasModel({
     sceneProjectRef.current = projectId;
     if (brickRootRef.current) brickRootRef.current.visible = true;
     if (!bounds.isEmpty()) {
-      const offset = sameModel ? previousOffset : Math.max(0, -bounds.min.y);
+      const offset = sameModel ? previousOffset : Math.max(0, -modelBottom(imported, bounds, id =>
+        (root ? instanceIndex(root)?.records.get(id)?.bounds : software?.instanceBounds.get(id))));
       if (root) root.position.y = offset;
       importedOffsetRef.current = offset;
       bounds.translate(new Vector3(0, offset, 0));
