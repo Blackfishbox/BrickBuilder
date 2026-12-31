@@ -76,7 +76,7 @@ ENABLED_SITE="/etc/nginx/sites-enabled/$(basename "$NGINX_SITE")"
 if (( PLAN )); then
   usage
   printf '\nPlan for https://%s:\n' "$DOMAIN"
-  printf '  Install tools: Node 24, pnpm 10.26.1, Python/curl/git/xz/openssl.\n'
+  printf '  Install tools: Node 24, pnpm 12.30.1, Python/curl/git/xz/openssl.\n'
   printf '  Build a fresh release in %s/releases (no private uploads or Git history).\n' "$INSTALL_ROOT"
   printf '  Verify catalog against the source manifest; prepare/copy approved local LDraw.\n'
   printf '  Existing TLS: %s; private key path: %s\n' "$CERT" "$KEY"
@@ -210,11 +210,11 @@ if [[ ! -x "$NODE_DIR/bin/node" ]]; then
   [[ ! -e "$NODE_DIR" ]] || die "Incomplete tool directory exists; inspect it before retrying: $NODE_DIR"
   tar -xJf "$TEMP/$NAME" -C /opt/brickbuilder-tools
 fi
-if [[ ! -x "$NODE_DIR/bin/pnpm" ]] || [[ "$(PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/pnpm" --version)" != 10.26.1 ]]; then
-  PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npm" install --global --prefix "$NODE_DIR" --ignore-scripts pnpm@10.26.1
+if [[ ! -x "$NODE_DIR/bin/pnpm" ]] || [[ "$(PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/pnpm" --version)" != 12.30.1 ]]; then
+  PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npm" install --global --prefix "$NODE_DIR" --ignore-scripts pnpm@12.30.1
 fi
 export PATH="$NODE_DIR/bin:$PATH"
-[[ "$(node --version)" == "v$NODE_VERSION" && "$(pnpm --version)" == 10.26.1 ]] || die "Unexpected toolchain version"
+[[ "$(node --version)" == "v$NODE_VERSION" && "$(pnpm --version)" == 12.30.1 ]] || die "Unexpected toolchain version"
 if [[ -n "$CATALOG_URL" ]]; then
   python3 - "$CATALOG_URL" <<'PY'
 import sys
@@ -268,7 +268,7 @@ as_builder pnpm --filter @workspace/api-server typecheck
 install -D -m 644 "$RELEASE/LICENSE" "$RELEASE/artifacts/brickbuilder/public/licenses/first-party/LICENSE.txt"
 install -D -m 644 "$RELEASE/THIRD_PARTY_NOTICES.md" "$RELEASE/artifacts/brickbuilder/public/licenses/first-party/THIRD_PARTY_NOTICES.txt"
 as_builder mkdir -p generated-artifacts
-as_builder bash -c 'pnpm licenses list --prod --json > generated-artifacts/dependency-licenses.json'
+as_builder bash -c 'pnpm -r licenses list --prod --json > generated-artifacts/dependency-licenses.json'
 as_builder python3 scripts/self-host/dependency-notices.py generated-artifacts/dependency-licenses.json "$RELEASE" \
   artifacts/brickbuilder/public/licenses/software-dependencies.txt
 as_builder env PORT=4173 BASE_PATH=/ NODE_ENV=production pnpm --filter @workspace/brickbuilder build
