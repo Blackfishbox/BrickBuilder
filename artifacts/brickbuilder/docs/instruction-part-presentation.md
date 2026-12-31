@@ -62,14 +62,17 @@ that compiled geometry by +20 LDraw units along local Z. Each occurrence's
 original rotation then places the geometry at the correct position. Opposed
 arches are actually farther apart; no edges, surfaces or overlaps are hidden.
 
-The conversion is guarded by the IO format, official part identity and reviewed
-geometry extents. Embedded project meshes, already-centered definitions and
+The conversion is an entry in a small table of reviewed frames
+(`REVIEWED_FRAMES`) and is guarded by the IO format, official part identity and
+reviewed geometry extents. Embedded project meshes, already-centered definitions and
 ordinary LDraw/MPD projects are not offset. Acquired geometry files, provenance,
 source matrices and original archive bytes remain unchanged.
 
-Other parts with a different origin, or drawn a quarter turn apart, are recognized
-from the model itself. An IO project is compared once, after import or when an
-older project is opened. A part is converted only if all of the following hold:
+The reviewed entry also applies where the model gives no evidence, for example to
+a single arch without neighbors. Other parts with a different origin, or drawn a
+quarter turn apart, are recognized from the model itself. Both use the same frame
+for geometry and connection data. An IO project is compared once, after import or
+when an older project is opened. A part is converted only if all of the following hold:
 
 - It uses library geometry and has studs or stud sockets.
 - None of its occurrences is connected, yet the occurrences collide with others.

@@ -3,7 +3,7 @@ import { Matrix4, Vector3 } from "three";
 import type { ImportedModel } from "../formats/types";
 import { compilePart, getCompiledPart, hasCompiledPart, type Surface } from "../engine/ldraw-geometry";
 import { prepareGeometry } from "../engine/prepare-geometry";
-import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
+import { studioGeometryFrame } from "../engine/studio-geometry-origin";
 import { affine, describeConnections } from "./description";
 import { activeConnections, magneticConstructionTransform } from "./engine";
 
@@ -154,8 +154,8 @@ describe("connection frames through actual worker preparation and partial fallba
     expect(Array.from(brace![0].positions)).toEqual([0, 0, 0, 10, 0, 0, 0, 10, 0]);
     const surfaces = compilePart(model, "70681.dat", "16");
     expect(surfaces).toBe(transferred[0]);
-    const offset = embedded ? undefined : [0, 0, 20];
-    expect(studioGeometryOriginOffset(surfaces)).toEqual(offset);
+    const offset = embedded ? undefined : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 20];
+    expect(studioGeometryFrame(surfaces)).toEqual(offset);
     expect(Array.from(surfaces[0].positions)).toEqual(embedded
       ? [-10, -4, -50, 10, 24, 10, -10, 24, 10]
       : [-10, -4, -30, 10, 24, 30, -10, 24, 30]);
@@ -164,7 +164,7 @@ describe("connection frames through actual worker preparation and partial fallba
     const colored = compilePart(model, "70681.dat", "4");
     expect(colored[0].positions).toBe(surfaces[0].positions);
     expect(colored[0].edges).toBe(surfaces[0].edges);
-    expect(studioGeometryOriginOffset(colored)).toEqual(offset);
+    expect(studioGeometryFrame(colored)).toEqual(offset);
 
     const contacts = activeConnections(model, "arch");
     expect(contacts).toHaveLength(1);

@@ -5,7 +5,7 @@ import { compilePart, installCompiledPart, worldMatrix } from "../engine/ldraw-g
 import { createEmptyDocument } from "../editor/model";
 import { rotateSelection, setImportedRotation } from "../editor/ldraw-editing";
 import { builderDatabase, loadProject, saveProject } from "@/storage/database";
-import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
+import { studioGeometryFrame } from "../engine/studio-geometry-origin";
 import { affine, describeConnections, matrix4 } from "./description";
 import { activeConnections, diagnosticMatingRegions, magneticConstructionTransform, previewConnections, snapConnection } from "./engine";
 import { localConnections } from "./local-connections";
@@ -192,7 +192,7 @@ describe("connection frames after an actual Studio geometry conversion", () => {
     const original = structuredClone(model);
     const local = structuredClone(describeConnections("70681.dat", model));
     const surfaces = compilePart(model, "70681.dat", "16");
-    expect(studioGeometryOriginOffset(surfaces)).toEqual([0, 0, 20]);
+    expect(studioGeometryFrame(surfaces)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 20]);
     const expectedContact = new Vector3(0, -2, 0).applyMatrix4(matrix4(model.instances[1].matrix));
     const active = activeConnections(model, "arch");
     expect(active).toHaveLength(1);
@@ -264,7 +264,7 @@ describe("connection frames after an actual Studio geometry conversion", () => {
     const cloned = structuredClone(compilePart(model, "70681.dat", "16"));
     const restored = { ...model };
     installCompiledPart(restored, "70681.dat", cloned);
-    expect(studioGeometryOriginOffset(compilePart(restored, "70681.dat", "4"))).toEqual([0, 0, 20]);
+    expect(studioGeometryFrame(compilePart(restored, "70681.dat", "4"))).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 20]);
     expect(activeConnections(restored, "arch")).toHaveLength(1);
     expect(snapConnection(restored, "socket", position(restored.instances[1].matrix))?.contacts).toHaveLength(1);
   });

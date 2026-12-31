@@ -4,7 +4,7 @@ import { IDENTITY, multiply, referenceLine } from "../formats/ldraw/parser";
 import { candidates, normalizeReference } from "@workspace/ldraw-source";
 import { deriveLineNormalPairs } from "./wide-lines";
 import { geometryReferenceFor, sameGeometryFallbacks } from "../formats/geometry-fallback";
-import { alignStudioGeometryOrigin, applyStudioFrame } from "./studio-geometry-origin";
+import { applyStudioFrame } from "./studio-geometry-origin";
 
 export interface Surface {
   colorCode: string;
@@ -12,8 +12,6 @@ export interface Surface {
   normals: Float32Array;
   edges: Float32Array;
   /** Actual local-origin conversion; travels with worker buffers and color wrappers. */
-  studioOriginOffset?: readonly [number, number, number];
-  /** Applied after `studioOriginOffset`. */
   studioFrame?: Affine;
 }
 export interface VisibleEdgeData {
@@ -247,8 +245,7 @@ export function compilePart(model: ImportedModel, reference: string, color: stri
     }
     return { colorCode: surface.colorCode, positions, normals, edges: new Float32Array(surface.edges) };
   });
-  alignStudioGeometryOrigin(model, root, result);
-  applyStudioFrame(model, reference, result);
+  applyStudioFrame(model, reference, root, result);
   modelCache.set(key, result);
   return resolveSurfaces(result, color);
 }

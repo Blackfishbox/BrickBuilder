@@ -4,7 +4,7 @@ import { compilePart, reuseGeometryCache, sameSceneSources, worldMatrix } from "
 import { IDENTITY } from "../formats/ldraw/parser";
 import type { ImportedModel } from "../formats/types";
 import { prepareGeometry } from "./prepare-geometry";
-import { studioGeometryOriginOffset } from "./studio-geometry-origin";
+import { studioGeometryFrame } from "./studio-geometry-origin";
 import { localPartBounds, stackingBounds } from "./stacking";
 
 function model(format: ImportedModel["format"] = "io"): ImportedModel {
@@ -40,10 +40,10 @@ describe("Studio and LDraw part-origin alignment", () => {
     expect(surface.edges.length).toBe(6);
     expect(source).toEqual(original);
     expect(compilePart(source, "70681.dat", "16")[0]).toBe(surface);
-    expect(studioGeometryOriginOffset(compilePart(source, "70681.dat", "16"))).toEqual([0, 0, 20]);
+    expect(studioGeometryFrame(compilePart(source, "70681.dat", "16"))).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 20]);
   });
   it.each(["ldr", "mpd"] as const)("does not change ordinary %s coordinate conventions", format => {
-    expect(studioGeometryOriginOffset(compilePart(model(format), "70681.dat", "16"))).toBeUndefined();
+    expect(studioGeometryFrame(compilePart(model(format), "70681.dat", "16"))).toBeUndefined();
     expect(bounds(model(format)).min.z).toBe(-50);
     expect(bounds(model(format)).max.z).toBe(10);
   });
@@ -55,6 +55,13 @@ describe("Studio and LDraw part-origin alignment", () => {
     centered.resources["parts/70681.dat"].content =
       centered.resources["parts/70681.dat"].content.replaceAll("-50", "-30").replace("10 24 10", "10 24 30");
     expect(bounds(centered).min.z).toBe(-30);
+  });
+  it("adds a frame recognized from the model to the reviewed one", () => {
+    // Half a turn about Y after the reviewed shift, then 5 LDU along X.
+    const source = { ...model(), geometryFrames: { "70681.dat": [-1, 0, 0, 5, 0, 1, 0, 0, 0, 0, -1, 0] as typeof IDENTITY } };
+    const surfaces = compilePart(source, "70681.dat", "16");
+    expect(studioGeometryFrame(surfaces)).toEqual([-1, 0, 0, 5, 0, 1, 0, 0, 0, 0, -1, -20]);
+    expect(Array.from(surfaces[0].edges)).toEqual([15, -4, 30, -5, 24, -30]);
   });
   it("preserves outward separation after arbitrary occurrence rotations", () => {
     const io = model(), ldraw = model("ldr");
