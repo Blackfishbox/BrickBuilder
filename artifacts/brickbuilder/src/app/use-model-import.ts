@@ -6,10 +6,12 @@ import { watchForOpenedIOFiles } from '@/platform/io-file-open';
 
 interface UseModelImportOptions {
   projects: ProjectActions;
+  /** False while the loading screen replaces the editor and its file input. */
+  editorReady: boolean;
 }
 
 /** Import and export dialog, native file picker and files opened from outside. */
-export function useModelImport({ projects }: UseModelImportOptions) {
+export function useModelImport({ projects, editorReady }: UseModelImportOptions) {
   const { setProjectMenu, setRestoreMessage } = projects;
   const { t } = useI18n();
   const menuImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -92,7 +94,7 @@ export function useModelImport({ projects }: UseModelImportOptions) {
     const restoreAfterCancel = () => restoreImportCanvasAfterPicker();
     picker.addEventListener('cancel', restoreAfterCancel);
     return () => picker.removeEventListener('cancel', restoreAfterCancel);
-  }, []);
+  }, [editorReady]);
   const openMenuImportPicker = () => {
     const picker = menuImportInputRef.current;
     if (!picker) return;

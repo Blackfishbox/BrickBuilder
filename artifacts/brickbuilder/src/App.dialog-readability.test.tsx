@@ -195,6 +195,7 @@ async function mount(
     saveLanguage?: boolean;
     browserLanguage?: string;
     blockedPreferenceStorage?: boolean;
+    loadingProject?: boolean;
   } = {},
 ) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -240,7 +241,7 @@ async function mount(
   }
   document.inventory = parseInventory("part_id,color_id,quantity\n3001,5,2", "mobile.csv");
   Object.assign(editor, {
-    isReady: true,
+    isReady: !options.loadingProject,
     document,
     bricks: document.bricks,
     imported: undefined,
@@ -3057,6 +3058,28 @@ it("restores the existing 3D model after a canceled picker returns to the foregr
   expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).toBeNull();
   expect(container.querySelector('[data-testid="mock-canvas"]')).not.toBeNull();
   expect(canvasProps.current.imported).toBe(previousModel);
+});
+
+it("restores the 3D model after a canceled picker when the editor started with the loading screen", async () => {
+  const container = await mount("light", false, "de", { loadingProject: true });
+  expect(container.querySelector('[data-testid="status-loading-project"]')).not.toBeNull();
+  editor.isReady = true;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  const picker = container.querySelector<HTMLInputElement>('[data-testid="input-import-file-menu"]')!;
+  vi.spyOn(picker, "click").mockImplementation(() => {});
+  openProjectMenu(container);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
+
+  await act(async () => {
+    picker.dispatchEvent(new Event("cancel", { bubbles: true }));
+    await new Promise<void>(resolve => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+    });
+  });
+
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).toBeNull();
+  expect(container.querySelector('[data-testid="mock-canvas"]')).not.toBeNull();
 });
 
 it("keeps the 3D scene released through import and restores it when the dialog closes", async () => {

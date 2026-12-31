@@ -58,7 +58,7 @@ function App() {
   const language = useLanguageMenu();
   const drawers = useEditorDrawers({ editor });
   const projects = useProjectActions({ editor });
-  const formats = useModelImport({ projects });
+  const formats = useModelImport({ projects, editorReady: editor.isReady });
   const tour = useGettingStartedTour({ editor });
   const premiumAccess = usePremiumAccess();
   const submodels = useSubmodelVisibility({ editor, premiumAccess, instructionsOpen });
