@@ -1,0 +1,243 @@
+import { type MutableRefObject, Suspense, lazy, useState } from 'react';
+import ColorToolStatus from './ColorToolStatus';
+import FlexToggle from './FlexToggle';
+import MobileSelectionActions from './MobileSelectionActions';
+import SelectionListPanel from './SelectionListPanel';
+import SubmodelMenu from './SubmodelMenu';
+import type { Editor } from './editor-types';
+import type { ColorTool } from './use-color-tool';
+import type { EditorDrawers } from './use-editor-drawers';
+import type { EditorPanels } from './use-editor-panels';
+import type { GettingStartedTourState } from './use-getting-started-tour';
+import type { ModelImport } from './use-model-import';
+import type { PartSelection } from './use-part-selection';
+import type { PremiumAccess } from './use-premium-access';
+import type { ProjectActions } from './use-project-actions';
+import type { RotationControls } from './use-rotation-controls';
+import type { SelectedPart } from './use-selected-part';
+import type { SubmodelVisibility } from './use-submodel-visibility';
+import type { ThemePreference } from './use-theme-preference';
+import { ensureCatalog, useCatalog } from '@/features/catalog/client';
+import type { CameraGroundBasis } from '@/features/engine/camera-views';
+import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
+import { type EdgeMode, nextEdgeMode, readEdgeModePreference } from '@/features/engine/edge-mode';
+import type { ViewExporter } from '@/features/engine/view-export';
+import { moveFlexAnchor } from '@/features/flex/operations';
+import { useI18n } from '@/i18n/I18nProvider';
+
+const BuilderCanvas = lazy(() => import('@/features/engine/BuilderCanvas'));
+const THICK_EDGES_STORAGE_KEY = "brickbuilder-thick-edges";
+
+function readEdgesPreference(): EdgeMode {
+  try { return readEdgeModePreference(window.localStorage.getItem(THICK_EDGES_STORAGE_KEY)); }
+  catch { return "off"; }
+}
+
+interface CanvasStageProps {
+  editor: Editor;
+  appearance: ThemePreference;
+  drawers: EditorDrawers;
+  projects: ProjectActions;
+  formats: ModelImport;
+  tour: GettingStartedTourState;
+  premiumAccess: PremiumAccess;
+  submodels: SubmodelVisibility;
+  selection: PartSelection;
+  selectedPart: SelectedPart;
+  rotation: RotationControls;
+  colors: ColorTool;
+  panels: EditorPanels;
+  instructionsOpen: boolean;
+  overlayOpen: boolean;
+  viewExporterRef: MutableRefObject<ViewExporter | null>;
+  finePositionBasisRef: MutableRefObject<CameraGroundBasis>;
+  onNudge: (delta: { x: number; y: number; z: number }) => void;
+}
+
+/** The 3D view with its top line, notices and the selection actions on phones. */
+export default function CanvasStage({
+  editor, appearance, drawers, projects, formats, tour, premiumAccess, submodels, selection, selectedPart,
+  rotation, colors, panels, instructionsOpen, overlayOpen, viewExporterRef, finePositionBasisRef, onNudge,
+}: CanvasStageProps) {
+  const { theme } = appearance;
+  const { partsOpen, setPartsTab, openPartsDrawer } = drawers;
+  const { warningRefreshRevision } = projects;
+  const { canvasSuspendedForImport } = formats;
+  const { tourStep, tourSelectionModeChosen, advanceTour, noteSelection } = tour;
+  const { flexAccess } = premiumAccess;
+  const { submodelsOpen, submodelsAvailable, hiddenPartIds } = submodels;
+  const {
+    groupSelectionOpen, setGroupSelectionOpen, setSelectionContextMenu, rotationTargetIds, applySelectionIds,
+    toggleCanvasSelection, inspectPart, inspectParts,
+  } = selection;
+  const {
+    rotationPivot, rotationPreviewControllerRef, startCanvasRotation, changeCanvasRotation, endCanvasRotation,
+    setCanvasRotation,
+  } = rotation;
+  const { colorToolMode, handleColorToolTap } = colors;
+  const {
+    jointOpen, joints, flexOpen, selectedFlexAnchorIndex, setSelectedFlexAnchorIndex, selectedFlexInstance,
+    finePositionOpen, tiltControlsOpen, setTiltControlsOpen, openRotationForRef,
+  } = panels;
+  const { t } = useI18n();
+  const panelsClosed = !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen && !jointOpen;
+  const catalog = useCatalog();
+  const [edgeMode, setEdgeMode] = useState(readEdgesPreference);
+  const [showCollisionWarnings, setShowCollisionWarnings] = useState(false);
+  const [showFloatingWarnings, setShowFloatingWarnings] = useState(false);
+  const activeInventoryRow = editor.selectedInventory && editor.document.inventory?.id === editor.selectedInventory.listId
+    ? editor.document.inventory.rows.find(row => row.id === editor.selectedInventory!.rowId) : undefined;
+  return (
+    <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
+      aria-label={t("canvas.workspace")} data-tour-target={
+        tourStep === 1 || tourStep === 2 || tourStep === 4 && tourSelectionModeChosen ||
+          tourStep === 5 ? "true" : undefined
+      }>
+      <div className="canvas-topline">
+        <div className="canvas-context">
+          <span className="context-label">{editor.toolMode === 'view' ? t("canvas.view") : t("canvas.buildArea")}</span>
+          <span className="context-divider" />
+          <span className="brick-count" data-testid="text-brick-count">{t(editor.brickCount === 1 ? "canvas.partCount.one" : "canvas.partCount", { count: editor.brickCount })}</span>
+        </div>
+        <div className="canvas-topline-actions">
+          <button type="button" className="thick-edges-toggle"
+            aria-pressed={edgeMode !== "off"}
+            aria-label={t(`canvas.edges.${edgeMode}`)}
+            title={t(`canvas.edges.${edgeMode}`)}
+            data-edge-mode={edgeMode}
+            data-testid="button-thick-edges"
+            onClick={() => {
+              const next = nextEdgeMode(edgeMode);
+              setEdgeMode(next);
+              try { window.localStorage.setItem(THICK_EDGES_STORAGE_KEY, next); } catch { /* Keep the session preference if storage is unavailable. */ }
+            }}>
+            <CONTROL_SYMBOLS.edges />
+            <span className="thick-edges-label">{t("canvas.thickEdges")}</span>
+          </button>
+          <FlexToggle premiumAccess={premiumAccess} panels={panels} />
+        </div>
+        <div className="history-controls">
+          <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="button-undo">
+            <CONTROL_SYMBOLS.undo size={17} />
+          </button>
+          <button type="button" className="icon-button compact" onClick={editor.redo} disabled={!editor.canRedo || editor.toolMode === 'view'} aria-label={t("history.redo")} data-testid="button-redo">
+            <CONTROL_SYMBOLS.redo size={17} />
+          </button>
+        </div>
+      </div>
+      <div className="canvas-host">
+          <Suspense fallback={<div className="canvas-loading">{t("canvas.loading")}</div>}>
+          {!instructionsOpen && !canvasSuspendedForImport && <BuilderCanvas
+            viewExporterRef={viewExporterRef}
+            showConstructionControls={panelsClosed}
+            showCollisionWarnings={showCollisionWarnings}
+            onShowCollisionWarningsChange={setShowCollisionWarnings}
+            showFloatingWarnings={showFloatingWarnings}
+            onShowFloatingWarningsChange={setShowFloatingWarnings}
+            warningRefreshRevision={warningRefreshRevision}
+            submodelActions={submodelsAvailable && <SubmodelMenu
+              editor={editor} premiumAccess={premiumAccess} submodels={submodels} selection={selection} />}
+            cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
+            emptyDoubleTapZoomEnabled={!overlayOpen && panelsClosed}
+            projectId={editor.document.id}
+            finePositionBasisRef={finePositionBasisRef}
+            hiddenIds={hiddenPartIds}
+            darkMode={theme === 'dark'}
+            edgeMode={edgeMode}
+            bricks={editor.bricks}
+            imported={editor.imported}
+            selectedId={editor.selectedId}
+            selectedIds={rotationTargetIds}
+            groupSelectionOpen={groupSelectionOpen}
+            onToggleGroupSelection={() => setGroupSelectionOpen(value => !value)}
+            selectedRotationAnchor={rotationPivot}
+            jointAxis={joints.marker}
+            rotationPreviewControllerRef={rotationPreviewControllerRef}
+            onStartSelectionRotation={startCanvasRotation}
+            onChangeSelectionRotation={changeCanvasRotation}
+            onEndSelectionRotation={endCanvasRotation}
+            onSetSelectionRotation={setCanvasRotation}
+            selectedType={editor.selectedType}
+            selectedColor={editor.selectedColor}
+             selectedColorCode={editor.selectedColorCode}
+            colorToolMode={colorToolMode}
+            colorToolControls={colorToolMode && <ColorToolStatus colors={colors} />}
+            onColorToolTap={handleColorToolTap}
+             placementPreview={editor.placementPreview}
+            toolMode={editor.toolMode}
+            onPlace={editor.place}
+            onSelect={id => {
+              editor.select(id);
+              if (id) noteSelection();
+            }}
+            onInspectPart={id => {
+              inspectPart(id);
+              noteSelection();
+            }}
+            onInspectParts={ids => { if (inspectParts(ids)) noteSelection(); }}
+            onToggleSelection={toggleCanvasSelection}
+            onSelectParts={applySelectionIds}
+            onLongPressSelected={(ids, point) => setSelectionContextMenu({
+              ids: [...ids], x: point.x, y: point.y,
+            })}
+            onViewPartTap={(id) => {
+              editor.setToolMode('select');
+              editor.select(id);
+            }}
+            onOpenRotationControls={(id) => {
+              openRotationForRef.current = id;
+              editor.setToolMode('select');
+              editor.select(id);
+              setTiltControlsOpen(true);
+            }}
+            onMove={(...args) => {
+              editor.move(...args);
+              if (tourStep === 5) advanceTour();
+            }}
+            onMoveGroup={editor.moveGroup}
+            flexEditingActive={flexAccess && Boolean(selectedFlexInstance) && (
+              flexOpen || editor.toolMode === 'select'
+            )}
+            selectedFlexAnchorIndex={selectedFlexAnchorIndex}
+            onSelectFlexAnchor={setSelectedFlexAnchorIndex}
+            onMoveFlexAnchor={(id, index, position, endpointTangent) => {
+              editor.updateFlex(id, spec => moveFlexAnchor(spec, index, position, endpointTangent));
+            }}
+            onFlexEditStart={editor.beginFlexEdit}
+            onFlexEditEnd={editor.endFlexEdit}
+          />}
+          {!instructionsOpen && canvasSuspendedForImport && <div
+            className="canvas-loading"
+            data-testid="canvas-suspended-for-import"
+            aria-hidden="true"
+          />}
+        </Suspense>
+        {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
+          <p>{t("catalog.error")}</p>
+          <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"
+            onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button>
+        </div>}
+        {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{editor.partError}</p>}
+        {activeInventoryRow && (
+          <div className="inventory-mode-banner" role="status" data-testid="status-inventory-mode">
+            <span>{t("inventory.banner", { partId: activeInventoryRow.partId, colorId: activeInventoryRow.colorId, ldrawId: editor.selectedInventory!.ldrawId })}</span>
+            <button type="button" onClick={(event) => { setPartsTab('inventory'); openPartsDrawer(event.currentTarget); }} data-testid="button-inventory-mode-open">{t("inventory.open")}</button>
+          </div>
+        )}
+        {editor.brickCount === 0 && (
+          <div className="canvas-hint" aria-hidden="true">
+            <span className="hint-cross">+</span>
+            <span>{editor.toolMode === 'view' ? t("editor.viewHint") : t("editor.tapGrid")}</span>
+          </div>
+        )}
+      </div>
+      {editor.selectedId && editor.toolMode !== 'view' && <MobileSelectionActions
+        editor={editor} appearance={appearance} drawers={drawers} tour={tour} premiumAccess={premiumAccess}
+        submodels={submodels} selection={selection} selectedPart={selectedPart} rotation={rotation}
+        colors={colors} panels={panels} onNudge={onNudge} />}
+      {!instructionsOpen && <SelectionListPanel
+        key={`rotation-selection-${editor.selectedId ?? "none"}-${editor.toolMode}`} editor={editor}
+        submodels={submodels} selection={selection} />}
+    </div>
+  );
+}

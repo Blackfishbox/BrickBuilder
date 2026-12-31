@@ -41,6 +41,28 @@ Extension boundaries
   └─ formats/{internal,ldr,mpd,io}: independent importers/exporters and roundtrips
 ```
 
+## Editor shell and canvas modules
+
+`src/App.tsx` only connects the parts of the editor; `src/app/` holds them:
+
+- `use-*.ts`: one hook per topic, such as project actions, model import, part
+  selection, rotation, color tool, tool panels, tour and premium access. `App`
+  calls them in dependency order and passes their results on as objects.
+- `*.tsx`: the visible regions, such as `ProjectMenu`, `CanvasStage`,
+  `ToolRail`, `MobileDock` and `PartsDrawer`.
+- `editor-styles.ts`: imports the style sheets in a fixed order. Later files
+  override earlier ones, so add new editor styles here at the right place.
+
+`features/engine/BuilderCanvas.tsx` connects the 3D view in the same way:
+
+- `canvas-refs.ts`: the shared mutable state, including the latest props.
+- `canvas-scene.ts` and `canvas-frame.ts`: renderer set-up and render loop.
+- `canvas-model-build.ts`, `canvas-brick-root.ts`, `canvas-placement-root.ts`,
+  `canvas-joint-marker.ts` and `canvas-project-reset.ts`: scene contents.
+- `canvas-pointer-*.ts`: touch and mouse input, split into down, move and up.
+- `use-canvas-*.ts` and `use-collision-parts.ts`: camera, collisions and
+  connection status.
+
 ## Original directory proposal
 
 This is the foundation proposal, not an exact current directory listing.

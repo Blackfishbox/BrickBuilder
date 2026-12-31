@@ -262,3 +262,4 @@ export function useCanvasCameraController({
   };
 }
 
+export type CameraController = ReturnType<typeof useCanvasCameraController>;

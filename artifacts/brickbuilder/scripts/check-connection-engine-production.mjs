@@ -68,7 +68,7 @@ function injectSmokeEntry(buildRevision) {
     },
     transform(code, id) {
       const normalizedId = id.replaceAll("\\", "/").split("?", 1)[0];
-      if (!normalizedId.endsWith("/src/features/engine/BuilderCanvas.tsx")) return null;
+      if (!normalizedId.endsWith("/src/features/engine/canvas-pointer-controller.ts")) return null;
       const pickingCall = code.indexOf("createCanvasPickingController({");
       const anchorEnd = code.indexOf("});", pickingCall) + 3;
       assert.ok(pickingCall >= 0 && anchorEnd > 2,
