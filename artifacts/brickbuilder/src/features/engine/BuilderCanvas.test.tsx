@@ -7161,6 +7161,31 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='connection-status']")).toBeNull();
     expect(active).toHaveBeenCalled();
   });
+  it("shows the rotation handles again once a held part is released", async () => {
+    const model = connectionFixture(partLine("3001", 0, -24));
+    function StatefulCanvas() {
+      const [selection, setSelection] = useState<string | null>(null);
+      return <BuilderCanvas projectId="handles-after-release" viewStepId="reference-orbit" bricks={[]} imported={model}
+        selectedId={selection} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
+        onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onPlace={vi.fn()} onSelect={setSelection} />;
+    }
+    act(() => root.render(<StatefulCanvas />));
+    await act(async () => {
+      await vi.waitFor(() => expect(observed.scene?.model).toBe(model));
+    });
+    host = element.querySelector<HTMLElement>("[data-testid='canvas-3d']")!;
+    flushFrame();
+    const handle = () => element.querySelector<HTMLElement>("[data-testid='rotation-handle-y-positive']")!.style.display;
+    const projected = new Vector3(0, 1.2, 0).project(observed.camera!);
+    const point = { x: (projected.x + 1) * 300, y: (1 - projected.y) * 300 };
+    pointer("pointerdown", point.x, point.y);
+    flushFrame(); flushFrame();
+    expect(handle()).toBe("none");
+    pointer("pointerup", point.x, point.y);
+    flushFrame();
+    expect(handle()).toBe("grid");
+  });
+
   it("shows verified connections after a stationary pointer selection without model edits", async () => {
     const model = connectionFixture([
       partLine("3001", 0, -24), partLine("3003", 0, -48),

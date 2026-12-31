@@ -13,6 +13,12 @@ interface ConnectionStatus {
   values?: Record<string, string | number>;
 }
 
+const SINGLE_CONNECTION: Partial<Record<MessageId, MessageId>> = {
+  "canvas.connectionCount": "canvas.connectionCount.one",
+  "canvas.magnetSnapped": "canvas.magnetSnapped.one",
+};
+const connectionMessage = ({ id, values }: ConnectionStatus) => values?.count === 1 ? SINGLE_CONNECTION[id] ?? id : id;
+
 interface CanvasInteractionControlsProps {
   showConstructionControls: boolean;
   submodelActions?: ReactNode;
@@ -75,7 +81,8 @@ export function CanvasInteractionControls({
   t,
 }: CanvasInteractionControlsProps) {
   return <>
-    {(showConstructionControls || submodelActions || toolMode === "select") && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+    {/* The space on the right belongs to the button that fits the model. */}
+    {(showConstructionControls || submodelActions || toolMode === "select") && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-[62px] z-10 flex flex-wrap items-center gap-2 pointer-events-none">
       {showConstructionControls && <>
         {toolMode !== "delete" && <>
           <button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
@@ -171,7 +178,7 @@ export function CanvasInteractionControls({
       </button>}
       {showConstructionControls && showConnections && connectionStatus &&
         <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">
-          {t(connectionStatus.id, connectionStatus.values)}
+          {t(connectionMessage(connectionStatus), connectionStatus.values)}
         </span>}
       {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}

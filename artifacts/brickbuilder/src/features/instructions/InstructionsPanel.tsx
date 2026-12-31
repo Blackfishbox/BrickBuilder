@@ -538,7 +538,7 @@ export default function InstructionsPanel({
       {showHelp && <InstructionsHelpDialog onClose={() => setShowHelp(false)} />}
 
       {import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium.active &&
-        <p className="ins-hint" data-testid="text-instructions-pdf-limit">{t("premium.pdfLimit")}</p>}
+        <p className="ins-hint ins-pdf-limit" data-testid="text-instructions-pdf-limit">{t("premium.pdfLimit")}</p>}
 
       {(exporting || retryingShare) && (
         <div className="ins-banner" role="status" data-testid="status-instructions-export">

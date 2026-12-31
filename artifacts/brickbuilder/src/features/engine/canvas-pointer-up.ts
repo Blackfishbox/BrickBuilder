@@ -23,7 +23,7 @@ export function createPointerUpHandler(context: PointerContext) {
   const {
     selectionGestureRef, importedOffsetRef, autoSelectOnTapRef, selectionGestureModeRef, propsRef, pointersRef,
     pointerLastRef, gesturePairRef, cameraOnlyRef, cameraInteractionStartRef, dragRef, clickRef,
-    previousPartTapRef, previousEmptyTapRef, pendingTapActionRef, longPressPointerRef,
+    previousPartTapRef, previousEmptyTapRef, pendingTapActionRef, longPressPointerRef, invalidatorRef,
   } = refs;
   return (event: PointerEvent) => {
     if (!pointersRef.current.has(event.pointerId)) return;
@@ -270,7 +270,11 @@ export function createPointerUpHandler(context: PointerContext) {
     cameraInteractionStartRef.current = null;
     if (gesturePairRef.current?.includes(event.pointerId)) startGesture();
     if (pointersRef.current.size === 0) cameraOnlyRef.current = false;
-    if (pointersRef.current.size === 0) dragRef.current = null;
+    if (pointersRef.current.size === 0) {
+      // The rotation handles are hidden while a part is held, so draw them again.
+      if (dragRef.current) invalidatorRef.current?.();
+      dragRef.current = null;
+    }
     if (host.hasPointerCapture(event.pointerId)) {
       host.releasePointerCapture(event.pointerId);
     }

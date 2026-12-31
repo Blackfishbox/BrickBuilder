@@ -103,6 +103,7 @@
 .ins-rot legend { margin-bottom: 4px; }
 .ins-rot .ins-field { flex: 1; }
 .ins-hint { margin: 0; font-size: 11px; color: #6c7a72; line-height: 1.45; }
+.ins-pdf-limit { padding: 6px 12px; }
 .ins-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ins-auto-confirm { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid #c8b68b; border-radius: 10px; background: #fff9e8; color: #51462f; font-size: 12px; line-height: 1.45; }
 .ins-delete-all-confirm { border-color: #cc8d7b; background: #fff1ec; color: #773421; }
