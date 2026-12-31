@@ -369,6 +369,20 @@ test("skips only unannotated release-pipeline changes, not app changes", () => {
   }), /must contain exactly one/);
 });
 
+test("skips unannotated changes to app tests, but not together with app code", () => {
+  const testCommit = "b".repeat(40), appCommit = "c".repeat(40);
+  const history = files => (...args) => {
+    if (args[0] === "log") {
+      return `${appCommit}\0Improve selection\n\nRelease-Notes-DE: Die Auswahl bleibt übersichtlich.\0${testCommit}\0Stabilize a test\0`;
+    }
+    return args[5] === testCommit ? `${files.join("\n")}\n` : "artifacts/brickbuilder/src/App.tsx\n";
+  };
+  const testFile = "artifacts/brickbuilder/src/features/editor/JointControls.test.tsx";
+  assert.equal(releaseNotesSince("a".repeat(40), history([testFile])), "• Die Auswahl bleibt übersichtlich.");
+  assert.throws(() => releaseNotesSince("a".repeat(40),
+    history([testFile, "artifacts/brickbuilder/src/features/editor/JointControls.tsx"])), /must contain exactly one/);
+});
+
 test("skips unannotated internal memory updates but still requires app change notes", () => {
   const metadataCommit = "e".repeat(40);
   const appCommit = "f".repeat(40);

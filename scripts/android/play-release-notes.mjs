@@ -26,6 +26,9 @@ const RELEASE_AUTOMATION_FILES = new Set([
   "docs/android-google-play.md",
 ]);
 
+/** Tests are never part of the app. */
+const APP_TEST_FILE = /^artifacts\/brickbuilder\/src\/.+\.test\.tsx?$/;
+
 /** Every non-merge commit since the previous successful Play release must state its actual user-visible change. */
 export function summarizeCommitMessages(messages, language = "de") {
   const locale = LANGUAGES[language];
@@ -238,10 +241,11 @@ export function releaseNotesSince(base, git = (...args) => execFileSync("git", a
     if (!hasReleaseNote) {
       const files = git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha, "--")
         .split(/\r?\n/).map(file => file.trim()).filter(Boolean);
-      // Internal agent memory and release-pipeline maintenance do not belong
-      // in Play's user-facing changelog. Keep requiring trailers for app changes.
+      // Internal agent memory, tests and release-pipeline maintenance do not
+      // belong in Play's user-facing changelog. Keep requiring trailers for app changes.
       if (files.length > 0 && files.every(file =>
-        RELEASE_AUTOMATION_FILES.has(file) || file.startsWith(".agents/memory/"))) continue;
+        RELEASE_AUTOMATION_FILES.has(file) || file.startsWith(".agents/memory/") ||
+        APP_TEST_FILE.test(file))) continue;
     }
     messages.push(message);
   }
