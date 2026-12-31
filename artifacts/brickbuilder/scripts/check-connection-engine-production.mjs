@@ -25,7 +25,7 @@ const mimeTypes = {
   ".json": "application/json",
   ".png": "image/png",
   ".svg": "image/svg+xml",
-  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
   ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
 };

@@ -7,9 +7,9 @@ export const MODEL_SOUND_AUTOPLAY_CLEARED_EVENT = "brickbuilder:model-sound-auto
 export const SOUND_EFFECTS_ENABLED_STORAGE_KEY = "brickbuilder-sound-effects-enabled";
 
 const SOUND_FILES: Record<SoundEffect, string> = {
-  brickPlacement: "brick-placement.wav",
-  modelLoaded: "model-loaded.wav",
-  inventorySpread: "inventory-spread.wav",
+  brickPlacement: "brick-placement.mp3",
+  modelLoaded: "model-loaded.mp3",
+  inventorySpread: "inventory-spread.mp3",
 };
 
 const SOUND_EFFECTS: readonly SoundEffect[] = ["brickPlacement", "modelLoaded", "inventorySpread"];

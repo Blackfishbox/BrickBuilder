@@ -27,7 +27,7 @@ it("plays the matching sound file and restarts it when triggered again", async (
   });
 
   playSoundEffect("brickPlacement");
-  expect(audioPlayers[0].src).toBe("/audio/brick-placement.wav");
+  expect(audioPlayers[0].src).toBe("/audio/brick-placement.mp3");
   expect(audioPlayers[0].preload).toBe("auto");
   expect(audioPlayers[0].play).toHaveBeenCalledOnce();
 
@@ -51,7 +51,7 @@ it("plays the supplied model-assembly sound when loading starts", async () => {
   playSoundEffect("modelLoaded");
 
   expect(audioPlayers).toHaveLength(1);
-  expect(audioPlayers[0].src).toBe("/audio/model-loaded.wav");
+  expect(audioPlayers[0].src).toBe("/audio/model-loaded.mp3");
   expect(audioPlayers[0].play).toHaveBeenCalledOnce();
 });
 
@@ -87,7 +87,7 @@ it("preloads the brick placement sound before the first placement", async () => 
   playSoundEffect("brickPlacement");
 
   expect(audioPlayers).toHaveLength(1);
-  expect(audioPlayers[0].src).toBe("/audio/brick-placement.wav");
+  expect(audioPlayers[0].src).toBe("/audio/brick-placement.mp3");
   expect(audioPlayers[0].load).toHaveBeenCalledOnce();
   expect(audioPlayers[0].play).toHaveBeenCalledOnce();
 });

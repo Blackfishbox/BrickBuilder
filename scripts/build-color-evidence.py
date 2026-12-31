@@ -251,6 +251,9 @@ if __name__ == "__main__":
     if args.approve:
         target = APP / "public" / manifest["url"]
         target.parent.mkdir(parents=True, exist_ok=True)
+        # The app loads only the file named in the manifest; older ones would just make it larger.
+        for older in target.parent.glob("part-colors-*.bin"):
+            older.unlink()
         target.write_bytes((args.directory / "part-colors.bin").read_bytes())
         (APP / "src/features/catalog/color-evidence-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         (APP / "docs/part-color-coverage.json").write_bytes((args.directory / "coverage-report.json").read_bytes())

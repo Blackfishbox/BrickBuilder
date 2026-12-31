@@ -97,10 +97,10 @@ public final class ModelSoundPlugin extends Plugin {
 
     private File soundFile() throws IOException {
         if (cachedSound != null && cachedSound.isFile() && cachedSound.length() > 0) return cachedSound;
-        File destination = new File(getContext().getCacheDir(), "model-loaded.wav");
-        File temporary = new File(getContext().getCacheDir(), "model-loaded.wav.tmp");
+        File destination = new File(getContext().getCacheDir(), "model-loaded.mp3");
+        File temporary = new File(getContext().getCacheDir(), "model-loaded.mp3.tmp");
         AssetManager assets = getContext().getAssets();
-        try (InputStream input = assets.open("public/audio/model-loaded.wav");
+        try (InputStream input = assets.open("public/audio/model-loaded.mp3");
              FileOutputStream output = new FileOutputStream(temporary)) {
             byte[] buffer = new byte[16 * 1024];
             int length;

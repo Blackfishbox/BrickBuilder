@@ -56,9 +56,9 @@ export default defineConfig({
         'app-icons/brickbuilder-seasonal-512.png',
         'app-icons/brickbuilder-192.png',
         'app-icons/brickbuilder-512.png',
-        'audio/brick-placement.wav',
-        'audio/model-loaded.wav',
-        'audio/inventory-spread.wav',
+        'audio/brick-placement.mp3',
+        'audio/model-loaded.mp3',
+        'audio/inventory-spread.mp3',
       ],
       manifest: {
         name: 'BrickBuilder',

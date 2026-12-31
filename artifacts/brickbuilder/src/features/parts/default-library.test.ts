@@ -126,7 +126,8 @@ it("upgrades the previous 312-part distribution without replacing saved projects
       continue;
     }
     const previousUrl = manifest.url.replace("2026-11-17", "2026-11-16");
-    const previous = JSON.parse(new TextDecoder().decode(gunzipSync(readFileSync(resolve("public", previousUrl)))));
+    // Only this test still needs the previous packages, so they are not part of the app.
+    const previous = JSON.parse(new TextDecoder().decode(gunzipSync(readFileSync(resolve("test-fixtures", previousUrl)))));
     await builderDatabase.libraryParts.bulkPut(previous.parts);
     await builderDatabase.libraryFiles.bulkPut(previous.files.map((file: { path: string }) => ({
       ...file, id: `${manifest.id}:${file.path}`, packageId: manifest.id,
