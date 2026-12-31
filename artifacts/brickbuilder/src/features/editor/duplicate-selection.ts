@@ -144,12 +144,12 @@ export function duplicateSelectionDocument(
             path: nextPath,
             sourceUrl: `urn:brickbuilder:io:${encodeURIComponent(archivePath)}`,
             sourceArchivePath: archivePath,
-            content: existing.content.replace(/^0 Name:\s*.+$/m, `0 Name: ${nextRef}`),
+            content: existing.content.replace(/^0 Name:.*$/m, `0 Name: ${nextRef}`),
           }
           : {
             ...existing,
             path: nextPath,
-            content: existing.content.replace(/^0 Name:\s*.+$/m, `0 Name: ${nextRef}`),
+            content: existing.content.replace(/^0 Name:.*$/m, `0 Name: ${nextRef}`),
           };
       }
     });

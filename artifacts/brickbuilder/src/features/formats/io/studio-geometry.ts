@@ -4,6 +4,7 @@ import { IDENTITY, multiply, parseLDraw, referenceLine } from "../ldraw/parser";
 import { STUDIO_DEPENDENCY_FOLDER } from "../ldraw/resource-alias";
 import type { Affine, ImportedInstance, ProjectGeometryFile } from "../types";
 import { IO_GEOMETRY_LIMITS } from "./assemblies";
+import { authorOf, FILE_LINE } from "../ldraw/headers";
 
 export interface LDrawArchiveSource {
   name: string;
@@ -23,7 +24,7 @@ function archiveSections(bytes: Uint8Array) {
   const duplicate = new Set<string>();
   let current: string[] | undefined;
   for (const line of new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "").split(/\r?\n/)) {
-    const file = line.match(/^0\s+FILE\s+(.+)$/i);
+    const file = line.match(FILE_LINE);
     if (file) {
       const name = file[1].trim().replaceAll("\\", "/").toLowerCase();
       if (!name) continue;
@@ -191,7 +192,7 @@ export function readStudioGeometry(
   const sections = new Map<string, string[]>();
   let root: string | undefined, current: string[] | undefined;
   for (const line of new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "").split(/\r?\n/)) {
-    const file = line.match(/^0\s+FILE\s+(.+)$/i);
+    const file = line.match(FILE_LINE);
     if (file) {
       const name = file[1].trim().replaceAll("\\", "/").toLowerCase();
       root ??= name;
@@ -247,7 +248,7 @@ export function readStudioGeometry(
     files[path] = {
       path, content, license: "Project-source", sourceArchivePath: "model2.ldr",
       sourceUrl: `urn:brickbuilder:io:model2.ldr#${encodeURIComponent(section)}`,
-      author: content.match(/^\s*0\s+Author:\s*(.+)$/mi)?.[1].trim() || "Autor in der Projektdatei nicht angegeben",
+      author: authorOf(content) || "Autor in der Projektdatei nicht angegeben",
     };
     return true;
   }

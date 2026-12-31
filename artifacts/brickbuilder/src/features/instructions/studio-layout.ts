@@ -46,7 +46,7 @@ export function studioNodes(xml: string): StudioNode[] {
   validateStudioXml(xml);
   const nodes: StudioNode[] = [], stack: number[] = [];
   const parser = new XMLParser({ ignoreAttributes: false, parseAttributeValue: false, parseTagValue: false });
-  const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?[A-Za-z_][\w:.-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/g;
+  const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?[A-Za-z_](?:[^<>"']|"[^"]*"|'[^']*')*>/g;
   for (const token of xml.matchAll(tokens)) {
     const text = token[0];
     if (/^<[/!?]/.test(text)) {
@@ -167,12 +167,13 @@ export function applyStudioLayout(layout: StudioLayout): string {
   let xml = layout.sourceXml;
   for (const [id, attrs] of [...replacements].sort(([a], [b]) => b - a)) {
     const node = nodes[id];
-    const text = xml.slice(node.start, node.end).replace(/([\w:.-]+)(\s*=\s*)(["'])(.*?)\3/g, (original, name, equals, quote) => {
+    const text = xml.slice(node.start, node.end).replace(/(\s)([\w:.-]+)(\s*=\s*)(?:"[^"]*"|'[^']*')/g, (original: string, space, name, equals) => {
       const value = attrs.get(name);
       if (value === undefined) return original;
       const escaped = value.replace(/&/g, "&amp;").replace(/</g, "&lt;")
         .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-      return `${name}${equals}${quote}${escaped}${quote}`;
+      const quote = original.at(-1);
+      return `${space}${name}${equals}${quote}${escaped}${quote}`;
     });
     xml = xml.slice(0, node.start) + text + xml.slice(node.end);
   }

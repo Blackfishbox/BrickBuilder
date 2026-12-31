@@ -5,6 +5,7 @@ import { IDENTITY, multiply, parseLDraw, referenceLine } from "../ldraw/parser";
 import { exportLDR } from "../ldraw/export";
 import type { InstructionPlan } from "@/features/instructions/types";
 import { INSTRUCTION_ROOT, instructionPartition, occurrenceKey } from "./instruction-partition";
+import { FILE_LINE } from "../ldraw/headers";
 
 export function lineFor(instance: Pick<ImportedInstance, "colorCode" | "matrix" | "reference">): string {
   const m = instance.matrix;
@@ -211,7 +212,7 @@ export function structuredMPD(document: BuilderDocument, instructions?: Instruct
   const names = [activeRoot, ...[...output.keys()].filter(name => name !== activeRoot)];
   if (names.length > 1024) throw new Error(`Export: ${names.length} Abschnitte durch Einzeländerungen (Grenze: 1.024). Bitte JSON-Projektsicherung verwenden.`);
   const sourceLines = model.sourceText.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const firstFile = sourceLines.findIndex(line => /^0\s+FILE\s+.+$/i.test(line));
+  const firstFile = sourceLines.findIndex(line => FILE_LINE.test(line));
   const preamble = firstFile > 0 ? sourceLines.slice(0, firstFile).join("\r\n") + "\r\n" : "";
   const text = preamble + names.map(name => `0 FILE ${name}\r\n${output.get(name)!.join("\r\n")}\r\n0 NOFILE\r\n`).join("");
   if (text.length > 16 * 1024 * 1024) throw new Error("Export: MPD überschreitet 16 MiB. Bitte JSON-Projektsicherung verwenden.");

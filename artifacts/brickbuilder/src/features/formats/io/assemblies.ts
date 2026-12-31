@@ -1,6 +1,7 @@
 import { referenceLine } from "../ldraw/parser";
 import { normalizePath, normalizeReference } from "@workspace/ldraw-source";
 import type { ProjectGeometryFile } from "../types";
+import { authorOf, fileNames, isCustomBrick } from "../ldraw/headers";
 
 export const IO_GEOMETRY_LIMITS = {
   perFileBytes: 8 * 1024 * 1024,
@@ -48,7 +49,7 @@ export function readIOAssemblies(entries: Record<string, Uint8Array>): Record<st
   for (const [path, bytes] of Object.entries(entries)) {
     if (!/^CustomParts\/[^/]+\.dat$/i.test(path)) continue;
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
-    if (!/^\s*0\s+CustomBrick\s*$/mi.test(text)) continue;
+    if (!isCustomBrick(text)) continue;
     const lines = text.split(/\r?\n/);
     // Multiple FILE sections require a separate namespace-aware import path.
     if (lines.filter(line => /^0\s+FILE\s/i.test(line)).length > 1) continue;
@@ -67,7 +68,7 @@ export function readIOAssemblies(entries: Record<string, Uint8Array>): Record<st
 export function includeIOAssemblies(bytes: Uint8Array, sections: Record<string, string[]>): Uint8Array {
   if (!Object.keys(sections).length) return bytes;
   const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
-  const defined = new Set([...source.matchAll(/^0\s+FILE\s+(.+)$/gmi)].map(match => match[1].trim().toLowerCase().replaceAll("\\", "/")));
+  const defined = new Set(fileNames(source).map(name => name.toLowerCase().replaceAll("\\", "/")));
   const used = new Map<string, string[]>();
   const pending = [source.split(/\r?\n/)];
   while (pending.length) for (const line of pending.pop()!) {
@@ -102,7 +103,7 @@ export function readIOGeometry(
     // Studio sometimes writes s/foo.dat into CustomParts/s/s/foo.dat.
     // Collapse only that duplicated transport directory when the FILE header
     // explicitly confirms the canonical identity; never trust arbitrary aliases.
-    const declared = content.replace(/^\uFEFF/, "").match(/^0\s+FILE\s+(.+)$/mi)?.[1].trim().replaceAll("\\", "/").toLowerCase();
+    const declared = fileNames(content.replace(/^\uFEFF/, ""))[0]?.replaceAll("\\", "/").toLowerCase();
     const canonical = declared?.startsWith("s/") && relative === `s/${declared}` ? normalizeReference(declared) : relative;
     const path = normalizePath(canonical.startsWith("p/") || canonical.startsWith("parts/") ? canonical : `parts/${canonical}`);
     if (content.includes("\0")) throw new Error(`Eingebettete Geometrie ungültig: ${archivePath}`);
@@ -119,7 +120,7 @@ export function readIOGeometry(
     files[path] = {
       path, content, license: "Project-source", sourceArchivePath: archivePath,
       sourceUrl: `urn:brickbuilder:io:${encodeURIComponent(archivePath)}`,
-      author: content.match(/^\s*0\s+Author:\s*(.+)$/mi)?.[1].trim() || "Autor in der Projektdatei nicht angegeben",
+      author: authorOf(content) || "Autor in der Projektdatei nicht angegeben",
     };
   }
   return files;

@@ -85,7 +85,7 @@ function buildSourcePlan(model: ImportedModel, numberPerPlacement: boolean): Ins
       if (explicitRoot) rotation = undefined;
     };
     for (const [index, line] of (model.sections[name] ?? []).entries()) {
-      const own = line.match(/^\s*0\s+!BRICKBUILDER\s+(TITLE|NOTE)\s+(.+)$/);
+      const own = line.match(/^\s*0\s+!BRICKBUILDER\s+(TITLE|NOTE)\s+(\S.*)$/);
       if (own) {
         try {
           const value: unknown = JSON.parse(own[2]);

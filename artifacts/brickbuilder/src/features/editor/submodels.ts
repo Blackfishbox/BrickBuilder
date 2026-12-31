@@ -1,4 +1,5 @@
 import type { ImportedModel } from "../formats/types";
+import { fileNames } from "../formats/ldraw/headers";
 
 /** A placed submodel, not a catalog geometry file or an unused definition. */
 export interface SubmodelOccurrence {
@@ -16,8 +17,7 @@ const normalize = (name: string) => name.toLowerCase().replaceAll("\\", "/");
 export function modelSubmodels(model: ImportedModel | undefined): SubmodelOccurrence[] {
   if (!model) return [];
   const names = new Map<string, string>();
-  for (const match of model.sourceText.matchAll(/^0\s+FILE\s+(.+)\r?$/gim)) {
-    const name = match[1].trim();
+  for (const name of fileNames(model.sourceText)) {
     names.set(normalize(name), name.replace(/\.(?:ldr|mpd|io)$/i, ""));
   }
   const groups = new Map<string, SubmodelOccurrence>();

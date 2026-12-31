@@ -2,8 +2,8 @@ import type { BuilderDocument } from "../editor/model";
 import { normalizeSizeGuideReference, sizeGuidePart, sizeGuideProjection } from "./size-guide-geometry";
 
 /** Only actual axle titles, not "axle hole", connectors, gears or axle pins. */
-const axleTitle = /^(?:technic\s*,?\s*)?(?:(?:cross|flexible)\s+)?axle(?:\s+flexible)?\s+(\d+(?:[.,]\d+)?)(?=\s|$|L\b)/i;
-const axleFamily = /^(?:(?:technic|train|wheel|metal)\s*,?\s*)?(?:(?:cross|flexible)\s+)?axle\b(?!\s+(?:hole|connector|pin|joiner)\b)/i;
+const axleTitle = /^(?:technic(?:\s*,)?\s*)?(?:(?:cross|flexible)\s+)?axle(?:\s+flexible)?\s+(\d+(?:[.,]\d+)?)(?=\s|$|L\b)/i;
+const axleFamily = /^(?:(?:technic|train|wheel|metal)(?:\s*,)?\s*)?(?:(?:cross|flexible)\s+)?axle\b(?!\s+(?:hole|connector|pin|joiner)\b)/i;
 const connectorFamily = /\b(?:connector|joiner|coupling|hub|holder)\b|\baxle\s+(?:(?:and|&)\s+)?(?:pin|hole)\b/i;
 
 export function instructionAxle(document: BuilderDocument, reference: string) {

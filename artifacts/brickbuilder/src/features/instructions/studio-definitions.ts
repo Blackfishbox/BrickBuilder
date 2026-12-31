@@ -1,5 +1,6 @@
 import type { ImportedModel } from "../formats/types";
 import { readZip } from "../formats/zip";
+import { fileNames } from "../formats/ldraw/headers";
 
 const archivedDefinitions = new WeakMap<object, ReadonlySet<string>>();
 
@@ -20,8 +21,7 @@ export function studioInstructionDefinitions(model: ImportedModel): ReadonlySet<
   const entry = Object.entries(entries).find(([name]) => name.toLowerCase() === "model.ldr")?.[1];
   if (!entry) throw new Error("IO-Archiv ohne ursprüngliche Modellquelle.");
   const source = new TextDecoder("utf-8", { fatal: true }).decode(entry).replace(/^\uFEFF/, "");
-  const names = new Set([...source.matchAll(/^0\s+FILE\s+(.+)$/gmi)]
-    .map(match => match[1].trim().toLowerCase().replaceAll("\\", "/")));
+  const names = new Set(fileNames(source).map(name => name.toLowerCase().replaceAll("\\", "/")));
   // Copies of part assemblies ("73200b-f1.dat Copy") are parts for Studio too.
   for (const name of names) if (name !== model.root && /\.dat( copy( \d+)?)?$/.test(name)) names.delete(name);
   if (!names.size) names.add(model.root);

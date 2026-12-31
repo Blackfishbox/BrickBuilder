@@ -1,4 +1,5 @@
 import { candidates } from "@workspace/ldraw-source";
+import { declaredPartName } from "./headers";
 
 const BUILDER_RESOURCE_ALIAS = /^p\/bb-[a-f0-9]{8}-(.+?)(?:-\d+)?\.dat$/i;
 
@@ -19,7 +20,7 @@ export function resourceAliasReferences(path: string, content: string): string[]
   const match = BUILDER_RESOURCE_ALIAS.exec(path);
   if (!match) return [];
   const names = [`${match[1]}.dat`];
-  const declared = content.match(/^\s*0\s+Name:\s*(.+?\.dat)\s*$/mi)?.[1]?.trim();
+  const declared = declaredPartName(content);
   if (declared) names.push(declared);
   return [...new Set(names.flatMap(name => {
     try { return candidates(name); } catch { return []; }

@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { type Feature, primitiveFeatures } from "./geometry-evidence";
 import type { Affine } from "../formats/types";
+import { certifiedWinding } from "../formats/ldraw/headers";
 
 // Recognize a regular triangulated cap and its entire extruded wall, not
 // just bounds or a few vertices. Operate in part coordinates before IO offsets.
@@ -62,7 +63,7 @@ export function meshFeatures(text: string): Feature[] {
     // A blind recess can also end in a disc. Only infer an exposed cap;
     // a certified inward-facing fan or material beyond it is not a stud.
     const direction = offset.clone().normalize();
-    const winding = text.match(/^\s*0 BFC CERTIFY (CCW|CW)\b/im)?.[1].toUpperCase();
+    const winding = certifiedWinding(text);
     if (winding && normal.dot(direction) * (winding === "CCW" ? 1 : -1) >= 0) continue;
     if (faces.some((f) => f.some((v) => v.clone().sub(p).dot(direction) < -0.001))) continue;
     const translated = (v: Vector3) => key(v.clone().add(offset));

@@ -72,6 +72,17 @@ describe("source-preserving Studio layout edits", () => {
     expect(applyStudioLayout(changed)).toContain('FontFamily="Times New Roman"');
   });
 
+  it("stays fast for crafted names and changes only whole attributes", () => {
+    const tag = `Page${"a".repeat(400_000)}`;
+    const crafted = xml.replace("<ContentItems>", `<${tag} note="IsLocked='x'"/><ContentItems>`)
+      .replace("<Page ", `<Page ${"b".repeat(200_000)}="1" note="IsLocked='x'"\n  `);
+    const start = performance.now(), layout = fixture(crafted).instructions!.studioLayout!;
+    const page = inspectStudioLayout(layout).pages[0];
+    const edited = applyStudioLayout(editStudioLayout(layout, page.nodeId, "IsLocked", "True"));
+    expect(edited).toBe(crafted.replace("IsLocked = 'False'", "IsLocked = 'True'"));
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
   it("patches only requested attributes, keeping comments, CDATA, whitespace and unknown content exact", () => {
     const original = fixture().instructions!.studioLayout!;
     const view = inspectStudioLayout(original), page = view.pages[0], image = page.items.find(item => item.imagePath)!;

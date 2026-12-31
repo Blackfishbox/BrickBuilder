@@ -1,4 +1,5 @@
 import type { Affine, ImportedInstance, ImportIssue } from "../types";
+import { FILE_LINE } from "./headers";
 
 export const IDENTITY: Affine = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 export function multiply(a: Affine, b: Affine): Affine {
@@ -30,7 +31,7 @@ export function parseLDraw(text: string) {
   let hasFile = false;
   const preamble: string[] = [];
   for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
-    const match = line.match(/^0\s+FILE\s+(.+)$/i);
+    const match = line.match(FILE_LINE);
     if (match) {
       current = match[1].trim().toLowerCase().replaceAll("\\", "/");
       if (!current || Object.hasOwn(sections, current)) throw new Error("Doppeltes Untermodell.");

@@ -6,6 +6,7 @@ import { exportLDR } from "../ldraw/export";
 import type { Affine } from "../types";
 import { INSTRUCTION_ROOT, occurrenceKey } from "./instruction-partition";
 import { lineFor } from "./structure";
+import { FILE_LINE } from "../ldraw/headers";
 
 const isReference = (line: string) => /^\s*1\s/.test(line);
 const isSurface = (line: string) => /^\s*[2-5]\s/.test(line);
@@ -85,7 +86,7 @@ function sourceExtras(document: BuilderDocument, reserved: Set<string>) {
     }
   }
   const text = model.sourceText.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const first = text.findIndex(line => /^0\s+FILE\s+.+$/i.test(line));
+  const first = text.findIndex(line => FILE_LINE.test(line));
   if (first > 0) preamble = text.slice(0, first).join("\r\n") + "\r\n";
   return { inverted, sections, surfaces, comments, preamble };
 }
