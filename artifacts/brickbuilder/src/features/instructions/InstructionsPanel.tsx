@@ -10,6 +10,7 @@ import InstructionsHelpDialog from "./InstructionsHelpDialog";
 import { effectiveInstructions, instructionView } from "./model";
 import { applyInstructionJointPoses } from "./joint-poses";
 import type { InstructionPlan, InstructionStep } from "./types";
+import { summarizeLabels } from "./label-summary";
 import {
   DEFAULT_INSTRUCTION_PHI,
   DEFAULT_INSTRUCTION_THETA,
@@ -341,6 +342,8 @@ export default function InstructionsPanel({
       controller.signal.throwIfAborted();
       if (!isCurrentGeneration()) return;
       const labelsFor = (ids: string[]) => ids.map(id => parts.get(id)?.label ?? id).join("; ");
+      const listFor = (ids: string[]) => summarizeLabels(
+        ids.map(id => parts.get(id)?.label ?? id), count => t("instruction.autoMoreParts", { count }));
       const warnings = [
         t("instruction.autoSequenceHeuristic"),
         ...(result.constrainedSteps?.length ? [t("instruction.autoConstrainedSteps", {
@@ -349,12 +352,12 @@ export default function InstructionsPanel({
         ...(result.unconnectedPartIds.length && parts.size > 1
           ? [t("instruction.autoUnconnected", {
             count: result.unconnectedPartIds.length,
-            parts: labelsFor(result.unconnectedPartIds),
+            parts: listFor(result.unconnectedPartIds),
           })] : []),
         ...(result.missingGeometryPartIds.length
           ? [t("instruction.autoMissingGeometry", {
             count: result.missingGeometryPartIds.length,
-            parts: labelsFor(result.missingGeometryPartIds),
+            parts: listFor(result.missingGeometryPartIds),
           })] : []),
         ...(result.fallbackPartIds.length
           ? [t("instruction.autoFallback", { count: result.fallbackPartIds.length })] : []),

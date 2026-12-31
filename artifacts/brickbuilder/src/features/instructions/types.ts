@@ -41,12 +41,15 @@ export const instructionStepSchema = z.object({
   sourceAssembly: z.array(z.number().int().nonnegative()).max(48).optional(),
 });
 
+/** Longest stored review notice. */
+export const MAX_WARNING_LENGTH = 1000;
+
 export const instructionPlanSchema = z.object({
   version: z.literal(1),
   edited: z.boolean(),
   source: z.enum(["ldraw", "studio", "manual"]),
   steps: z.array(instructionStepSchema).min(1).max(10000),
-  warnings: z.array(z.string().max(1000)).max(100),
+  warnings: z.array(z.string().max(MAX_WARNING_LENGTH)).max(100),
   studioLayout: z.object({
     sourceXml: z.string().max(8 * 1024 * 1024),
     edits: z.array(z.object({
