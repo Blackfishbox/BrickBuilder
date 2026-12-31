@@ -563,6 +563,7 @@ it("repairs a mixed project's saved-list total when reopening its refreshed mode
   });
   mixedProject.imported = imported;
   await saveProject(mixedProject);
+  const savedAt = (await loadProject(mixedProject.id))!.updatedAt; // Saving stamps the current time.
   await builderDatabase.metadata.put({
     key: `project-summary:${mixedProject.id}`,
     value: JSON.stringify({
@@ -579,7 +580,7 @@ it("repairs a mixed project's saved-list total when reopening its refreshed mode
   expect(editor.projects).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: mixedProject.id, brickCount: 4 }),
   ]));
-  expect((await loadProject(mixedProject.id))?.updatedAt).toBe(mixedProject.updatedAt);
+  expect((await loadProject(mixedProject.id))?.updatedAt).toBe(savedAt);
   expect(await projectStorage.listProjectSummaries()).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: mixedProject.id, brickCount: 4 }),
   ]));
