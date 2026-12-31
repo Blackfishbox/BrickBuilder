@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
@@ -395,7 +396,7 @@ export default function InstructionsPanel({
       showSuccessToast("autoGenerate");
     } catch (error) {
       if (isCurrentGeneration() && !controller.signal.aborted) {
-        setAutoError(error instanceof Error ? error.message : t("instruction.autoGenerateFailed"));
+        setAutoError(errorText(error, locale, t("instruction.autoGenerateFailed")));
       }
     } finally {
       if (autoAbortRef.current === generation) {
@@ -443,7 +444,7 @@ export default function InstructionsPanel({
         () => setResumeWarning(t("instruction.resume.writeFailed")));
       showExportSuccess();
     } catch (error) {
-      if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : t("format.exportError"));
+      if (!controller.signal.aborted) setExportError(errorText(error, locale, t("format.exportError")));
     } finally {
       abortRef.current = null;
       setExporting(null);
@@ -462,7 +463,7 @@ export default function InstructionsPanel({
         await exportPdf(retryStudioExport);
       } else showExportSuccess();
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : t("format.exportError"));
+      setExportError(errorText(error, locale, t("format.exportError")));
     } finally {
       setRetryingShare(false);
     }

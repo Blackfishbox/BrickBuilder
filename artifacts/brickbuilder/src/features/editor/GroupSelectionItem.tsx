@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { memo, useEffect, useRef, useState } from "react";
 import { Box, ImageOff, LoaderCircle } from "lucide-react";
 import type { BuilderDocument } from "./model";
@@ -26,7 +27,7 @@ interface Props {
 }
 
 function GroupSelectionItem({ target, document, checked, onChange, top }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [result, setResult] = useState<{ key: string; image?: string; error?: string }>();
@@ -44,7 +45,7 @@ function GroupSelectionItem({ target, document, checked, onChange, top }: Props)
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setResult({
-          key, error: error instanceof Error ? error.message : t("thumbnail.unavailable"),
+          key, error: errorText(error, locale, t("thumbnail.unavailable")),
         });
       });
     return () => controller.abort();

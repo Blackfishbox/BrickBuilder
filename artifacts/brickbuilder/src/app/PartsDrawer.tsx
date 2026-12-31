@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import type { Editor } from './editor-types';
 import type { EditorDrawers } from './use-editor-drawers';
 import type { GettingStartedTourState } from './use-getting-started-tour';
@@ -23,7 +24,7 @@ interface PartsDrawerProps {
 export default function PartsDrawer({ editor, drawers, tour }: PartsDrawerProps) {
   const { setPartsOpen, partsTab, setPartsTab, partsDrawerRef } = drawers;
   const { tourStep, advanceTour, pauseTour, skipTour } = tour;
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const online = useOnline();
   const catalog = useCatalog();
   return (
@@ -51,7 +52,7 @@ export default function PartsDrawer({ editor, drawers, tour }: PartsDrawerProps)
           <button type="button" role="tab" id="tab-inventory" tabIndex={partsTab === 'inventory' ? 0 : -1} aria-controls="panel-inventory" aria-selected={partsTab === 'inventory'} onClick={() => setPartsTab('inventory')} data-testid="tab-inventory">{t("editor.inventoryListTab")}</button>
         </div>
         {editor.partLoading && <p role="status">{t("editor.loadingGeometry")}</p>}
-        {editor.partError && <p role="alert" className="plib-error">{editor.partError}</p>}
+        {editor.partError && <p role="alert" className="plib-error">{errorText(editor.partError, locale)}</p>}
         {partsTab === 'inventory' ? (
           <div id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory">
             <InventoryPanel
@@ -76,7 +77,7 @@ export default function PartsDrawer({ editor, drawers, tour }: PartsDrawerProps)
               selectedColorCode={editor.selectedColorCode}
               paletteRevision={catalog.status}
               loading={editor.partLoading}
-              selectionError={editor.partError}
+              selectionError={editor.partError && errorText(editor.partError, locale)}
               onSelect={async part => {
                 const success = await editor.selectLibraryPart(part);
                 if (success) {

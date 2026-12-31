@@ -1,4 +1,5 @@
 import { Mesh, MeshLambertMaterial, WebGLRenderer } from "three";
+import { errorText } from "@/i18n/error-text";
 import { appearanceCode } from "../editor/ldraw-editing";
 import { resolveColor } from "../formats/colors";
 import type { Affine, ImportedModel } from "../formats/types";
@@ -82,7 +83,7 @@ export function rebuildPlacementRoot({
         placementIndexRef.current = index;
       }
     } catch (error) {
-      setToggleToast(`${placementPreview.part.ldrawId}: ${error instanceof Error ? error.message : String(error)}`);
+      setToggleToast(`${placementPreview.part.ldrawId}: ${errorText(error, refs.localeRef.current)}`);
       placementPreviewGeometryRef.current = null;
     }
   } else {

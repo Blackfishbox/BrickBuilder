@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -42,7 +43,6 @@ export function formatBytes(bytes: number, locale: Locale = 'en'): string {
 }
 
 const sum = (list: StorageEntry[]) => list.reduce((total, item) => total + item.bytes, 0);
-const message = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
 export default function StorageManager({ currentProjectId, onClose, onProjectsChanged }: Props) {
   const { locale, t } = useI18n();
@@ -78,7 +78,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
       const next = await getStorageOverview(locale);
       if (alive.current && token === loadToken.current) setOverview(next);
     } catch (error) {
-      if (alive.current && token === loadToken.current) setLoadError(message(error, t('storage.loadError')));
+      if (alive.current && token === loadToken.current) setLoadError(errorText(error, locale, t('storage.loadError')));
     } finally {
       if (alive.current && token === loadToken.current) setLoading(false);
     }
@@ -96,7 +96,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
       await exportFile(bytes, filename, mime);
       if (alive.current) setNotice(t('storage.backupReady', { file: filename }));
     } catch (error) {
-      const text = message(error, t('storage.exportError'));
+      const text = errorText(error, locale, t('storage.exportError'));
       if (alive.current) { if (pending) setConfirmError(text); else setActionError(text); }
     } finally {
       if (alive.current) setExportingId(null);
@@ -133,7 +133,7 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
         }
         return;
       }
-      const text = message(error, t('storage.actionError'));
+      const text = errorText(error, locale, t('storage.actionError'));
       if (alive.current) { if (inDialog) setConfirmError(text); else setActionError(text); }
     } finally {
       lock.current = false;

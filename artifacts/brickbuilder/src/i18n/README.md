@@ -13,6 +13,11 @@ To add a language:
    and `german` are the current examples).
 5. Run the app type check and i18n tests.
 
+Errors carry one fixed text, mostly in German, because they also come from
+workers. `error-text.ts` translates them where they are shown; its test names every
+German error text that has no translation yet. A third language needs its own
+column there.
+
 `I18nProvider` stores the selection locally. Without a stored choice it follows the
 browser or device language and falls back to English. The landing
 page and privacy pages are standalone HTML, so their translations and English

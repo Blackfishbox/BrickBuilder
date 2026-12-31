@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ImageOff, RotateCcw, Undo2 } from "lucide-react";
 import { readZip } from "@/features/formats/zip";
@@ -61,7 +62,7 @@ function useStudioImages(paths: string[], originalBytes?: ArrayLike<number>): Im
 }
 
 function FieldEditor({ item, field, layout, onChange }: { item: StudioLayoutItem; field: StudioLayoutField; layout: StudioLayout; onChange: (l: StudioLayout) => void }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const labels: Record<string, MessageId> = {
     IsLocked: "studio.field.pageLock", RectOffset: "studio.field.stepOffset", rect: "studio.field.imageRect",
     rotation: "studio.field.rotation", opacity: "studio.field.opacity", fliped_H: "studio.field.flipH", fliped_V: "studio.field.flipV",
@@ -151,7 +152,7 @@ export default function StudioLayoutEditor({ document, plan, layout, originalByt
   const { t, locale } = useI18n();
   const { view, error } = useMemo(() => {
     try { return { view: inspectStudioLayout(layout), error: null }; }
-    catch (e) { return { view: null, error: e instanceof Error ? e.message : t("studio.layoutError") }; }
+    catch (e) { return { view: null, error: errorText(e, locale, t("studio.layoutError")) }; }
   }, [layout]);
   const [pageIndex, setPageIndex] = useState(0);
   const [history, setHistory] = useState<StudioLayout[]>([]);
@@ -197,7 +198,7 @@ export default function StudioLayoutEditor({ document, plan, layout, originalByt
       if (active) setPreview({ status: "ready" });
     }).catch(error => {
       if (!active || controller.signal.aborted) return;
-      setPreview({ status: "error", message: error instanceof Error ? error.message : t("studio.previewUnavailable") });
+      setPreview({ status: "error", message: errorText(error, locale, t("studio.previewUnavailable")) });
     });
     return () => {
       active = false;
@@ -261,7 +262,7 @@ export default function StudioLayoutEditor({ document, plan, layout, originalByt
               data-testid="canvas-studio-layout-preview"
             />
           </section>
-          {images.status === "error" && <p className="sle-status" role="status" data-testid="status-studio-layout-images"><ImageOff size={14} /> {t("studio.imagesUnavailable", { reason: images.message })}</p>}
+          {images.status === "error" && <p className="sle-status" role="status" data-testid="status-studio-layout-images"><ImageOff size={14} /> {t("studio.imagesUnavailable", { reason: errorText(images.message, locale) })}</p>}
           {images.status === "ready" && images.skipped > 0 && <p className="sle-status" role="status" data-testid="status-studio-layout-images">{t("studio.imagesMissing", { count: images.skipped })}</p>}
 
           <ul className="sle-items">

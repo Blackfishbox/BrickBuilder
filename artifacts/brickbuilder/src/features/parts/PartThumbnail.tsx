@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useRef, useState } from "react";
 import { Box, ImageOff, LoaderCircle } from "lucide-react";
 import type { LibraryPart } from "./types";
@@ -10,7 +11,7 @@ type Props = {
 };
 
 export default function PartThumbnail({ part, revision, color, colorCode, paletteRevision }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [result, setResult] = useState<{ key: string; image?: string; error?: string }>();
@@ -25,7 +26,7 @@ export default function PartThumbnail({ part, revision, color, colorCode, palett
     }).then(image => {
       if (!controller.signal.aborted) setResult({ key, image });
     }).catch((error: unknown) => {
-      if (!controller.signal.aborted) setResult({ key, error: error instanceof Error ? error.message : t("thumbnail.unavailable") });
+      if (!controller.signal.aborted) setResult({ key, error: errorText(error, locale, t("thumbnail.unavailable")) });
     });
     return () => controller.abort();
   }, [key, visible, part, revision, color, colorCode]);

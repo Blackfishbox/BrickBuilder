@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { ImageOff, LoaderCircle, RefreshCw } from "lucide-react";
@@ -14,7 +15,7 @@ type LocalPart = { ldrawId: string; part?: LibraryPart; revision?: string; error
 export default function InventoryThumbnail({ ldrawId, color, colorCode, acquireMissing = false }: {
   ldrawId: string; color: string; colorCode: string; acquireMissing?: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [local, setLocal] = useState<LocalPart>();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -48,7 +49,7 @@ export default function InventoryThumbnail({ ldrawId, color, colorCode, acquireM
       return module.acquireThumbnailGeometry(ldrawId, controller.signal);
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setDownload({
-        id: ldrawId, error: error instanceof Error ? error.message : t("thumbnail.loadError"),
+        id: ldrawId, error: errorText(error, locale, t("thumbnail.loadError")),
       });
     });
     return () => controller.abort();

@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { type MutableRefObject, Suspense, lazy, useState } from 'react';
 import ColorToolStatus from './ColorToolStatus';
 import FlexToggle from './FlexToggle';
@@ -79,7 +80,7 @@ export default function CanvasStage({
     jointOpen, joints, flexOpen, selectedFlexAnchorIndex, setSelectedFlexAnchorIndex, selectedFlexInstance,
     finePositionOpen, tiltControlsOpen, setTiltControlsOpen, openRotationForRef,
   } = panels;
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const panelsClosed = !finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen && !jointOpen;
   const catalog = useCatalog();
   const [edgeMode, setEdgeMode] = useState(readEdgesPreference);
@@ -217,7 +218,7 @@ export default function CanvasStage({
           <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"
             onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button>
         </div>}
-        {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{editor.partError}</p>}
+        {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{errorText(editor.partError, locale)}</p>}
         {activeInventoryRow && (
           <div className="inventory-mode-banner" role="status" data-testid="status-inventory-mode">
             <span>{t("inventory.banner", { partId: activeInventoryRow.partId, colorId: activeInventoryRow.colorId, ldrawId: editor.selectedInventory!.ldrawId })}</span>

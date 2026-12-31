@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useState } from "react";
 import { catalogManifest, ensureCatalog, searchFullCatalog, useCatalog, type CatalogSearchResult } from "./client";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -17,7 +18,7 @@ export default function CatalogPanel() {
     const timer = setTimeout(() => {
       setError("");
       void searchFullCatalog(query, kind).then(rows => { if (active) setResults(rows); })
-        .catch(reason => { if (active) setError(String(reason)); });
+        .catch(reason => { if (active) setError(errorText(reason, locale)); });
     }, 250);
     return () => { active = false; clearTimeout(timer); };
   }, [query, kind, open, catalog.status]);

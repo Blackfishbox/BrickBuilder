@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { ViewExportError, type ViewExporter, type ViewFormat, type ViewExportProgress } from '../engine/view-export';
@@ -220,12 +221,12 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         if (autoImportInitialFile && file === initialFile) {
           setCreating(true);
           try { await onImport(doc); onClose(); }
-          catch (e) { setError(e instanceof Error ? e.message : t('format.projectFailure')); }
+          catch (e) { setError(errorText(e, locale, t('format.projectFailure'))); }
           finally { setCreating(false); }
         }
       }
     } catch (e) {
-      if (id === token.current) setError(localizedImportError(e, t));
+      if (id === token.current) setError(errorText(localizedImportError(e, t), locale));
     } finally { if (id === token.current) setBusy(false); }
   };
 
@@ -241,7 +242,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     if (!file) return;
     setFileName(file.name);
     try { validateImportFile(file); }
-    catch (e) { setError(localizedImportError(e, t)); return; }
+    catch (e) { setError(errorText(localizedImportError(e, t), locale)); return; }
     if (autoImportInitialFile && file === initialFile) {
       await runImport(file, id, operation);
       return;
@@ -260,7 +261,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     } catch (e) {
       if (id === token.current) {
         setPreflightBusy(false);
-        setError(localizedImportError(e, t));
+        setError(errorText(localizedImportError(e, t), locale));
       }
     }
   };
@@ -295,7 +296,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     if (!preview) return;
     setCreating(true); setError('');
     try { await onImport(preview); onClose(); }
-    catch (e) { setError(e instanceof Error ? e.message : t('format.projectFailure')); }
+    catch (e) { setError(errorText(e, locale, t('format.projectFailure'))); }
     finally { setCreating(false); }
   };
 
@@ -308,7 +309,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
       await exportFile(bytes, filename, mime);
       setPartsListExported(format === 'bricklink');
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : t('format.exportError'));
+      setExportError(errorText(e, locale, t('format.exportError')));
       if (e instanceof BrickLinkExportError) setPartsListIssues(e.issues);
     }
     finally { setExporting(null); }

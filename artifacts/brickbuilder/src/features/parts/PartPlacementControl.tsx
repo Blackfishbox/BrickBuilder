@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -11,7 +12,7 @@ type Props = {
 };
 
 export default function PartPlacementControl({ part, disabled = false, onPlace }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [quantityText, setQuantityText] = useState("1");
   const [pending, setPending] = useState(false);
   const [localError, setLocalError] = useState("");
@@ -28,7 +29,7 @@ export default function PartPlacementControl({ part, disabled = false, onPlace }
       const result = await onPlace(part, quantity);
       if (result === false) setLocalError(t("parts.placeFailed"));
     } catch (reason) {
-      setLocalError(reason instanceof Error ? reason.message : t("parts.placeFailed"));
+      setLocalError(errorText(reason, locale, t("parts.placeFailed")));
     } finally {
       setPending(false);
     }

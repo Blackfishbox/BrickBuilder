@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuilderDocument } from "../editor/model";
 import { observeThumbnail } from "../parts/thumbnails/visibility";
@@ -8,7 +9,7 @@ import type { InstructionCallout } from "./types";
 import { useI18n } from "@/i18n/I18nProvider";
 
 function PartImage({ document, entry }: { document: BuilderDocument; entry: InstructionPart }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [result, setResult] = useState<{ source: BuilderDocument; key: string; image?: string; error?: string }>();
@@ -18,7 +19,7 @@ function PartImage({ document, entry }: { document: BuilderDocument; entry: Inst
     const controller = new AbortController();
     void instructionPartImage(document, entry, controller.signal).then(
       image => { if (!controller.signal.aborted) setResult({ source: document, key: entry.key, image }); },
-       error => { if (!controller.signal.aborted) setResult({ source: document, key: entry.key, error: error instanceof Error ? error.message : t("instruction.imageUnavailable") }); },
+       error => { if (!controller.signal.aborted) setResult({ source: document, key: entry.key, error: errorText(error, locale, t("instruction.imageUnavailable")) }); },
     );
     return () => controller.abort();
   }, [document, entry.key, visible]);
@@ -36,7 +37,7 @@ function PartImage({ document, entry }: { document: BuilderDocument; entry: Inst
 function CalloutCard({ document, callout, paused }: {
   document: BuilderDocument; callout: InstructionCallout; paused: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const host = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const [result, setResult] = useState<{ source: BuilderDocument; key: string; image?: string; error?: string }>();
@@ -50,7 +51,7 @@ function CalloutCard({ document, callout, paused }: {
     const controller = new AbortController();
     void instructionCalloutImage(document, callout, controller.signal).then(
       image => { if (!controller.signal.aborted) setResult({ source: document, key, image }); },
-       error => { if (!controller.signal.aborted) setResult({ source: document, key, error: error instanceof Error ? error.message : t("instruction.imageUnavailable") }); },
+       error => { if (!controller.signal.aborted) setResult({ source: document, key, error: errorText(error, locale, t("instruction.imageUnavailable")) }); },
     );
     return () => controller.abort();
   }, [document, key, visible, paused]);

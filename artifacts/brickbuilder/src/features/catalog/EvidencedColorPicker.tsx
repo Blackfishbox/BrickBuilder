@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Check, Pipette, Search } from "lucide-react";
 import { ensureCatalog, ensureColorEvidence, useCatalog, useColorEvidence } from "./client";
@@ -24,7 +25,7 @@ export default function EvidencedColorPicker({
   palette, current, references, locked, mobile, highlightFirstColor = false,
   colorToolMode = null, onStartColorSampling, onChange,
 }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ColorFamily>("all");
   const [sort, setSort] = useState<ColorSort>("name-asc");
@@ -55,7 +56,7 @@ export default function EvidencedColorPicker({
       {result.ambiguous > 0 && ` ${t(result.ambiguous === 1 ? "color.ambiguousParts" : "color.ambiguousPartsMany", { count: result.ambiguous })}`}
       {result.unmappedColors > 0 && ` ${t(result.unmappedColors === 1 ? "color.unmapped" : "color.unmappedMany", { count: result.unmappedColors })}`}
       {evidence.status === "loading" && t("color.loadingEvidence")}
-      {evidence.status === "error" && <> {evidence.error} <button type="button" onClick={() => void ensureColorEvidence().catch(() => undefined)}>{t("color.retryEvidence")}</button></>}
+      {evidence.status === "error" && <> {errorText(evidence.error, locale)} <button type="button" onClick={() => void ensureColorEvidence().catch(() => undefined)}>{t("color.retryEvidence")}</button></>}
     </p>
     {!locked && result.known > 0 && <div className="color-availability-override">
       <button type="button" aria-label={t("color.overrideLabel")} aria-pressed={showAllColors}

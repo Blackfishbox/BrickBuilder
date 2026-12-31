@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { Box3, Group, Vector3, WebGLRenderer } from "three";
 import type { ImportedModel } from "../formats/types";
 import { type AssemblyAnimationPart, startAssemblyAnimation } from "./assembly-animation";
@@ -112,7 +113,7 @@ export function buildCanvasModel({
       // Replan the scene if an edit makes the previously chosen GPU detail
       // exceed its budget. The index has not mutated its live draws yet.
       if (!(error instanceof SceneBudgetExceeded)) {
-        setRenderWarning(translateRef.current("canvas.renderUpdateError", { reason: error instanceof Error ? error.message : String(error) }));
+        setRenderWarning(translateRef.current("canvas.renderUpdateError", { reason: errorText(error, localeRef.current) }));
         return;
       }
     }
@@ -253,7 +254,7 @@ export function buildCanvasModel({
   void build().catch(error => {
     if (controller.signal.aborted) return;
     setSceneStatus(null);
-    setRenderWarning(translateRef.current("canvas.buildFailed", { reason: error instanceof Error ? error.message : String(error) }));
+    setRenderWarning(translateRef.current("canvas.buildFailed", { reason: errorText(error, localeRef.current) }));
   });
   invalidatorRef.current?.();
   return () => {

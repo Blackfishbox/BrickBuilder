@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Download, FileUp, LoaderCircle, RotateCw, Search, X } from 'lucide-react';
 import type { BuilderDocument } from '@/features/editor/model';
@@ -36,7 +37,7 @@ function rowIssue(row: InventoryRow, res: InventoryPreview['resolutions'][string
 }
 
 export default function InventoryPanel({ document, selected, onSelect, onSpread, onReplace, onSelected }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const inventory = document.inventory;
   const projectId = document.id;
   const counts = useMemo(() => allocatedCounts(document), [document]);
@@ -77,7 +78,7 @@ export default function InventoryPanel({ document, selected, onSelect, onSpread,
     let live = true;
     setResolutions(null); setResolveError('');
     resolveStoredInventory(inventory).then(p => { if (live) setResolutions(p.resolutions); })
-      .catch(e => { if (live) setResolveError(e instanceof Error ? e.message : String(e)); });
+      .catch(e => { if (live) setResolveError(errorText(e, locale)); });
     return () => { live = false; };
   }, [inventory?.id, resolveTick]);
   useEffect(() => () => spreadController.current?.abort(), []);
@@ -122,14 +123,14 @@ export default function InventoryPanel({ document, selected, onSelect, onSpread,
       setImportStatus(t('inventory.importSuccess', { rows: preview.inventory.rows.length, parts: preview.inventory.rows.reduce((sum, row) => sum + row.quantity, 0) }));
       setPreview(null); setPicks({}); setPage(0); setQuery('');
       if (fileRef.current) fileRef.current.value = '';
-    } catch (e) { setImportError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setImportError(errorText(e, locale)); }
   };
 
   const downloadTemplate = async () => {
     try {
       const { exportFile } = await import('@/platform/export-file');
       await exportFile(new TextEncoder().encode(CSV_TEMPLATE), 'teileliste-vorlage.csv', 'text/csv');
-    } catch (e) { setImportError(e instanceof Error ? e.message : t('inventory.templateFailed')); }
+    } catch (e) { setImportError(errorText(e, locale, t('inventory.templateFailed'))); }
   };
 
   const rows = inventory?.rows ?? [];
@@ -171,7 +172,7 @@ export default function InventoryPanel({ document, selected, onSelect, onSpread,
       ].filter(Boolean);
       const detailLimit = 3;
       const details = result.failures.slice(0, detailLimit).map(failure => {
-        const reason = failure.reason.replace(/\s+/g, ' ').trim();
+        const reason = errorText(failure.reason, locale).replace(/\s+/g, ' ').trim();
         const shortReason = reason.length > 160 ? `${reason.slice(0, 157)}…` : reason;
         return `${failure.ldrawId} (${failure.quantity}): ${shortReason}`;
       });
@@ -181,7 +182,7 @@ export default function InventoryPanel({ document, selected, onSelect, onSpread,
     } catch (error) {
       setSpreadMessage(controller.signal.aborted
         ? t('inventory.spreadCancelled')
-        : error instanceof Error ? t('inventory.spreadNothing', { reason: error.message }) : t('inventory.spreadRetry'));
+        : error instanceof Error ? t('inventory.spreadNothing', { reason: errorText(error, locale) }) : t('inventory.spreadRetry'));
     } finally {
       if (spreadController.current === controller) spreadController.current = null;
       setSpreading(false); setSpreadProgress(null);
@@ -196,7 +197,7 @@ export default function InventoryPanel({ document, selected, onSelect, onSpread,
       if (!mounted.current || pid !== projectRef.current) return;
       if (ok) onSelected(); else setRowError(t('inventory.partLoadFailed'));
     } catch (e) {
-      if (mounted.current) setRowError(e instanceof Error ? e.message : String(e));
+      if (mounted.current) setRowError(errorText(e, locale));
     } finally { if (mounted.current) setBusyRow(''); }
   };
 

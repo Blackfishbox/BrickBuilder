@@ -1,3 +1,4 @@
+import { errorText } from "@/i18n/error-text";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Download, Search } from "lucide-react";
 import { searchBuildingCatalog, type CatalogSearchResult } from "../catalog/client";
@@ -20,7 +21,7 @@ type Props = {
 };
 
 export default function CatalogPartSearch({ query, category, installedIds, color, colorCode, loading, selectionError, favoriteIds = new Set(), onToggleFavorite, onSelect, onPlaceQuantity }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [page, setPage] = useState(0);
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<{ key: string; rows?: CatalogSearchResult[]; total?: number; error?: string }>();
@@ -34,7 +35,7 @@ export default function CatalogPartSearch({ query, category, installedIds, color
         error: t("catalog.prepareGeometryFailed"),
       } : {}) });
     } catch (error) {
-      setSelection({ id: rowId, error: error instanceof Error ? error.message : t("catalog.geometryLoadFailed") });
+      setSelection({ id: rowId, error: errorText(error, locale, t("catalog.geometryLoadFailed")) });
     }
   }
   const term = query.trim();
@@ -47,7 +48,7 @@ export default function CatalogPartSearch({ query, category, installedIds, color
       void searchBuildingCatalog(term, page * 40, category).then(result => {
         if (active) setState({ key, rows: result.results, total: result.total });
       }).catch((error: unknown) => {
-        if (active) setState({ key, error: error instanceof Error ? error.message : t("catalog.searchFailed") });
+        if (active) setState({ key, error: errorText(error, locale, t("catalog.searchFailed")) });
       });
     }, 200);
     return () => { active = false; clearTimeout(timer); };

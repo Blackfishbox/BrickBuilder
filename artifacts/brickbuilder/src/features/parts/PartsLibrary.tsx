@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bookmark, Check, CloudOff, Download, ExternalLink, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react';
 import { PART_PACKAGES, ensureBundledPackages, installPackage, listInstalledPackages, searchLocalParts } from './library';
+import { errorText as translatedError } from '@/i18n/error-text';
 import { formatPartPackageFetchError } from './package-error';
 import type { InstalledPackage, LibraryPart } from './types';
 import './parts-library.css';
@@ -38,7 +39,7 @@ const formatBytes = (bytes: number, locale: Locale) =>
 const errorText = (error: unknown, fallback: string, locale: Locale) => {
   const localizedPackageError = formatPartPackageFetchError(error, locale);
   if (localizedPackageError) return localizedPackageError;
-  return error instanceof Error && error.message ? error.message : fallback;
+  return translatedError(error, locale, fallback);
 };
 
 interface Props {
