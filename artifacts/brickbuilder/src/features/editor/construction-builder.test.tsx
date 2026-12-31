@@ -67,6 +67,14 @@ afterEach(async () => {
   root = undefined; await builderDatabase.delete(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks();
 });
 
+/** React shows new state only after `act`, so wait between short ones. */
+async function untilReady(editor: () => ReturnType<typeof useBuilder> | undefined) {
+  for (let i = 0; i < 400 && !editor()?.isReady; i++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+  }
+  expect(editor()?.isReady).toBe(true);
+}
+
 it("starts new projects in Build with the LDraw 3001 part selected by default", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
@@ -689,10 +697,9 @@ it("keeps the current project recoverable when saving an opened project fails on
 
   await act(async () => { root!.unmount(); });
   root = createRoot(document.createElement("div"));
-  await act(async () => {
-    root!.render(<Harness />);
-    await vi.waitFor(() => expect(editor.isReady).toBe(true));
-  });
+  editor = undefined!;
+  await act(async () => { root!.render(<Harness />); });
+  await untilReady(() => editor);
   expect(editor.document).toMatchObject(expectedCurrent);
 
   await act(async () => { await expect(editor.openProject(requested.id)).resolves.toBe(true); });
@@ -2672,7 +2679,7 @@ it("determines the ground from the parts the 3D view has already compiled", asyn
   function Harness() { editor = useBuilder(); return null; }
   root = createRoot(document.createElement("div"));
   await act(async () => { root!.render(<Harness />); });
-  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  await untilReady(() => editor);
   const model = editor.imported!;
   // Reaches 40 LDU below the origin, unlike the source: compiling again would show.
   installCompiledPart(model, "ground.dat", [{

@@ -206,3 +206,12 @@ The README and the [IO import guide](../../../docs/io-import.md) document actual
 compatibility, tests and unsupported features. The foundation and local package
 library are implemented; only explicitly documented subsets of BrickLink data
 and external formats are supported.
+
+## Stored projects
+
+`storage/database.ts` saves the open project shortly after every edit. The parts of
+an imported model that editing never changes (uploaded file, source text, geometry
+files) are kept in immutable records of the `projectData` table; `project-data.ts`
+splits and joins them. Always read projects with `loadProject` or
+`loadCurrentProject`, never directly from the `projects` table. Projects saved by
+older versions are complete records and are split with their next save.

@@ -1,9 +1,9 @@
 import type { BuilderDocument } from "@/features/editor/model";
 import type { ImportedModel } from "@/features/formats/types";
+import { STABLE_KEYS } from "./project-data";
 
 /** Bump when stored snapshots can no longer be read; old histories are then ignored. */
 const HISTORY_FORMAT = 1;
-const SHARED_KEYS = ["originalBytes", "sourceText", "legalDocuments"] as const;
 
 export interface ProjectHistory {
   past: BuilderDocument[];
@@ -13,7 +13,7 @@ export interface ProjectHistory {
 interface StoredSnapshot {
   document: BuilderDocument;
   /** Imported data taken from the saved project instead of being stored again. */
-  shared?: { keys: (typeof SHARED_KEYS)[number][]; resources: string[] };
+  shared?: { keys: (typeof STABLE_KEYS)[number][]; resources: string[] };
 }
 
 export interface ProjectHistoryRecord {
@@ -30,7 +30,7 @@ export interface ProjectHistoryRecord {
 function encode(document: BuilderDocument, present: BuilderDocument): StoredSnapshot {
   if (!document.imported || !present.imported) return { document };
   const imported: Partial<ImportedModel> = { ...document.imported };
-  const keys = SHARED_KEYS.filter(key => imported[key] === present.imported![key]);
+  const keys = STABLE_KEYS.filter(key => imported[key] !== undefined && imported[key] === present.imported![key]);
   for (const key of keys) delete imported[key];
   const resources: string[] = [];
   const own: ImportedModel["resources"] = {};

@@ -6,6 +6,7 @@ import type { RetrievalSnapshot } from "@/features/formats/types";
 import { validateInventory } from "@/features/inventory/accounting";
 import type { CollisionIndexState } from "@/features/engine/collision-pairs";
 import type { Nudge } from "@/features/engine/collision-slack";
+import { completeProject, putProject, type ProjectDataRecord, type ProjectRecord } from "./project-data";
 import { decodeHistory, encodeHistory, type ProjectHistory, type ProjectHistoryRecord } from "./project-history";
 
 /** Derived data only: a project can always be checked again without it. */
@@ -64,7 +65,9 @@ function summaryMetadata(document: BuilderDocument): AppMetadata {
 }
 
 class BuilderDatabase extends Dexie {
-  projects!: Table<BuilderDocument, string>;
+  /** Read projects with `loadProject`: large imported data is kept in `projectData`. */
+  projects!: Table<ProjectRecord, string>;
+  projectData!: Table<ProjectDataRecord, string>;
   metadata!: Table<AppMetadata, string>;
   partPackages!: Table<InstalledPackage, string>;
   libraryParts!: Table<LibraryPart, string>;
@@ -91,6 +94,8 @@ class BuilderDatabase extends Dexie {
     this.version(4).stores({ catalogSnapshots: "id" });
     this.version(5).stores({ projectHistory: "projectId" });
     this.version(6).stores({ collisionResults: "projectId" });
+    // Projects of older versions stay complete until they are saved again.
+    this.version(7).stores({ projectData: "id, projectId" });
   }
 }
 
@@ -99,14 +104,17 @@ export const builderDatabase = new BuilderDatabase();
 export async function saveProject(document: BuilderDocument, history?: ProjectHistory): Promise<void> {
   validateInventory(document);
   const savedDocument = { ...document, updatedAt: new Date().toISOString() };
-  await builderDatabase.transaction("rw", builderDatabase.projects, builderDatabase.metadata, async () => {
-    await builderDatabase.projects.put(savedDocument);
+  const { projects, projectData, metadata } = builderDatabase;
+  const committed = await builderDatabase.transaction("rw", projects, projectData, metadata, async () => {
+    const remember = await putProject(projects, projectData, savedDocument);
     await builderDatabase.metadata.put(summaryMetadata(savedDocument));
     await builderDatabase.metadata.put({
       key: "activeProjectId",
       value: savedDocument.id,
     });
+    return remember;
   });
+  committed();
   if (history) await saveProjectHistory(document, savedDocument.updatedAt, history);
 }
 
@@ -120,7 +128,8 @@ export async function saveProjectHistory(
   try {
     await builderDatabase.transaction("rw", builderDatabase.projects, builderDatabase.projectHistory, async () => {
       // Never attach a history to a different saved state (e.g. from another tab).
-      if ((await builderDatabase.projects.get(document.id))?.updatedAt !== stamp) return;
+      const current = await builderDatabase.projects.where("updatedAt").equals(stamp).primaryKeys();
+      if (!current.includes(document.id)) return;
       await builderDatabase.projectHistory.put(encodeHistory(document, history, stamp));
     });
   } catch (error) {
@@ -129,7 +138,7 @@ export async function saveProjectHistory(
   }
 }
 
-/** `project` must be the unmodified record as read from the database. */
+/** `project` must be the unmodified result of `loadProject` or `loadCurrentProject`. */
 export async function loadProjectHistory(project: BuilderDocument): Promise<ProjectHistory> {
   try {
     return decodeHistory(project, await builderDatabase.projectHistory.get(project.id));
@@ -149,34 +158,38 @@ export async function refreshProjectSummary(document: BuilderDocument): Promise<
 export async function createImportedProject(previous: BuilderDocument, imported: BuilderDocument): Promise<void> {
   validateInventory(previous); validateInventory(imported);
   if (previous.id === imported.id) throw new Error("Import muss ein neues Projekt anlegen.");
-  await builderDatabase.transaction("rw", builderDatabase.projects, builderDatabase.metadata, async () => {
+  const { projects, projectData } = builderDatabase;
+  const committed = await builderDatabase.transaction("rw", projects, projectData, builderDatabase.metadata, async () => {
     if (await builderDatabase.projects.get(imported.id)) throw new Error("Projekt-ID bereits vorhanden.");
     const persistedPrevious = await builderDatabase.projects.get(previous.id);
-    const previousToKeep = persistedPrevious && persistedPrevious.updatedAt.localeCompare(previous.updatedAt) > 0
-      ? persistedPrevious
-      : previous;
-    await builderDatabase.projects.put(previousToKeep);
-    await builderDatabase.projects.add(imported);
+    const newer = persistedPrevious && persistedPrevious.updatedAt.localeCompare(previous.updatedAt) > 0
+      ? persistedPrevious : undefined;
+    const previousToKeep = newer ?? previous;
+    const remember = [await putProject(projects, projectData, imported)];
+    if (!newer) remember.push(await putProject(projects, projectData, previous));
     await builderDatabase.metadata.bulkPut([summaryMetadata(previousToKeep), summaryMetadata(imported)]);
     await builderDatabase.metadata.put({ key: "activeProjectId", value: imported.id });
+    return remember;
   });
+  committed.forEach(remember => remember());
 }
 
 export async function loadCurrentProject(): Promise<BuilderDocument | null> {
   const active = await builderDatabase.metadata.get("activeProjectId");
-  if (active) {
-    const project = await builderDatabase.projects.get(active.value);
-    if (project) return project;
-  }
-  return (await builderDatabase.projects.orderBy("updatedAt").last()) ?? null;
+  const project = active && await builderDatabase.projects.get(active.value) ||
+    await builderDatabase.projects.orderBy("updatedAt").last();
+  return project?.importedData ? loadProject(project.id) : project ?? null;
 }
 
 export async function loadProject(id: string): Promise<BuilderDocument | null> {
-  return (await builderDatabase.projects.get(id)) ?? null;
+  const { projects, projectData } = builderDatabase;
+  return builderDatabase.transaction("r", projects, projectData, async () =>
+    await completeProject(projectData, await projects.get(id)) ?? null);
 }
 
 export async function listProjects(): Promise<BuilderDocument[]> {
-  return builderDatabase.projects.orderBy("updatedAt").reverse().toArray();
+  const ids = await builderDatabase.projects.orderBy("updatedAt").reverse().primaryKeys();
+  return (await Promise.all(ids.map(loadProject))).filter(project => project !== null);
 }
 
 /** Lists never retain a second full copy of every imported model and archive. */

@@ -5,6 +5,7 @@ import {
   pdfCacheCleanupRetryMetadata,
   type PendingPdfCacheCleanup,
 } from "./database";
+import { completeProject } from "./project-data";
 import { translate, translatePlural, type Locale } from "../i18n/messages";
 import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache, withPdfResumeLease,
@@ -95,8 +96,17 @@ export async function getStorageOverview(locale: Locale = "en"): Promise<Storage
       builderDatabase.projects, builderDatabase.partPackages, builderDatabase.libraryParts,
       builderDatabase.libraryFiles, builderDatabase.geometrySnapshots, builderDatabase.catalogSnapshots,
       builderDatabase.metadata, builderDatabase.projectHistory, builderDatabase.collisionResults,
+      builderDatabase.projectData,
     ], async () => {
-      const projectRecords = await builderDatabase.projects.orderBy("updatedAt").reverse().toArray();
+      const projectRecords: { id: string; name: string; bytes: number; parts: number; imported: boolean }[] = [];
+      // One after another: complete projects can be large.
+      for (const id of await builderDatabase.projects.orderBy("updatedAt").reverse().primaryKeys()) {
+        const project = await completeProject(builderDatabase.projectData, await builderDatabase.projects.get(id));
+        if (project) projectRecords.push({
+          id, name: project.name, bytes: estimateRecordBytes(project),
+          parts: project.bricks.length + (project.imported?.instances.length ?? 0), imported: !!project.imported,
+        });
+      }
       const packages = await builderDatabase.partPackages.toArray();
       const snapshots = await builderDatabase.geometrySnapshots.orderBy("createdAt").reverse().toArray();
       const catalogSnapshots = await builderDatabase.catalogSnapshots.toArray();
@@ -132,9 +142,8 @@ export async function getStorageOverview(locale: Locale = "en"): Promise<Storage
     catch { pdfResumeCache = null; }
     return {
       id: project.id, name: project.name || translate(locale, "project.new"),
-      bytes: estimateRecordBytes(project) + (derivedBytes.get(project.id) ?? 0),
-      detail: `${translatePlural(locale, "storage.detail.parts",
-        project.bricks.length + (project.imported?.instances.length ?? 0))}` +
+      bytes: project.bytes + (derivedBytes.get(project.id) ?? 0),
+      detail: `${translatePlural(locale, "storage.detail.parts", project.parts)}` +
         (project.imported ? translate(locale, "storage.detail.projectImported") : ""),
       pdfResumeCache,
     };
@@ -179,7 +188,7 @@ export async function removeInstalledPackage(id: string): Promise<void> {
 export async function removeStoredProject(id: string, currentProjectId: string): Promise<void> {
   await builderDatabase.transaction("rw", [
     builderDatabase.projects, builderDatabase.metadata, builderDatabase.projectHistory,
-    builderDatabase.collisionResults,
+    builderDatabase.collisionResults, builderDatabase.projectData,
   ], async () => {
     const active = await builderDatabase.metadata.get("activeProjectId");
     // Protect both the mounted editor and the persisted pointer (including another tab).
@@ -189,6 +198,7 @@ export async function removeStoredProject(id: string, currentProjectId: string):
     const project = await builderDatabase.projects.get(id);
     await builderDatabase.metadata.put(pdfCacheCleanupRetryMetadata(id, project?.name ?? ""));
     await builderDatabase.projects.delete(id);
+    await builderDatabase.projectData.where("projectId").equals(id).delete();
     await builderDatabase.projectHistory.delete(id);
     await builderDatabase.collisionResults.delete(id);
     await builderDatabase.metadata.delete("project-summary:" + id);
@@ -229,6 +239,7 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     builderDatabase.projects, builderDatabase.metadata, builderDatabase.partPackages,
     builderDatabase.libraryParts, builderDatabase.libraryFiles, builderDatabase.geometrySnapshots,
     builderDatabase.catalogSnapshots, builderDatabase.projectHistory, builderDatabase.collisionResults,
+    builderDatabase.projectData,
   ], async () => {
     const active = await builderDatabase.metadata.get("activeProjectId");
     const protectedIds = new Set([currentProjectId, active?.value].filter((id): id is string => Boolean(id)));
@@ -243,6 +254,7 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     const projectSummaryIds = projectIds.map(id => `project-summary:${id}`);
 
     await builderDatabase.projects.bulkDelete(projectIds);
+    await builderDatabase.projectData.where("projectId").anyOf(projectIds).delete();
     await builderDatabase.projectHistory.bulkDelete(projectIds);
     await builderDatabase.collisionResults.bulkDelete(projectIds);
     await builderDatabase.metadata.bulkDelete(projectSummaryIds);
