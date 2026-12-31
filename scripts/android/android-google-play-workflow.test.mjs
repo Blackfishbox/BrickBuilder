@@ -11,7 +11,7 @@ test("main pushes wait for production approval and upload directly to production
   assert.match(workflow, /push:\s*\n\s+branches:\s*\[main\]/);
   assert.match(
     workflow,
-    /production:\s*\n\s+name: Publish production release\s*\n\s+needs: android\s*\n\s+if: "\$\{\{ github\.ref == 'refs\/heads\/main'/,
+    /production:\s*\n\s+name: Publish production release\s*\n\s+needs: \[android, tests\]\s*\n\s+if: "\$\{\{ github\.ref == 'refs\/heads\/main'/,
   );
   assert.match(workflow, /environment: production/);
   assert.match(workflow, /name: Publish the signed bundle directly to production/);
@@ -25,4 +25,12 @@ test("a no-Android-release commit still builds but skips the production job", ()
     /if: "\$\{\{ github\.ref == 'refs\/heads\/main' && !contains\(github\.event\.head_commit\.message, 'No-Android-Release: true'\) \}\}"/,
   );
   assert.match(workflow, /jobs:\s*\n\s+android:/);
+});
+
+test("production waits for every part of the complete app test suite", () => {
+  const parts = JSON.parse(/part: (\[[\d, ]+\])/.exec(workflow)[1]);
+  const shards = Number(/--shard=\$\{\{ matrix\.part \}\}\/(\d+)/.exec(workflow)[1]);
+  assert.deepEqual(parts, Array.from({ length: shards }, (_, index) => index + 1));
+  // No path filter: a new test file must never be left out.
+  assert.match(workflow, /exec vitest run --shard=\S+ \S+ \S+ --testTimeout=\d+\n/);
 });

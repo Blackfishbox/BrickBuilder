@@ -117,7 +117,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check all resolved dependencies for security advisories
         run: pnpm run audit:dependencies
-      - name: Check types and regressions
+      - name: Check types and release scripts
         run: |
           node --test scripts/android/*.test.mjs
           node --test scripts/landing-page-language-assets.test.mjs
@@ -125,8 +125,6 @@ jobs:
           python3 -m unittest discover -s scripts/android -p 'test_*.py'
           pnpm run typecheck:libs
           pnpm --filter @workspace/brickbuilder typecheck
-          pnpm --filter @workspace/brickbuilder exec vitest run src/platform src/features/premium src/features/privacy src/features/parts src/features/catalog src/features/editor/catalog-construction.test.tsx src/features/inventory/builder-inventory.test.tsx src/features/engine/camera-gesture.test.ts src/features/connections/standard-plates.test.ts
-          pnpm --filter @workspace/brickbuilder exec vitest run src/features/instructions src/features/formats/io src/features/formats/mpd/export.test.ts src/features/formats/backup-roundtrip.test.ts
       - name: Build Android assets with private controller details
         env:
           ANDROID_RELEASE_BUILD: "true"
@@ -281,9 +279,35 @@ jobs:
           rm -f artifacts/brickbuilder/dist/public/privacy.html
           rm -f artifacts/brickbuilder/android/app/src/main/assets/public/privacy.html
 
+  # Runs next to the build. Production waits for every part of the suite.
+  tests:
+    name: "App tests (${{ matrix.part }}/4)"
+    if: "${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'No-Android-Release: true') }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Install reviewed lockfile dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run this part of the app tests
+        run: pnpm --filter @workspace/brickbuilder exec vitest run --shard=${{ matrix.part }}/4 --testTimeout=30000
+
   production:
     name: Publish production release
-    needs: android
+    needs: [android, tests]
     if: "${{ github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, 'No-Android-Release: true') }}"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
