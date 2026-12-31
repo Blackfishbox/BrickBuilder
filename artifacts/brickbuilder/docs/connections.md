@@ -118,6 +118,13 @@ frames. See `coverage.json` for exact source paths and lines.
 
 - Use pinned stud-logo and resolution variants of known primitives. An installed
   replacement must match the pinned revision to qualify for this mapping.
+- Studio archives ship the primitives and subparts their parts use. The import
+  stores them under `parts/bbio/`, so that they never replace library files. They
+  keep the connection data of their original name. Primitives use the complete
+  pinned hierarchy, because Studio often flattens them to triangles.
+- If the official library only refers from an outdated number to its successor
+  (`3023` to `3023b`), a part shipped by Studio under the old number uses the
+  successor's connection data.
 - For unannotated installed variants, compare geometry lines (including winding,
   transforms and surfaces, excluding colors) with installed, hash-matched Shadow
   donors. Ambiguous donors do not qualify. The index lives with the resource map.
@@ -163,12 +170,14 @@ uneven bridge into a verified connection.
 
 Occupied contacts are checked against real current transforms. Separate
 non-overlapping regions of a long sliding connector may be used independently.
+Existing neighbors on one shaft stay connected if they overlap by at most 1 LDU
+or a quarter of the shorter one; placing a new part requires a free region.
 Selection checks current connector pairs independently of whole-body placement:
 a third-party collision does not erase the part's established contacts. The
 internal `diagnoseConnectionPair(model, id, other)` reports local and transformed
 counts, expansion diagnostics, rejection categories and accepted contacts without
 persisting or uploading model data. Alignment allows 0.08 LDU for stud seating,
-0.06 for standard pin bores, 0.10 for clips and 0.05 otherwise. Axis deviation
+0.06 for standard pin bores (0.25 sideways, because Studio rounds hole circles), 0.10 for clips and 0.05 otherwise. Axis deviation
 limits for studs and clips are 0.016 and 0.018 radians respectively. Neither
 profile dimensions nor capture/release distances use this allowance.
 

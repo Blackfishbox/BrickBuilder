@@ -22,13 +22,16 @@ const withinCaptureReach = (distance: number, reach = CAPTURE_REACH_LDU) => dist
 
 // Accommodate serialized poses, not clearance between incompatible profiles.
 // Limit angular drift more tightly for long inserts than for short clips.
+// Studio aligns parts to half an LDU, which moves pins in hole circles such as
+// those of wheel hubs sideways. That still counts as centered; depth does not.
+const PIN_CENTERING = 0.25;
 function alignment(a: Connector, b: Connector) {
   const clip = a.family === "clip" || b.family === "clip";
   const stud = a.family === "cylinder" && b.family === "cylinder" &&
     [a, b].some(c => c.length === 4 && c.sections[0]?.radius === 6);
   const pin = a.clearId === "connhole" || b.clearId === "connhole";
   const tolerance = minifigJoint(a, b) ? MINIFIG_TOLERANCE : clip ? 0.1 : stud ? 0.08 : pin ? 0.06 : CONTACT_POSITION_TOLERANCE;
-  return { tolerance, minDot: clip ? Math.cos(0.018) : stud ? Math.cos(0.016) : 1 - EPS };
+  return { tolerance, radial: pin ? Math.max(tolerance, PIN_CENTERING) : tolerance, minDot: clip ? Math.cos(0.018) : stud ? Math.cos(0.016) : 1 - EPS };
 }
 
 type Rejection = "family-or-group" | "position" | "axis" | "profile-or-depth" | "roll";
@@ -43,14 +46,14 @@ export function contact(
 ): Contact | null {
   const reject = (reason: Rejection) => { explain?.(reason); return null; };
   if (!potentialPair(a, b)) return reject("family-or-group");
-  const { tolerance, minDot } = alignment(a, b);
+  const { tolerance, radial, minDot } = alignment(a, b);
   const aa = axes(a), bb = axes(b), delta = aa.position.clone().sub(bb.position);
   const offset = delta.dot(bb.y), direction = aa.y.dot(bb.y);
   if (a.family === "generic" && a.placement === "free" && b.placement === "free") {
     if (delta.length() > tolerance) return reject("position");
   } else {
     if (Math.abs(direction) < minDot) return reject("axis");
-    if (delta.addScaledVector(bb.y, -offset).length() > tolerance) return reject("position");
+    if (delta.addScaledVector(bb.y, -offset).length() > radial) return reject("position");
     if (!profileOverlap(a, b, offset, direction > 0 ? 1 : -1, aa.x.dot(bb.x), tolerance)) {
       return reject("profile-or-depth");
     }
@@ -88,12 +91,20 @@ export function contact(
   };
 }
 
+/**
+ * Parts pushed together on one shaft often overlap by a rounding error or a
+ * hair's breadth in saved models. Both are still held by the shaft.
+ */
+const NEIGHBOR_OVERLAP = 1;
+
 export function occupied(
   index: Index,
   target: Connector,
   targetId: string,
   movingId: string,
   proposed?: Connector,
+  /** Overlap in LDU along the shaft that existing neighbors may have. */
+  slack = EPS,
 ): boolean {
   const query = new Box3().setFromPoints([axes(target).position])
     .expandByScalar(target.length + CAPTURE_REACH_LDU);
@@ -112,7 +123,8 @@ export function occupied(
         return [Math.min(...ys), Math.max(...ys)];
       };
       const a = range(connector), b = range(proposed);
-      if (Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > EPS) return true;
+      if (Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >
+        Math.max(EPS, Math.min(slack, (a[1] - a[0]) / 4, (b[1] - b[0]) / 4))) return true;
     }
   }
   return false;
@@ -248,7 +260,7 @@ export function activeConnections(model: ImportedModel, id: string): Contact[] {
   const result: Contact[] = [];
   for (const other of near) for (const source of entry.connectors) for (const target of other.connectors) {
     const matched = contact(source, target, id, other.id, "verified");
-    if (matched && !occupied(index, target, other.id, id, source)) result.push(matched);
+    if (matched && !occupied(index, target, other.id, id, source, NEIGHBOR_OVERLAP)) result.push(matched);
   }
   // A committed joint is local evidence. Whole-body obstructions belong to
   // placement and collision diagnostics, not selection of an existing part.
@@ -273,7 +285,7 @@ export function diagnoseConnectionPair(model: ImportedModel, id: string, other: 
   else if (!source.connectors.length || !target.connectors.length) count("no-usable-connectors");
   else for (const a of source.connectors) for (const b of target.connectors) {
     const match = contact(a, b, id, other, "verified", count);
-    if (match && !accepted.has(match.id)) count(occupied(index, b, other, id, a) ? "occupied" : "outside-index");
+    if (match && !accepted.has(match.id)) count(occupied(index, b, other, id, a, NEIGHBOR_OVERLAP) ? "occupied" : "outside-index");
   }
   return { source: describe(source), target: describe(target), rejected, verified };
 }

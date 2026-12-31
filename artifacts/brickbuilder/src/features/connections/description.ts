@@ -9,7 +9,7 @@ import type { Connector, Description, Diagnostic, Family, Section } from "./type
 import { equivalentPrimitiveHierarchy } from "./hierarchy-equivalence";
 import { reviewedStandardMeta } from "./reviewed-standard";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
-import { resourceAliasReferences } from "../formats/ldraw/resource-alias";
+import { STUDIO_DEPENDENCIES, resourceAliasReferences } from "../formats/ldraw/resource-alias";
 
 export function matrix4(m: Affine): Matrix4 {
   return new Matrix4().set(...m, 0, 0, 0, 1);
@@ -109,6 +109,26 @@ function placements(options: Record<string, string>): Affine[] {
   return frames;
 }
 
+/**
+ * The official library keeps an outdated number as a file that only refers to
+ * its successor. Return the successor that has connection metadata.
+ */
+function renamedPart(path: string): string | undefined {
+  const hierarchy = hierarchyRecords(), shadows = shadowRecords();
+  let current = path;
+  for (let hops = 0; hops < 4; hops++) {
+    const refs = hierarchy[current]?.refs;
+    if (!current.startsWith("parts/") || refs?.length !== 1) break;
+    const { reference, matrix } = referenceLine(refs[0]);
+    const next = matrix.every((value, index) => value === IDENTITY[index]) &&
+      candidates(reference).find(name => name.startsWith("parts/") && hierarchy[name]);
+    if (!next || next === path) break;
+    if (shadows[next]) return next;
+    current = next;
+  }
+  return undefined;
+}
+
 /** Exact references only. The real installed hierarchy wins over the pinned
  * reference-only graph. SNAP_INCL intentionally includes direct metas only:
  * the upstream specification explicitly calls it non-recursive.
@@ -141,12 +161,19 @@ export function describeConnections(reference: string, model?: ImportedModel): D
     const installed = model?.resources[path];
     const aliasSource = installed && resourceAliasReferences(path, installed.content)
       .find(candidate => shadows[candidate] || hierarchy[candidate]);
+    const identity = aliasSource ?? path;
+    // A primitive shipped by Studio is often flattened to plain triangles. Its
+    // name still identifies the official one, including all nested connectors.
+    if (aliasSource?.startsWith("p/") && !directOnly && path.startsWith(STUDIO_DEPENDENCIES)) {
+      return describeConnections(aliasSource).connectors.map(connector => ({ ...connector, id: `${path}/${connector.id}` }));
+    }
     const primitive = path.replace(/^p\/(?:8|48)\//, "p/").replace(/^(p\/stud2?)-logo[2-5]?\.dat$/, "$1.dat");
     const primitiveSource = !shadows[path] && hierarchy[path] && shadows[primitive] &&
       (!installed || installed.sha256 === hierarchy[path].sha256) ? primitive : undefined;
     const variant = model && installed && !aliasSource && !shadows[path] && !directOnly && (!stack.length || !hierarchy[path]) &&
       !reviewedStandardMeta(path, model) ? equivalentInstalledPart(model, path) : undefined;
-    const sourcePath = aliasSource ?? primitiveSource ?? variant ?? path;
+    const renamed = installed?.license === "Project-source" && !shadows[identity] ? renamedPart(identity) : undefined;
+    const sourcePath = renamed ?? aliasSource ?? primitiveSource ?? variant ?? path;
     if (variant) issue(path, "equivalent-geometry", variant);
     const record = reviewedStandardMeta(sourcePath, model) ?? shadows[sourcePath] ??
       reviewedStandardMeta(path, model) ?? shadows[path];
@@ -161,9 +188,12 @@ export function describeConnections(reference: string, model?: ImportedModel): D
         try {
           const ref = referenceLine(line), child = resolve(ref.reference);
           if (!child) { complete = false; issue(path, "missing-reference", ref.reference, i + 1); continue; }
-          if (!record && /^p\/(4-4cyli|4-4disc|peghole)\.dat$/.test(child) &&
-              (!model?.resources[child] || model.resources[child].sha256 === hierarchy[child]?.sha256)) {
-            shapes.push({ path: child, matrix: ref.matrix });
+          const shipped = child.startsWith("parts/") && model?.resources[child]
+            ? resourceAliasReferences(child, model.resources[child].content).find(name => hierarchy[name]) : undefined;
+          const shape = shipped ?? child;
+          if (!record && /^p\/(4-4cyli|4-4disc|peghole)\.dat$/.test(shape) &&
+              (shipped || !model?.resources[child] || model.resources[child].sha256 === hierarchy[child]?.sha256)) {
+            shapes.push({ path: shape, matrix: ref.matrix });
           }
           for (const connector of visit(child, [...stack, path])) {
             const transformed = transformConnector(connector, ref.matrix);

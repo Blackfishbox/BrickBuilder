@@ -1,6 +1,7 @@
 import { normalizeReference } from "@workspace/ldraw-source";
 import { ldrawColorForBrickLinkId } from "../colors";
 import { IDENTITY, multiply, parseLDraw, referenceLine } from "../ldraw/parser";
+import { STUDIO_DEPENDENCY_FOLDER } from "../ldraw/resource-alias";
 import type { Affine, ImportedInstance, ProjectGeometryFile } from "../types";
 import { IO_GEOMETRY_LIMITS } from "./assemblies";
 
@@ -223,7 +224,7 @@ export function readStudioGeometry(
   const files: Record<string, ProjectGeometryFile> = Object.create(null);
   let totalBytes = 0;
   /** Private names for dependencies, so they never shadow library files. */
-  const privateName = (name: string) => `bbio/${name}`;
+  const privateName = (name: string) => `${STUDIO_DEPENDENCY_FOLDER}${name}`;
   function add(section: string, as: string, chain: Set<string>): boolean {
     const path = `parts/${as}`;
     if (files[path]) return true;
