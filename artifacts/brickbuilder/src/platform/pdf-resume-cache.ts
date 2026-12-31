@@ -49,8 +49,8 @@ export async function pdfCacheKey(value: unknown): Promise<string> {
   return pdfCacheHash(JSON.stringify(await canonical(value)));
 }
 
-/** A bounded-memory content identity for the original ZIP's numeric byte array. */
-export async function pdfSourceBytesKey(bytes: readonly number[]): Promise<string> {
+/** A bounded-memory content identity for original ZIP bytes, including legacy numeric arrays. */
+export async function pdfSourceBytesKey(bytes: ArrayLike<number>): Promise<string> {
   const hashes: string[] = [];
   const chunk = new Uint8Array(CHUNK);
   for (let offset = 0; offset < bytes.length; offset += CHUNK) {

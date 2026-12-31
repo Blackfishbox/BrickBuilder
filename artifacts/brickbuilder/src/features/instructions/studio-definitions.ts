@@ -1,7 +1,7 @@
 import type { ImportedModel } from "../formats/types";
 import { readZip } from "../formats/zip";
 
-const archivedDefinitions = new WeakMap<number[], ReadonlySet<string>>();
+const archivedDefinitions = new WeakMap<object, ReadonlySet<string>>();
 
 /**
  * CustomParts assemblies are expanded for rendering, but Studio counts them as
@@ -15,7 +15,8 @@ export function studioInstructionDefinitions(model: ImportedModel): ReadonlySet<
   }
   const cached = archivedDefinitions.get(bytes);
   if (cached) return cached;
-  const entries = readZip(Uint8Array.from(bytes), { names: ["model.ldr"], studioEncryption: true });
+  const entries = readZip(bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes),
+    { names: ["model.ldr"], studioEncryption: true });
   const entry = Object.entries(entries).find(([name]) => name.toLowerCase() === "model.ldr")?.[1];
   if (!entry) throw new Error("IO-Archiv ohne ursprüngliche Modellquelle.");
   const source = new TextDecoder("utf-8", { fatal: true }).decode(entry).replace(/^\uFEFF/, "");
@@ -28,14 +29,15 @@ export function studioInstructionDefinitions(model: ImportedModel): ReadonlySet<
   return names;
 }
 
-const archivedStepCounts = new WeakMap<number[], number | undefined>();
+const archivedStepCounts = new WeakMap<object, number | undefined>();
 
 /** Number of distinct step indices used by the archived Studio page layout. */
 export function studioStepCount(model: ImportedModel): number | undefined {
   const bytes = model.originalBytes;
   if (model.format !== "io" || bytes?.[0] !== 0x50 || bytes[1] !== 0x4b) return undefined;
   if (archivedStepCounts.has(bytes)) return archivedStepCounts.get(bytes);
-  const entries = readZip(Uint8Array.from(bytes), { names: ["model.ins"], studioEncryption: true });
+  const entries = readZip(bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes),
+    { names: ["model.ins"], studioEncryption: true });
   const entry = Object.entries(entries).find(([name]) => name.toLowerCase() === "model.ins")?.[1];
   const count = entry && new Set([...new TextDecoder().decode(entry)
     .matchAll(/<Step\s[^>]*?\bSerializedIndex="(\d+)"/g)].map(match => match[1])).size;

@@ -360,7 +360,7 @@ ${ref("b.dat")}`;
     expect(generated["unknown/studio.bin"]).toEqual(new Uint8Array([0, 254, 1]));
     expect(JSON.parse(decode(generated["BrickBuilder/export.json"])).limitations).toContain("Not a lossless Studio");
     expect(JSON.stringify(original)).toBe(before);
-    expect(restored.imported!.originalBytes).toEqual(Array.from(archive));
+    expect(Array.from(restored.imported!.originalBytes)).toEqual(Array.from(archive));
   });
 
   it("supports unambiguous legacy JSON but refuses ambiguous provenance and duplicate keys", () => {

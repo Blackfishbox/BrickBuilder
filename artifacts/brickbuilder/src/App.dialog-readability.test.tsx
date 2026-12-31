@@ -3014,6 +3014,7 @@ async function selectImportFileFromMenu(container: HTMLElement) {
   openProjectMenu(container);
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
   expect(pickerClick).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
   Object.defineProperty(picker, "files", {
     configurable: true,
     value: [new File([JSON.stringify(createEmptyDocument("Picker test"))], "picker.json", { type: "application/json" })],
@@ -3022,8 +3023,31 @@ async function selectImportFileFromMenu(container: HTMLElement) {
     picker.dispatchEvent(new Event("change", { bubbles: true }));
     await Promise.resolve();
   });
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
   return container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
 }
+
+it("restores the 3D scene when the model file picker is canceled", async () => {
+  const container = await mount("light");
+  const picker = container.querySelector<HTMLInputElement>('[data-testid="input-import-file-menu"]')!;
+  vi.spyOn(picker, "click").mockImplementation(() => {});
+  openProjectMenu(container);
+
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
+
+  await act(async () => picker.dispatchEvent(new Event("cancel", { bubbles: true })));
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).toBeNull();
+});
+
+it("keeps the 3D scene released through import and restores it when the dialog closes", async () => {
+  const container = await mount("light");
+  const dialog = await selectImportFileFromMenu(container);
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
+
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!.click());
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).toBeNull();
+});
 
 it("keeps Premium directly below privacy and accessible after purchase on Android", async () => {
   const container = await mount("light");

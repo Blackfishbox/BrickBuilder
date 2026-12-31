@@ -342,7 +342,18 @@ describe("geometry, formats and storage", () => {
     expect(reopened.id).not.toBe(doc.id);
     expect(reopened.imported?.instances[0].reference).toBe("unknown.dat");
     expect(reopened.imported?.instances[0].colorCode).toBe("987654");
-    expect(reopened.imported?.originalBytes).toEqual(doc.imported?.originalBytes);
+    expect(Array.from(reopened.imported!.originalBytes)).toEqual(Array.from(doc.imported!.originalBytes));
+  });
+  it("keeps uploaded model bytes compact in memory while preserving JSON backup arrays", async () => {
+    const bytes = encode(ref);
+    const doc = await importLDraw(bytes, "compact.ldr", "ldr", bytes, { online: false });
+    expect(doc.imported!.originalBytes).toBe(bytes);
+    expect(doc.imported!.originalBytes).toBeInstanceOf(Uint8Array);
+
+    const backup = JSON.parse(new TextDecoder().decode(exportInternal(doc)));
+    expect(Array.isArray(backup.imported.originalBytes)).toBe(true);
+    expect(backup.imported.originalBytes).toEqual(Array.from(bytes));
+    expect(importInternal(exportInternal(doc)).imported!.originalBytes).toEqual(Array.from(bytes));
   });
   it("imports legacy internal JSON without source occurrence IDs and preserves instance order", async () => {
     const line = ref.replace("3001.dat", "11211.dat");

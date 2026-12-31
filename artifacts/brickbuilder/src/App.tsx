@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { ViewExporter } from '@/features/engine/view-export';
 import { catalogPalette } from '@/features/formats/colors';
 import { ensureCatalog, useCatalog } from '@/features/catalog/client';
@@ -215,6 +216,8 @@ function App() {
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [externalImportFile, setExternalImportFile] = useState<File | null>(null);
   const [menuImportFile, setMenuImportFile] = useState<File | null>(null);
+  const [canvasSuspendedForImport, setCanvasSuspendedForImport] = useState(false);
+  const importPickerActiveRef = useRef(false);
   const viewExporterRef = useRef<ViewExporter | null>(null);
   const instructionExportRef = useRef<PreparedExport | null>(null);
   const [formatsMode, setFormatsMode] = useState<'import' | 'export'>('import');
@@ -443,6 +446,33 @@ function App() {
       void listener?.remove();
     };
   }, [t]);
+  useEffect(() => {
+    let restoreTimer = 0;
+    const restoreAfterPickerDismissal = () => {
+      if (!importPickerActiveRef.current) return;
+      window.clearTimeout(restoreTimer);
+      restoreTimer = window.setTimeout(() => {
+        if (!importPickerActiveRef.current) return;
+        importPickerActiveRef.current = false;
+        setCanvasSuspendedForImport(false);
+      }, 700);
+    };
+    window.addEventListener('focus', restoreAfterPickerDismissal);
+    return () => {
+      window.removeEventListener('focus', restoreAfterPickerDismissal);
+      window.clearTimeout(restoreTimer);
+    };
+  }, []);
+  useEffect(() => {
+    const picker = menuImportInputRef.current;
+    if (!picker) return;
+    const restoreAfterCancel = () => {
+      importPickerActiveRef.current = false;
+      setCanvasSuspendedForImport(false);
+    };
+    picker.addEventListener('cancel', restoreAfterCancel);
+    return () => picker.removeEventListener('cancel', restoreAfterCancel);
+  }, []);
   useEffect(() => {
     if (!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen) return;
     const closeMenusOutside = (event: PointerEvent) => {
@@ -1196,6 +1226,24 @@ function App() {
       if (mode === "select") advanceTour();
     }
   };
+  const openMenuImportPicker = () => {
+    const picker = menuImportInputRef.current;
+    if (!picker) return;
+    importPickerActiveRef.current = true;
+    // Free the 3D renderer before the native file picker backgrounds the preview.
+    flushSync(() => {
+      setFormatsMode('import');
+      setMenuImportFile(null);
+      setProjectMenu(false);
+      setCanvasSuspendedForImport(true);
+    });
+    try {
+      picker.click();
+    } catch {
+      importPickerActiveRef.current = false;
+      setCanvasSuspendedForImport(false);
+    }
+  };
   const selectedBrick = BRICKS.find((brick) => brick.type === editor.selectedType) ?? BRICKS[0];
   const selectedColor = COLORS.find(color => color.ldrawCode === editor.selectedColorCode) ??
     COLORS.find((color) => color.value.toLowerCase() === editor.selectedColor.toLowerCase()) ?? { name: t("color.custom"), value: editor.selectedColor, ldrawCode: "" };
@@ -1226,7 +1274,11 @@ function App() {
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (!file) return;
+          importPickerActiveRef.current = false;
+          if (!file) {
+            setCanvasSuspendedForImport(false);
+            return;
+          }
           setExternalImportFile(null);
           setMenuImportFile(file);
           setFormatsMode('import');
@@ -1297,12 +1349,7 @@ function App() {
               <button type="button" className="popover-action" onClick={() => setConfirmNew(true)} data-testid="button-new-project">
                 <CONTROL_SYMBOLS.newProject size={20} aria-hidden="true" /> {t("project.newAction")}
               </button>
-              <button type="button" className="popover-action" onClick={() => {
-                setFormatsMode('import');
-                setMenuImportFile(null);
-                setProjectMenu(false);
-                menuImportInputRef.current?.click();
-              }} data-testid="button-open-import">
+              <button type="button" className="popover-action" onClick={openMenuImportPicker} data-testid="button-open-import">
                 <CONTROL_SYMBOLS.importProject size={20} aria-hidden="true" /> {t("project.import")}
               </button>
               <button type="button" className="popover-action" onClick={() => { setFormatsMode('export'); setFormatsOpen(true); setProjectMenu(false); }} data-testid="button-open-export">
@@ -1510,7 +1557,7 @@ function App() {
           </div>
           <div className="canvas-host">
               <Suspense fallback={<div className="canvas-loading">{t("canvas.loading")}</div>}>
-              {!instructionsOpen && <BuilderCanvas
+              {!instructionsOpen && !canvasSuspendedForImport && <BuilderCanvas
                 viewExporterRef={viewExporterRef}
                 showConstructionControls={!finePositionOpen && !groupSelectionOpen && !tiltControlsOpen && !submodelsOpen && !flexOpen && !jointOpen}
                 showCollisionWarnings={showCollisionWarnings}
@@ -1641,6 +1688,11 @@ function App() {
                 }}
                 onFlexEditStart={editor.beginFlexEdit}
                 onFlexEditEnd={editor.endFlexEdit}
+              />}
+              {!instructionsOpen && canvasSuspendedForImport && <div
+                className="canvas-loading"
+                data-testid="canvas-suspended-for-import"
+                aria-hidden="true"
               />}
             </Suspense>
             {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
@@ -2001,7 +2053,13 @@ function App() {
         onUnlockPremium={() => {
           setPremiumReturnToExport(true); setPremiumPreviewMode(false); setFormatsOpen(false); setPremiumOpen(true);
         }}
-        onClose={() => { setFormatsOpen(false); setExternalImportFile(null); setMenuImportFile(null); }} onImport={editor.importProject} />}
+        onClose={() => {
+          setFormatsOpen(false);
+          setExternalImportFile(null);
+          setMenuImportFile(null);
+          importPickerActiveRef.current = false;
+          setCanvasSuspendedForImport(false);
+        }} onImport={editor.importProject} />}
       {(gestureHelpOpen || welcomeOpen && !editor.hasSavedProjectsAtStartup && editor.brickCount === 0) && <GestureHelpDialog
         onClose={() => setGestureHelpOpen(false)}
         welcome={welcomeOpen}

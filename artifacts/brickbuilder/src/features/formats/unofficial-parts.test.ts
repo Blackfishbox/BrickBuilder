@@ -90,5 +90,5 @@ it("imports a spread of newly supported parts without external requests and reus
   const restored = await importLDraw(bytes, "reviewed-unofficial.ldr", "ldr", undefined, { online: false });
   expect(restored.imported!.instances.every(instance => instance.part.status === "resolved")).toBe(true);
   expect(offline).not.toHaveBeenCalled();
-  expect(restored.imported!.originalBytes).toEqual(Array.from(bytes));
+  expect(Array.from(restored.imported!.originalBytes)).toEqual(Array.from(bytes));
 }, 30000);

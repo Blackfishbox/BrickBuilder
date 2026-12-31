@@ -30,7 +30,9 @@ export async function importLDraw(bytes: Uint8Array, filename: string, format: I
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   const parsed = parseLDraw(text);
   const imported: ImportedModel = {
-    version: 1, format, sourceName: filename, originalBytes: Array.from(originalBytes), sourceText: text,
+    version: 1, format, sourceName: filename,
+    originalBytes: originalBytes instanceof Uint8Array ? originalBytes : Uint8Array.from(originalBytes),
+    sourceText: text,
     ...parsed, resources, legalDocuments: [],
   };
   await resolveGeometry(imported, options);

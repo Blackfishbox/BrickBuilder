@@ -114,7 +114,7 @@ describe("large Studio archives with project-owned reference assemblies", () => 
       reference: "11211.dat", colorCode: "1", part: { status: "resolved" },
     });
     expect(document.imported!.sourceText).toContain("0 FILE missing child");
-    expect(document.imported!.originalBytes).toEqual(Array.from(bytes));
+    expect(Array.from(document.imported!.originalBytes)).toEqual(Array.from(bytes));
     expect(exportIO(document)).toEqual(bytes);
   }, 30_000);
 
@@ -129,7 +129,7 @@ describe("large Studio archives with project-owned reference assemblies", () => 
     expect(doc.imported!.issues).toContainEqual(expect.objectContaining({
       code: "io-geometry-file-limit", reference: "too-large.dat",
     }));
-    expect(doc.imported!.originalBytes).toEqual(Array.from(bytes));
+    expect(Array.from(doc.imported!.originalBytes)).toEqual(Array.from(bytes));
     expect(exportIO(doc)).toEqual(bytes);
   }, 30_000);
 

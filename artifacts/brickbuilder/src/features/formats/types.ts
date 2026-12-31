@@ -63,7 +63,8 @@ export interface ImportedModel {
   format: "io" | "ldr" | "mpd";
   sourceName: string;
   /** Exact original upload, not a publicly shipped fixture. */
-  originalBytes: number[];
+  /** Compact for large uploads; legacy JSON projects may still contain number arrays. */
+  originalBytes: number[] | Uint8Array;
   sourceText: string;
   root: string;
   sections: Record<string, string[]>;

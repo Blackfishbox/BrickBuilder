@@ -230,7 +230,7 @@ describe("approved recursive acquisition", () => {
     const roundtrip = importInternal(exportInternal(reopened)).imported!;
     expect(roundtrip.resources["parts/network-root.dat"].sha256).toBe(model.resources["parts/network-root.dat"].sha256);
     expect(roundtrip.retrievalSnapshots![0].graph).toEqual(model.retrievalSnapshots![0].graph);
-    expect(roundtrip.originalBytes).toEqual(model.originalBytes);
+    expect(Array.from(roundtrip.originalBytes)).toEqual(Array.from(model.originalBytes));
   });
   it("renders Studio custom triangles that append UV coordinates", async () => {
     const triangle = "3 16 0 0 0 20 0 0 0 20 0 -0.1 0.2 0.3 0.4 0.5 0.6";
@@ -265,7 +265,7 @@ describe("approved recursive acquisition", () => {
     for (const name of ["cycle-root", "incomplete-root", "license-root", "malformed-root"]) {
       const doc = await importLDraw(encode(ref(name + ".dat")), "bad.ldr");
       expect(getImportPartFailures(doc.imported)).toHaveLength(1);
-      expect(doc.imported!.originalBytes).toEqual([...encode(ref(name + ".dat"))]);
+      expect(Array.from(doc.imported!.originalBytes)).toEqual(Array.from(encode(ref(name + ".dat"))));
     }
     expect(await builderDatabase.geometrySnapshots.count()).toBe(0);
   });
@@ -316,7 +316,7 @@ describe("approved recursive acquisition", () => {
     expect(model.geometryFallbacks).toEqual({ "bl_3070pb001.dat": "3070.dat" });
     expect(Object.keys(model.resources)).toContain("parts/3070.dat");
     expect(compilePart(model, instance.reference, instance.colorCode)[0].positions.length).toBeGreaterThan(0);
-    expect(model.originalBytes).toEqual([...original]);
+    expect(Array.from(model.originalBytes)).toEqual(Array.from(original));
     expect(getImportPartFailures(model)).toEqual([]);
     expect(importDiagnostics(model).warnings.some(issue => issue.code === "geometry-fallback")).toBe(false);
     expect(importDiagnostics(model).information).toContainEqual(expect.objectContaining({
@@ -505,7 +505,7 @@ describe("approved recursive acquisition", () => {
     expect(doc.imported!.issues.some(i => i.code === "geometry-cache")).toBe(true);
     expect(await builderDatabase.geometrySnapshots.count()).toBe(0);
     expect((await loadProject(previous.id))!.name).toBe("Previous");
-    expect(doc.imported!.originalBytes).toEqual([...encode(ref("quota-root.dat"))]);
+    expect(Array.from(doc.imported!.originalBytes)).toEqual(Array.from(encode(ref("quota-root.dat"))));
   });
   it("cancels acquisition without destroying the current project or dropping original bytes, then retries", async () => {
     const controller = new AbortController();
@@ -518,7 +518,7 @@ describe("approved recursive acquisition", () => {
     const original = doc.imported!.originalBytes;
     await resolveGeometry(doc.imported!, { retry: true });
     expect(doc.imported!.instances[0].part.status).toBe("resolved");
-    expect(doc.imported!.originalBytes).toEqual(original);
+    expect(Array.from(doc.imported!.originalBytes)).toEqual(Array.from(original));
     expect(doc.imported!.issues.some(i => i.code === "geometry-cancelled")).toBe(false);
   });
   it("negative-caches a 404 and does not retry a timeout indefinitely", async () => {

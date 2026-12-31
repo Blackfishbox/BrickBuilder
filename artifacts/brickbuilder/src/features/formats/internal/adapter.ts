@@ -175,5 +175,10 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
   return normalizeDocument({ ...parsed, id: crypto.randomUUID() } as BuilderDocument);
 }
 export function exportInternal(document: BuilderDocument): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(document));
+  const imported = document.imported;
+  const originalBytes = imported?.originalBytes;
+  const serializable = originalBytes && ArrayBuffer.isView(originalBytes)
+    ? { ...document, imported: { ...imported, originalBytes: Array.from(originalBytes as Uint8Array) } }
+    : document;
+  return new TextEncoder().encode(JSON.stringify(serializable));
 }

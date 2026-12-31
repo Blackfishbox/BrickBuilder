@@ -12,7 +12,7 @@ import type { MessageId } from "@/i18n/messages";
 
 interface Props {
   document: BuilderDocument; plan: InstructionPlan; layout: StudioLayout;
-  originalBytes?: number[]; onChange: (layout: StudioLayout) => void;
+  originalBytes?: ArrayLike<number>; onChange: (layout: StudioLayout) => void;
 }
 
 const MAX_IMAGE = 8 * 1024 * 1024;
@@ -35,7 +35,7 @@ const hint: Record<StudioLayoutField["kind"], MessageId | ""> = {
 
 type ImageState = { status: "loading" } | { status: "none" } | { status: "error"; message: string } | { status: "ready"; urls: Record<string, string>; skipped: number };
 
-function useStudioImages(paths: string[], originalBytes?: number[]): ImageState {
+function useStudioImages(paths: string[], originalBytes?: ArrayLike<number>): ImageState {
   const key = paths.join("\n");
   const [state, setState] = useState<ImageState>({ status: "loading" });
   useEffect(() => {
