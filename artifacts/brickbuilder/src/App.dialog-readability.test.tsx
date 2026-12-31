@@ -152,6 +152,7 @@ let oldWidth: number;
 let oldHeight: number;
 const originalNavigatorLanguage = Object.getOwnPropertyDescriptor(navigator, "language");
 const originalNavigatorLanguages = Object.getOwnPropertyDescriptor(navigator, "languages");
+const originalVisibilityState = Object.getOwnPropertyDescriptor(document, "visibilityState");
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -174,6 +175,8 @@ afterEach(() => {
   else Reflect.deleteProperty(navigator, "language");
   if (originalNavigatorLanguages) Object.defineProperty(navigator, "languages", originalNavigatorLanguages);
   else Reflect.deleteProperty(navigator, "languages");
+  if (originalVisibilityState) Object.defineProperty(document, "visibilityState", originalVisibilityState);
+  else Reflect.deleteProperty(document, "visibilityState");
   canvasProps.current = {};
   Object.defineProperty(window, "innerWidth", { configurable: true, value: oldWidth });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: oldHeight });
@@ -3027,8 +3030,11 @@ async function selectImportFileFromMenu(container: HTMLElement) {
   return container.querySelector<HTMLElement>('[data-testid="dialog-formats"]')!;
 }
 
-it("restores the 3D scene when the model file picker is canceled", async () => {
+it("restores the existing 3D model after a canceled picker returns to the foreground", async () => {
   const container = await mount("light");
+  const previousModel = { instances: [] };
+  editor.imported = previousModel;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
   const picker = container.querySelector<HTMLInputElement>('[data-testid="input-import-file-menu"]')!;
   vi.spyOn(picker, "click").mockImplementation(() => {});
   openProjectMenu(container);
@@ -3036,8 +3042,21 @@ it("restores the 3D scene when the model file picker is canceled", async () => {
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-import"]')!.click());
   expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
 
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
   await act(async () => picker.dispatchEvent(new Event("cancel", { bubbles: true })));
+  expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
+
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise<void>(resolve => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+    });
+  });
+
   expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).toBeNull();
+  expect(container.querySelector('[data-testid="mock-canvas"]')).not.toBeNull();
+  expect(canvasProps.current.imported).toBe(previousModel);
 });
 
 it("keeps the 3D scene released through import and restores it when the dialog closes", async () => {

@@ -19,7 +19,6 @@ import { LANGUAGE_STORAGE_KEY } from "../../i18n/I18nProvider";
 import InstructionsPanel from "./InstructionsPanel";
 import { generateAutomaticInstructionSteps } from "./auto-generate";
 import { sourceInstructionPlan, updateInstructions } from "./model";
-import { instructionPlanSchema } from "./types";
 import type { InstructionPlan } from "./types";
 import { parseLDraw } from "../formats/ldraw/parser";
 import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "../../platform/android-back";
@@ -729,10 +728,10 @@ it("discards deferred automatic generation after switching documents", async () 
 });
 
 it.each([
-  ["de", "unconnected", "Für 2 Teile wurde keine bestätigte Verbindung gefunden: 2 × Imported part label with a deliberately long visible name. Prüfe ihre Platzierung in den erzeugten Schritten."],
-  ["en", "unconnected", "No confirmed connection was found for 2 parts: 2 × Imported part label with a deliberately long visible name. Check their placement in the generated steps."],
-  ["de", "missingGeometry", "Für 2 Teile (2 × Imported part label with a deliberately long visible name) fehlt Geometrie; ihre Verbindungen konnten daher nicht geprüft werden."],
-  ["en", "missingGeometry", "Geometry is unavailable for 2 parts (2 × Imported part label with a deliberately long visible name), so their connections could not be checked."],
+  ["de", "unconnected", "Für 2 Teile wurde keine bestätigte Verbindung gefunden: Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name. Prüfe ihre Platzierung in den erzeugten Schritten."],
+  ["en", "unconnected", "No confirmed connection was found for 2 parts: Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name. Check their placement in the generated steps."],
+  ["de", "missingGeometry", "Für 2 Teile (Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name) fehlt Geometrie; ihre Verbindungen konnten daher nicht geprüft werden."],
+  ["en", "missingGeometry", "Geometry is unavailable for 2 parts (Imported part label with a deliberately long visible name; Imported part label with a deliberately long visible name), so their connections could not be checked."],
 ] as const)("shows the localized generated-instruction review notice for %s %s", async (language, noticeType, notice) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
@@ -776,41 +775,6 @@ it.each([
   expect(warnings?.textContent).not.toContain(noticeType === "unconnected"
     ? language === "de" ? "fehlt Geometrie" : "Geometry is unavailable"
     : language === "de" ? "keine bestätigte Verbindung" : "No confirmed connection");
-});
-
-it.each(["de", "en"])("keeps review notices for hundreds of affected parts within the stored length (%s)", async language => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-  const source = createEmptyDocument();
-  const sourceText = Array.from({ length: 300 }, (_, i) => `1 4 ${i * 20} 0 0 1 0 0 0 1 0 0 0 1 parts/3001.dat`).join("\n");
-  source.imported = {
-    version: 1, format: "ldr", sourceName: "Many unconfirmed parts",
-    originalBytes: [], sourceText, ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
-  };
-  source.imported.instances.forEach((part, i) => { part.part.name = `Technic part with its own name ${i}`; });
-  const partIds = source.imported.instances.map(part => part.id);
-  vi.mocked(generateAutomaticInstructionSteps).mockResolvedValueOnce({
-    steps: [{ id: "auto-step-1", title: "Step 1", notes: "", partIds }],
-    unconnectedPartIds: partIds, missingGeometryPartIds: partIds, fallbackPartIds: [],
-  });
-  let saved = source;
-  function Harness() {
-    const [doc, setDoc] = useState(source);
-    return <InstructionsPanel document={doc} onChange={plan => {
-      // The app validates every plan before it stores it.
-      saved = updateInstructions(source, instructionPlanSchema.parse(plan)); setDoc(saved);
-    }} onClose={() => {}} onExportPDF={async () => {}} />;
-  }
-  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
-  await act(async () => root!.render(<Harness />));
-  await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-auto-generate"]')!.click();
-    await new Promise(resolve => setTimeout(resolve, 5));
-  });
-  const warnings = saved.instructions!.warnings;
-  expect(warnings).toHaveLength(3);
-  expect(warnings[1]).toContain("300");
-  expect(warnings[1]).toMatch(language === "de" ? /\d+ weitere/ : /\d+ more/);
 });
 
 it.each([

@@ -3,7 +3,6 @@ import { importLDraw } from "../ldraw/import";
 import { parseLDraw } from "../ldraw/parser";
 import type { ResolveOptions } from "../online-geometry";
 import { readStudioInstructions } from "@/features/instructions/studio";
-import { MAX_WARNING_LENGTH } from "@/features/instructions/types";
 import { createIOEntrySkipPolicy, includeIOAssemblies, readIOAssemblies, readIOGeometry, type IOSkipReason } from "./assemblies";
 import { buildPreflightAdvisories, type ModelImportPreflight } from "../preflight";
 import type { ImportIssue, ImportedModel } from "../types";
@@ -210,8 +209,7 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
     try {
       document.instructions = readStudioInstructions(new TextDecoder("utf-8", { fatal: true }).decode(entries[instructionName]), document.instructions);
     } catch (error) {
-      document.instructions.warnings.push(error instanceof Error
-        ? error.message.slice(0, MAX_WARNING_LENGTH) : "Studio-Anleitung konnte nicht ausgewertet werden.");
+      document.instructions.warnings.push(error instanceof Error ? error.message : "Studio-Anleitung konnte nicht ausgewertet werden.");
     }
   }
   document.imported!.issues.push({

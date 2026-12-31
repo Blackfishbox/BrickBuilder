@@ -218,6 +218,25 @@ function App() {
   const [menuImportFile, setMenuImportFile] = useState<File | null>(null);
   const [canvasSuspendedForImport, setCanvasSuspendedForImport] = useState(false);
   const importPickerActiveRef = useRef(false);
+  const importPickerRestorePendingRef = useRef(false);
+  const importPickerRestoreGenerationRef = useRef(0);
+  const scheduleImportCanvasRestore = () => {
+    if (!importPickerRestorePendingRef.current || document.visibilityState !== "visible") return;
+    const generation = ++importPickerRestoreGenerationRef.current;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (generation !== importPickerRestoreGenerationRef.current ||
+          !importPickerRestorePendingRef.current || document.visibilityState !== "visible") return;
+        importPickerRestorePendingRef.current = false;
+        setCanvasSuspendedForImport(false);
+      });
+    });
+  };
+  const restoreImportCanvasAfterPicker = () => {
+    importPickerActiveRef.current = false;
+    importPickerRestorePendingRef.current = true;
+    scheduleImportCanvasRestore();
+  };
   const viewExporterRef = useRef<ViewExporter | null>(null);
   const instructionExportRef = useRef<PreparedExport | null>(null);
   const [formatsMode, setFormatsMode] = useState<'import' | 'export'>('import');
@@ -447,29 +466,26 @@ function App() {
     };
   }, [t]);
   useEffect(() => {
-    let restoreTimer = 0;
     const restoreAfterPickerDismissal = () => {
       if (!importPickerActiveRef.current) return;
-      window.clearTimeout(restoreTimer);
-      restoreTimer = window.setTimeout(() => {
-        if (!importPickerActiveRef.current) return;
-        importPickerActiveRef.current = false;
-        setCanvasSuspendedForImport(false);
-      }, 700);
+      restoreImportCanvasAfterPicker();
+    };
+    const restoreWhenVisible = () => {
+      if (document.visibilityState === "visible") scheduleImportCanvasRestore();
     };
     window.addEventListener('focus', restoreAfterPickerDismissal);
+    document.addEventListener('visibilitychange', restoreWhenVisible);
     return () => {
       window.removeEventListener('focus', restoreAfterPickerDismissal);
-      window.clearTimeout(restoreTimer);
+      document.removeEventListener('visibilitychange', restoreWhenVisible);
+      importPickerRestoreGenerationRef.current++;
+      importPickerRestorePendingRef.current = false;
     };
   }, []);
   useEffect(() => {
     const picker = menuImportInputRef.current;
     if (!picker) return;
-    const restoreAfterCancel = () => {
-      importPickerActiveRef.current = false;
-      setCanvasSuspendedForImport(false);
-    };
+    const restoreAfterCancel = () => restoreImportCanvasAfterPicker();
     picker.addEventListener('cancel', restoreAfterCancel);
     return () => picker.removeEventListener('cancel', restoreAfterCancel);
   }, []);
@@ -1229,6 +1245,8 @@ function App() {
   const openMenuImportPicker = () => {
     const picker = menuImportInputRef.current;
     if (!picker) return;
+    importPickerRestoreGenerationRef.current++;
+    importPickerRestorePendingRef.current = false;
     importPickerActiveRef.current = true;
     // Free the 3D renderer before the native file picker backgrounds the preview.
     flushSync(() => {
@@ -1240,8 +1258,7 @@ function App() {
     try {
       picker.click();
     } catch {
-      importPickerActiveRef.current = false;
-      setCanvasSuspendedForImport(false);
+      restoreImportCanvasAfterPicker();
     }
   };
   const selectedBrick = BRICKS.find((brick) => brick.type === editor.selectedType) ?? BRICKS[0];
@@ -1274,11 +1291,13 @@ function App() {
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          importPickerActiveRef.current = false;
           if (!file) {
-            setCanvasSuspendedForImport(false);
+            restoreImportCanvasAfterPicker();
             return;
           }
+          importPickerActiveRef.current = false;
+          importPickerRestorePendingRef.current = false;
+          importPickerRestoreGenerationRef.current++;
           setExternalImportFile(null);
           setMenuImportFile(file);
           setFormatsMode('import');
@@ -2058,6 +2077,8 @@ function App() {
           setExternalImportFile(null);
           setMenuImportFile(null);
           importPickerActiveRef.current = false;
+          importPickerRestorePendingRef.current = false;
+          importPickerRestoreGenerationRef.current++;
           setCanvasSuspendedForImport(false);
         }} onImport={editor.importProject} />}
       {(gestureHelpOpen || welcomeOpen && !editor.hasSavedProjectsAtStartup && editor.brickCount === 0) && <GestureHelpDialog
