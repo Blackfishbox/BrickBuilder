@@ -31,8 +31,9 @@ The native import helper, model picker, geometry request handling, application
 ID, signing configuration, native insets, launcher icons, dependency lockfile
 and release preparation scripts are preserved.
 
-The signed-release workflow now starts automatically on pushes to `main` and
-publishes only to the closed `alpha` test. It validates the packaged catalog,
+At that time the signed-release workflow started automatically on pushes to `main`
+and published only to the closed `alpha` test. It now publishes to production after
+approval; see the [release guide](android-google-play.md). It validates the packaged catalog,
 offline building assets, privacy policy and R8 mapping. Downloads remain
 exclusively the signed AAB and matching `mapping.txt`; no emulator or screenshot
 job is added.

@@ -217,7 +217,7 @@ family, candidate/verified state and source evidence. Green committed markers
 are recomputed from current transforms after edits/history, never from a saved
 last-snap flag. Amber markers are only placement candidates during dragging.
 The selected counterpart receives a thin projected outline. A touch-sized
-German toggle shows/hides the shared, non-interactive overlay in both GPU
+toggle shows/hides the shared, non-interactive overlay in both GPU
 instancing and the reduced software renderer.
 
 Placement candidates retain at most 64 contacts; existing contacts are not

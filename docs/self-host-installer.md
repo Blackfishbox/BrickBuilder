@@ -22,8 +22,9 @@ do not copy just that shell file to an unrelated directory.
 - Outbound HTTPS to the OS repositories, nodejs.org, the npm registry and your
   selected data sources. You must approve any host/account costs yourself.
 - A verified **catalog.bin** matching the checkout's catalog manifest.
-  It is intentionally not committed to Git. Obtain it from the approved data
-  archive or a trusted existing instance, as documented in the root README.
+  The checkout contains it under `artifacts/brickbuilder/snapshots/`; run
+  `node scripts/android/prepare-catalog.mjs` to verify and copy it to
+  `generated-artifacts/android-inputs/catalog.bin`.
   No access to the project's Replit storage identity is assumed.
 - A reviewed local LDraw archive, or explicit `--approve-ldraw-download`.
   Full geometry and the mapping catalog are distinct resources.

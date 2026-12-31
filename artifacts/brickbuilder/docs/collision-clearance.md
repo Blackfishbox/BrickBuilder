@@ -21,6 +21,8 @@ every ordinary connection into an inconclusive result.
   verified connector regions. Missing geometry and genuinely ambiguous
   intersections remain explicitly inconclusive.
 - Contact tolerance must not merge distinct entry and exit ray hits.
+- An overlap that disappears when one part moves by at most 0.6 mm (1.5 LDU) is
+  building slack or an interference fit, not a reported collision.
 
 Initial diagnostics cover the complete model in the worker. Subsequent edits
 retain the existing local-neighborhood invalidation. Interactive placement

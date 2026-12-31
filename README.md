@@ -1,6 +1,7 @@
 # Android / Google Play releases
 
-Every commit pushed to `main` starts the Android release workflow. After the
+Every push to `main` starts the Android release workflow, unless its latest
+commit carries the `No-Android-Release: true` trailer. After the
 required checks pass, it builds a signed bundle and waits for approval from the
 protected GitHub `production` environment before uploading directly to Google
 Play production. Manual runs remain available for version and release-note
@@ -12,7 +13,8 @@ Play Console/signing/device-test requirements.
 # BrickBuilder
 
 A local-first, installable 3D brick-building PWA with **English and German
-interfaces** (English by default). Build with verified LDraw geometry, save
+interfaces**. It follows the device language on first use: German devices start in
+German, all others in English. Build with verified LDraw geometry, save
 projects in your browser, install reviewed LDraw parts packages, and import IO,
 LDR, MPD or internal JSON models. No account or paid external catalog API is
 required. The complete mapping catalog needs one successful download from the
@@ -38,20 +40,24 @@ documents all published source rows, directional mappings, coverage and offline 
 - Submodel previews, whole-submodel selection, visibility controls and isolation
   require Premium on Android and remain free in the PWA. Model import and
   preservation of submodel structure remain available without Premium.
-- Editable building steps, cumulative assembly previews and local PDF instructions;
+- Collision and optional floating-part warnings that outline the affected parts.
+- Joint, rotation and tilt controls, plus a tool for flexible hoses, ropes and axles.
+- Editable or automatically generated building steps, cumulative assembly
+  previews and local PDF instructions;
   see [instruction editing and IO export limits](docs/building-instructions.md).
 - Individual part selection, movement, rotation, colors, deletion and undo/redo.
-- LDraw parts library with downloadable packages and verified geometry caching.
+- LDraw parts library with twelve bundled packages and verified geometry caching.
 - BrickLink XML/CSV inventories with quantity limits when building from a list.
 - IO, LDR, MPD and internal JSON import, with format-specific export limitations.
 - Local projects and autosave in IndexedDB, plus an installable offline-capable PWA.
 
 ## Quick start
 
-Tested environment: **Linux x86-64, Node.js 24.22.1, pnpm 10.26.1**.
+Supported environment: **Linux x86-64, Node.js 24, pnpm 12.30.1** (the version
+pinned by `packageManager` in `package.json`).
 The current lockfile and native-package overrides target Linux x86-64;
 other operating systems and CPU architectures have not been validated.
-Install that pnpm version, for example with `npm install --global pnpm@10.26.1`,
+Install that pnpm version, for example with `npm install --global pnpm@12.30.1`,
 then run:
 
 ```sh
@@ -90,6 +96,8 @@ optional API services and troubleshooting.
 - [Catalog, part IDs and colors](artifacts/brickbuilder/docs/complete-catalog.md)
 - [Large-model performance](artifacts/brickbuilder/docs/performance.md)
 - [Studio IO import and archive limits](docs/io-import.md)
+- [Building instructions and PDF export](docs/building-instructions.md)
+- [Android builds and Google Play releases](docs/android-google-play.md)
 - [Setup and hosting](docs/setup-and-hosting.md)
 - [Automated server installation](docs/self-host-installer.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
@@ -108,7 +116,7 @@ optional API services and troubleshooting.
 
 First-party documentation, code comments, test descriptions and development-facing
 explanations are **English**. The application interface is available in English
-and German, with English as the default. Preserve third-party source files,
+and German, with English as the fallback for other device languages. Preserve third-party source files,
 original credits and authoritative license texts verbatim. Use specific English
 commit subjects and bodies; do not rewrite existing history.
 
@@ -217,7 +225,7 @@ concurrent-user capacity or guaranteed minimums**:
 
 | Task | CPU | RAM | Disk budget |
 | --- | --- | --- | --- |
-| Serve a prebuilt static site | Shared/1 vCPU | About 256–512 MiB for a small web-server deployment, plus OS requirements | Reserve 100 MiB for the site and update copies; OS/logs extra |
+| Serve a prebuilt static site | Shared/1 vCPU | About 256–512 MiB for a small web-server deployment, plus OS requirements | Reserve 250 MiB for the site and update copies; OS/logs extra |
 | Serve site + approved local geometry API | 1–2 vCPU | 1–2 GiB; **2 GiB recommended** | At least 2 GiB for app/library/cache headroom; **10 GiB free SSD recommended** including builds, logs and updates, beyond the base OS |
 | Build the workspace and run tests on the server | 2+ vCPU | **4 GiB recommended** | About 5–10 GiB free for dependencies, pnpm store, temporary downloads and multiple builds |
 
@@ -228,13 +236,14 @@ Docker, Kubernetes, Redis, PostgreSQL, Java or Android SDK is needed for the
 web application. Monitor actual memory, disk, request rate and latency before
 increasing traffic. Persistent data and logs must survive service restarts.
 
-Current size evidence, checked 2026-12-02:
+Current size evidence, checked 2026-12-31:
 
-- A fresh `main` frontend build contains **12,606,603 bytes, about 12.0 MiB**,
-  before HTTP compression and before adding the catalog. It includes the
-  compressed connection/reference datasets and their legal/coverage files.
-- The approved catalog payload is exactly **2,183,931 bytes, about 2.08 MiB**.
-  Together, the current static payload is roughly **14.1 MiB**, before
+- A fresh `main` frontend build contains about **42 MiB**
+  before HTTP compression and before adding the catalog. It includes all twelve
+  parts packages, the connection/reference datasets and their legal/coverage
+  files. The service worker precaches about 33 MiB of it.
+- The approved catalog payload is exactly **2,180,813 bytes, about 2.08 MiB**.
+  Together, the current static payload is roughly **44 MiB**, before
   filesystem block overhead. Reserve more than this for future versions.
 - The existing official-archive preparation guide estimates about **140 MiB
   compressed / 500 MiB expanded** for the reviewed LDraw library. These are
@@ -242,13 +251,13 @@ Current size evidence, checked 2026-12-02:
   Keep headroom for staging, manifests, the original archive and two versions;
   do not size a volume to exactly 500 MiB.
 - The current development workspace's dependency directory occupies about
-  **640 MiB**. This is an observation, not a clean-install upper bound: the pnpm
+  **850 MiB**. This is an observation, not a clean-install upper bound: the pnpm
   store, package versions, caches and build tools add to disk usage.
 - Projects, imported IO archives, undo/autosave data and installed part packages
   consume **the user's browser/device storage**, not server disk. There is no
   server-side project backup. Browser storage can be evicted or cleared.
 - First-load bandwidth depends on HTTP compression, service-worker precaching
-  and downloaded geometry. Budget approximately **10–20 MiB per fresh
+  and downloaded geometry. Budget approximately **25–35 MiB per fresh
   installation before additional geometry**, not per visit after caching.
   Geometry-heavy imports and updates can consume much more.
 
@@ -276,12 +285,12 @@ use [nvm](https://github.com/nvm-sh/nvm#installing-and-updating), for example:
 ```sh
 nvm install 24
 nvm use 24
-npm install --global pnpm@10.26.1
+npm install --global pnpm@12.30.1
 node --version
 pnpm --version
 ```
 
-The tested versions are Node 24.22.1 and pnpm 10.26.1. The OS repository's
+CI builds use Node.js 24 and pnpm 12.30.1. The OS repository's
 default Node version may be older. `npm` is used only to install pnpm, not to
 install workspace dependencies.
 
@@ -399,6 +408,7 @@ location /api/ {
 
 location /assets/   { try_files $uri =404; }
 location /parts/    { try_files $uri =404; }
+location /app-icons/ { try_files $uri =404; }
 location /icons/    { try_files $uri =404; }
 location /licenses/ { try_files $uri =404; }
 location = /sw.js {

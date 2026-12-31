@@ -24,8 +24,8 @@ The RevenueCat project is **BrickBuilder**. The app uses:
    and the current offering's `$rc_lifetime` package. The preparation script
    already sets up these RevenueCat associations; it does not create an active
    Google Play listing, choose a price, or grant Google permissions.
-4. Add license testers in Play Console and install the signed app through its
-   closed test track using an eligible Google account.
+4. Add license testers in Play Console and install the signed app through a Play
+   test track or the production listing using an eligible Google account.
 5. Verify purchase, cancellation, pending payment, restoration after clearing
    app data/reinstalling, and refund/revocation on a real Android device.
    Use a disposable local test project when clearing app data.
@@ -83,8 +83,8 @@ in the app. No secret REST key or Google service-account credential belongs in
 that file. The native build does not need access to the Replit connector.
 
 Privacy disclosures are in the app's bilingual `privacy.html`. The separately
-hosted Play Store privacy page must also reflect Premium processing before
-the paid version is made available.
+hosted Play Store privacy page is generated from the same Android policy and must
+keep reflecting Premium processing.
 
 ## Photo export verification
 

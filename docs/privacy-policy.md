@@ -33,7 +33,7 @@ Before store publication:
 
 ## Android optional geometry API
 
-Geometry downloads are off by default. The Android privacy dialog records a
+Geometry downloads require Premium and are off by default. The Android privacy dialog records a
 device-local opt-in; withdrawal stops subsequent requests, not packets already
 sent. Missing geometry and dependency/legal file paths are requested from
 `https://brickbuilder.blackfishbox.de/api/ldraw/file`. No project upload, local
@@ -56,12 +56,9 @@ subprocessors or international processing separately if the hosting arrangement
 changes. Update Play Data safety for the actual network-enabled release,
 including IP addresses and technical data.
 
-Replace the HTML served at the existing `/brickbuilder-datenschutz` URL with
-`artifacts/brickbuilder/public/privacy.html`; updating a Git branch does
-not update the copy already installed on the Ubuntu server. The repository
-template contains placeholders for the controller's name and postal address.
-Preserve the completed values when updating the hosted copy; for a URL-only
-change, edit the existing published page instead of copying the raw template.
+Updating a Git branch does not update the pages already published on the Ubuntu
+server. Run `deploy.sh` there: it fills the placeholders for the controller's name
+and postal address. Never copy the raw templates to the web server.
 
 User-selected cloud document providers and share targets can transfer exported
 files independently. The native exporter leaves files in the app cache until

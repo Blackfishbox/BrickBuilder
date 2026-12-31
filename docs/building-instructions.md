@@ -1,6 +1,7 @@
 # Building instructions
 
-Open the project menu and choose **Bauanleitung bearbeiten / PDF**.
+Open the project menu and choose **Edit instructions / PDF**
+(**Bauanleitung bearbeiten / PDF**).
 All processing and PDF generation take place locally, including on Android.
 No model or instruction image is uploaded to a PDF service.
 
@@ -77,7 +78,14 @@ Larger models explicitly require WebGL instead of silently losing surfaces.
 Progress and cancellation are available. Sufficient device memory is required;
 very large PDFs can still exceed a phone's memory. Missing geometry is disclosed on the relevant pages, while
 the parts list remains complete. The exporter does not download missing parts.
-On Android, the ordinary local share/save sheet handles the resulting PDF.
+On Android, the system **Save as** dialog stores the resulting PDF. Without Premium
+an Android export contains at most ten content pages; see
+[Android Premium](android-premium.md). An interrupted Android export can
+[reuse finished pages](android-pdf-resume.md).
+
+For IO imports with readable Studio pages, a second export uses the imported Studio
+page layout, including supported layout edits. Unsupported Studio elements are not
+reproduced exactly.
 
 ## IO and MPD export boundaries
 
@@ -126,8 +134,8 @@ This restriction does not change the existing construction export path below.
 templates, creating native arrows or placed callouts, or editing unknown
 content-item schemas. No source example with a placed native callout has been
 provided. Native callout creation must not be inferred from global style XML.
-The PDF exporter remains a separate simple step document and does not reproduce
-these source-page edits.
+The ordinary PDF export remains a separate step document and ignores these
+source-page edits; the Studio-layout PDF export applies them.
 
 When instruction order/assignment is changed, the occurrence-aware MPD exporter
 partitions the active hierarchy into the requested root `STEP`/`ROTSTEP` sequence.

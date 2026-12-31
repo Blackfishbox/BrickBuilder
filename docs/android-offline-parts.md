@@ -61,6 +61,6 @@ and SHA-256. See
 category counts and IDs.
 
 The color-evidence snapshot is versioned separately. Its coverage report was
-recalculated for all 383 selectable IDs using the unchanged 2026-11-30
+recalculated for all 383 selectable IDs using the 2026-12-18
 observations. The result has 342 IDs with known displayable colors, without
 inferring new mappings or colors.

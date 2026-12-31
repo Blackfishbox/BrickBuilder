@@ -59,7 +59,8 @@ exports; the foreground notification and wake lock must not remain after the
 job ends. Automated web tests do not establish this native-device behavior.
 
 The GitHub **`main` branch is the only Android release source**. Every push to
-`main` starts the Google Play workflow; after the required checks, it builds a
+`main` starts the Google Play workflow, unless its latest commit is marked
+`No-Android-Release: true`; after the required checks, it builds a
 signed AAB and waits at the GitHub **`production` environment**. Its required
 reviewers must approve before the workflow uploads that AAB directly to the
 production track. The workflow does not publish to the closed `alpha` track.
@@ -75,9 +76,10 @@ workers, original bundled LDraw resources, connector metadata and the reviewed
 catalog snapshot are installed with the app. IndexedDB remains local to the
 Android application.
 
-There is no `server.url`, live-reload host, API base URL, analytics SDK, account,
-advertising SDK or Play upload client in the native application. Its manifest
-does not request network or broad storage permission. The PWA service worker is
+There is no `server.url`, live-reload host, analytics SDK, account, advertising
+SDK or Play upload client in the native application. The manifest requests
+Internet access for Google Play Billing/RevenueCat and the optional geometry
+download, but no broad storage permission. The PWA service worker is
 disabled for the native build; Android updates replace its packaged assets.
 The web/PWA keeps its normal behavior and precaches the same shared part
 packages.
@@ -105,17 +107,19 @@ by the activity's content container, verified by one-time emulator checks. See
   The existing import-geometry snapshot and geometries already present in a
   project/local database remain available.
 - Importing LDR/MPD/IO does not magically supply every missing geometry. The
-  native build will **not call the hosted geometry resolver** or silently fetch
-  a newer upstream dataset. Missing parts retain the existing part-ID warnings.
+  native build calls the hosted geometry resolver only with
+  [Premium](android-premium.md) **and** the separate privacy opt-in, and never
+  silently fetches a newer upstream dataset. Missing parts retain the existing part-ID warnings.
   A complete, independently installable offline geometry distribution is a
   separate release prerequisite if the store listing promises that coverage.
 - Native and browser IndexedDB are separate. Export projects from the PWA as
   internal JSON and import them into Android; do not clear the browser first.
 - Local model import continues through the system file chooser. Model export
   and the inventory template use Android's local share/save sheet, not browser
-  `blob:` downloads. Choose Files/a document provider there and verify the saved
+  `blob:` downloads. Instruction PDFs open the system **Save as** dialog. Choose Files/a document provider there and verify the saved
   file. A cancelled share is not evidence that a backup exists.
-- The app's permission-free implementation does not send models to a server.
+- The app does not send models to a server. Online geometry requests contain only
+  the needed LDraw file paths; see [privacy policies](privacy-policy.md).
   A share target selected by the user can itself be a cloud application.
 - A browser/Node test is **not an Android hardware, WebGL, file-provider, memory
   or performance test**. These checks must happen before production submission.
@@ -134,9 +138,9 @@ by the activity's content container, verified by one-time emulator checks. See
 - Minimum Android: API 26 (Android 8). Target/compile: API 37.
   Actual 3D functionality also requires a working current Android System WebView
   and suitable WebGL/GPU support; the minSdk is not a performance guarantee.
-- Node 24, pnpm 10.26.1, JDK 21, Android SDK platform 37.0 and build tools
-  37.0.0. Use Android Studio 2026.1.4 or newer for Capacitor 9.
-- The checked-in Gradle wrapper uses Gradle 9.9.3 and Android Gradle Plugin 9.4.1.
+- Node 24, pnpm 12.30.1, JDK 21, Android SDK platform 37.0 and build tools
+  37.0.0. Use an Android Studio version that supports Android Gradle Plugin 9.5.
+- The checked-in Gradle wrapper uses Gradle 9.9.4 and Android Gradle Plugin 9.5.3.
 - No NDK or bundled native `.so` library is introduced by this wrapper and its
   current Java plugins. Recheck 64-bit/16-KB requirements when adding plugins.
 
@@ -205,7 +209,9 @@ or Play's internal testing to exercise a signed AAB.
 
 Workflow: `.github/workflows/android-google-play.yml`.
 Every push to `main` starts the signed build and a production upload that waits
-for approval in the `production` environment. To start a manual run with
+for approval in the `production` environment. A push whose latest commit message
+contains the line `No-Android-Release: true` skips both jobs; use it for changes
+that do not affect the app, such as documentation. To start a manual run with
 optional version or release-note overrides, use
 **Actions → Build Android App and Deploy to Google Play Store → Run workflow** and select
 `main`. A run selected on another branch fails its explicit branch guard and
@@ -239,19 +245,27 @@ cannot publish.
    - `PRIVACY_CONTROLLER_STREET`
    - `PRIVACY_CONTROLLER_POSTAL_CITY`
    - `PRIVACY_CONTROLLER_COUNTRY`
+   - `PRIVACY_CONTROLLER_CO` (optional address line)
+
+   Also add **`NVD_API_KEY`**, a free key from the
+   [National Vulnerability Database](https://nvd.nist.gov/developers/request-an-api-key).
+   The required OWASP dependency scan fails without it.
 6. Optionally set `ANDROID_VERSION_CODE_OFFSET` (default `0`). The displayed
    version name is generated as `1.0.<versionCode>`; no separate version-name
    repository variable is needed.
 
 ### What each run does
 
-1. A run from `main` runs the existing tests, builds the signed release
+1. A run from `main` checks all npm dependencies with
+   `pnpm run audit:dependencies` (any reported advisory blocks the release), runs
+   the existing tests, builds the signed release
    AAB, checks its signature/privacy policy and generates R8 mapping. The
    required OWASP scan retries temporary NVD HTTP 429/5xx responses up to three
    times; findings and persistent scan failures still block release. Missing or
    malformed publishing secrets fail early with a clear error.
 2. The AAB and matching `mapping.txt` remain available in the run's **Artifacts**
-   for 14 days, even if the later Play upload fails. No emulator screenshots
+   for 14 days, even if the later Play upload fails, together with the Android
+   dependency security reports. No emulator screenshots
    or measurement reports are produced.
 3. The `production` job targets GitHub Environment **`production`**. GitHub
    holds the job before any publishing steps until the environment's required
@@ -313,7 +327,7 @@ allowance and spending settings. No paid service is configured or purchased.
 Create an upload key locally using Android Studio's **Generate Signed Bundle**
 flow or `keytool`, protect it with a strong password, and maintain a secure
 offline backup. Store key material only in your own secure storage and GitHub
-environment secrets, never in source, chat, an artifact or a public issue.
+Actions secrets, never in source, chat, an artifact or a public issue.
 Enable **Play App Signing** in the Play Console. The upload key and Play's app
 signing key have different roles; do not substitute the debug key.
 
@@ -342,10 +356,11 @@ Then run `bash gradlew assembleRelease bundleRelease lintRelease`.
   endorsement or use protected logos as your branding.
 - Prepare a 512×512 store icon, 1024×500 feature graphic and genuine Android
   screenshots. Existing browser previews are not native-device screenshots.
-  The Android launcher uses the included first-party vector icon.
-- Finalize and publish a public HTTPS privacy policy. Start from
-  `docs/android-privacy-policy-template.md`, replacing all publisher/contact
-  fields. Complete Data safety, ads declaration, content rating, target audience
+  The Android launcher uses PNG icons generated from the BrickBuilder logo in
+  `artifacts/brickbuilder/public/icons/`, including date-switched seasonal variants.
+- Keep the public HTTPS privacy policy current. It is rendered from
+  `scripts/android/privacy.html` and published with the landing page; see
+  [privacy policies](privacy-policy.md). Complete Data safety, ads declaration, content rating, target audience
   and app access declarations based on the actual final binary and SDKs.
 - Check per-file LDraw attribution/CC BY and CC0, LDCad shadow CC BY-SA metadata
   obligations and Rebrickable terms for distribution. Keep app code and data
@@ -360,16 +375,16 @@ Then run `bash gradlew assembleRelease bundleRelease lintRelease`.
 - Upload the verified **signed AAB**, inspect Play's warnings/pre-launch report,
   and request review only after the above checks. There is no approval guarantee.
 
-## Preparation verification and remaining release gates
+## Verification limits
 
 The native web payload build, embedded catalog checksum, Capacitor plugin sync,
 TypeScript and local export/transport tests can be verified in this workspace.
 A native Gradle APK/AAB build requires an Android SDK/JDK or a configured Actions
 runner. A generated Gradle project alone is not proof of an installable APK.
 
-The first successful native CI build, real-device testing, signing setup, final
-store graphics, publisher/privacy details and Play Console submission remain
-explicit release gates. A complete offline geometry expansion is not silently
+Signed native builds and Play submissions run through the workflow above.
+Real-device testing, store graphics and the Play Console declarations remain
+manual tasks for each release. A complete offline geometry expansion is not silently
 included or promised by this preparation.
 
 ## Official references

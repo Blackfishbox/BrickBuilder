@@ -30,7 +30,8 @@ metadata work, not a full repeat of the model's geometric collision queries.
 
 Clear pairs need no retained graph record: unchanged endpoints cannot produce a
 new collision without a changed input signature. The retained sparse graph
-contains confirmed collisions and intrinsically ambiguous pairs.
+contains confirmed collisions and intrinsically ambiguous pairs. Results are also
+reused for repeated pairs of the same geometry in the same relative pose.
 
 ## Progress, cancellation and uncertainty
 
@@ -55,6 +56,13 @@ and source geometry remain unchanged.
 Synthetic tests cover complete initial coverage, local updates, deletion,
 restoration, old/new neighborhoods, large spatial entries, cancellation,
 worker reuse, stale messages, dependency changes and project isolation.
+
+## Building slack
+
+Real builds and imported models contain small nominal overlaps: rounded
+transforms, parts pressed together, or neighbors placed slightly too close. A
+confirmed overlap is therefore reported only if it remains when one part is moved
+by up to 0.6 mm (1.5 LDU). Deeper intersections are still collisions.
 
 ## Contact and material evidence
 
@@ -93,7 +101,8 @@ interactive placement's conservative tolerances or work limits.
 
 Regression fixtures cover all combinations of licensed 3001, 3003 and 3022
 bricks/plates, straight, tilted and rounded. Each legal case is paired with a
-0.02-LDU nominal contact sliver and a 0.5-LDU body penetration. Pin, axle, clip and
+0.02-LDU nominal contact sliver, a 0.5-LDU overlap within the building slack and a
+2.5-LDU body penetration that must be reported. Pin, axle, clip and
 hinge fixtures are also sent through the real worker message handler with
 structured-cloned snapshots. Synthetic solid fixtures verify that penetration
 outside a mating volume is still detected. Direct and worker results agree through
@@ -125,6 +134,14 @@ two successive methods can separate it:
 
 Neither method can report a collision; that still requires positive evidence.
 Parts with real slits or unsupported openings can remain unknown.
+
+## Markings in the model
+
+Affected parts are marked by the outline of their own geometry, not by a bounding
+rectangle: orange for collisions, red for possibly floating parts and cyan for the
+pair being inspected. While the camera moves, a simplified hull is drawn; exact
+contours follow at rest. Rectangles remain only as a fallback for parts whose
+geometry is unavailable.
 
 ## Inspecting the notice
 

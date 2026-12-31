@@ -1,11 +1,16 @@
 # LDraw packages: source and license review
 
 Reviewed 2026-10-31. This documents a technical license review against original
-sources, not legal advice or a warranty. Only official LDraw files with explicit
-`CC BY 4.0` headers are used. No Studio/BrickLink resources, unofficial parts or
-files with unclear/mixed licensing.
+sources, not legal advice or a warranty. The two original packages described here
+use only official LDraw files with explicit `CC BY 4.0` headers. No package uses
+Studio/BrickLink resources or files with unclear/mixed licensing.
 
-## Packages
+Ten further default packages were added later, including a reviewed selection of
+unofficial Parts Tracker files. Their sources, licenses and coverage are recorded
+in [default offline parts](../../../docs/default-offline-parts.md) and
+[reviewed geometry](../../../docs/reviewed-geometry.md).
+
+## Original packages
 
 | Package | Snapshot | LDraw part numbers | License |
 | --- | --- | --- | --- |
@@ -52,7 +57,7 @@ downloads official sources only and aborts on unknown license headers or
 missing dependencies. It does **not** run automatically during app builds.
 Before a new snapshot, adjust the version date, review licensing/credits and
 commit generated packages together with `src/features/parts/catalog.json`.
-All current files use CC BY 4.0. The validator also recognizes CC0 for future,
+All files in these two packages use CC BY 4.0. The validator also recognizes CC0 for future,
 separately reviewed extensions, which must include appropriate legal documents.
 
 SHA-256 and byte length in the bundled catalog pin the reviewed snapshot.

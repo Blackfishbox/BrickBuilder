@@ -18,7 +18,9 @@ import. Those issues remain in the detailed import report and are not reported
 as failed part geometry.
 
 Underlying references and source data are neither deleted nor replaced with
-other bricks. This feature does not automatically download missing geometry.
+other bricks. The notification itself does not download missing geometry; the import dialog does
+so where [online loading](../../../docs/setup-and-hosting.md#optional-ldraw-resolver)
+is available and permitted.
 A completely unreadable file still produces a file error; part numbers cannot
 be listed without readable references.
 

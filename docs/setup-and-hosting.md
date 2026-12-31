@@ -2,7 +2,7 @@
 
 Before exposing the optional API, read the
 [dependency security review](security-dependency-review.md) for the fixed
-versions, remaining build-only advisories and runtime maintenance requirements.
+versions, current audit status and runtime maintenance requirements.
 
 ## Complete catalog snapshot
 
@@ -17,9 +17,9 @@ uses the existing App Storage identity. Independent hosts can serve the approved
 bytes statically at that path; no Rebrickable API key or paid catalog
 subscription is needed.
 
-For independent static hosting, first reproduce/obtain the approved snapshot
-as described in the [catalog guide](../artifacts/brickbuilder/docs/complete-catalog.md).
-After a frontend build, prepare the pinned snapshot and copy it under the
+The approved snapshot is versioned in this repository; see the
+[catalog guide](../artifacts/brickbuilder/docs/complete-catalog.md) for its
+sources. For independent static hosting, after a frontend build, prepare the pinned snapshot and copy it under the
 **frontend base path**, for example:
 
 ```sh
@@ -110,9 +110,9 @@ The port stays private behind Apache. A same-origin web app does not need an
 origin, configure that exact HTTPS origin in the existing API service
 environment and restart the service; never use a wildcard.
 
-Commands were checked on Linux x86-64 with **Node.js 24.22.1** and
-**pnpm 10.26.1**. Use `node --version` and `pnpm --version` to check your tools.
-Install pnpm with `npm install --global pnpm@10.26.1` if necessary.
+The supported toolchain is Linux x86-64 with **Node.js 24** and **pnpm 12.30.1**,
+the version pinned by `packageManager` in the root `package.json`. Use `node --version` and `pnpm --version` to check your tools.
+Install pnpm with `npm install --global pnpm@12.30.1` if necessary.
 Use pnpm, not npm or Yarn, for this workspace's dependencies.
 
 The workspace overrides deliberately exclude non-Linux-x64 native package
@@ -140,7 +140,7 @@ it does not require a database.
 The frontend requires **no `.env` file, PostgreSQL, `DATABASE_URL`,
 `SESSION_SECRET`, API token or GitHub connection**. Do not run
 `scripts/post-merge.sh` as a general local setup command: it is an internal
-merge hook that includes database/backup operations, not the app-only setup.
+merge hook that also pushes the optional database schema, not the app-only setup.
 
 ## Configuration
 
@@ -209,6 +209,7 @@ TLS certificate setup is host-specific):
 root /srv/brickbuilder;
 location /assets/ { try_files $uri =404; }
 location /parts/ { try_files $uri =404; }
+location /app-icons/ { try_files $uri =404; }
 location /icons/ { try_files $uri =404; }
 location = /sw.js {
     add_header Cache-Control "no-cache";
@@ -242,8 +243,8 @@ Preview at <http://localhost:4173/brickbuilder/>. Mount the **contents** of
 `dist/public/` at `/brickbuilder/`, not at `/`. Keep the trailing slash and
 redirect `/brickbuilder` to `/brickbuilder/`.
 Configure the host's navigation fallback to `/brickbuilder/index.html`, and
-apply the asset rules above under `/brickbuilder/assets/`, `/brickbuilder/parts/`
-and `/brickbuilder/icons/`. Cache-control exceptions must also use the prefix.
+apply the asset rules above under `/brickbuilder/assets/`, `/brickbuilder/parts/`,
+`/brickbuilder/app-icons/` and `/brickbuilder/icons/`. Cache-control exceptions must also use the prefix.
 
 The build's Vite base, manifest start URL/scope, generated service worker and
 parts URLs follow the configured base path. Do not move a root build to a
@@ -256,7 +257,7 @@ path. These are examples, not a statement that a site has been deployed.
 Service workers and installability require a secure context: HTTPS for remote
 hosts, with `localhost` allowed for local development. Plain HTTP on a phone's
 LAN IP is not equivalent to localhost and is not a reliable PWA test.
-Browser install support varies; the current manifest uses a local SVG icon.
+Browser install support varies; the current manifest uses local 192 and 512 pixel PNG icons.
 Physical Android installation/offline acceptance is still outstanding.
 
 The production worker precaches the app shell and bundled JS/CSS/icons/manifest,
@@ -267,9 +268,10 @@ Hashed build assets may be cached long-term. Upload an internally consistent
 build atomically where possible, including generated Workbox files; stale HTML
 or worker files can otherwise request assets from a different release.
 
-Parts `.bin` files are not precached by the worker. Library packages download
-only on request; the additional reviewed import geometry snapshot loads when
-needed during import. Offline use requires the initial app load and the needed
+The worker also precaches the twelve default parts packages, the reviewed import
+geometry snapshot and the color evidence. The app installs the default packages
+into IndexedDB from these local files. The mapping catalog is not precached; it
+is stored in IndexedDB after its first verified download. Offline use requires the initial app load and the needed
 resources to finish successfully first. Complete newly resolved geometry graphs
 and legal texts are saved in IndexedDB and in imported projects; reopening
 does not contact the resolver. A later import can reuse that local cache.
@@ -281,7 +283,7 @@ original LDraw files, credits and legal documents live in **IndexedDB in the
 user's browser**, not in a server-side uploads folder or PostgreSQL. Imported
 projects also retain original upload bytes, source sections and resolved
 geometry for offline reopening. JSON export is the full local project backup;
-LDR/MPD/minimal IO exports are not substitutes for that backup.
+LDR/MPD/IO exports are not substitutes for that backup.
 
 Data is browser/profile/origin-specific. Changing domain, scheme or port does
 not move existing data. Paths on the same origin are not separate IndexedDB
@@ -467,9 +469,9 @@ project resources are never silently refreshed.
 
 ### Import behavior and failure handling
 
-The German dialog shows checked roots, acquired file count and bytes, offers
-**Nachladen abbrechen**, and allows **Fehlende LDraw-Teile erneut laden** in both
-a preview and an open partial project. Retry respects upstream `Retry-After`.
+The import dialog shows checked roots, acquired file count and bytes. A running
+download can be cancelled, and missing LDraw parts can be requested again in
+both a preview and an open partial project. Retry respects upstream `Retry-After`.
 Downloading never replaces a project: only the explicit create action commits
 a new import. Re-resolving saves before updating the canvas and retains editable
 bricks, undo/redo history and original source data.

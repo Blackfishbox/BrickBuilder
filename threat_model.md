@@ -2,8 +2,8 @@
 
 ## Project Overview
 
-BrickBuilder is a local-first 3D brick editor and installable PWA (German UI), built
-with pnpm workspaces, TypeScript, React, Vite, and Three.js. Project data lives in the
+BrickBuilder is a local-first 3D brick editor and installable PWA (English and German UI),
+built with pnpm workspaces, TypeScript, React, Vite, and Three.js. Project data lives in the
 browser via Dexie/IndexedDB; there is no server-side user account system. An optional,
 read-only Express API (`artifacts/api-server`, mounted at `/api`) resolves public LDraw
 part files and catalog snapshots. PostgreSQL/Drizzle support is optional and not a

@@ -1,6 +1,6 @@
 # BrickBuilder
 
-A local-first 3D brick editor and installable PWA with a German interface.
+A local-first 3D brick editor and installable PWA with English and German interfaces.
 
 ## Run and operate
 
@@ -33,8 +33,9 @@ A local-first 3D brick editor and installable PWA with a German interface.
 ## Repository language policy
 
 First-party GitHub-facing documentation, comments, test descriptions and
-development-facing explanations are English. The visible application stays
-German, including labels, localized errors/notifications and manifest locale.
+development-facing explanations are English. The visible application is available
+in English and German; keep both message catalogs complete for labels, errors and
+notifications.
 Preserve original third-party files, credits and authoritative legal texts verbatim.
 Do not translate application resources merely to remove German source strings.
 

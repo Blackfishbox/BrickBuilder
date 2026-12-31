@@ -19,7 +19,7 @@ React UI
       ├─ useBuilder (document, selection, tools, history, autosave)
       ├─ BuilderCanvas (Three.js, raycasting, camera, touch input)
       │   └─ InstancedMesh groups by brick type and color
-      └─ Parts drawer / palette (builder bricks and packaged LDraw library)
+      └─ Parts drawer / palette (packaged LDraw library, catalog search, parts list)
 
 Domain
   ├─ Versioned BuilderDocument
@@ -80,8 +80,8 @@ format compatibility.
 
 Horizontal studs use a one-unit grid; different footprints can put brick centers
 on half units. Y snaps to brick height. The model uses units, not screen pixels.
-The engine targets visual grid placement; this is not a mechanical connection
-solver.
+The foundation engine targeted visual grid placement only. Magnetic connection
+snapping was added later; see [connections](connections.md).
 
 ## Historical implementation plan
 
@@ -103,27 +103,29 @@ The build includes editor components locally. The worker caches the app shell
 and bundled assets; core operation needs no remote fonts, catalog APIs or image
 CDNs. Projects/recovery points live in IndexedDB. Autosave runs after a short
 delay, with explicit saving also available. Once initial loading/cache
-population succeeds, the cached app can operate offline. New parts packages
-require network access; they are not precached, but stored in IndexedDB after
-an explicit package download.
+population succeeds, the cached app can operate offline. The twelve default parts
+packages are precached with the app and installed into IndexedDB from there.
+Geometry outside those packages needs network access once and is then cached
+locally.
 
 ### Local LDraw library
 
-`features/parts/` contains a bundled catalog and atomic installer. Two small,
-independently installable snapshots (bricks and plates) each contain six parts,
-all recursive subparts/primitives and legal documents. SHA-256, byte length,
+`features/parts/` contains a bundled catalog and atomic installer. The library
+started with two snapshots (bricks and plates) of six parts each and now has
+[twelve packages with 383 selectable entries](../../../docs/default-offline-parts.md).
+Each package contains its parts, all recursive subparts/primitives and legal documents. SHA-256, byte length,
 package version, license headers and dependencies are checked before writing.
-IndexedDB schema v2 adds tables without rewriting existing projects.
+IndexedDB schema upgrades (currently version 5) add tables without rewriting
+existing projects.
 Failures leave existing packages unchanged. Name, LDraw number and category
 search uses local data only. Index data, original files and legal documents
 survive browser restarts, but browser cleanup or storage eviction can remove them.
 
 Internal catalog ID (`ldraw-bricks:3001`), LDraw ID (`3001`), editor type
 (`brick-2x4`) and optional `brickLinkId` are separate fields. No BrickLink
-equivalence is inferred. Only the three supported shapes are selectable for
-placement; other entries are marked **Nur Katalog** in the German UI.
-Original LDraw geometry rendering is a separate extension, not a silent
-substitution with an unsuitable procedural shape.
+equivalence is inferred. Every library entry can be placed once its original
+LDraw geometry resolves; a missing geometry is reported, never replaced by an
+unsuitable procedural shape.
 
 See [parts licensing](parts-licensing.md) for sources, authors and obligations.
 
@@ -153,9 +155,9 @@ Backward-compatible JSON v1 extension: optional `imported` data accompanies the
 existing `bricks`. It contains original bytes, submodel sections, resolved
 instances with 3×4 matrices in LDU, separate identifiers, issues, geometry
 resources and legal documents. No IndexedDB schema migration is needed.
-Historical v1 projects without that field remain valid. Imported instances
-are initially read-only, outside the builder bricks' snapping/Y-quarter-turn
-model.
+Historical v1 projects without that field remain valid. Imported instances were
+read-only in the first version of this extension; they are now fully editable, see
+the [editing guide](editing.md).
 
 The engine groups imported surfaces by part/color into InstancedMeshes,
 triangulates original faces and also renders them in the Canvas fallback.
@@ -167,7 +169,7 @@ project, new project and active-project pointer in **one** IndexedDB transaction
 Only then does the editor switch projects. Project data carries its resources
 for offline reopening.
 
-The README and [IO reference analysis](io-reference-analysis.md) document actual
+The README and the [IO import guide](../../../docs/io-import.md) document actual
 compatibility, tests and unsupported features. The foundation and local package
 library are implemented; only explicitly documented subsets of BrickLink data
 and external formats are supported.

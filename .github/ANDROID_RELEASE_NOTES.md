@@ -10,10 +10,21 @@ Release-Notes-DE: Eine konkrete, kurze Beschreibung der Änderung.
 Release-Notes-EN: A concise, concrete description of the same change.
 ```
 
-The manually started workflow publishes these as `de-DE` and `en-US`. Each locale has Google's
-500-character limit. Notes must describe what users can actually do or notice;
+The release workflow starts on every push to `main` and, after approval, publishes
+these as `de-DE` and `en-US`. Each locale has Google's 500-character limit. Notes must describe what users can actually do or notice;
 do not infer a feature from filenames or use generic summaries such as
 “updated instructions.”
+
+For changes that should not produce an Android release, such as documentation, end
+the commit message with this line and omit the release-note trailers:
+
+```text
+No-Android-Release: true
+```
+
+The workflow checks only the latest commit of a push. The next release after such a
+commit must use the complete-summary trailers described below, because the skipped
+commit has no notes of its own.
 
 For a release batch that contains older commits without both translations, the
 latest commit may provide one complete summary for the affected locale:

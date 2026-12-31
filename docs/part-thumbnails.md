@@ -9,9 +9,11 @@ available when a preview cannot be generated.
 Inventory rows also reuse complete, previously acquired geometry snapshots
 when no installed package contains the part. They update when a download
 finishes or its cache is removed. Snapshot source hashes and provenance are
-checked before compilation; previews never initiate a geometry download.
+checked before compilation; inventory and installed-library previews never
+initiate a geometry download. Visible results of the wider catalog search can;
+see [building search](building-catalog-search.md).
 
-Previews read the selected installed package and its complete dependency
+Installed-library previews read the selected installed package and its complete dependency
 closure from IndexedDB. They do not require the full mapping catalog, contact
 BrickLink, enable remote geometry access or download missing files. Missing
 local geometry has an explicit unavailable state with details in its title.

@@ -13,7 +13,8 @@ To add a language:
    and `german` are the current examples).
 5. Run the app type check and i18n tests.
 
-`I18nProvider` stores the selection locally and defaults to English. The landing
+`I18nProvider` stores the selection locally. Without a stored choice it follows the
+browser or device language and falls back to English. The landing
 page and privacy pages are standalone HTML, so their translations and English
 defaults are maintained in those pages' own dictionaries.
 

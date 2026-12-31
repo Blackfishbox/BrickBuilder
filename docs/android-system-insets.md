@@ -26,8 +26,9 @@ and controls are unchanged.
 
 The native screen-bound checks were a one-time verification. They are no longer
 part of GitHub Actions: the emulator/screenshot workflow and release dependency
-have been removed at the user's request. Release downloads contain only the
-signed AAB and its matching `mapping.txt`; no screenshots or release JSON.
+have been removed at the user's request. Release downloads contain the signed
+AAB, its matching `mapping.txt`, the release notes and dependency security
+reports, but no screenshots.
 Signing, privacy-policy, packaged-asset and ordinary regression checks remain.
 
 The retained local test script boots into the real editor, switches between

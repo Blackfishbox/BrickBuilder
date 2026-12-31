@@ -1,7 +1,7 @@
 # BrickLink wanted-list XML export
 
-Open the project menu, choose **Datei importieren / exportieren**, then
-**BrickLink-Teileliste (.xml)**. This exports the current editor state, including
+Open the project menu, choose **Export file** (**Datei exportieren**), then the
+BrickLink parts list (`.xml`). This exports the current editor state, including
 unsaved edits, rather than the original imported archive or unused inventory.
 
 The UTF-8 XML contains `INVENTORY / ITEM` records with `ITEMTYPE=P`,

@@ -66,7 +66,7 @@ PORT=4173 BASE_PATH=/ pnpm --filter @workspace/brickbuilder build
 ```
 
 The editor can be hosted statically without a resolver; use the optional setup in
-[the hosting guide](../../../../docs/setup-and-hosting.md#optional-ldraw-resolver)
+[the hosting guide](../../../docs/setup-and-hosting.md#optional-ldraw-resolver)
 to resolve new missing files.
 
 Physical Android/GPU acceptance and a full installed-PWA airplane-mode test

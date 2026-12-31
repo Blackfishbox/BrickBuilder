@@ -1,4 +1,8 @@
-# Android release notes
+# Android release notes (historical example)
+
+Current release notes are written as commit trailers; see
+[the release-note guide](../.github/ANDROID_RELEASE_NOTES.md). The text below is a
+record of one earlier release and is not used by the workflow.
 
 Consolidated user-visible changes after `ff1be13a214b3883839cff5d32716b77d2d27e6b`.
 Each localized text below is a single Google Play release note, limited to 500

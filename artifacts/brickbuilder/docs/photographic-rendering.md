@@ -8,7 +8,8 @@ ordinary PNG, SVG, instruction previews and PDF renderers are unchanged.
 - Export-owned scene copies retain vertex positions, instance transforms, material
   assignments and colors. No automatic part shrinkage or artificial molding gaps
   are introduced. Existing smooth/custom normals are retained; flat imported
-  triangle normals are smoothed only across shallow joins.
+  triangle normals are smoothed only across shallow joins. Within a memory budget,
+  sharp edges receive export-only bevel shading; the compact fallback omits it.
 - Authored Standard/Physical materials retain their maps and physical parameters,
   including metalness, roughness, transmission, IOR, thickness, attenuation,
   emission and coating. Legacy Lambert surfaces use the available LDraw finish
@@ -26,7 +27,8 @@ ordinary PNG, SVG, instruction previews and PDF renderers are unchanged.
   not a capture of neighboring bricks. The physical BRDF is used without arbitrary
   diffuse-environment attenuation.
 - Twenty-four deterministic, centered light-disk/pixel samples are accumulated
-  into a half-float linear HDR target. Softbox samples lie perpendicular to the
+  into a half-float linear HDR target. Large models use twelve samples and the
+  compact memory fallback uses eight. Softbox samples lie perpendicular to the
   light direction. The shadow frustum and bias are fitted to model scale.
 - Two HDR color targets are used, not a full-resolution target per sample or a
   third history buffer. Pixel integration also handles antialiasing; redundant

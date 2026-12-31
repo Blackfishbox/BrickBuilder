@@ -39,8 +39,12 @@ Use IO or JSON when those supplied meshes must accompany the model.
 | Total declared uncompressed archive size | 256 MiB, previously 32 MiB |
 | One selected decompressed entry | 32 MiB, previously 16 MiB |
 | All selected decompressed entries | 64 MiB |
-| Embedded mesh source per file | 4 MiB |
-| Project geometry source total | 24 MiB |
+| Embedded mesh source per file | 8 MiB |
+| Project geometry source total | 32 MiB |
+| Studio instruction data (`model.ins`) | 8 MiB |
+| One embedded submodel file | 16 MiB |
+| All embedded submodel files | 24 MiB |
+| Submodels | 1,024 |
 | Effective model source | 16 MiB |
 | Expanded model occurrences | 10,000 |
 | Model/geometry hierarchy depth | 48 levels |

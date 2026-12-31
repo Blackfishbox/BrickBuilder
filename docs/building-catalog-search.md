@@ -20,15 +20,16 @@ LDraw references require a manual choice; absent mappings are hidden and never
 guessed from similar Rebrickable or BrickLink numbers. Source identities stay
 separately labelled. Parts unavailable in the installed packages use the
 existing preparation/import path, which checks local geometry and resolves
-missing files on selection or for visible search previews, subject to the existing Android download
-consent. An unavailable or unsupported source remains an error, not claimed
+missing files on selection or for visible search previews, subject to the existing Android Premium
+and download consent requirements. An unavailable or unsupported source remains an error, not claimed
 compatibility.
 
 Catalog previews first use installed or already cached geometry. Visible rows
 with an explicit LDraw choice also acquire missing geometry through the existing
 validated resolver, one part at a time, with a 30-second per-part deadline.
-Scrolling away or changing the query cancels obsolete work. Android's existing
-online-geometry consent still applies; disabling it never triggers requests.
+Scrolling away or changing the query cancels obsolete work. On Android,
+online geometry requires Premium and the separate opt-in; without both, no
+requests are made.
 Downloaded dependency closures are stored in IndexedDB for offline previews and
 building. Colors are rendered locally, so changing color does not download another
 geometry. Failures show an explicit retry control; records without a usable

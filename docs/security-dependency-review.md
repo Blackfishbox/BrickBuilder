@@ -1,5 +1,27 @@
 # Dependency security review
 
+## Current status (2026-12-31)
+
+`pnpm audit --audit-level=low` reports **no known vulnerabilities** for the current
+lockfile. The build-only findings listed as remaining in the review below no longer
+appear:
+
+- `glob` is overridden to 15.x (15.0.19 locked) for Workbox, which also covers
+  GHSA-ph72-6qx5-m2gq. The 11.x branch of `minimatch` is raised to a fixed release.
+- `js-yaml` is overridden to 4.3.3 or later for GHSA-2xrw-5p2q-h55j.
+- `deepmerge` 4.3.1 and `minimatch` 5.1.9 are still installed as build tooling, but
+  the npm registry currently reports no advisory for them.
+
+Two GitHub workflows run `pnpm run audit:dependencies` and fail on any reported
+advisory: `dependency-advisories.yml` for pushes and pull requests, and the Android
+release workflow. The latter also scans the native dependencies with OWASP
+Dependency-Check. The supported toolchain is now Node.js 24 with pnpm 12.30.1.
+
+The remainder of this document is the original dated review. Its versions, counts
+and remaining findings describe that date.
+
+## Original review
+
 Reviewed on **2026-11-02**, using Node.js 24.22.1 and pnpm 10.26.1 on
 Linux x86-64. This is a point-in-time dependency and reachability assessment,
 not a penetration test or a guarantee that self-hosting is secure.

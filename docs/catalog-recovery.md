@@ -73,6 +73,6 @@ database close/reopen with networking disabled. They also exercise corrupt
 cached bytes, failed recovery, preservation of the saved inventory and
 independent evidence, and a subsequent successful retry.
 
-This is not a physical-device acceptance claim. Normal release automation
-still produces only a signed AAB and matching R8 `mapping.txt`; no emulator,
-screenshot workflow, signing-key change or Play publishing is involved.
+This is not a physical-device acceptance claim. These checks involve no emulator,
+screenshot workflow, signing-key change or Play publishing. For the current release
+process see the [Android release guide](android-google-play.md).
