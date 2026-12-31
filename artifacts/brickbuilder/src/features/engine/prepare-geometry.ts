@@ -60,6 +60,9 @@ export async function prepareGeometry(model: ImportedModel, options: SceneBuildO
   }
 }
 
+/** Starting a worker takes longer than compiling the one part that is placed. */
+const WORTH_A_WORKER = 10;
+
 /**
  * Compiles the parts of an import next to the interface. Returns why parts
  * cannot be shown; the others are ready for the first drawing.
@@ -67,7 +70,7 @@ export async function prepareGeometry(model: ImportedModel, options: SceneBuildO
 export async function checkGeometry(model: ImportedModel, references: readonly string[]): Promise<Map<string, string>> {
   const rejected = new Map<string, string>();
   const open = () => references.filter(reference => !hasCompiledPart(model, reference) && !rejected.has(reference));
-  if (typeof Worker !== "undefined" && open().length) {
+  if (typeof Worker !== "undefined" && open().length >= WORTH_A_WORKER) {
     try { await compileInWorker(model, open(), {}, (reference, message) => rejected.set(reference, message)); }
     catch { /* The loop below finishes the work without a worker. */ }
   }

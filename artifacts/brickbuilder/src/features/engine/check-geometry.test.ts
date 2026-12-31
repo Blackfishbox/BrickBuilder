@@ -11,14 +11,14 @@ await import("./geometry-preparation.worker");
 vi.unstubAllGlobals();
 afterEach(() => vi.unstubAllGlobals());
 
+const references = ["good.dat", "broken.dat", ...Array.from({ length: 9 }, (_, index) => `last-${index}.dat`)];
 const file = (path: string, content: string) => ({ path, content, author: "Test", license: "Project-source" as const });
 function model(): ImportedModel {
-  const source = ["good.dat", "broken.dat", "last.dat"].map(name => `1 4 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`).join("\n");
+  const source = references.map(name => `1 4 0 0 0 1 0 0 0 1 0 0 0 1 ${name}`).join("\n");
   return {
     version: 1, format: "ldr", sourceName: "check.ldr", originalBytes: [], sourceText: source, ...parseLDraw(source),
     resources: Object.fromEntries([
-      file("parts/good.dat", "3 16 0 0 0 20 0 0 0 20 0"), file("parts/broken.dat", "3 16 0 0 0 20 0 0 0 20"),
-      file("parts/last.dat", "3 16 0 0 0 20 0 0 0 20 0"),
+      ...references.map(name => file(`parts/${name}`, name === "broken.dat" ? "3 16 0 0 0 20 0 0 0 20" : "3 16 0 0 0 20 0 0 0 20 0")),
     ].map(entry => [entry.path, entry])), legalDocuments: [],
   };
 }
@@ -41,7 +41,6 @@ function useWorker(interrupt = Infinity) {
   });
   return terminate;
 }
-const references = ["good.dat", "broken.dat", "last.dat"];
 
 it.each([["a worker", Infinity], ["a worker that ends early", 1], ["no worker", 0]])("rejects only the broken part with %s", async (_, answers) => {
   const terminate = answers ? useWorker(answers) : undefined;
@@ -49,6 +48,15 @@ it.each([["a worker", Infinity], ["a worker that ends early", 1], ["no worker", 
   const checked = model();
   const rejected = await checkGeometry(checked, references);
   expect([...rejected]).toEqual([["broken.dat", "Ungültige Geometriezeile: parts/broken.dat"]]);
-  expect(references.map(reference => hasCompiledPart(checked, reference))).toEqual([true, false, true]);
+  expect(references.map(reference => hasCompiledPart(checked, reference))).toEqual(references.map(reference => reference !== "broken.dat"));
   if (terminate) expect(terminate).toHaveBeenCalledOnce();
+});
+
+it("compiles a single part without starting a worker", async () => {
+  const start = vi.fn();
+  vi.stubGlobal("Worker", class { constructor() { start(); } });
+  const checked = model();
+  expect((await checkGeometry(checked, ["good.dat"])).size).toBe(0);
+  expect(hasCompiledPart(checked, "good.dat")).toBe(true);
+  expect(start).not.toHaveBeenCalled();
 });
