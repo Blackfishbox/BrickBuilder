@@ -1,4 +1,5 @@
 import type { ImportedModel } from "./types";
+import type { Affine } from "./types";
 import { normalizeReference } from "@workspace/ldraw-source";
 import { PRINTED_GEOMETRY_EVIDENCE } from "../parts/bricklink-evidence";
 
@@ -44,9 +45,25 @@ export function geometryReferenceFor(model: ImportedModel, reference: string): s
   return model.geometryFallbacks?.[normalized] ?? reference;
 }
 
+/** Where Studio's own part differs from the library geometry used for it. */
+export function studioFrameFor(model: ImportedModel, reference: string): Affine | undefined {
+  if (model.format !== "io" || !model.geometryFrames) return undefined;
+  try {
+    const key = normalizeReference(reference);
+    return Object.hasOwn(model.geometryFrames, key) ? model.geometryFrames[key] : undefined;
+  } catch { return undefined; }
+}
+
+function sameGeometryFrames(a: ImportedModel, b: ImportedModel): boolean {
+  const left = Object.entries(a.geometryFrames ?? {}), right = b.geometryFrames ?? {};
+  return left.length === Object.keys(right).length &&
+    left.every(([reference, frame]) => right[reference]?.join() === frame.join());
+}
+
+/** Whether both models derive the same geometry from equal source files. */
 export function sameGeometryFallbacks(a: ImportedModel, b: ImportedModel): boolean {
   const left = Object.entries(a.geometryFallbacks ?? {}).sort(([x], [y]) => x.localeCompare(y));
   const right = Object.entries(b.geometryFallbacks ?? {}).sort(([x], [y]) => x.localeCompare(y));
-  return JSON.stringify(left) === JSON.stringify(right);
+  return JSON.stringify(left) === JSON.stringify(right) && sameGeometryFrames(a, b);
 }
 

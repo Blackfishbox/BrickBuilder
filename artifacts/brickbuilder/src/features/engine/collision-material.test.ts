@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BoxGeometry, CylinderGeometry, type BufferGeometry, Triangle, Vector3 } from "three";
 import { capTriangles } from "./collision-closure";
 import { materialClassifier } from "./collision-material";
+import { meshOf } from "./collision-mesh";
 import { collisionComponents } from "./collision-topology";
 
 function triangles(indexed: BufferGeometry): Triangle[] {
@@ -14,7 +15,7 @@ const cube = () => triangles(new BoxGeometry(1, 1, 1));
 const openStud = () => triangles(new CylinderGeometry(.2, .2, .2, 16, 1, true).translate(0, .6, 0))
   .concat(triangles(new CylinderGeometry(.2, .2, 0, 16).translate(0, .7, 0))
     .filter(triangle => triangle.getArea() > 1e-9 && triangle.getNormal(new Vector3()).y > .9));
-const classify = (faces: Triangle[]) => materialClassifier(faces,
+const classify = (faces: Triangle[]) => materialClassifier(meshOf(faces), faces.length,
   collisionComponents(faces, () => {}).flatMap(part => part.boundaries.filter(edge => edge.manifold)));
 
 describe("flooded material test", () => {

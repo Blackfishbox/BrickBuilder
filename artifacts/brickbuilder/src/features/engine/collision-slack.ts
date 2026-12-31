@@ -14,7 +14,7 @@ const SINGLE = [1.05, 0.35, BUILDING_SLACK, 0.7];
 // Both components together stay within the slack.
 const DOUBLE = [[1.05, 0.35], [0.35, 1.05], [1.05, 1.05]];
 
-type Nudge = readonly [number, number, number];
+export type Nudge = readonly [number, number, number];
 const move = (matrix: Affine, [x, y, z]: Nudge): Affine => {
   const moved = [...matrix] as Affine;
   moved[3] += x; moved[7] += y; moved[11] += z;
@@ -43,19 +43,29 @@ function* candidates(a: Affine, b: Affine, snaps: readonly Nudge[]): Iterable<Nu
   }
 }
 
+type MovedQuery = (movedB: Affine) => CollisionResult;
+
+/** The first movement of part B within the building slack that frees both. */
+export function freeingMovement(a: Affine, b: Affine, query: MovedQuery, snaps: readonly Nudge[] = []): Nudge | undefined {
+  for (const nudge of candidates(a, b, snaps)) if (query(move(b, nudge)) === "clear") return nudge;
+  return undefined;
+}
+
+/** Whether one of the given movements, in either direction, frees both parts. */
+export function freedByAny(b: Affine, query: MovedQuery, movements: readonly Nudge[]): boolean {
+  return movements.some(([x, y, z]) => query(move(b, [x, y, z])) === "clear" || query(move(b, [-x, -y, -z])) === "clear");
+}
+
 /** Decide whether moving one part within the building slack frees both.
  * Whole groups are usually displaced together, so the movement that freed the
  * previous pairs is tried first.
  */
 export function createSlackTest() {
   let recent: Nudge[] = [];
-  return (a: Affine, b: Affine, query: (movedB: Affine) => CollisionResult, snaps: readonly Nudge[] = []): boolean => {
+  return (a: Affine, b: Affine, query: MovedQuery, snaps: readonly Nudge[] = []): boolean => {
     for (const nudge of recent) if (query(move(b, nudge)) === "clear") return true;
-    for (const nudge of candidates(a, b, snaps)) {
-      if (query(move(b, nudge)) !== "clear") continue;
-      recent = [nudge, ...recent].slice(0, 6);
-      return true;
-    }
-    return false;
+    const nudge = freeingMovement(a, b, query, snaps);
+    if (nudge) recent = [nudge, ...recent].slice(0, 6);
+    return Boolean(nudge);
   };
 }

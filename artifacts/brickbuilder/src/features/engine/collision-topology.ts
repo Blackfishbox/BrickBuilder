@@ -16,25 +16,36 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
   };
   const join = (a: number, b: number) => { parents[find(a)] = find(b); };
   const vertices = new Map<string, { id: string; point: Vector3 }>();
-  const buckets = new Map<string, { id: string; point: Vector3 }[]>();
+  // Numeric hashes avoid building strings for every corner. Equal hashes of
+  // distant points do no harm: the coordinates decide.
+  const buckets = new Map<number, { id: string; point: Vector3 }[]>();
+  const known = new Map<number, { x: number; y: number; z: number; value: { id: string; point: Vector3 } }[]>();
+  const hash = (x: number, y: number, z: number) =>
+    Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
   let vertexCount = 0;
   const vertex = (p: Vector3) => {
-    const exact = (repair ? p.toArray() : p.toArray().map(n => Math.round(n * 1e7))).join(",");
-    const cached = vertices.get(exact);
-    if (cached) return cached;
     if (!repair) {
-      const value = { id: String(vertexCount++), point: p };
-      vertices.set(exact, value); return value;
+      const exact = p.toArray().map(n => Math.round(n * 1e7)).join(",");
+      let value = vertices.get(exact);
+      if (!value) { value = { id: String(vertexCount++), point: p }; vertices.set(exact, value); }
+      return value;
     }
-    const [x, y, z] = p.toArray().map(n => Math.floor(n / WELD));
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      const match = buckets.get(`${x + dx},${y + dy},${z + dz}`)
+    const x = Math.floor(p.x / WELD), y = Math.floor(p.y / WELD), z = Math.floor(p.z / WELD);
+    const key = hash(x, y, z), exact = known.get(key) ?? [];
+    const cached = exact.find(entry => entry.x === p.x && entry.y === p.y && entry.z === p.z);
+    if (cached) return cached.value;
+    if (!exact.length) known.set(key, exact);
+    let value: { id: string; point: Vector3 } | undefined;
+    for (let dx = -1; dx <= 1 && !value; dx++) for (let dy = -1; dy <= 1 && !value; dy++) for (let dz = -1; dz <= 1 && !value; dz++) {
+      value = buckets.get(hash(x + dx, y + dy, z + dz))
         ?.find(candidate => candidate.point.distanceToSquared(p) <= WELD * WELD);
-      if (match) { vertices.set(exact, match); return match; }
     }
-    const value = { id: String(vertexCount++), point: p };
-    const bucketKey = `${x},${y},${z}`, bucket = buckets.get(bucketKey) ?? [];
-    bucket.push(value); buckets.set(bucketKey, bucket); vertices.set(exact, value);
+    if (!value) {
+      value = { id: String(vertexCount++), point: p };
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(value); else buckets.set(key, [value]);
+    }
+    exact.push({ x: p.x, y: p.y, z: p.z, value });
     return value;
   };
   const edges = new Map<string, Edge>(), unique = new Map<string, number>();

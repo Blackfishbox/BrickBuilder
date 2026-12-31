@@ -33,6 +33,36 @@ new collision without a changed input signature. The retained sparse graph
 contains confirmed collisions and intrinsically ambiguous pairs. Results are also
 reused for repeated pairs of the same geometry in the same relative pose.
 
+## Order independence
+
+Every relative pose is first judged on its own. Whole groups of parts are often
+displaced together, so pairs that remain open then try the movements that freed
+other pairs of the project. The result therefore does not depend on the order in
+which pairs are examined, nor on the number of threads.
+
+## Memory and helper threads
+
+The check must also work on phones and tablets with little memory:
+
+- Faces, volume hierarchies and occupied grid cells are stored in compact numeric
+  buffers instead of one object per vertex, face or cell.
+- Transformed faces are computed for the leaf being compared and not retained.
+- Rays, probes and intersections reuse their working objects.
+
+Two helper threads share the first check of a large model only on desktops with
+at least four cores and at least 8 GB of reported memory. Each helper prepares
+its own geometry, so phones, tablets and devices with little or unknown memory
+always use one thread. Helpers start on demand and end with the check; if one
+fails, the remaining threads take over its work.
+
+## Stored results
+
+Completed results are stored per project in IndexedDB, so that reopening a project
+only has to examine what changed. They contain part IDs, content hashes, bounds and
+pair results, but no geometry. They are used only by the same build of the
+checking code, which includes the connector data. They are deleted with their
+project, count towards its displayed size, and are not part of backups.
+
 ## Progress, cancellation and uncertainty
 
 The worker yields between queries and reports preparing/checking progress.
@@ -63,6 +93,10 @@ Real builds and imported models contain small nominal overlaps: rounded
 transforms, parts pressed together, or neighbors placed slightly too close. A
 confirmed overlap is therefore reported only if it remains when one part is moved
 by up to 0.6 mm (1.5 LDU). Deeper intersections are still collisions.
+
+Open surfaces can leave clearance unproven after such a movement. If the evidence
+of a collision disappears within the slack, the pair is reported as not clearly
+checked instead of colliding.
 
 ## Contact and material evidence
 

@@ -26,6 +26,10 @@ const color = z.object({
   alpha: z.number().min(0).max(255), brickLinkId: z.number().optional(), brickLinkName: z.string().optional(),
   studioId: z.string().optional(), source: z.string(),
 }).passthrough();
+const unit = z.union([z.literal(-1), z.literal(0), z.literal(1)]), shift = z.number().min(-100).max(100);
+/** A quarter turn around the vertical axis and a small displacement. */
+const studioFrame = z.tuple([unit, z.literal(0), unit, shift, z.literal(0), z.literal(1), z.literal(0), shift, unit, z.literal(0), unit, shift])
+  .refine(m => m[0] === m[10] && m[2] === -m[8] && Math.abs(m[0]) + Math.abs(m[2]) === 1);
 const schema = z.object({
   instructions: instructionPlanSchema.optional(),
   inventory: inventorySchema.optional(),
@@ -49,6 +53,7 @@ const schema = z.object({
       z.string().regex(/^[a-z0-9_ /.-]+\.dat$/i),
       z.string().regex(/^[a-z0-9_ /.-]+\.dat$/i),
     ).optional(),
+    geometryFrames: z.record(z.string().regex(/^[a-z0-9_ /.-]+\.dat$/i), studioFrame).optional(),
     instances: z.array(z.object({
       id: z.string(), reference: z.string().max(240).regex(/^[a-z0-9_ /.-]+\.dat$/i), colorCode: z.string().regex(/^(?:\d+|0x2[0-9a-f]{6})$/i),
       matrix: z.tuple([finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite, finite]),

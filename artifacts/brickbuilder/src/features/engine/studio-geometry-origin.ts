@@ -1,5 +1,27 @@
-import type { ImportedModel } from "../formats/types";
+import { studioFrameFor } from "../formats/geometry-fallback";
+import type { Affine, ImportedModel } from "../formats/types";
 import type { Surface } from "./ldraw-geometry";
+
+/** Bring library geometry into the part frame Studio uses for this model. */
+export function applyStudioFrame(model: ImportedModel, reference: string, surfaces: Surface[]): void {
+  const frame = studioFrameFor(model, reference);
+  if (!frame) return;
+  const transform = (values: Float32Array, origin: 0 | 1) => {
+    for (let i = 0; i < values.length; i += 3) {
+      const x = values[i], y = values[i + 1], z = values[i + 2];
+      for (let row = 0; row < 3; row++) values[i + row] =
+        frame[row * 4] * x + frame[row * 4 + 1] * y + frame[row * 4 + 2] * z + frame[row * 4 + 3] * origin;
+    }
+  };
+  for (const surface of surfaces) {
+    transform(surface.positions, 1); transform(surface.edges, 1); transform(surface.normals, 0);
+    surface.studioFrame = frame;
+  }
+}
+
+export function studioGeometryFrame(surfaces: Surface[]): Affine | undefined {
+  return surfaces[0]?.studioFrame;
+}
 
 /** Keep connection metadata in the same local frame as converted geometry. */
 export function studioGeometryOriginOffset(surfaces: Surface[]) {

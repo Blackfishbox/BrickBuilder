@@ -1,4 +1,4 @@
-import type { Box3 } from "three";
+import { Box3 } from "three";
 import type { CollisionResult } from "./imported-collision";
 
 export interface CollisionEntry {
@@ -8,7 +8,18 @@ export interface CollisionEntry {
 }
 export type CollisionPair = [string, string];
 interface Pair { a: string; b: string; result: Exclude<CollisionResult, "clear"> }
+/** Completed results in a compact form for storage. */
+export interface CollisionIndexState {
+  ids: string[];
+  signatures: string[];
+  /** Six numbers per entry: minimum and maximum corner. */
+  boxes: Float64Array;
+  /** Positions in `ids`. */
+  pairs: { a: number; b: number; result: Pair["result"] }[];
+}
 const EPS = 0.0001, CELL = 4, MAX_CELLS = 512;
+/** Share of the progress for finding the pairs; examining them is the main work. */
+const FOUND = 3;
 function intersects(a: Box3, b: Box3) {
   return a.min.x < b.max.x - EPS && b.min.x < a.max.x - EPS &&
     a.min.y < b.max.y - EPS && b.min.y < a.max.y - EPS &&
@@ -58,9 +69,36 @@ export class CollisionPairIndex {
     const entry = this.entries.get(id);
     return entry?.signature === signature ? entry.box : undefined;
   }
+  /** Changes whenever completed results differ from the previous ones. */
+  revision = 0;
+  get empty() { return this.entries.size === 0; }
+  state(): CollisionIndexState {
+    const entries = [...this.entries.values()], position = new Map(entries.map((entry, i) => [entry.id, i]));
+    const boxes = new Float64Array(entries.length * 6);
+    entries.forEach(({ box }, i) => { box.min.toArray(boxes, i * 6); box.max.toArray(boxes, i * 6 + 3); });
+    return {
+      ids: entries.map(entry => entry.id), signatures: entries.map(entry => entry.signature), boxes,
+      pairs: [...this.pairs.values()].map(({ a, b, result }) => ({ a: position.get(a)!, b: position.get(b)!, result })),
+    };
+  }
+  /** Continue from stored results. Signatures still decide what is reused. */
+  restore({ ids, signatures, boxes, pairs }: CollisionIndexState) {
+    this.entries = new Map(ids.map((id, i) => {
+      const box = new Box3();
+      box.min.fromArray(boxes, i * 6); box.max.fromArray(boxes, i * 6 + 3);
+      return [id, { id, signature: signatures[i], box }];
+    }));
+    this.pairs = new Map(pairs.map(pair => {
+      const a = ids[pair.a], b = ids[pair.b];
+      return [JSON.stringify([a, b].sort()), { a, b, result: pair.result }];
+    }));
+  }
+  /** `prepare` receives all pairs to be queried and may work on them in any
+   * order, for instance in parallel, before `query` asks for each result. */
   async update(
     entries: CollisionEntry[], query: (a: string, b: string) => CollisionResult,
     signal: AbortSignal, progress?: (percent: number) => void,
+    prepare?: (pairs: CollisionPair[], progress: (percent: number) => void) => Promise<void>,
   ): Promise<{ boxes: Map<string, Box3>; pairs: CollisionPair[]; uncertain: boolean; uncertainIds: string[] }> {
     signal.throwIfAborted();
     const next = new Map(entries.map(entry => [entry.id, entry]));
@@ -84,19 +122,24 @@ export class CollisionPairIndex {
       }
     };
     progress?.(0);
+    const examined: CollisionPair[] = [];
     for (let i = 0; i < targets.length; i++) {
       const entry = targets[i];
       await checkpoint();
       for (const other of neighborhoods.near(entry)) {
         // When both changed, query once. Unchanged pairs are never queried.
         if (changed.has(other.id) && other.id < entry.id) continue;
-        await checkpoint();
-        const result = query(entry.id, other.id);
-        if (result !== "clear") pairs.set(JSON.stringify([entry.id, other.id].sort()), {
-          a: entry.id, b: other.id, result,
-        });
+        examined.push([entry.id, other.id]);
       }
-      progress?.(100 * (i + 1) / targets.length);
+      progress?.(FOUND * (i + 1) / targets.length);
+    }
+    let prepared = FOUND;
+    await prepare?.(examined, percent => { prepared = FOUND + (100 - FOUND) * percent / 100; progress?.(prepared); });
+    for (let i = 0; i < examined.length; i++) {
+      await checkpoint();
+      const [a, b] = examined[i], result = query(a, b);
+      if (result !== "clear") pairs.set(JSON.stringify([a, b].sort()), { a, b, result });
+      progress?.(prepared + (100 - prepared) * (i + 1) / examined.length);
     }
     signal.throwIfAborted();
     const boxes = new Map<string, Box3>();
@@ -116,6 +159,7 @@ export class CollisionPairIndex {
       first[0] < second[0] ? -1 : first[0] > second[0] ? 1 : first[1] < second[1] ? -1 : first[1] > second[1] ? 1 : 0,
     );
     this.entries = next; this.pairs = pairs;
+    if (changed.size) this.revision++;
     progress?.(100);
     return { boxes, pairs: confirmedPairs, uncertain: uncertainIds.size > 0, uncertainIds: [...uncertainIds].sort() };
   }

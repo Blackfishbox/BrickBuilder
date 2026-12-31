@@ -3,19 +3,19 @@ import { OBB } from "three/examples/jsm/math/OBB.js";
 import type { Affine, ImportedModel } from "../formats/types";
 import { compilePart, getCompiledPart, worldMatrix, type Surface } from "./ldraw-geometry";
 import { collisionComponents } from "./collision-topology";
-import { materialClassifier } from "./collision-material";
+import { materialClassifier, type OpenEdge } from "./collision-material";
 import { capTriangles } from "./collision-closure";
+import { faceTree, LEAF_FACES, meshOf, PlacedBoxes, readBox, readFace, type FaceTree, type Mesh } from "./collision-mesh";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 
 /** Unknown is deliberately distinct from geometric clearance. */
 export type CollisionResult = "overlap" | "clear" | "unknown";
-interface Face { triangle: Triangle; box: Box3 }
-interface Node { box: Box3; children?: [Node, Node]; faces?: Face[] }
-interface Shape { root: Node; faces: Face[]; closed: boolean; solids?: Shape[]; cover?: Shape[]; unresolved?: Box3[];
+interface Shape { mesh: Mesh; faces: ArrayLike<number>; tree: FaceTree; bounds: Box3; closed: boolean;
+  solids?: Shape[]; cover?: Shape[]; unresolved?: Box3[];
   material?: (point: Vector3, tolerance: number) => boolean; flooded?: () => Shape | null }
-interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: Map<Node, Box3>;
-  /** Transformed faces, and bodies of components, reused between checks. */
-  placed: Map<Face, Face>; components: Map<Shape, Body> }
+interface Body { shape: Shape; matrix: Matrix4; inverse: Matrix4; boxes: PlacedBoxes; bounds: Box3;
+  /** Bodies of components, reused between checks. */
+  components: Map<Shape, Body> }
 const shapes = new WeakMap<Surface[], Shape | null>();
 const diagnosticShapes = new WeakMap<Surface[], Shape | null>();
 const EPS = 0.0001; // Studs; matches the automatic stacking contact tolerance.
@@ -38,19 +38,21 @@ class Budget {
   spend(amount = 1) { this.left -= amount; if (this.left < 0) throw new Error("Collision work budget exhausted"); }
 }
 
-function faceFor(triangle: Triangle): Face {
-  return { triangle, box: new Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) };
+function shapeOf(mesh: Mesh, faces: ArrayLike<number>, closed: boolean): Shape {
+  const tree = faceTree(mesh, faces);
+  return { mesh, faces, tree, bounds: readBox(tree.boxes, 0, new Box3()), closed };
 }
 
-function tree(faces: Face[]): Node {
-  const box = new Box3();
-  for (const face of faces) box.union(face.box);
-  if (faces.length <= 8) return { box, faces };
-  const size = box.getSize(new Vector3());
-  const axis = size.x >= size.y && size.x >= size.z ? "x" : size.y >= size.z ? "y" : "z";
-  faces.sort((a, b) => (a.box.min[axis] + a.box.max[axis]) - (b.box.min[axis] + b.box.max[axis]));
-  const mid = Math.floor(faces.length / 2);
-  return { box, children: [tree(faces.slice(0, mid)), tree(faces.slice(mid))] };
+/** Separate from `shapeFor`: a function created there would keep all of its
+ * temporary triangles alive. */
+function floodedShape(shape: Shape, faceCount: number, openEdges: OpenEdge[]): () => Shape | null {
+  let pending: OpenEdge[] | undefined = openEdges, flooded: Shape | null = null;
+  return () => {
+    if (!pending) return flooded;
+    const material = materialClassifier(shape.mesh, faceCount, pending);
+    pending = undefined;
+    return flooded = material ? { ...shape, closed: true, material, flooded: undefined } : null;
+  };
 }
 
 /** Shared with the renderer's compiled buffers, including across immutable edits.
@@ -68,16 +70,16 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
   // Cold preparation is part of the same per-placement budget too. A crowd
   // of previously unseen parts must not each receive a fresh build allowance.
   budget.spend(faceCount * 2);
-  const faces: Face[] = [];
+  const triangles: Triangle[] = [];
   for (const surface of surfaces) for (let i = 0; i < surface.positions.length; i += 9) {
     // Keep a well-scaled local coordinate system; the instance carries the
     // original affine transform, including reflections and non-uniform scales.
     const vs = [0, 3, 6].map(offset => new Vector3().fromArray(surface.positions, i + offset).divideScalar(20));
     const triangle = new Triangle(vs[0], vs[1], vs[2]);
     if (triangle.getArea() < 1e-14) continue;
-    faces.push({ triangle, box: new Box3().setFromPoints(vs) });
+    triangles.push(triangle);
   }
-  const topology = collisionComponents(faces.map(face => face.triangle), () => budget.spend(), budget.left === Infinity);
+  const topology = collisionComponents(triangles, () => budget.spend(), budget.left === Infinity);
   let closed = topology.every(component => component.closed);
   // LDraw parts often combine overlapping primitive shells. Global parity
   // would incorrectly subtract their intersection (XOR instead of union).
@@ -87,73 +89,65 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
   // shells touching at a single vertex must still receive this safeguard.
   const boxes = topology.map(component => {
     const box = new Box3();
-    component.indices.forEach(i => box.union(faces[i].box));
+    for (const i of component.indices) {
+      const { a, b, c } = triangles[i];
+      box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+    }
     return box;
-  }).sort((a, b) => a.min.x - b.min.x);
-  for (let i = 0; closed && i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length && boxes[j].min.x <= boxes[i].max.x; j++) {
+  });
+  const sorted = [...boxes].sort((a, b) => a.min.x - b.min.x);
+  for (let i = 0; closed && i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length && sorted[j].min.x <= sorted[i].max.x; j++) {
       budget.spend();
-      if (boxes[i].intersectsBox(boxes[j])) { closed = false; break; }
+      if (sorted[i].intersectsBox(sorted[j])) { closed = false; break; }
     }
   }
-  // Retain independently closed components for containment checks when an
-  // otherwise usable LDraw surface also has open seams or overlapping shells.
-  const solids = closed ? undefined : topology.filter(component => component.closed)
-    .map(component => {
-      const group = component.indices.map(i => faces[i]);
-      return { root: tree([...group]), faces: group, closed: true };
-    });
   // Clearance uses a closed stand-in for each open component. Ordinary LDraw
   // studs/tubes end at a planar attachment seam, rather than a cap mesh: cap
   // those rims and keep cavities. Non-planar rims fall back to the convex hull,
   // which only ever adds material. Disjoint stand-ins certify clearance;
   // intersecting ones prove nothing. Flat sheets stay unknown.
-  let cover: Shape[] | undefined;
-  let unresolved: Box3[] | undefined;
-  if (!closed && budget.left === Infinity) {
-    const candidates = topology.map(component => {
-      const group = component.indices.map(i => faces[i]);
-      if (component.closed) return { root: tree([...group]), faces: group, closed: true };
-      const vertices = group.flatMap(face => [face.triangle.a, face.triangle.b, face.triangle.c]);
-      // A flat sheet bounds no volume of its own, so nothing can be certified.
-      const normal = group[0].triangle.getNormal(new Vector3()), origin = group[0].triangle.a;
-      if (vertices.every(p => Math.abs(normal.dot(p.clone().sub(origin))) < EPS)) return null;
-      const caps = component.rims && capTriangles(component.rims);
-      if (caps) {
-        const solid = [...group, ...caps.map(faceFor)];
-        return { root: tree([...solid]), faces: solid, closed: true };
+  const unresolved: Box3[] = [], stands: { faces: number[]; closed: boolean }[] = [];
+  const all = [...triangles], covered = !closed && budget.left === Infinity;
+  const append = (added: Triangle[]) => added.map(triangle => all.push(triangle) - 1);
+  if (covered) topology.forEach((component, i) => {
+    if (component.closed) { stands.push({ faces: component.indices, closed: true }); return; }
+    const group = component.indices.map(index => triangles[index]);
+    const vertices = group.flatMap(({ a, b, c }) => [a, b, c]);
+    // A flat sheet bounds no volume of its own, so nothing can be certified.
+    const normal = group[0].getNormal(new Vector3()), origin = group[0].a;
+    if (vertices.every(p => Math.abs(normal.dot(p.clone().sub(origin))) < EPS)) { unresolved.push(boxes[i]); return; }
+    const caps = component.rims && capTriangles(component.rims);
+    if (caps) { stands.push({ faces: [...component.indices, ...append(caps)], closed: false }); return; }
+    // Curved rims: the convex hull still contains all possible material.
+    const unique = new Map(vertices.map(p => [p.toArray().join(","), p]));
+    const geometry = new ConvexGeometry([...unique.values()]);
+    try {
+      const positions = geometry.getAttribute("position"), hull: Triangle[] = [];
+      for (let i = 0; i < positions.count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(j => new Vector3().fromBufferAttribute(positions, i + j));
+        hull.push(new Triangle(a, b, c));
       }
-      // Curved rims: the convex hull still contains all possible material.
-      const unique = new Map(vertices.map(p => [p.toArray().join(","), p]));
-      const geometry = new ConvexGeometry([...unique.values()]);
-      try {
-        const positions = geometry.getAttribute("position"), hull: Face[] = [];
-        for (let i = 0; i < positions.count; i += 3) {
-          const [a, b, c] = [0, 1, 2].map(j => new Vector3().fromBufferAttribute(positions, i + j));
-          hull.push(faceFor(new Triangle(a, b, c)));
-        }
-        return hull.length >= 4 ? { root: tree([...hull]), faces: hull, closed: true } : null;
-      } finally { geometry.dispose(); }
-    });
-    cover = candidates.filter(candidate => candidate !== null) as Shape[];
-    unresolved = candidates.flatMap((candidate, i) => {
-      if (candidate) return [];
-      const box = new Box3();
-      topology[i].indices.forEach(index => box.union(faces[index].box));
-      return [box];
-    });
-  }
-  const shape: Shape | null = faces.length
-    ? { root: tree([...faces]), faces, closed, solids, cover, unresolved } : null;
-  if (shape && !closed && budget.left === Infinity) {
+      if (hull.length >= 4) stands.push({ faces: append(hull), closed: false }); else unresolved.push(boxes[i]);
+    } finally { geometry.dispose(); }
+  });
+  if (!triangles.length) { cache.set(surfaces, null); return null; }
+  // Stand-ins share the buffer of the part's own faces.
+  const mesh = meshOf(all), shape = shapeOf(mesh, Int32Array.from(triangles.keys()), closed);
+  if (covered) {
+    const cover = stands.map(stand => ({ own: stand.closed, shape: shapeOf(mesh, Int32Array.from(stand.faces), true) }));
+    shape.cover = cover.map(stand => stand.shape);
+    shape.unresolved = unresolved;
+    // Independently closed components also serve containment checks when an
+    // otherwise usable LDraw surface has open seams or overlapping shells.
+    shape.solids = cover.filter(stand => stand.own).map(stand => stand.shape);
     // Built on demand: only pairs the cheap stand-ins cannot separate need it.
-    let flooded: Shape | null | undefined;
-    shape.flooded = () => {
-      if (flooded !== undefined) return flooded;
-      const material = materialClassifier(faces.map(face => face.triangle),
-        topology.flatMap(component => component.boundaries.filter(edge => edge.manifold)));
-      return flooded = material ? { root: shape.root, faces, closed: true, material } : null;
-    };
+    const openEdges = topology.flatMap(component => component.boundaries.filter(edge => edge.manifold))
+      .map(({ face, a, b }) => ({ face, a, b }));
+    shape.flooded = floodedShape(shape, triangles.length, openEdges);
+  } else if (!closed) {
+    shape.solids = topology.filter(component => component.closed)
+      .map(component => shapeOf(mesh, Int32Array.from(component.indices), true));
   }
   cache.set(surfaces, shape); return shape;
 }
@@ -164,61 +158,115 @@ function body(shape: Shape, affine: Affine): Body | null {
 }
 function bodyFromMatrix(shape: Shape, matrix: Matrix4): Body | null {
   if (Math.abs(matrix.determinant()) < 1e-12) return null;
-  return { shape, matrix, inverse: matrix.clone().invert(), boxes: new Map(), placed: new Map(), components: new Map() };
+  return placedBody(shape, matrix, matrix.clone().invert());
 }
-/** A component shares its part's transform, and therefore its placed faces. */
+function placedBody(shape: Shape, matrix: Matrix4, inverse: Matrix4): Body {
+  const boxes = new PlacedBoxes(shape.tree, matrix);
+  return { shape, matrix, inverse, boxes, bounds: boxes.read(0, new Box3()), components: new Map() };
+}
+/** A component shares its part's transform. */
 function componentBody(shape: Shape, part: Body): Body {
   let component = part.components.get(shape);
-  if (!component) {
-    component = { ...part, shape, boxes: new Map(), components: new Map() };
-    part.components.set(shape, component);
-  }
+  if (!component) { component = placedBody(shape, part.matrix, part.inverse); part.components.set(shape, component); }
   return component;
 }
-function bounds(body: Body, node: Node): Box3 {
-  let box = body.boxes.get(node);
-  if (!box) { box = node.box.clone().applyMatrix4(body.matrix); body.boxes.set(node, box); }
-  return box;
+/** Read a face at its place in the world into a reused triangle. */
+function worldFace(body: Body, face: number, target: Triangle): Triangle {
+  readFace(body.shape.mesh, face, target);
+  target.a.applyMatrix4(body.matrix); target.b.applyMatrix4(body.matrix); target.c.applyMatrix4(body.matrix);
+  return target;
 }
-function placedFace(body: Body, face: Face): Face {
-  let placed = body.placed.get(face);
-  if (!placed) {
-    const { a, b, c } = face.triangle;
-    placed = faceFor(new Triangle(a.clone().applyMatrix4(body.matrix), b.clone().applyMatrix4(body.matrix),
-      c.clone().applyMatrix4(body.matrix)));
-    body.placed.set(face, placed);
+
+/** The placed faces of one leaf. Recomputing them for every visited leaf is
+ * cheap; keeping them for whole parts took most of the memory of a check. */
+class Leaf {
+  private triangles = Array.from({ length: LEAF_FACES }, () => new Triangle());
+  private boxes = Array.from({ length: LEAF_FACES }, () => new Box3());
+  private node = -1;
+  count = 0;
+  reset() { this.node = -1; }
+  load(body: Body, node: number) {
+    if (this.node === node) return;
+    const { start, end, order } = body.shape.tree;
+    this.node = node; this.count = end[node] - start[node];
+    for (let i = 0; i < this.count; i++) {
+      const { a, b, c } = worldFace(body, order[start[node] + i], this.triangles[i]);
+      this.boxes[i].makeEmpty().expandByPoint(a).expandByPoint(b).expandByPoint(c);
+    }
   }
-  return placed;
+  triangle(i: number) { return this.triangles[i]; }
+  box(i: number) { return this.boxes[i]; }
 }
-const worldFace = (body: Body, face: Face): Triangle => placedFace(body, face).triangle;
+const leafA = new Leaf(), leafB = new Leaf();
+
+/** Whether `test` holds for any two faces whose bounds intersect. The triangles
+ * are reused afterwards. `test` must not start another traversal. */
+function someFacePair(a: Body, b: Body, budget: Budget, test: (at: Triangle, bt: Triangle) => boolean,
+  stopped?: () => boolean): boolean {
+  leafA.reset(); leafB.reset();
+  const aSecond = a.shape.tree.second, bSecond = b.shape.tree.second;
+  const visit = (an: number, bn: number): boolean => {
+    budget.spend();
+    if (stopped?.() || !a.boxes.intersects(an, b.boxes, bn)) return false;
+    if (aSecond[an]) return visit(an + 1, bn) || visit(aSecond[an], bn);
+    if (bSecond[bn]) return visit(an, bn + 1) || visit(an, bSecond[bn]);
+    leafA.load(a, an); leafB.load(b, bn);
+    for (let i = 0; i < leafA.count; i++) for (let j = 0; j < leafB.count; j++) {
+      budget.spend();
+      if (leafA.box(i).intersectsBox(leafB.box(j)) && test(leafA.triangle(i), leafB.triangle(j))) return true;
+    }
+    return false;
+  };
+  return visit(0, 0);
+}
+
+const localPoint = new Vector3(), hitPoint = new Vector3(), barycentric = new Vector3(), column = new Vector3();
+const localRay = new Ray(), nodeBox = new Box3(), localTriangle = new Triangle(), hits: number[] = [];
+/** Squared distance from a point to a triangle's bounds, a cheap lower limit. */
+function boundsDistanceSq(p: Vector3, { a, b, c }: Triangle): number {
+  const dx = Math.max(Math.min(a.x, b.x, c.x) - p.x, 0, p.x - Math.max(a.x, b.x, c.x));
+  const dy = Math.max(Math.min(a.y, b.y, c.y) - p.y, 0, p.y - Math.max(a.y, b.y, c.y));
+  const dz = Math.max(Math.min(a.z, b.z, c.z) - p.z, 0, p.z - Math.max(a.z, b.z, c.z));
+  return dx * dx + dy * dy + dz * dz;
+}
+/** Whether the triangle comes within `reach` of the point. */
+const touches = (triangle: Triangle, p: Vector3, reach: number) =>
+  boundsDistanceSq(p, triangle) <= reach * reach * 1.001 &&
+  triangle.closestPointToPoint(p, hitPoint).distanceTo(p) <= reach;
 
 /** Strict interior, never counting a face/edge/vertex as solid penetration.
  * Ray hits on triangulation seams are retried rather than double-counted.
  */
 function inside(point: Vector3, body: Body, budget: Budget, consensus = false,
   rays = directions, contactTolerance = EPS): boolean {
-  const p = point.clone().applyMatrix4(body.inverse);
-  if (!body.shape.root.box.containsPoint(p)) return false;
-  const tolerance = contactTolerance * Math.max(...[0, 1, 2].map(i => new Vector3().setFromMatrixColumn(body.inverse, i).length()));
-  if (body.shape.material) return body.shape.material(p, tolerance);
+  const { shape, inverse } = body, { mesh, tree } = shape;
+  const p = localPoint.copy(point).applyMatrix4(inverse);
+  if (!shape.bounds.containsPoint(p)) return false;
+  const tolerance = contactTolerance * Math.max(column.setFromMatrixColumn(inverse, 0).length(),
+    column.setFromMatrixColumn(inverse, 1).length(), column.setFromMatrixColumn(inverse, 2).length());
+  if (shape.material) return shape.material(p, tolerance);
   let interiorVotes = 0;
   for (const direction of rays) {
-    const ray = new Ray(p, direction), hits: number[] = [], hit = new Vector3();
+    const ray = localRay.set(p, direction);
     let ambiguous = false;
-    const visit = (node: Node) => {
+    hits.length = 0;
+    const visit = (node: number) => {
       budget.spend();
-      if (!ray.intersectsBox(node.box.clone().expandByScalar(tolerance))) return;
-      if (node.children) { node.children.forEach(visit); return; }
-      for (const { triangle } of node.faces!) {
+      // An ambiguous ray is discarded; only limited budgets still count its work.
+      if (ambiguous && budget.left === Infinity) return;
+      if (!ray.intersectsBox(readBox(tree.boxes, node, nodeBox).expandByScalar(tolerance))) return;
+      if (tree.second[node]) { visit(node + 1); visit(tree.second[node]); return; }
+      for (let i = tree.start[node]; i < tree.end[node]; i++) {
         budget.spend();
-        if (triangle.closestPointToPoint(p, hit).distanceTo(p) <= tolerance) { ambiguous = true; continue; }
-        if (!ray.intersectTriangle(triangle.a, triangle.b, triangle.c, false, hit)) continue;
-        const bary = triangle.getBarycoord(hit, new Vector3());
+        const triangle = readFace(mesh, tree.order[i], localTriangle);
+        if (touches(triangle, p, tolerance)) { ambiguous = true; continue; }
+        if (!ray.intersectTriangle(triangle.a, triangle.b, triangle.c, false, hitPoint)) continue;
+        const bary = triangle.getBarycoord(hitPoint, barycentric);
         if (!bary || Math.min(bary.x, bary.y, bary.z) < 1e-8) { ambiguous = true; continue; }
-        hits.push(p.distanceTo(hit));
+        hits.push(p.distanceTo(hitPoint));
       }
     };
-    visit(body.shape.root);
+    visit(0);
     // Boundary points are rejected by every direction. For an unlucky edge
     // hit use another ray; a genuinely ambiguous query falls back to bounds.
     if (!ambiguous) {
@@ -231,16 +279,26 @@ function inside(point: Vector3, body: Body, budget: Budget, consensus = false,
       continue;
     }
     // Distinguish a boundary from an unlucky distant ray hit.
-    const near = (node: Node): boolean => {
+    const near = (node: number): boolean => {
       budget.spend();
-      if (node.box.distanceToPoint(p) > tolerance) return false;
-      if (node.children) return node.children.some(near);
-      return node.faces!.some(f => { budget.spend(); return f.triangle.closestPointToPoint(p, hit).distanceTo(p) <= tolerance; });
+      if (readBox(tree.boxes, node, nodeBox).distanceToPoint(p) > tolerance) return false;
+      if (tree.second[node]) return near(node + 1) || near(tree.second[node]);
+      for (let i = tree.start[node]; i < tree.end[node]; i++) {
+        budget.spend();
+        if (touches(readFace(mesh, tree.order[i], localTriangle), p, tolerance)) return true;
+      }
+      return false;
     };
-    if (near(body.shape.root)) return false;
+    if (near(0)) return false;
   }
   if (consensus && interiorVotes === rays.length) return true;
   throw new Error("Ambiguous solid parity");
+}
+
+const normalA = new Vector3(), normalB = new Vector3(), crossed = new Vector3(), planeA = new Plane(), planeB = new Plane();
+function beside({ a, b, c }: Triangle, plane: Plane): boolean {
+  const x = plane.distanceToPoint(a), y = plane.distanceToPoint(b), z = plane.distanceToPoint(c);
+  return x >= 1e-9 && y >= 1e-9 && z >= 1e-9 || x <= -1e-9 && y <= -1e-9 && z <= -1e-9;
 }
 
 /** The common segment of non-coplanar triangles, or the centroid of their
@@ -248,11 +306,13 @@ function inside(point: Vector3, body: Body, budget: Budget, consensus = false,
  * rejecting face-only contact, independent of LDraw winding/BFC conventions.
  */
 function intersection(a: Triangle, b: Triangle, endpoints?: Vector3[]): Vector3 | null {
-  const na = a.getNormal(new Vector3()), nb = b.getNormal(new Vector3());
-  const pa = new Plane().setFromNormalAndCoplanarPoint(na, a.a);
-  const pb = new Plane().setFromNormalAndCoplanarPoint(nb, b.a);
+  const na = a.getNormal(normalA), nb = b.getNormal(normalB);
+  const pa = planeA.setFromNormalAndCoplanarPoint(na, a.a), pb = planeB.setFromNormalAndCoplanarPoint(nb, b.a);
+  const parallel = crossed.crossVectors(na, nb).lengthSq() < 1e-14;
+  // Most candidates end here: one triangle lies entirely beside the other's plane.
+  if (!parallel && (beside(a, pb) || beside(b, pa))) return null;
   const av = [a.a, a.b, a.c], bv = [b.a, b.b, b.c];
-  if (new Vector3().crossVectors(na, nb).lengthSq() < 1e-14) {
+  if (parallel) {
     if (Math.abs(pb.distanceToPoint(a.a)) > EPS / 10) return null;
     let polygon = av.map(v => v.clone());
     for (let i = 0; i < 3 && polygon.length; i++) {
@@ -297,59 +357,53 @@ function overlaps(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) =
   // Points outside either part's bounds cannot be shared; reject them first.
   // Probes sit beside `near`'s own surface, so ask the other part first: it
   // rejects them more cheaply and far more often.
-  const aBounds = bounds(a, a.shape.root), bBounds = bounds(b, b.shape.root);
+  const aBounds = a.bounds, bBounds = b.bounds, probe = new Vector3(), unit = new Vector3();
   const commonInterior = (p: Vector3, near?: Body) => aBounds.containsPoint(p) && bBounds.containsPoint(p) &&
     !allowed?.(p) && within(p, near === a ? b : a) && within(p, near === a ? a : b);
   const probes = (p: Vector3, normals: Vector3[], near?: Body): boolean => {
     for (const n of normals) for (const sign of [-1, 1]) {
       if (n.lengthSq() <= 1e-16) continue;
-      for (const distance of [contactTolerance * 1.1, contactTolerance * 4]) {
-        if (commonInterior(p.clone().addScaledVector(n.clone().normalize(), distance * sign), near)) return true;
-      }
+      unit.copy(n).normalize();
+      if (commonInterior(probe.copy(p).addScaledVector(unit, contactTolerance * 1.1 * sign), near) ||
+        commonInterior(probe.copy(p).addScaledVector(unit, contactTolerance * 4 * sign), near)) return true;
     }
     return false;
   };
-  const visit = (an: Node, bn: Node): boolean => {
-    budget.spend();
-    if (!bounds(a, an).intersectsBox(bounds(b, bn))) return false;
-    if (an.children) return an.children.some(child => visit(child, bn));
-    if (bn.children) return bn.children.some(child => visit(an, child));
-    for (const af of an.faces!) for (const bf of bn.faces!) {
-      budget.spend();
-      if (!placedFace(a, af).box.intersectsBox(placedFace(b, bf).box)) continue;
-      const at = worldFace(a, af), bt = worldFace(b, bf), p = intersection(at, bt);
-      if (!p) continue;
-      const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
-      if (probes(p, [na, nb, na.clone().add(nb), na.clone().sub(nb)])) return true;
-    }
-    return false;
-  };
-  if (visit(a.shape.root, b.shape.root)) return true;
+  if (someFacePair(a, b, budget, (at, bt) => {
+    const p = intersection(at, bt);
+    if (!p) return false;
+    const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
+    return probes(p, [na, nb, na.clone().add(nb), na.clone().sub(nb)]);
+  })) return true;
   // No surface crossing: test every disconnected component, not a fixed
   // sample of 32 faces that could miss a small fully enclosed solid.
-  for (const [source, target] of [[a, b], [b, a]]) for (const face of source.shape.faces) {
+  const triangle = new Triangle(), center = new Vector3(), normals = [new Vector3()];
+  for (const [source, target] of [[a, b], [b, a]]) for (let i = 0; i < source.shape.faces.length; i++) {
     budget.spend();
-    const t = worldFace(source, face), center = t.getMidpoint(new Vector3());
+    worldFace(source, source.shape.faces[i], triangle).getMidpoint(center);
     if (!allowed?.(center) && within(center, target)) return true;
-    if (probes(center, [t.getNormal(new Vector3())], source)) return true;
+    triangle.getNormal(normals[0]);
+    if (probes(center, normals, source)) return true;
   }
   return false;
 }
 
+const placedTriangle = new Triangle();
 /** Reject nominal surface slivers and require unambiguous material evidence. */
 function warningMaterial(point: Vector3, part: Body, budget: Budget): boolean {
   try {
-    const nearSurface = (node: Node): boolean => {
+    const { tree } = part.shape;
+    const nearSurface = (node: number): boolean => {
       budget.spend();
-      if (bounds(part, node).distanceToPoint(point) > WARNING_MATERIAL_MARGIN) return false;
-      if (node.children) return node.children.some(nearSurface);
-      return node.faces!.some(face => {
+      if (part.boxes.distanceTo(node, point) > WARNING_MATERIAL_MARGIN) return false;
+      if (tree.second[node]) return nearSurface(node + 1) || nearSurface(tree.second[node]);
+      for (let i = tree.start[node]; i < tree.end[node]; i++) {
         budget.spend();
-        return worldFace(part, face).closestPointToPoint(point, new Vector3())
-          .distanceTo(point) <= WARNING_MATERIAL_MARGIN;
-      });
+        if (touches(worldFace(part, tree.order[i], placedTriangle), point, WARNING_MATERIAL_MARGIN)) return true;
+      }
+      return false;
     };
-    if (nearSurface(part.shape.root)) return false;
+    if (nearSurface(0)) return false;
     return part.shape.closed ? inside(point, part, budget) :
       inside(point, part, budget, true) &&
       inside(point, part, budget, true, directions.map(direction => direction.clone().negate()));
@@ -405,19 +459,7 @@ function surfacesCross(a: Body, b: Body, budget: Budget, allowed?: (point: Vecto
     }
     return false;
   };
-  const visit = (an: Node, bn: Node): boolean => {
-    budget.spend();
-    if (!bounds(a, an).intersectsBox(bounds(b, bn))) return false;
-    if (an.children) return an.children.some(child => visit(child, bn));
-    if (bn.children) return bn.children.some(child => visit(an, child));
-    for (const af of an.faces!) for (const bf of bn.faces!) {
-      budget.spend();
-      if (!placedFace(a, af).box.intersectsBox(placedFace(b, bf).box)) continue;
-      if (crosses(worldFace(a, af), worldFace(b, bf))) return true;
-    }
-    return false;
-  };
-  return visit(a.shape.root, b.shape.root);
+  return someFacePair(a, b, budget, crosses);
 }
 
 /** Whether some point lies at least `depth` studs inside both parts. No movement
@@ -425,7 +467,7 @@ function surfacesCross(a: Body, b: Body, budget: Budget, allowed?: (point: Vecto
  * crossings and face centers, so a negative answer proves nothing.
  */
 function sharesDepth(a: Body, b: Body, budget: Budget, depth: number, allowed?: (point: Vector3) => boolean): boolean {
-  const common = bounds(a, a.shape.root).clone().intersect(bounds(b, b.shape.root));
+  const common = a.bounds.clone().intersect(b.bounds);
   const size = common.getSize(new Vector3());
   if (common.isEmpty() || Math.min(size.x, size.y, size.z) < depth * 2) return false;
   common.expandByScalar(-depth);
@@ -435,28 +477,22 @@ function sharesDepth(a: Body, b: Body, budget: Budget, depth: number, allowed?: 
     try { return inside(point, a, budget, false, directions, depth) && inside(point, b, budget, false, directions, depth); }
     catch { return false; }
   };
-  const visit = (an: Node, bn: Node): boolean => {
-    if (probes <= 0 || !bounds(a, an).intersectsBox(bounds(b, bn))) return false;
-    if (an.children) return an.children.some(child => visit(child, bn));
-    if (bn.children) return bn.children.some(child => visit(an, child));
-    for (const af of an.faces!) for (const bf of bn.faces!) {
-      if (!placedFace(a, af).box.intersectsBox(placedFace(b, bf).box)) continue;
-      const at = worldFace(a, af), bt = worldFace(b, bf), point = intersection(at, bt);
-      if (!point) continue;
-      const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
-      for (const s of [-1, 1]) for (const t of [-1, 1]) for (const distance of [depth * 1.1, depth * 2]) {
-        if (deep(point.clone().addScaledVector(na, s * distance).addScaledVector(nb, t * distance))) return true;
-      }
+  if (someFacePair(a, b, budget, (at, bt) => {
+    const point = intersection(at, bt);
+    if (!point) return false;
+    const na = at.getNormal(new Vector3()), nb = bt.getNormal(new Vector3());
+    for (const s of [-1, 1]) for (const t of [-1, 1]) for (const distance of [depth * 1.1, depth * 2]) {
+      if (deep(point.clone().addScaledVector(na, s * distance).addScaledVector(nb, t * distance))) return true;
     }
     return false;
-  };
-  if (visit(a.shape.root, b.shape.root)) return true;
+  }, () => probes <= 0)) return true;
   probes = MAX_DEPTH_PROBES;
-  for (const source of [a, b]) for (const face of source.shape.faces) {
+  const triangle = new Triangle(), normal = new Vector3(), center = new Vector3();
+  for (const source of [a, b]) for (let i = 0; i < source.shape.faces.length; i++) {
     if (probes <= 0) return false;
-    const triangle = worldFace(source, face), normal = triangle.getNormal(new Vector3());
+    worldFace(source, source.shape.faces[i], triangle).getNormal(normal);
     for (const sign of [-1, 1]) {
-      if (deep(triangle.getMidpoint(new Vector3()).addScaledVector(normal, sign * depth * 1.1))) return true;
+      if (deep(triangle.getMidpoint(center).addScaledVector(normal, sign * depth * 1.1))) return true;
     }
   }
   return false;
@@ -473,14 +509,14 @@ function closedMaterialContainment(a: Body, b: Body, budget: Budget,
     if (part.shape.closed) return [part];
     const solids = part.shape.solids ?? [];
     return solids.filter(shape => !solids.some(other =>
-      other !== shape && shape.root.box.intersectsBox(other.root.box)))
+      other !== shape && shape.bounds.intersectsBox(other.bounds)))
       .map(shape => componentBody(shape, part));
   };
   for (const ac of components(a)) for (const bc of components(b)) {
     budget.spend();
-    if (!bounds(ac, ac.shape.root).intersectsBox(bounds(bc, bc.shape.root))) continue;
-    for (const source of [ac, bc]) for (const face of source.shape.faces) {
-      const triangle = worldFace(source, face), center = triangle.getMidpoint(new Vector3());
+    if (!ac.bounds.intersectsBox(bc.bounds)) continue;
+    for (const source of [ac, bc]) for (let i = 0; i < source.shape.faces.length; i++) {
+      const triangle = worldFace(source, source.shape.faces[i], new Triangle()), center = triangle.getMidpoint(new Vector3());
       const normal = triangle.getNormal(new Vector3());
       // Both sides handle winding and coincident surfaces. The same material
       // margin as transverse crossings rejects nominal contact/sliver overlap.
@@ -506,11 +542,8 @@ function brickShape(): Shape {
     [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7],
     [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5],
   ];
-  const faces = triangles.map(([a, b, c]) => {
-    const triangle = new Triangle(vertices[a], vertices[b], vertices[c]);
-    return { triangle, box: new Box3().setFromPoints([triangle.a, triangle.b, triangle.c]) };
-  });
-  return { root: tree(faces), faces, closed: true };
+  return shapeOf(meshOf(triangles.map(([a, b, c]) => new Triangle(vertices[a], vertices[b], vertices[c]))),
+    [...triangles.keys()], true);
 }
 const localBrickShape = brickShape();
 
@@ -522,12 +555,12 @@ function bodyForBox(box: OBB): Body | null {
 
 function warningResult(a: Body, b: Body, budget: Budget, allowed?: (point: Vector3) => boolean,
   clearanceOnly = false): CollisionResult {
-  if (!bounds(a, a.shape.root).intersectsBox(bounds(b, b.shape.root))) return "clear";
+  if (!a.bounds.intersectsBox(b.bounds)) return "clear";
   if (a.shape.closed && b.shape.closed) return overlaps(a, b, budget, allowed) ? "overlap" : "clear";
   type Entry = { box: Box3; body?: Body };
   const entry = (shape: Shape, part: Body): Entry => {
     const component = componentBody(shape, part);
-    return { box: bounds(component, shape.root), body: component };
+    return { box: component.bounds, body: component };
   };
   const entries = (part: Body): Entry[] | undefined => {
     const cover = part.shape.closed ? [part.shape] : part.shape.cover;
@@ -581,30 +614,31 @@ export function importedDragCollisionQuery(model: ImportedModel) {
       if (!sa || !sb) return "unknown";
       const a = body(sa, matrixA), b = body(sb, matrixB);
       if (!a || !b) return "unknown";
-      const ab = bounds(a, sa.root), bb = bounds(b, sb.root);
+      const ab = a.bounds, bb = b.bounds;
       if ((["x", "y", "z"] as const).some(axis => ab.max[axis] <= bb.min[axis] + EPS ||
         bb.max[axis] <= ab.min[axis] + EPS)) return "clear";
       if (sa.closed && sb.closed) return overlaps(a, b, budget) ? "overlap" : "clear";
       if ([sa, sb].some(shape => shape.faces.length < 4 ||
-        Math.min(...shape.root.box.getSize(new Vector3()).toArray()) <= EPS)) return "unknown";
+        Math.min(...shape.bounds.getSize(new Vector3()).toArray()) <= EPS)) return "unknown";
       if (sa === sb && matrixA.every((n, i) => Math.abs(n - matrixB[i]) < 1e-8)) return "overlap";
       if (surfacesCross(a, b, budget)) return "overlap";
+      const triangle = new Triangle();
       for (const [source, target] of [[a, b], [b, a]]) {
         // Parity on an OPEN shell invents an interior and rejects legitimate
         // mating surfaces. Only closed components establish solid containment.
         const solids = target.shape.closed ? [target.shape] : target.shape.solids ?? [];
         for (const shape of solids) {
           const solid = componentBody(shape, target);
-          if (!bounds(source, source.shape.root).intersectsBox(bounds(solid, shape.root))) continue;
-          for (const face of source.shape.faces) {
+          if (!source.bounds.intersectsBox(solid.bounds)) continue;
+          for (let i = 0; i < source.shape.faces.length; i++) {
             budget.spend();
-            const point = worldFace(source, face).getMidpoint(new Vector3());
+            const point = worldFace(source, source.shape.faces[i], triangle).getMidpoint(new Vector3());
             if (inside(point, solid, budget)) return "overlap";
           }
         }
-        if (!target.shape.closed) for (const face of source.shape.faces) {
+        if (!target.shape.closed) for (let i = 0; i < source.shape.faces.length; i++) {
           budget.spend();
-          const point = worldFace(source, face).getMidpoint(new Vector3());
+          const point = worldFace(source, source.shape.faces[i], triangle).getMidpoint(new Vector3());
           // A single parity ray through an open seam is not solid evidence.
           // Agreement of all independent rays catches enclosed components
           // without filling ordinary cavities or stud/socket mating gaps.
@@ -708,7 +742,7 @@ export function importedCollisionQuery(model: ImportedModel) {
       if (!as || !bs || !as.closed || !bs.closed) return "unknown";
       const a = body(as, proposed), b = body(bs, target);
       if (!a || !b) return "unknown";
-      if (!bounds(a, as.root).intersectsBox(bounds(b, bs.root))) return "clear";
+      if (!a.bounds.intersectsBox(b.bounds)) return "clear";
       return overlaps(a, b, budget) ? "overlap" : "clear";
     } catch {
       return "unknown";

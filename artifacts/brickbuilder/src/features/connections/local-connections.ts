@@ -1,7 +1,7 @@
 import { Matrix4, Vector3 } from "three";
 import type { ImportedModel } from "../formats/types";
 import { compilePart } from "../engine/ldraw-geometry";
-import { studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
+import { studioGeometryFrame, studioGeometryOriginOffset } from "../engine/studio-geometry-origin";
 import { isPerpendicularCap, sampleFlexCurve } from "../flex/geometry";
 import type { FlexSpec } from "../flex/types";
 import { affine, describeConnections, transformConnector } from "./description";
@@ -87,7 +87,11 @@ export function localConnections(model: ImportedModel | undefined, reference: st
   }
   if (model.format === "io" && connectors.length) {
     let offset: ReturnType<typeof studioGeometryOriginOffset>;
-    try { offset = studioGeometryOriginOffset(compilePart(model, reference, "16")); }
+    let frame: ReturnType<typeof studioGeometryFrame>;
+    try {
+      const surfaces = compilePart(model, reference, "16");
+      offset = studioGeometryOriginOffset(surfaces); frame = studioGeometryFrame(surfaces);
+    }
     catch {
       // No successful render conversion exists when geometry is unavailable.
       // Keep source-backed connectors in their original local frame.
@@ -95,6 +99,10 @@ export function localConnections(model: ImportedModel | undefined, reference: st
     if (offset) {
       const translation = affine(new Matrix4().makeTranslation(...offset));
       connectors = connectors.map(c => transformConnector(c, translation)).filter((c): c is Connector => !!c);
+    }
+    if (frame) {
+      const conversion = frame;
+      connectors = connectors.map(c => transformConnector(c, conversion)).filter((c): c is Connector => !!c);
     }
   }
   cache.set(reference, connectors);

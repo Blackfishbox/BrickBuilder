@@ -67,6 +67,22 @@ geometry extents. Embedded project meshes, already-centered definitions and
 ordinary LDraw/MPD projects are not offset. Acquired geometry files, provenance,
 source matrices and original archive bytes remain unchanged.
 
+Other parts with a different origin, or drawn a quarter turn apart, are recognized
+from the model itself. An IO project is compared once, after import or when an
+older project is opened. A part is converted only if all of the following hold:
+
+- It uses library geometry and has studs or stud sockets.
+- None of its occurrences is connected, yet the occurrences collide with others.
+- One quarter turn around the vertical axis and/or a displacement of at most
+  26 LDraw units connects every occurrence and leaves no collision. At most eight
+  occurrences are tested for collisions.
+- No equally good alternative exists.
+
+Otherwise the library origin is kept, so real collisions stay visible. The
+result is stored in the project as `geometryFrames`, a conversion per part
+reference. Geometry, edges, normals and connectors all use it. Flexible parts
+are not compared.
+
 The shared compiler applies this alignment to both interactive and PDF
 rendering, including the background geometry worker and software fallback.
 Compiled geometry cannot be reused across incompatible source conventions.

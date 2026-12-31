@@ -31,6 +31,22 @@ describe("incremental collision neighborhoods", () => {
     expect(ids(await index.update(entries.map(e => ({ ...e, box: e.box.clone() })), query, signal()))).toEqual(["a", "b"]);
     expect(query).not.toHaveBeenCalled();
   });
+  it("continues from stored results and queries only what changed since", async () => {
+    const first = new CollisionPairIndex(), entries = [entry("a", 0), entry("b", 1), entry("c", 20), entry("d", 21)];
+    const query = vi.fn(() => "overlap" as const);
+    expect(first.empty).toBe(true);
+    await first.update(entries, query, signal());
+    const { revision } = first; query.mockClear();
+    await first.update(entries, query, signal());
+    expect(first.revision).toBe(revision);
+    const next = new CollisionPairIndex(); next.restore(structuredClone(first.state()));
+    expect(next.empty).toBe(false);
+    expect(ids(await next.update(entries, query, signal()))).toEqual(["a", "b", "c", "d"]);
+    expect(query).not.toHaveBeenCalled();
+    expect(ids(await next.update([entries[0], entries[1], entries[2], entry("d", 21, "edited")], query, signal())))
+      .toEqual(["a", "b", "c", "d"]);
+    expect(query.mock.calls).toHaveLength(1);
+  });
   it("moves from old to new neighbors without rechecking a distant unchanged collision", async () => {
     const index = new CollisionPairIndex(), a = entry("a", 0), b = entry("b", 1);
     const c = entry("c", 20), d = entry("d", 100), e = entry("e", 101);

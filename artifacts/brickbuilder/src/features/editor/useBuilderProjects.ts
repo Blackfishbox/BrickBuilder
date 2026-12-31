@@ -15,9 +15,19 @@ import {
   saveProjectHistory,
   type ProjectSummary,
 } from "@/storage/database";
+import type { ProjectHistory } from "@/storage/project-history";
 import { ensureCatalog } from "../catalog/client";
 import { refreshedCatalogModel } from "../catalog/refresh-model";
+import { withStudioFrames } from "../engine/studio-frames";
 import { preloadSoundEffect } from "@/platform/sound-effects";
+
+/** Projects saved before part origins were compared catch up when opened. */
+async function alignedProject(
+  project: BuilderDocument, { past, future }: ProjectHistory,
+): Promise<[BuilderDocument, ProjectHistory]> {
+  const [document, ...steps] = await withStudioFrames(project, ...past, ...future);
+  return [document, { past: steps.slice(0, past.length), future: steps.slice(past.length) }];
+}
 
 export function useBuilderProjects(core: BuilderCore) {
   const { history, historyRef, isReady, setIsReady, replaceDocument, setToolMode, setSelectedId, t } = core;
@@ -64,10 +74,13 @@ export function useBuilderProjects(core: BuilderCore) {
       setHasSavedProjectsAtStartup(!!stored);
       if (stored?.imported) await catalogReady;
       if (stored) {
-        const opened = stored.imported ? { ...stored, imported: refreshedCatalogModel(stored.imported) } : stored;
+        const [aligned, projectHistory] = await alignedProject(stored, await loadProjectHistory(stored));
+        const opened = aligned.imported ? { ...aligned, imported: refreshedCatalogModel(aligned.imported) } : aligned;
         restoredDocument = opened;
-        const replaced = replaceDocument(opened, true, await loadProjectHistory(stored));
-        markSaved(replaced.opened, replaced.past);
+        const replaced = replaceDocument(opened, true, projectHistory);
+        // Newly compared part origins are kept by the next automatic save.
+        if (aligned === stored) markSaved(replaced.opened, replaced.past);
+        else markSaved(null, null);
         setToolMode(stored.imported || stored.bricks.length ? "view" : "build");
         setSavedAt(stored.updatedAt);
         restored = true;
@@ -140,12 +153,12 @@ export function useBuilderProjects(core: BuilderCore) {
     const requestId = ++projectOpenRequestRef.current;
     const project = await loadProject(id);
     if (!project) return false;
-    const projectHistory = await loadProjectHistory(project);
+    const [aligned, projectHistory] = await alignedProject(project, await loadProjectHistory(project));
     if (requestId < latestLoadedProjectOpenRef.current) return false;
     latestLoadedProjectOpenRef.current = requestId;
     await enqueueSave(() => historyRef.current);
     if (requestId !== latestLoadedProjectOpenRef.current) return false;
-    const refreshed = project.imported ? { ...project, imported: refreshedCatalogModel(project.imported) } : project;
+    const refreshed = aligned.imported ? { ...aligned, imported: refreshedCatalogModel(aligned.imported) } : aligned;
     await enqueueSave({ document: refreshed, ...projectHistory });
     if (requestId !== latestLoadedProjectOpenRef.current) return false;
     const replaced = replaceDocument(refreshed, true, projectHistory);
@@ -189,7 +202,8 @@ export function useBuilderProjects(core: BuilderCore) {
     await refreshProjects().catch(() => undefined);
   }, [historyRef, isReady, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode, t]);
 
-  const importProject = useCallback(async (imported: BuilderDocument) => {
+  const importProject = useCallback(async (source: BuilderDocument) => {
+    const [imported] = await withStudioFrames(source);
     const previous = historyRef.current;
     const importOperation = persistQueueRef.current.then(async () => {
       await createImportedProject(previous.document, imported);

@@ -72,6 +72,9 @@ export interface ImportedModel {
   resources: Record<string, ModelGeometryFile>;
   /** Runtime-selected, shape-only alternatives; source references remain unchanged. */
   geometryFallbacks?: Record<string, string>;
+  /** Library-to-Studio part frames in LDU, by normalized reference. Undefined
+   * until the origins of an IO model's parts have been compared. */
+  geometryFrames?: Record<string, Affine>;
   legalDocuments: PackagePayload["legalDocuments"];
   retrievalSnapshots?: RetrievalSnapshot[];
 }

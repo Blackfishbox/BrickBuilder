@@ -30,6 +30,7 @@ export async function prepareGeometry(model: ImportedModel, options: SceneBuildO
         compiler.postMessage({
           references, resources: model.resources, format: model.format,
           ...(Object.keys(model.geometryFallbacks ?? {}).length ? { geometryFallbacks: model.geometryFallbacks } : {}),
+          ...(Object.keys(model.geometryFrames ?? {}).length ? { geometryFrames: model.geometryFrames } : {}),
         });
       });
       return;

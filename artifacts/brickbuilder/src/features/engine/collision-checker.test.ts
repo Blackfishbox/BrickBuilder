@@ -76,6 +76,23 @@ describe("project-scoped collision checker", () => {
     WorkerStub.all[1].reply({ requestId: 2, boxes: [], uncertain: false }); await next;
     checker.dispose();
   });
+  it("starts helpers only on demand and releases them after the check", async () => {
+    vi.stubGlobal("Worker", WorkerStub);
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8, userAgent: "Desktop" });
+    const checker = createCollisionChecker("project"), active = checker.check([], undefined, signal());
+    const [worker] = WorkerStub.all;
+    expect(worker.postMessage.mock.calls[0][0]).toMatchObject({ projectId: "project", helpers: 2 });
+    expect(WorkerStub.all).toHaveLength(1);
+    worker.reply({ needHelpers: true });
+    const helpers = WorkerStub.all.slice(1);
+    expect(helpers).toHaveLength(2);
+    expect(worker.postMessage.mock.calls[1][0].ports).toHaveLength(2);
+    helpers[1].onerror?.({} as ErrorEvent);
+    expect(worker.postMessage).toHaveBeenLastCalledWith({ lost: 1 });
+    worker.reply({ requestId: 1, boxes: [], uncertain: false }); await active;
+    expect(helpers[0].terminate).toHaveBeenCalled(); expect(worker.terminate).not.toHaveBeenCalled();
+    checker.dispose();
+  });
   it("reuses completed fallback checks and recalculates only changed local geometry", async () => {
     vi.stubGlobal("Worker", undefined);
     const query = vi.spyOn(OBB.prototype, "intersectsOBB");

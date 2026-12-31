@@ -35,10 +35,11 @@ export async function createPdfRenderResume(
   // another serialized copy of their potentially large content.
   let source: Record<string, unknown> | undefined;
   if (imported) {
-    const { originalBytes, resources, geometryFallbacks, ...model } = imported;
+    const { originalBytes, resources, geometryFallbacks, geometryFrames, ...model } = imported;
     const [archive, geometry] = await Promise.all([
       studio ? pdfSourceBytesKey(originalBytes) : Promise.resolve(undefined),
-      pdfCacheKey({ resources, geometryFallbacks }),
+      pdfCacheKey({ resources, geometryFallbacks,
+        ...(Object.keys(geometryFrames ?? {}).length ? { geometryFrames } : {}) }),
     ]);
     source = { ...model, ...(studio ? { archive } : {}), geometry };
   }

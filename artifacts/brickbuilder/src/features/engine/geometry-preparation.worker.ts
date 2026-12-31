@@ -7,11 +7,12 @@ self.onmessage = (event: MessageEvent<{
   resources: ImportedModel["resources"];
   format: ImportedModel["format"];
   geometryFallbacks?: ImportedModel["geometryFallbacks"];
+  geometryFrames?: ImportedModel["geometryFrames"];
 }>) => {
   // Never clone project archives, instances, histories or per-instance metadata
   // into the compiler worker. Only the shared source files are needed here.
   const model = { resources: event.data.resources, format: event.data.format,
-    geometryFallbacks: event.data.geometryFallbacks } as ImportedModel;
+    geometryFallbacks: event.data.geometryFallbacks, geometryFrames: event.data.geometryFrames } as ImportedModel;
   try {
     for (const reference of event.data.references) {
       const surfaces = compilePart(model, reference, "16");

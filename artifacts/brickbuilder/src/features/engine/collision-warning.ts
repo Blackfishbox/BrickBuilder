@@ -1,16 +1,15 @@
 import { BRICK_DEFINITIONS, BRICK_HEIGHT, type Brick } from "../editor/model";
-import type { Affine, ImportedInstance, ImportedModel } from "../formats/types";
+import type { Affine, ImportedModel } from "../formats/types";
 import { Box3, Euler, Matrix3, Matrix4, Vector3 } from "three";
 import { OBB } from "three/examples/jsm/math/OBB.js";
-import {
-  importedBrickWarningQuery, importedDepthQuery, importedWarningQuery, type CollisionResult,
-} from "./imported-collision";
+import { importedBrickWarningQuery, type CollisionResult } from "./imported-collision";
 import { BUILDING_SLACK, createSlackTest } from "./collision-slack";
 import { localPartBounds } from "./stacking";
 import { worldMatrix } from "./ldraw-geometry";
+import { startCollisionWorker } from "./collision-worker";
 import { CollisionPairIndex, type CollisionEntry, type CollisionPair } from "./collision-pairs";
-import { collisionSourceSignature } from "./collision-sources";
-import { diagnosticMatingRegions, nearMissMovements } from "../connections/engine";
+import { localPoseRunner, PoseVerdicts, type PlacedPart, type PoseRunner } from "./collision-poses";
+import { collisionSourceSignature, contentHash } from "./collision-sources";
 import { candidates } from "@workspace/ldraw-source";
 import { referenceLine } from "../formats/ldraw/parser";
 import { geometryReferenceFor } from "../formats/geometry-fallback";
@@ -48,34 +47,7 @@ function warningVolume(brick: Brick) {
   };
 }
 
-/** Pairwise check for imported parts. Overlap within the building slack is
- * contact. Equal parts in equal relative positions are examined only once.
- */
-function importedPairCheck(model: ImportedModel) {
-  const query = importedWarningQuery(model), deep = importedDepthQuery(model, BUILDING_SLACK);
-  const regions = diagnosticMatingRegions(model), snaps = nearMissMovements(model, BUILDING_SLACK);
-  const yields = createSlackTest(), known = new Map<string, CollisionResult>();
-  const relative = new Matrix4();
-  return (a: ImportedInstance, b: ImportedInstance): CollisionResult => {
-    relative.copy(worldMatrix(a.matrix)).invert().multiply(worldMatrix(b.matrix));
-    const key = `${a.reference}|${b.reference}|${relative.elements.map(n => Math.round(n * 1e4)).join()}`;
-    const previous = known.get(key);
-    if (previous) return previous;
-    const exempt = (matrix: Affine) => {
-      let allowed: ((point: Vector3) => boolean) | undefined;
-      return (point: Vector3) => (allowed ??= regions(a.reference, a.matrix, b.reference, matrix))(point);
-    };
-    const at = (matrix: Affine, clearanceOnly = false) =>
-      query(a.reference, a.matrix, b.reference, matrix, exempt(matrix), clearanceOnly);
-    let result = at(b.matrix);
-    if (result !== "clear" && !deep(a.reference, a.matrix, b.reference, b.matrix, exempt(b.matrix)) &&
-      yields(a.matrix, b.matrix, matrix => at(matrix, true), snaps(a.reference, a.matrix, b.reference, b.matrix))) result = "clear";
-    known.set(key, result);
-    return result;
-  };
-}
-
-/** The same decision for an imported part beside a brick placed in the editor. */
+/** Overlap of an imported part and a brick placed in the editor, beyond the building slack. */
 function importedBrickCheck(model: ImportedModel) {
   const query = importedBrickWarningQuery(model), yields = createSlackTest();
   return (reference: string, matrix: Affine, solid: OBB): CollisionResult => {
@@ -97,7 +69,9 @@ function importedBrickCheck(model: ImportedModel) {
 export async function collisionWarnings(
   bricks: Brick[], model: ImportedModel | undefined, signal: AbortSignal, importedOffset?: number,
   onProgress?: (progress: CollisionProgress) => void,
-  index = new CollisionPairIndex(),
+  index = new CollisionPairIndex(), poses = new PoseVerdicts(),
+  /** Chooses where this number of imported pairs is examined. */
+  chooseRunner?: (pairs: number, local: PoseRunner) => Promise<PoseRunner>,
 ): Promise<CollisionWarnings> {
   signal.throwIfAborted();
   onProgress?.({ phase: "preparing", percent: 0 });
@@ -120,7 +94,7 @@ export async function collisionWarnings(
       source = collisionSourceSignature(model!, instance.reference);
       signatures.set(instance.reference, source);
     }
-    const signature = JSON.stringify(["imported", source, instance.matrix]);
+    const signature = contentHash(JSON.stringify(["imported", instance.reference, source, instance.matrix]));
     try {
       const box = index.cachedBounds(instance.id, signature) ??
         localPartBounds(model!, instance.reference).clone().applyMatrix4(worldMatrix(instance.matrix));
@@ -142,10 +116,14 @@ export async function collisionWarnings(
     ]) });
   }
   const instances = new Map(model?.instances.map(instance => [instance.id, instance]));
-  const query = model ? importedPairCheck(model) : null;
+  const placed = (id: string): PlacedPart | undefined => {
+    const instance = instances.get(id);
+    return instance && { reference: instance.reference, matrix: instance.matrix, source: signatures.get(instance.reference)! };
+  };
+  let query: ((a: PlacedPart, b: PlacedPart) => CollisionResult) | undefined;
   const brickQuery = model ? importedBrickCheck(model) : null;
   const result = await index.update(entries, (id, otherId) => {
-    const a = instances.get(id), b = instances.get(otherId);
+    const a = placed(id), b = placed(otherId);
     if (a && b && query) return query(a, b);
     if (a && volumes.has(otherId) && brickQuery) return brickQuery(a.reference, a.matrix, volumes.get(otherId)!.solid);
     if (b && volumes.has(id) && brickQuery) return brickQuery(b.reference, b.matrix, volumes.get(id)!.solid);
@@ -153,7 +131,15 @@ export async function collisionWarnings(
       return volumes.get(id)!.core.intersectsOBB(volumes.get(otherId)!.core) ? "overlap" : "clear";
     }
     return "unknown";
-  }, signal, percent => onProgress?.({ phase: "checking", percent }));
+  }, signal, percent => onProgress?.({ phase: "checking", percent }), async (pairs, progress) => {
+    const imported = pairs.flatMap(([id, otherId]) => {
+      const a = placed(id), b = placed(otherId);
+      return a && b ? [{ a, b }] : [];
+    });
+    if (!model || !imported.length) return;
+    const local = localPoseRunner(model), run = await chooseRunner?.(imported.length, local) ?? local;
+    query = await poses.examine(imported, run, signal, progress);
+  });
   const uncertainIds = [...new Set([...incompleteIds, ...result.uncertainIds])].sort();
   return { boxes: result.boxes, pairs: result.pairs, uncertain: uncertainIds.length > 0, uncertainIds };
 }
@@ -258,6 +244,7 @@ export async function collisionModelSnapshot(
     issues: [],
     resources,
     geometryFallbacks: model.geometryFallbacks,
+    ...(model.geometryFrames ? { geometryFrames: model.geometryFrames } : {}),
     legalDocuments: [],
   };
 }
@@ -278,7 +265,7 @@ export async function collisionWarningsInWorker(
   const snapshot = model ? await collisionModelSnapshot(model, signal, onProgress) : undefined;
   if (signal.aborted) throw abortError();
 
-  const worker = new Worker(new URL("./collision-warning.worker.ts", import.meta.url), { type: "module" });
+  const worker = startCollisionWorker();
   return new Promise<CollisionWarnings>((resolve, reject) => {
     let settled = false;
     const finish = (callback: () => void) => {

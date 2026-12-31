@@ -4,7 +4,18 @@ import { documentPartCount, type BuilderDocument } from "@/features/editor/model
 import type { InstalledPackage, LibraryPart, StoredLibraryFile } from "@/features/parts/types";
 import type { RetrievalSnapshot } from "@/features/formats/types";
 import { validateInventory } from "@/features/inventory/accounting";
+import type { CollisionIndexState } from "@/features/engine/collision-pairs";
+import type { Nudge } from "@/features/engine/collision-slack";
 import { decodeHistory, encodeHistory, type ProjectHistory, type ProjectHistoryRecord } from "./project-history";
+
+/** Derived data only: a project can always be checked again without it. */
+export interface CollisionResultsRecord extends CollisionIndexState {
+  projectId: string;
+  /** Identifies the code and data that produced the results. */
+  build: string;
+  /** Movements within the building slack that freed parts of this project. */
+  movements: Nudge[];
+}
 
 interface AppMetadata {
   key: string;
@@ -61,6 +72,7 @@ class BuilderDatabase extends Dexie {
   geometrySnapshots!: Table<RetrievalSnapshot, string>;
   catalogSnapshots!: Table<{ id: string; bytes: Uint8Array }, string>;
   projectHistory!: Table<ProjectHistoryRecord, string>;
+  collisionResults!: Table<CollisionResultsRecord, string>;
 
   constructor() {
     super("brickbuilder-mobile");
@@ -78,6 +90,7 @@ class BuilderDatabase extends Dexie {
     this.version(3).stores({ geometrySnapshots: "id, createdAt" });
     this.version(4).stores({ catalogSnapshots: "id" });
     this.version(5).stores({ projectHistory: "projectId" });
+    this.version(6).stores({ collisionResults: "projectId" });
   }
 }
 

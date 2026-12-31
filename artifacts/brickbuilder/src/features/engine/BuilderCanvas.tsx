@@ -380,7 +380,7 @@ export function BuilderCanvas({
     return () => window.removeEventListener("pointerdown", outside, true);
   }, [showCollisions]);
   const collisionChecker = useMemo(
-    () => createCollisionChecker(),
+    () => createCollisionChecker(projectId),
     [projectId, warningRefreshRevision],
   );
   useEffect(() => () => collisionChecker.dispose(), [collisionChecker]);
