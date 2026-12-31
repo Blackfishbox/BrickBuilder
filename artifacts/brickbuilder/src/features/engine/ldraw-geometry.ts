@@ -129,6 +129,9 @@ export function sameSceneSources(previous: ImportedModel, next: ImportedModel): 
   return true;
 }
 export function invalidateGeometry(model: ImportedModel) { cache.delete(model); }
+export function forgetCompiledParts(model: ImportedModel, references: Iterable<string>): void {
+  for (const reference of references) cache.get(model)?.delete(normalizeReference(reference));
+}
 export function reuseGeometryCache(previous: ImportedModel | undefined, next: ImportedModel): void {
   if (!previous || previous === next || cache.has(next)) return;
   if ((previous.format === "io") !== (next.format === "io")) return;

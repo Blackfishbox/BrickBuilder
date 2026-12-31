@@ -197,6 +197,12 @@ Historical v1 projects without that field remain valid. Imported instances were
 read-only in the first version of this extension; they are now fully editable, see
 the [editing guide](editing.md).
 
+An import checks the geometry of its parts in the worker that also prepares the
+first drawing (`checkGeometry`), and the drawing reuses the result. Everything else
+pauses about every 12 ms, so the interface reacts during a long import. Studio
+files need a second pass for geometry inside the archive; it keeps the decoded
+bundle and the compiled parts of the first one.
+
 The engine groups imported surfaces by part/color into InstancedMeshes,
 triangulates original faces and also renders them in the Canvas fallback.
 Display conversion uses 20 LDU per stud and an inverted Y axis; source matrices

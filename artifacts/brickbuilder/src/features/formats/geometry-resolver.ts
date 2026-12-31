@@ -6,7 +6,9 @@ import type { ImportedModel, ModelGeometryFile } from "./types";
 import manifest from "./geometry-manifest.json";
 import { resolveColor } from "./colors";
 import { refreshModelColors } from "./model-colors";
-import { compilePart, invalidateGeometry } from "../engine/ldraw-geometry";
+import { createPauses } from "@/lib/time-slices";
+import { checkGeometry } from "../engine/prepare-geometry";
+import { compilePart, forgetCompiledParts, invalidateGeometry } from "../engine/ldraw-geometry";
 import {
   MAPPING_LEGAL_DOCUMENT, PRINTED_GEOMETRY_LEGAL_DOCUMENT, resolvePartMapping,
 } from "../parts/bricklink-evidence";
@@ -113,8 +115,12 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     "missing-color", "missing-bl-color", "missing-bl-part", "ambiguous-bl-part", "textures", "geometry-cache", "geometry-cancelled",
     "geometry-fallback"]);
   model.issues = model.issues.filter(issue => !managedIssues.has(issue.code));
+  // Files that an earlier pass of this import used are unchanged, only parts
+  // that were drawn with another file can look different now.
+  if (options.session?.compiled) forgetCompiledParts(model, Object.keys(model.geometryFallbacks ?? {}));
+  else invalidateGeometry(model);
   model.geometryFallbacks = {};
-  invalidateGeometry(model);
+  const pause = createPauses();
   const local = await builderDatabase.libraryFiles.toArray();
   const parts = await builderDatabase.libraryParts.toArray();
   const packages = await builderDatabase.partPackages.toArray();
@@ -154,26 +160,31 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   const loadSnapshot = () => snapshotAttempt ??= readSnapshot();
   async function readSnapshot() {
     try {
-      let networkError: unknown;
-      try {
-        const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "same-origin", signal: options.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        snapshot = await decodeSnapshot(new Uint8Array(await response.arrayBuffer()));
-      } catch (error) {
-        if (options.signal?.aborted) throw error;
-        networkError = error;
-        try {
-          const binary = atob(await loadGeometryFallback());
-          const bytes = new Uint8Array(binary.length);
-          for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-          snapshot = await decodeSnapshot(bytes);
-        } catch (fallbackError) {
-          throw new AggregateError([networkError, fallbackError], "Geometriepaket und freigegebener lokaler Ersatz konnten nicht geladen werden.");
-        }
-      }
-      for (const file of snapshot.files) available[file.path] ??= file;
+      snapshot = options.session?.snapshot as Snapshot | undefined;
+      if (!snapshot) await fetchSnapshot();
+      if (options.session) options.session.snapshot = snapshot;
+      for (const file of snapshot!.files) available[file.path] ??= file;
     } catch (error) {
       model.issues.push({ code: "geometry-download", message: `Geometriepaket nicht verfügbar: ${error instanceof Error ? error.message : String(error)}. Fehlende Teile bleiben erhalten; Import später mit Netzwerk erneut versuchen.` });
+    }
+  }
+  async function fetchSnapshot() {
+    let networkError: unknown;
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}${manifest.url}`, { credentials: "same-origin", signal: options.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      snapshot = await decodeSnapshot(new Uint8Array(await response.arrayBuffer()));
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      networkError = error;
+      try {
+        const binary = atob(await loadGeometryFallback());
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        snapshot = await decodeSnapshot(bytes);
+      } catch (fallbackError) {
+        throw new AggregateError([networkError, fallbackError], "Geometriepaket und freigegebener lokaler Ersatz konnten nicht geladen werden.");
+      }
     }
   }
   if (needed.some(ref => {
@@ -256,6 +267,7 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     const file = available[path];
     if (!file) throw new Error(`LDraw-Datei fehlt: ${path}`);
     graph[path] = [];
+    await pause();
     for (const ref of dependencies(file.content)) {
       const child = await locate(ref);
       graph[path].push(child);
@@ -327,10 +339,16 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     ...Object.fromEntries([...included].map(path => [path, available[path]])),
   };
   // Geometry compilation is part of validation, not a late canvas crash.
+  const rejected = await checkGeometry(model, needed.filter(reference =>
+    model.instances.some(instance => instance.part.status === "resolved" && key(instance.reference) === reference)));
+  if (options.session) options.session.compiled = true;
   for (const reference of needed) {
+    await pause();
     const instances = model.instances.filter(i => key(i.reference) === reference && i.part.status === "resolved");
     for (const code of new Set(instances.map(i => i.colorCode))) {
       try {
+        const failure = rejected.get(reference);
+        if (failure !== undefined) throw new Error(failure);
         const surfaces = compilePart(model, reference, code);
         if (!surfaces.some(surface => surface.positions.length)) throw new Error("Keine darstellbaren Flächen.");
         for (const surface of surfaces) {

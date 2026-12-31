@@ -1,3 +1,5 @@
+import { yieldInstructionExecution } from "@/platform/pdf-background";
+
 /** Work that can pause at every `yield`. */
 export type Steps<T> = Generator<void, T, void>;
 
@@ -24,5 +26,26 @@ export async function runStepsInSlices<T>(
       const next = steps.next();
       if (next.done) return next.value;
     } while (performance.now() < end);
+  }
+}
+
+/**
+ * Call the result between units of work: it lets the interface react about
+ * every 12 ms, and does not wait for slowed timers during a background job.
+ */
+export function createPauses(): () => Promise<void> {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < 12) return;
+    await yieldInstructionExecution();
+    since = performance.now();
+  };
+}
+
+export async function stepsWithPauses<T>(steps: Steps<T>, pause: () => Promise<void>): Promise<T> {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+    await pause();
   }
 }

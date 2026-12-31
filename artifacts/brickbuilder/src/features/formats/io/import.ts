@@ -1,4 +1,5 @@
-import { inspectZip, readZip } from "../zip";
+import { createPauses, stepsWithPauses } from "@/lib/time-slices";
+import { inspectZip, readZip, zipSteps } from "../zip";
 import { importLDraw } from "../ldraw/import";
 import { parseLDraw } from "../ldraw/parser";
 import type { ResolveOptions } from "../online-geometry";
@@ -147,6 +148,10 @@ async function addStudioGeometry(
       entry.toLowerCase() === name.toLowerCase())?.[1]).find(Boolean);
     const files = source && readStudioGeometry(source, missing);
     if (!files || !Object.keys(files).length) return;
+    // A part file can take the place of a primitive with the same name.
+    if (options.session && Object.keys(files).some(path => model.resources[path.replace(/^parts\//, "p/")] && !model.resources[path])) {
+      options.session.compiled = false;
+    }
     model.resources = { ...files, ...model.resources };
   } catch {
     model.issues.push({ code: "io-embedded-geometry", message: "Die in der Studio-Datei eingebettete Geometrie konnte nicht gelesen werden. Fehlende Teile bleiben erhalten." });
@@ -155,24 +160,29 @@ async function addStudioGeometry(
   await resolveGeometry(model, options);
 }
 
-export async function importIO(bytes: Uint8Array, filename: string, options: ResolveOptions = {}) {
+export async function importIO(bytes: Uint8Array, filename: string, requested: ResolveOptions = {}) {
+  const options: ResolveOptions = { ...requested, session: {} };
   const skippedEntries: { name: string; reason: string }[] = [];
   const skipEntry = createIOEntrySkipPolicy();
-  const entries = readZip(bytes, { names: ["model.ldr", "model.ins"],
+  const pause = createPauses();
+  const entries = await stepsWithPauses(zipSteps(bytes, { names: ["model.ldr", "model.ins"],
     select: name => /^CustomParts\/.+\.dat$/i.test(name) || (/\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name)), studioEncryption: true,
     skipEntry: (name, size) => skipEntry(name, size),
     onSkippedEntry: (name, _size, reason) => skippedEntries.push({ name, reason }),
-  });
+  }), pause);
   const modelName = Object.keys(entries).find(name => name.toLowerCase() === "model.ldr");
   if (!modelName) throw new Error("IO-Variante ohne model.ldr wird nicht unterstützt.");
   const assemblies = readIOAssemblies(entries);
   const skippedGeometry = new Map<string, IOSkipReason>();
+  await pause();
   const resources = readIOGeometry(entries, assemblies, (archivePath, reason) => skippedGeometry.set(archivePath, reason));
+  await pause();
   const expandedModel = includeIOAssemblies(entries[modelName], assemblies);
   const alternateSources = Object.entries(entries)
     .filter(([name]) => /\.ldr$/i.test(name) && !/^model\.ldr$/i.test(name))
     .map(([name, content]) => ({ name, bytes: content }));
   if (typeof Worker !== "undefined") await ensureCatalog().catch(() => undefined);
+  await pause();
   const restored = restoreMissingStudioSubmodels(expandedModel, alternateSources);
   const document = await importLDraw(restored.bytes, filename, "io", bytes, options,
     resources);
@@ -205,6 +215,7 @@ export async function importIO(bytes: Uint8Array, filename: string, options: Res
       message: `CustomParts-Geometrie übersprungen: ${archivePath} (${reason}). Quelldatei und übriges Modell bleiben erhalten.`,
     });
   }
+  await pause();
   const instructionName = Object.keys(entries).find(name => name.toLowerCase() === "model.ins");
   if (instructionName && document.instructions) {
     try {

@@ -9,6 +9,8 @@ export interface ResolveOptions {
   onProgress?(progress: GeometryProgress): void;
   online?: boolean;
   retry?: boolean;
+  /** Shared by the passes of one import, so the second one repeats no work. */
+  session?: { snapshot?: unknown; compiled?: boolean };
 }
 export const hashBytes = async (bytes: Uint8Array) => Array.from(new Uint8Array(
   await crypto.subtle.digest("SHA-256", bytes as BufferSource)), b => b.toString(16).padStart(2, "0")).join("");

@@ -1,3 +1,4 @@
+import { runSteps, type Steps } from "@/lib/time-slices";
 import { inflateSync, zipSync } from "fflate";
 import { crc32, decryptStudioZipEntry } from "./zip-crypto";
 export { crc32 } from "./zip-crypto";
@@ -106,7 +107,8 @@ export function inspectZip(bytes: Uint8Array, options: Pick<ZipReadOptions, "stu
 }
 
 /** ZIP32 only. Validate all entry bounds before allocating any decompressed data. */
-export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record<string, Uint8Array> {
+/** Reads one entry per step, so that a large archive does not block the interface. */
+export function* zipSteps(bytes: Uint8Array, options: ZipReadOptions = {}): Steps<Record<string, Uint8Array>> {
   const { entries } = parseZipDirectory(bytes, options);
   const result: Record<string, Uint8Array> = Object.create(null);
   for (const [name, entry] of entries) {
@@ -117,9 +119,11 @@ export function readZip(bytes: Uint8Array, options: ZipReadOptions = {}): Record
     const decoded = entry.method === 0 ? compressed.slice() : inflateSync(compressed, { out: new Uint8Array(entry.size + 1) });
     if (decoded.length !== entry.size || crc32(decoded) !== entry.crc) throw new Error(`ZIP-Prüfsumme oder Größe ungültig: ${name}`);
     result[name] = decoded;
+    yield;
   }
   return result;
 }
+export const readZip = (bytes: Uint8Array, options?: ZipReadOptions) => runSteps(zipSteps(bytes, options));
 
 export function writeZip(entries: Record<string, Uint8Array>): Uint8Array {
   return zipSync(entries, { level: 6 });
