@@ -4,7 +4,7 @@ import { Matrix4, Vector3 } from "three";
 import { candidates } from "@workspace/ldraw-source";
 import { IDENTITY, multiply, referenceLine } from "../formats/ldraw/parser";
 import type { Affine, ImportedModel } from "../formats/types";
-import { hierarchyRecords, shadowRecords } from "./dataset";
+import { hierarchyRecord, shadowRecord } from "./dataset";
 import type { Connector, Description, Diagnostic, Family, Section } from "./types";
 import { equivalentPrimitiveHierarchy } from "./hierarchy-equivalence";
 import { reviewedStandardMeta } from "./reviewed-standard";
@@ -114,16 +114,15 @@ function placements(options: Record<string, string>): Affine[] {
  * its successor. Return the successor that has connection metadata.
  */
 function renamedPart(path: string): string | undefined {
-  const hierarchy = hierarchyRecords(), shadows = shadowRecords();
   let current = path;
   for (let hops = 0; hops < 4; hops++) {
-    const refs = hierarchy[current]?.refs;
+    const refs = hierarchyRecord(current)?.refs;
     if (!current.startsWith("parts/") || refs?.length !== 1) break;
     const { reference, matrix } = referenceLine(refs[0]);
     const next = matrix.every((value, index) => value === IDENTITY[index]) &&
-      candidates(reference).find(name => name.startsWith("parts/") && hierarchy[name]);
+      candidates(reference).find(name => name.startsWith("parts/") && hierarchyRecord(name));
     if (!next || next === path) break;
-    if (shadows[next]) return next;
+    if (shadowRecord(next)) return next;
     current = next;
   }
   return undefined;
@@ -144,11 +143,11 @@ export function describeConnections(reference: string, model?: ImportedModel): D
   }
   const key = roots.join("|"), cached = cache.get(key);
   if (cached) return cached;
-  const shadows = shadowRecords(), hierarchy = hierarchyRecords(), diagnostics: Diagnostic[] = [];
+  const diagnostics: Diagnostic[] = [];
   const resolve = (ref: string) => {
     try {
       const paths = candidates(ref);
-      return paths.find(p => model?.resources[p]) ?? paths.find(p => hierarchy[p]) ?? paths.find(p => shadows[p]);
+      return paths.find(p => model?.resources[p]) ?? paths.find(p => hierarchyRecord(p)) ?? paths.find(p => shadowRecord(p));
     } catch { return undefined; }
   };
   let visits = 0;
@@ -160,7 +159,7 @@ export function describeConnections(reference: string, model?: ImportedModel): D
     let result: Connector[] = [];
     const installed = model?.resources[path];
     const aliasSource = installed && resourceAliasReferences(path, installed.content)
-      .find(candidate => shadows[candidate] || hierarchy[candidate]);
+      .find(candidate => shadowRecord(candidate) || hierarchyRecord(candidate));
     const identity = aliasSource ?? path;
     // A primitive shipped by Studio is often flattened to plain triangles. Its
     // name still identifies the official one, including all nested connectors.
@@ -168,16 +167,16 @@ export function describeConnections(reference: string, model?: ImportedModel): D
       return describeConnections(aliasSource).connectors.map(connector => ({ ...connector, id: `${path}/${connector.id}` }));
     }
     const primitive = path.replace(/^p\/(?:8|48)\//, "p/").replace(/^(p\/stud2?)-logo[2-5]?\.dat$/, "$1.dat");
-    const primitiveSource = !shadows[path] && hierarchy[path] && shadows[primitive] &&
-      (!installed || installed.sha256 === hierarchy[path].sha256) ? primitive : undefined;
-    const variant = model && installed && !aliasSource && !shadows[path] && !directOnly && (!stack.length || !hierarchy[path]) &&
+    const primitiveSource = !shadowRecord(path) && hierarchyRecord(path) && shadowRecord(primitive) &&
+      (!installed || installed.sha256 === hierarchyRecord(path)?.sha256) ? primitive : undefined;
+    const variant = model && installed && !aliasSource && !shadowRecord(path) && !directOnly && (!stack.length || !hierarchyRecord(path)) &&
       !reviewedStandardMeta(path, model) ? equivalentInstalledPart(model, path) : undefined;
-    const renamed = installed?.license === "Project-source" && !shadows[identity] ? renamedPart(identity) : undefined;
+    const renamed = installed?.license === "Project-source" && !shadowRecord(identity) ? renamedPart(identity) : undefined;
     const sourcePath = renamed ?? aliasSource ?? primitiveSource ?? variant ?? path;
     if (variant) issue(path, "equivalent-geometry", variant);
-    const record = reviewedStandardMeta(sourcePath, model) ?? shadows[sourcePath] ??
-      reviewedStandardMeta(path, model) ?? shadows[path];
-    const graph = hierarchy[path] ?? hierarchy[sourcePath];
+    const record = reviewedStandardMeta(sourcePath, model) ?? shadowRecord(sourcePath) ??
+      reviewedStandardMeta(path, model) ?? shadowRecord(path);
+    const graph = hierarchyRecord(path) ?? hierarchyRecord(sourcePath);
     if (!directOnly) {
       if (model && !installed) issue(path, "geometry-not-installed", "Metadata is available but this geometry dependency is not installed");
       const refs = installed ? installed.content.split(/\r?\n/).filter(l => /^\s*1\s/.test(l)) : graph?.refs;
@@ -189,10 +188,10 @@ export function describeConnections(reference: string, model?: ImportedModel): D
           const ref = referenceLine(line), child = resolve(ref.reference);
           if (!child) { complete = false; issue(path, "missing-reference", ref.reference, i + 1); continue; }
           const shipped = child.startsWith("parts/") && model?.resources[child]
-            ? resourceAliasReferences(child, model.resources[child].content).find(name => hierarchy[name]) : undefined;
+            ? resourceAliasReferences(child, model.resources[child].content).find(name => hierarchyRecord(name)) : undefined;
           const shape = shipped ?? child;
           if (!record && /^p\/(4-4cyli|4-4disc|peghole)\.dat$/.test(shape) &&
-              (shipped || !model?.resources[child] || model.resources[child].sha256 === hierarchy[child]?.sha256)) {
+              (shipped || !model?.resources[child] || model.resources[child].sha256 === hierarchyRecord(child)?.sha256)) {
             shapes.push({ path: shape, matrix: ref.matrix });
           }
           for (const connector of visit(child, [...stack, path])) {
@@ -248,7 +247,7 @@ export function describeConnections(reference: string, model?: ImportedModel): D
         if (type === "SNAP_INCL") {
           if (options.slide && options.slide !== "true") throw new Error("Only a redundant [slide=true] include flag is supported");
           const child = resolve(options.ref ?? "");
-          if (!child || !shadows[child]) throw new Error(`Missing include ${options.ref}`);
+          if (!child || !shadowRecord(child)) throw new Error(`Missing include ${options.ref}`);
           const scaling = options.scale ? numberList(options.scale) : [1, 1, 1];
           if (scaling.length !== 3 || scaling.some(n => !Number.isFinite(n))) throw new Error("Invalid include scale");
           const included = visit(child, [...stack, path], true);

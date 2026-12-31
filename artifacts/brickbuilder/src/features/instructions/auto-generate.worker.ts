@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { generateAutomaticInstructionSteps, type AutoInstructionProgress, type AutoInstructionResult } from "./auto-generate";
-import { releaseConnectionRecords } from "../connections/dataset";
+import { prepareConnectionRecords, releaseConnectionRecords } from "../connections/dataset";
 import type { BuilderDocument } from "../editor/model";
 
 export type StepWorkerAnswer =
@@ -14,6 +14,7 @@ const post = (answer: StepWorkerAnswer) => self.postMessage(answer);
 self.onmessage = async (event: MessageEvent<BuilderDocument>) => {
   let phase: AutoInstructionProgress["phase"] | undefined, last = -Infinity;
   try {
+    await prepareConnectionRecords().catch(() => undefined);
     // Nothing has to be drawn here and canceling ends the whole worker, so the
     // work never waits for a timer, which Android slows down in the background.
     const result = await generateAutomaticInstructionSteps(event.data, undefined, progress => {

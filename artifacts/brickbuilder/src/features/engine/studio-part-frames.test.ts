@@ -13,12 +13,13 @@ import { inferStudioFrames } from "./studio-part-frames";
 vi.mock("../connections/dataset", () => {
   const snaps = (gender: string, positions: number[][]) => ({ sha256: "a".repeat(64), text: positions
     .map(p => `0 !LDCAD SNAP_CYL [gender=${gender}] [caps=one] [secs=R 6 4] [pos=${p.join(" ")}]`).join("\n") });
-  return { hierarchyRecords: () => ({}), shadowRecords: () => ({
+  const records: Record<string, ReturnType<typeof snaps>> = {
     "parts/plate.dat": snaps("M", [[-10, 0, -10], [10, 0, -10], [-10, 0, 10], [10, 0, 10]]),
     "parts/shifted.dat": snaps("F", [[-10, 0, 0], [10, 0, 0], [-10, 0, 20], [10, 0, 20]]),
     "parts/bar.dat": snaps("M", [[0, 0, -10], [0, 0, 10], [0, 0, 30]]),
     "parts/turned.dat": snaps("F", [[-10, 0, 0], [10, 0, 0], [30, 0, 0]]),
-  }) };
+  };
+  return { hierarchyRecord: () => undefined, shadowRecord: (path: string) => records[path] };
 });
 
 const quads = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];

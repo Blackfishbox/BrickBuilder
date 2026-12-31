@@ -74,6 +74,11 @@ Generating instruction steps runs in `features/instructions/auto-generate.worker
 so the interface stays usable. The worker receives the project without the imported
 file, and canceling ends it. Without workers, the same search runs between frames.
 
+The data is never parsed as a whole. `features/connections/record-table.ts` keeps the
+decompressed bytes and finds single records by a binary search, so the generated
+data must stay sorted by path. `prepareConnectionRecords` lets the browser decompress
+outside of the main thread; without it, the first access does so itself.
+
 ## Original directory proposal
 
 This is the foundation proposal, not an exact current directory listing.

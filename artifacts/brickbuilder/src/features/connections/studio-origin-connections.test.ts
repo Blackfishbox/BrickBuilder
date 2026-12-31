@@ -13,15 +13,15 @@ import { rotationAnchors } from "./rotation-anchors";
 
 // Public synthetic geometry and connector evidence only; no uploaded models.
 vi.mock("./dataset", () => ({
-  hierarchyRecords: () => ({}),
-  shadowRecords: () => ({
+  hierarchyRecord: () => undefined,
+  shadowRecord: (path: string) => ({
     "parts/70681.dat": { sha256: "a".repeat(64),
       text: "0 !LDCAD SNAP_CYL [gender=M] [secs=R 4 4] [caps=two] [pos=0 -4 -40]" },
     "parts/synthetic-socket.dat": { sha256: "b".repeat(64),
       text: "0 !LDCAD SNAP_CYL [gender=F] [secs=R 4 4] [caps=two]" },
     "parts/synthetic-axle-hole.dat": { sha256: "c".repeat(64),
       text: "0 !LDCAD SNAP_CYL [gender=F] [secs=A 4 4] [caps=two]" },
-  }),
+  } as Record<string, { sha256: string; text: string }>)[path],
 }));
 
 type Source = "converted" | "ldr" | "mpd" | "embedded" | "centered" | "unrecognized" | "missing" | "incomplete";

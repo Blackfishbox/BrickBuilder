@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from "three";
 import type { Affine, ImportedModel } from "../formats/types";
-import { hierarchyRecords, shadowRecords } from "./dataset";
+import { hierarchyRecord, shadowRecord } from "./dataset";
 
 // Compare complete installed geometry, including all surfaces and transforms.
 // Ignore paint, names and comments, but not winding directives or geometry.
@@ -24,15 +24,13 @@ export function equivalentInstalledPart(model: ImportedModel, path: string) {
   let index = variants.get(model.resources);
   if (!index) {
     index = new Map();
-    const shadows = shadowRecords(),
-      graph = hierarchyRecords();
     for (const [candidate, donor] of Object.entries(model.resources)) {
       if (
-        !shadows[candidate] ||
-        !graph[candidate] ||
+        !shadowRecord(candidate) ||
+        !hierarchyRecord(candidate) ||
         donor.license === "Project-source" ||
         !/^(parts|p)\/[^/]+\.dat$/.test(candidate) ||
-        donor.sha256 !== graph[candidate].sha256
+        donor.sha256 !== hierarchyRecord(candidate)?.sha256
       )
         continue;
       const signature = shape(donor.content);

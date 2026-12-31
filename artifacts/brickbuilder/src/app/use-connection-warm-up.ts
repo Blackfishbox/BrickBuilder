@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { prepareConnectionRecords } from '@/features/connections/dataset';
 import { connectorSteps } from '@/features/connections/local-connections';
 import type { ImportedModel } from '@/features/formats/types';
 import { runStepsInSlices } from '@/lib/time-slices';
@@ -14,7 +15,8 @@ export function useConnectionWarmUp(model: ImportedModel | undefined, editing: b
     const controller = new AbortController();
     // Let the 3D view draw the model first.
     const timer = window.setTimeout(() => {
-      void runStepsInSlices(connectorSteps(model), controller.signal).catch(() => undefined);
+      void prepareConnectionRecords().catch(() => undefined) // The first access then unpacks them itself.
+        .then(() => runStepsInSlices(connectorSteps(model), controller.signal)).catch(() => undefined);
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [resources, editing]);
