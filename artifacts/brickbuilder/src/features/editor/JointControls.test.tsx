@@ -670,3 +670,54 @@ it("keeps the slider usable without a new collision search while it is dragged",
     vi.mocked(detectJointLimits).mockReset();
   }
 });
+
+it("searches for joints after the selection has been shown and keeps the button during an edit", async () => {
+  const imported = connectionFixture([partLine("3937"), partLine("3938")].join("\n"));
+  const initial = { ...createEmptyDocument(), imported };
+  const [first, second] = imported.instances.map(instance => instance.id);
+  let joints!: Joints;
+  function Harness({ current, selectedId, open = false }: {
+    current: BuilderDocument; selectedId: string | null; open?: boolean;
+  }) {
+    joints = useJoints({
+      document: current, selectedId, enabled: true, open, onBegin: vi.fn(), onApply: vi.fn(), onEnd: vi.fn(),
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  const render = (current: BuilderDocument, selectedId: string | null, open = false) =>
+    act(async () => root.render(<I18nProvider>
+      <Harness current={current} selectedId={selectedId} open={open} />
+    </I18nProvider>));
+  const found = async () => {
+    for (let i = 0; i < 100 && !joints.marker; i++) {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+    }
+  };
+  try {
+    await render(initial, first);
+    expect(joints.view).toBeNull();
+    await found();
+    expect(joints.view?.side).toContain(first);
+
+    // An edit keeps the button, but not the axis of the old position.
+    const edited = { ...initial, imported: { ...imported, instances: [...imported.instances] } };
+    await render(edited, first);
+    expect(joints.view).not.toBeNull();
+    expect(joints.marker).toBeNull();
+    await found();
+
+    // Another part never shows the joint of the previous one.
+    await render(edited, second);
+    expect(joints.view).toBeNull();
+    await render(edited, null);
+    expect(joints.view).toBeNull();
+
+    // The open panel does not wait.
+    await render(edited, second, true);
+    expect(joints.view?.side).toContain(second);
+    expect(joints.marker).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

@@ -1,0 +1,28 @@
+/** Work that can pause at every `yield`. */
+export type Steps<T> = Generator<void, T, void>;
+
+/** Runs the work to its end without a pause. */
+export function runSteps<T>(steps: Steps<T>): T {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/**
+ * Runs the work in short slices, so taps and drawing stay fluent in between.
+ * Resolves to null if the signal ends the work early.
+ */
+export async function runStepsInSlices<T>(
+  steps: Steps<T>, signal: AbortSignal, sliceMs = 10,
+): Promise<T | null> {
+  for (;;) {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    if (signal.aborted) return null;
+    const end = performance.now() + sliceMs;
+    do {
+      const next = steps.next();
+      if (next.done) return next.value;
+    } while (performance.now() < end);
+  }
+}

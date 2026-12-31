@@ -11,6 +11,7 @@ import ProjectMenu from '@/app/ProjectMenu';
 import ToolRail from '@/app/ToolRail';
 import TopbarActions from '@/app/TopbarActions';
 import { useColorTool } from '@/app/use-color-tool';
+import { useConnectionWarmUp } from '@/app/use-connection-warm-up';
 import { useEditorDrawers } from '@/app/use-editor-drawers';
 import { useEditorPanels } from '@/app/use-editor-panels';
 import { useGettingStartedTour } from '@/app/use-getting-started-tour';
@@ -67,6 +68,7 @@ function App() {
   const rotation = useRotationControls({ editor, selection, selectedPart });
   const colors = useColorTool({ editor, selection, selectedPart });
   const panels = useEditorPanels({ editor, premiumAccess, submodels, selection, instructionsOpen });
+  useConnectionWarmUp(editor.imported, editor.isReady && editor.toolMode !== 'view' && !instructionsOpen);
   const { theme } = appearance;
   const { languageMenuOpen, setLanguageMenuOpen, languageMenuTriggerRef } = language;
   const {

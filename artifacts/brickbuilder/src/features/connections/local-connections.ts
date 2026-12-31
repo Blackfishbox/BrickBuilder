@@ -6,6 +6,7 @@ import { isPerpendicularCap, sampleFlexCurve } from "../flex/geometry";
 import type { FlexSpec } from "../flex/types";
 import { affine, describeConnections, transformConnector } from "./description";
 import type { Connector } from "./types";
+import type { Steps } from "@/lib/time-slices";
 
 const localConnectorCaches = new WeakMap<ImportedModel["resources"], Map<string, Connector[]>>();
 
@@ -101,4 +102,12 @@ export function localConnections(model: ImportedModel | undefined, reference: st
   }
   cache.set(reference, connectors);
   return connectors;
+}
+
+/** Reads the connectors of every part type once; later edits of the model reuse them. */
+export function* connectorSteps(model: ImportedModel): Steps<void> {
+  for (const reference of new Set(model.instances.map(instance => instance.reference))) {
+    yield;
+    localConnections(model, reference);
+  }
 }

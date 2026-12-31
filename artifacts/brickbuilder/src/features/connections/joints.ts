@@ -7,11 +7,13 @@ import { nativeBrickLinks } from "./connected-move";
 import { activeConnections } from "./engine";
 import { indexFor } from "./engine-spatial";
 import { splitAssembly } from "./joint-assembly";
+import { connectorSteps } from "./local-connections";
 import { minifigJoint, MINIFIG_TOLERANCE } from "./minifig";
 import { isUnitBrick, isStud } from "./unit-brick";
 import { axes, intervals } from "./profiles";
 import type { ImportedModel } from "../formats/types";
 import type { Connector, Contact } from "./types";
+import { runSteps, type Steps } from "@/lib/time-slices";
 
 const LINE_DISTANCE = 0.01; // studs
 const PARALLEL = 1 - 1e-4;
@@ -130,7 +132,7 @@ interface Graph {
 
 const pairKey = (a: string, b: string) => a < b ? `${a}\n${b}` : `${b}\n${a}`;
 
-function connectionGraph(document: Pick<BuilderDocument, "bricks" | "imported">, root: string): Graph {
+function* connectionGraph(document: Pick<BuilderDocument, "bricks" | "imported">, root: string): Steps<Graph> {
   const model = document.imported;
   const native = nativeBrickLinks(model, document.bricks);
   const entries = model ? indexFor(model).entries : undefined;
@@ -146,6 +148,7 @@ function connectionGraph(document: Pick<BuilderDocument, "bricks" | "imported">,
   };
   const queue = [root];
   for (let cursor = 0; cursor < queue.length; cursor++) {
+    yield;
     const id = queue[cursor];
     for (const other of native.get(id) ?? []) link(id, other);
     if (model && entries?.has(id)) {
@@ -204,10 +207,14 @@ function reach(graph: Graph, start: string, cut: ReadonlySet<string>): Set<strin
 }
 
 /** Turnable axes that split the assembly around the selected part into two sides. */
-export function detectJoints(
+export function detectJoints(document: Pick<BuilderDocument, "bricks" | "imported">, selectedId: string) {
+  return runSteps(jointSteps(document, selectedId));
+}
+
+function* jointSteps(
   document: Pick<BuilderDocument, "bricks" | "imported">, selectedId: string,
-): { joints: Joint[]; component: string[] } {
-  const graph = connectionGraph(document, selectedId);
+): Steps<{ joints: Joint[]; component: string[] }> {
+  const graph = yield* connectionGraph(document, selectedId);
   const component = [...graph.distance.keys()];
   type Group = Line & { pairs: Set<string> };
   const lines: Group[] = [];
@@ -236,6 +243,7 @@ export function detectJoints(
 
   const joints: Joint[] = [];
   for (const line of lines) {
+    yield;
     const side = reach(graph, selectedId, line.pairs);
     const pairs = [...line.pairs].map(key => key.split("\n"));
     const crossing = pairs.filter(([a, b]) => side.has(a) !== side.has(b));
@@ -306,9 +314,10 @@ const viewKey = (setting: JointSetting) =>
   `${setting.axis.map(value => Math.round(value * 100) || 0)}`;
 
 /** Joints at the selected part, merged with what was saved for them. */
-function placedJointViews(
+function* placedJointViews(
   document: Pick<BuilderDocument, "bricks" | "imported" | "joints">, selectedId: string,
-): JointView[] {
+): Steps<JointView[]> {
+  if (document.imported) yield* connectorSteps(document.imported);
   const saved = (document.joints ?? []).filter(setting => setting.kind !== "stud" || !!document.imported &&
     isUnitBrick(document.imported, setting.first) && isUnitBrick(document.imported, setting.second));
   // Cheap check first: most selected parts do not sit at any joint.
@@ -316,7 +325,7 @@ function placedJointViews(
   const atSelected = (setting: JointSetting) => [setting.first, setting.second]
     .some(id => id === selectedId || touching.has(id));
   if (!touching.size && !saved.some(atSelected)) return [];
-  const { joints: all, component } = detectJoints(document, selectedId);
+  const { joints: all, component } = yield* jointSteps(document, selectedId);
   const joints = all.filter(joint => joint.distance === 0);
   const used = new Set<JointSetting>();
   const complement = (side: ReadonlySet<string>) => component.filter(id => !side.has(id));
@@ -405,20 +414,25 @@ function turnableNeighbours(document: Pick<BuilderDocument, "imported">, id: str
  * Joints to offer for the selected part. A hinge delivered as one assembled part
  * (e.g. 73983) is judged by its halves, which become separate parts once turned.
  */
-export function jointViews(
+export function* jointViewSteps(
   document: Pick<BuilderDocument, "bricks" | "imported" | "joints">, selectedId: string,
-): JointView[] {
-  const placed = placedJointViews(document, selectedId);
+): Steps<JointView[]> {
+  const placed = yield* placedJointViews(document, selectedId);
   const split = splitAssembly(document, selectedId);
   if (!split) return placed;
   const halves = new Set(split.ids);
   const internal = new Map<string, JointView>();
   for (const id of split.ids) {
-    for (const view of placedJointViews(split.document, id)) {
+    for (const view of yield* placedJointViews(split.document, id)) {
       if (halves.has(view.setting.first) && halves.has(view.setting.second)) {
         internal.set(view.key, { ...view, split: selectedId });
       }
     }
   }
   return [...new Map([...placed, ...internal.values()].map(view => [view.key, view])).values()];
+}
+
+/** The same search without a pause. */
+export function jointViews(document: Pick<BuilderDocument, "bricks" | "imported" | "joints">, selectedId: string) {
+  return runSteps(jointViewSteps(document, selectedId));
 }

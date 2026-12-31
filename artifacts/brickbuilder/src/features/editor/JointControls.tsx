@@ -5,18 +5,27 @@ import "./joint-controls.css";
 import { useI18n } from "@/i18n/I18nProvider";
 import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
 import { DialogCloseButton } from "@/components/ui/dialog";
-import { jointViews, type JointView } from "@/features/connections/joints";
+import { jointViewSteps, jointViews, type JointView } from "@/features/connections/joints";
 import { splitAssembly } from "@/features/connections/joint-assembly";
 import { detectJointLimits } from "@/features/engine/joint-limits";
 import type { BuilderDocument } from "./model";
 import { clampAngle, jointScopeIds, setJointAngle, type JointScope } from "./joint-edit";
 import DraggablePanel from "./DraggablePanel";
+import { runStepsInSlices } from "@/lib/time-slices";
 
 const JOINT_ANGLE_PRESETS = [-90, -45, 0, 45, 90] as const;
 
 export interface JointAxisMarker {
   point: [number, number, number];
   axis: [number, number, number];
+}
+
+const NO_VIEWS: JointView[] = [];
+
+interface FoundJoints extends Pick<BuilderDocument, "id" | "bricks" | "imported" | "joints"> {
+  selectedId: string;
+  revision: number;
+  views: JointView[];
 }
 
 interface JointOptions {
@@ -38,7 +47,9 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const [draft, setDraft] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const gesture = useRef<{ view: JointView; ids: string[] } | null>(null);
-  const cache = useRef<JointView[]>([]);
+  const shown = useRef<JointView[]>(NO_VIEWS);
+  const found = useRef<FoundJoints | null>(null);
+  const [searches, setSearches] = useState(0);
   const [limits, setLimits] = useState<{
     key: string;
     bricks: BuilderDocument["bricks"];
@@ -50,12 +61,35 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   /** Geometry produced by turning the shown joint; turning it does not move its stops. */
   const turned = useRef<Pick<BuilderDocument, "bricks" | "imported"> | null>(null);
 
+  const searched = enabled ? selectedId : null;
+  const isCurrent = (value: FoundJoints | null): value is FoundJoints => !!value &&
+    value.selectedId === searched && value.revision === revision && value.id === document.id &&
+    value.imported === document.imported && value.bricks === document.bricks && value.joints === document.joints;
+  const keep = (id: string, views: JointView[]) => {
+    const { bricks, imported, joints } = document;
+    found.current = { id: document.id, bricks, imported, joints, selectedId: id, revision, views };
+  };
   const views = useMemo(() => {
     // Keep the joint fixed while dragging; its own rotation must not move the axis.
-    if (gesture.current) return cache.current;
-    cache.current = enabled && selectedId ? jointViews(document, selectedId) : [];
-    return cache.current;
-  }, [enabled, selectedId, document.id, document.imported, document.bricks, document.joints, revision]);
+    if (gesture.current) return shown.current;
+    // The open panel needs its joint at once. Otherwise only the button waits.
+    if (searched && open && !isCurrent(found.current)) keep(searched, jointViews(document, searched));
+    // After an edit, the button stays until the new search has finished.
+    const known = searched && found.current?.id === document.id && found.current.selectedId === searched;
+    shown.current = known ? found.current!.views : NO_VIEWS;
+    return shown.current;
+  }, [searched, open, document.id, document.imported, document.bricks, document.joints, revision, searches]);
+  const upToDate = !!gesture.current || isCurrent(found.current);
+  useEffect(() => {
+    if (!searched || gesture.current || isCurrent(found.current)) return;
+    const controller = new AbortController();
+    void runStepsInSlices(jointViewSteps(document, searched), controller.signal).then(result => {
+      if (!result) return;
+      keep(searched, result);
+      setSearches(value => value + 1);
+    }).catch(error => console.error("Joint search failed", error));
+    return () => controller.abort();
+  }, [searched, open, document.id, document.imported, document.bricks, document.joints, revision]);
   const view = views.find(entry => entry.key === chosenKey) ?? views[0] ?? null;
   const partAvailable = !!view && view.side.length > 1 &&
     (selectedId === view.setting.first || selectedId === view.setting.second);
@@ -124,7 +158,8 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
 
   const point = view?.point.toArray(), axis = view?.axis.toArray();
   const markerKey = point && axis ? [...point, ...axis].join(",") : "";
-  const marker = useMemo<JointAxisMarker | null>(() => point && axis ? { point, axis } : null, [markerKey]);
+  const marker = useMemo<JointAxisMarker | null>(() => point && axis && upToDate ? { point, axis } : null,
+    [markerKey, upToDate]);
 
   return {
     views, view, marker, ids, partAvailable, range, progress,
