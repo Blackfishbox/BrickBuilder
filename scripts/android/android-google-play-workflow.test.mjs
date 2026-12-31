@@ -49,3 +49,11 @@ test("repeating only the production job finds the bundle of the attempt that bui
   assert.equal(downloads.length, 2);
   for (const name of downloads) assert.match(name, /-\$\{\{ needs\.android\.outputs\.build_attempt \}\}$/);
 });
+
+test("actions of other publishers are pinned to a commit, because a tag can be moved", () => {
+  const advisories = readFileSync(new URL("../../.github/workflows/dependency-advisories.yml", import.meta.url), "utf8");
+  const foreign = [...`${workflow}\n${advisories}`.matchAll(/uses: (\S+)/g)].map(match => match[1])
+    .filter(name => !name.startsWith("actions/"));
+  assert.ok(foreign.length >= 7);
+  for (const name of foreign) assert.match(name, /@[0-9a-f]{40}$/);
+});
