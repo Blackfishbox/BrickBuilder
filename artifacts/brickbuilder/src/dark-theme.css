@@ -292,14 +292,14 @@
   .sle-pagejump select, .sle-meta dd, .sle-styles) {
   color: hsl(var(--foreground));
 }
-.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-jump input,
+.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-edit-toggle, .ins-delete-all, .ins-jump input,
   .ins-card, .ins-parts-box, .ins-callout, .ins-stepper, .ins-search,
   .ins-field input, .ins-field textarea, .sle-item, .sle-pagejump select,
   .sle-meta div, .sle-inputrow input) {
   background-color: hsl(var(--card));
   border-color: hsl(var(--border));
 }
-.dark .ins-shell :is(.ins-icon, .ins-ghost) { color: hsl(var(--foreground)); }
+.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-edit-toggle) { color: hsl(var(--foreground)); }
 .dark .ins-shell .ins-studio-pdf {
   background: hsl(var(--primary));
   border-color: hsl(var(--primary));

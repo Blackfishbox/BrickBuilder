@@ -1466,6 +1466,51 @@ it("shows Studio PDF export without mounting layout editors or mutating the layo
   expect(onExportStudioPDF.mock.calls[0][0].studioLayout).toEqual(multiStepLayout.instructions?.studioLayout);
 });
 
+it("shows the model alone until the tools are opened, and pages by swiping over the step bar", () => {
+  const step = (number: number) => ({ id: `step-${number}`, title: "", notes: "", partIds: [`brick-${number}`] });
+  const document_ = createEmptyDocument("Swipe");
+  document_.bricks = [1, 2, 3].map(number => ({
+    id: `brick-${number}`, type: "brick-2x2" as const, color: "#d75b3f", x: number * 3, y: 0, z: 0, rotation: 0,
+  }));
+  document_.instructions = { version: 1, source: "manual", edited: true, steps: [1, 2, 3].map(step), warnings: [] };
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  const render = (value: BuilderDocument) => act(() => root!.render(
+    <InstructionsPanel key={value.id} document={value} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />,
+  ));
+  render(document_);
+  const find = <T extends HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`)!;
+  const isOpen = () => host.querySelector(".ins-body")!.classList.contains("is-editing");
+  expect(isOpen()).toBe(false);
+  act(() => find("button-instructions-edit").click());
+  expect(isOpen()).toBe(true);
+  expect(find("button-instructions-edit").getAttribute("aria-expanded")).toBe("true");
+  expect(find("button-instructions-delete-all").parentElement)
+    .not.toBe(find("button-instructions-move-later").parentElement);
+
+  const number = () => find<HTMLInputElement>("input-instructions-step-number").value;
+  const swipe = (target: HTMLElement, x: number, y = 0) => act(() => {
+    for (const [type, dx, dy] of [["pointerdown", 0, 0], ["pointerup", x, y]] as const) {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 200 + dx, clientY: 20 + dy });
+      Object.defineProperties(event, { pointerId: { value: 1 }, isPrimary: { value: true } });
+      target.dispatchEvent(event);
+    }
+    target.click();
+  });
+  const next = find("button-instructions-next");
+  swipe(next, -80);
+  expect(number()).toBe("2"); // Not 3: the swipe does not press the button as well.
+  swipe(next, 80);
+  expect(number()).toBe("1");
+  swipe(next, 3);
+  expect(number()).toBe("2"); // An ordinary tap.
+  const bar = find("navigation-instructions-steps");
+  swipe(bar, -45, 60);
+  expect(number()).toBe("2"); // Mostly vertical.
+
+  render({ ...document_, id: "without-steps", instructions: undefined });
+  expect(isOpen()).toBe(true);
+});
+
 it("keeps the instruction header actions available at narrow mobile widths with and without Studio export", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
@@ -1496,14 +1541,13 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(host.querySelector('[data-testid="button-instructions-prev"]')).not.toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-next"]')).not.toBeNull();
   const highlight = host.querySelector('[data-testid="button-instructions-highlight"]')!;
-  expect(highlight.parentElement?.parentElement).toBe(header());
-  const controls = highlight.parentElement!;
+  expect(highlight.closest(".ins-options")).not.toBeNull();
+  const controls = host.querySelector(".ins-head-controls")!;
   const actions = host.querySelector('[data-testid="button-instructions-export-pdf"]')!.parentElement!.parentElement!;
   expect(actions.parentElement).toBe(controls);
   expect(actions.querySelector('[data-testid="button-instructions-close"]')).not.toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-export-pdf"]')!.parentElement?.classList.contains("ins-head-pdf-actions")).toBe(true);
   expect(highlight.classList.contains("ins-highlight")).toBe(true);
-  expect(host.querySelector('[data-testid="button-instructions-highlight"]')?.closest(".ins-card")).toBeNull();
 
   render(withStudioLayout);
   expect(header().classList.contains("has-studio-pdf")).toBe(true);
@@ -1523,7 +1567,11 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(css).toMatch(/\.ins-head-controls\s*\{[^}]*align-items:\s*stretch/);
   expect(css).toMatch(/\.ins-head-pdf-actions\s*\{[^}]*display:\s*flex/);
   expect(css).toMatch(/\.ins-highlight\s*\{[^}]*min-width:\s*0/);
-  expect(css).toMatch(/@media\s*\(orientation:\s*portrait\)\s*\{\s*\.ins-body\s*\{[^}]*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/);
+  expect(css).toMatch(/\.ins-body\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\) auto;/);
+  expect(css).toMatch(/\.ins-body:not\(\.is-editing\) > \.ins-side\s*\{\s*display:\s*none/);
+  const landscape = css.slice(css.indexOf("@media (orientation: landscape) and (min-width: 640px)"));
+  expect(landscape).toMatch(/\.ins-body:not\(\.is-editing\) > \.ins-side\s*\{\s*display:\s*flex/);
+  expect(landscape).toMatch(/\.ins-edit-toggle\s*\{\s*display:\s*none/);
   expect(css).toMatch(/\.ins-studio-pdf\s*\{[^}]*background:\s*#146477/);
   expect(css).toMatch(/\.ins-auto-progress\s*\{[^}]*border:\s*1px solid #d5d8ca[^}]*background:\s*#f0efe6[^}]*color:\s*#394c43/);
   const darkCss = readFileSync("src/dark-theme.css", "utf8");

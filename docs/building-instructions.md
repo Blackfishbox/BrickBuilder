@@ -10,7 +10,10 @@ No model or instruction image is uploaded to a PDF service.
 - IO, LDR and MPD imports read `STEP` and numeric `ROTSTEP` boundaries.
 - Every physical occurrence has its own assignment, including repeated
   submodels and identical part numbers.
-- The viewer shows the cumulative assembly up to the selected step.
+- The viewer shows the cumulative assembly up to the selected step. Upright
+  screens show the model large; **Edit steps** opens the tools and display
+  options below it. Swiping over the step bar pages through the steps; dragging
+  the model itself turns the view.
 - Add, delete and reorder steps; edit their titles and notes; move one or
   multiple parts between steps. Deleting a step moves its parts to a neighbor.
 - Changes participate in the editor's local history and autosave. Close the

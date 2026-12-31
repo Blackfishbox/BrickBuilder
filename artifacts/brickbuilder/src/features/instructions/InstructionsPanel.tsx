@@ -2,7 +2,7 @@ import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
-import { CheckCircle2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Plus, ScanSquare, Trash2, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Pencil, Plus, ScanSquare, Trash2, X } from "lucide-react";
 import { DialogCloseButton } from "@/components/ui/dialog";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
@@ -27,6 +27,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
 import { usePremium } from "../premium/usePremium";
 import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
+import { useStepSwipe } from "./use-step-swipe";
 import { matchesPartSearchText } from "@/features/parts/search-normalize";
 
 interface ExportOptions { highlight: boolean; fadePreviousParts: boolean; showBranding: boolean }
@@ -81,6 +82,9 @@ export default function InstructionsPanel({
     catch { /* The switches still work for this session. */ }
   };
   const [showHelp, setShowHelp] = useState(false);
+  // Upright screens show either a large model or the tools below it.
+  const [editing, setEditing] = useState(() => effectiveInstructions(document).steps.length <= 1);
+  const toolsOpen = editing || tourHighlight === "autoGenerate";
   const plan = useMemo(() => {
     const source = effectiveInstructions(document);
     return {
@@ -258,6 +262,8 @@ export default function InstructionsPanel({
     setLimit(PAGE);
   };
 
+  const swipe = useStepSwipe(direction => go(current + direction));
+
   const addStep = () => {
     const steps = [...plan.steps];
     steps.splice(current + 1, 0, { id: crypto.randomUUID(), title: t("instruction.stepNumber", { number: current + 2 }), notes: "", partIds: [] });
@@ -392,6 +398,7 @@ export default function InstructionsPanel({
       setSelection({ documentId: document.id, ids: new Set() });
       setScope("step");
       setLimit(PAGE);
+      setEditing(false);
       onTourAutoGenerateComplete?.();
       showSuccessToast("autoGenerate");
     } catch (error) {
@@ -522,28 +529,6 @@ export default function InstructionsPanel({
               {t(exporting ? "instruction.resume.unreadableExport" : "instruction.resume.unavailable")}
             </div>
           )}
-          <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
-            aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
-            title={t("instruction.highlightLabel")}
-            onClick={() => toggleExportOption("highlight")} data-testid="button-instructions-highlight">
-            <ScanSquare size={18} aria-hidden="true" />
-            <i className="ins-switch-track" aria-hidden="true"><i /></i>
-          </button>
-          <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
-            aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
-            title={t("instruction.fadePreviousLabel")}
-            onClick={() => toggleExportOption("fadePreviousParts")} data-testid="button-instructions-fade">
-            <EyeDashed size={18} aria-hidden="true" />
-            <i className="ins-switch-track" aria-hidden="true"><i /></i>
-          </button>
-          <button className="ins-ghost ins-highlight" role="switch" aria-checked={showBranding}
-            disabled={!!exporting || !canCustomizeBranding} onClick={() => toggleExportOption("showBranding")}
-            aria-label={t("instruction.footerBranding", { state: showBranding ? t("instruction.on") : t("instruction.off") })}
-            title={t(canCustomizeBranding ? "instruction.footerBrandingLabel" : "instruction.footerBrandingPremium")}
-            data-testid="button-instructions-footer-branding">
-            <AppLogo size={15} />
-            <i className="ins-switch-track" aria-hidden="true"><i /></i>
-          </button>
         </div>
       </header>
       {tourNode && <div className="ins-tour-slot" data-testid="instructions-tour-slot">{tourNode}</div>}
@@ -587,7 +572,7 @@ export default function InstructionsPanel({
         </div>
       )}
 
-      {!exporting && <div className="ins-body">
+      {!exporting && <div className={`ins-body${toolsOpen ? " is-editing" : ""}`}>
         <section className="ins-preview" aria-label={`${t("format.preview")} ${t("instruction.stepNumber", { number: current + 1 })}`}>
           <div className="ins-model">
           {exporting ? (
@@ -636,13 +621,13 @@ export default function InstructionsPanel({
             />
           )}
           </div>
-          <nav className="ins-stepper" aria-label={t("instruction.steps")} data-testid="navigation-instructions-steps">
+          <nav className="ins-stepper" aria-label={t("instruction.steps")} data-testid="navigation-instructions-steps" {...swipe}>
             {plan.steps.length > 10 && (
               <button className="ins-icon" onClick={() => go(0)} disabled={current === 0}
                 aria-label={t("instruction.firstStep")} title={t("instruction.firstStep")}
                 data-testid="button-instructions-first-step"><ChevronsLeft size={19} /></button>
             )}
-            <button className="ins-icon" onClick={() => go(current - 1)} disabled={current === 0}
+            <button className="ins-icon ins-step-button" onClick={() => go(current - 1)} disabled={current === 0}
               aria-label={t("instruction.previous")} data-testid="button-instructions-prev"><ChevronLeft size={20} /></button>
             <label className="ins-jump">
               <span className="sr-only">{t("instruction.stepNumberField")}</span>
@@ -651,7 +636,7 @@ export default function InstructionsPanel({
                 data-testid="input-instructions-step-number" />
               <span>/ {plan.steps.length}</span>
             </label>
-            <button className="ins-icon" onClick={() => go(current + 1)} disabled={current === plan.steps.length - 1}
+            <button className="ins-icon ins-step-button" onClick={() => go(current + 1)} disabled={current === plan.steps.length - 1}
               aria-label={t("instruction.next")} data-testid="button-instructions-next"><ChevronRight size={20} /></button>
             {plan.steps.length > 10 && (
               <button className="ins-icon" onClick={() => go(plan.steps.length - 1)} disabled={current === plan.steps.length - 1}
@@ -661,37 +646,22 @@ export default function InstructionsPanel({
           </nav>
         </section>
 
-        <section className="ins-side">
+        <button type="button" className="ins-edit-toggle" aria-expanded={toolsOpen} aria-controls="instructions-tools"
+          onClick={() => setEditing(!toolsOpen)} data-testid="button-instructions-edit">
+          <Pencil size={16} aria-hidden="true" /> {t("instruction.edit")} <ChevronDown size={16} aria-hidden="true" />
+        </button>
+
+        <section className="ins-side" id="instructions-tools">
           <div className="ins-card">
-            <div className="ins-actions">
-              {(step.rotation || rotation.some(angle => Math.abs(angle) > 0.0001)) && (
-                <button className="ins-ghost" onClick={resetRotation} data-testid="button-instructions-rotation-reset">{t("instruction.resetRotation")}</button>
-              )}
-              <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
-              <button className="ins-ghost" onClick={() => {
-                setConfirmDeleteAll(false);
-                if (plan.steps.length <= 1) void generateSteps();
-                else setShowAutoConfirm(true);
-              }} disabled={!total || !!exporting || !!autoProgress}
-                data-testid="button-instructions-auto-generate"
-                data-tour-target={tourHighlight === "autoGenerate" && !showAutoConfirm ? "true" : undefined}>
-                <ListOrdered size={15} /> {t("instruction.autoGenerate")}
-              </button>
-              <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
-                disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
-                data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
-              <button className="ins-ghost" onClick={() => moveStep(-1)} disabled={current === 0} aria-label={t("instruction.moveEarlier")} data-testid="button-instructions-move-earlier"><ChevronLeft size={15} /></button>
-              <button className="ins-ghost" onClick={() => moveStep(1)} disabled={current === plan.steps.length - 1} aria-label={t("instruction.moveLater")} data-testid="button-instructions-move-later"><ChevronRight size={15} /></button>
-              {confirmDelete ? (
-                <span className="ins-confirm">
-                  <button className="ins-danger ins-delete-step-confirm" onClick={deleteStep} data-testid="button-instructions-delete-confirm">{t("instruction.delete")}</button>
-                  <button className="ins-ghost" onClick={() => setConfirmDelete(false)} data-testid="button-instructions-delete-cancel">{t("instruction.no")}</button>
-                </span>
-              ) : (
-                <button className="ins-ghost is-danger" onClick={() => setConfirmDelete(true)} disabled={plan.steps.length < 2}
-                  aria-label={t("instruction.deleteStep")} data-testid="button-instructions-delete-step"><Trash2 size={15} /></button>
-              )}
-            </div>
+            <button className="ins-ghost ins-auto-generate" onClick={() => {
+              setConfirmDeleteAll(false);
+              if (plan.steps.length <= 1) void generateSteps();
+              else setShowAutoConfirm(true);
+            }} disabled={!total || !!exporting || !!autoProgress}
+              data-testid="button-instructions-auto-generate"
+              data-tour-target={tourHighlight === "autoGenerate" && !showAutoConfirm ? "true" : undefined}>
+              <ListOrdered size={15} /> {t("instruction.autoGenerate")}
+            </button>
             {showAutoConfirm && (
               <div className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
                 <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
@@ -702,15 +672,6 @@ export default function InstructionsPanel({
                     data-tour-target={tourHighlight === "autoGenerate" ? "true" : undefined}>
                     {t("instruction.autoGenerateProceed")}
                   </button>
-                </div>
-              </div>
-            )}
-            {confirmDeleteAll && (
-              <div className="ins-auto-confirm ins-delete-all-confirm" role="alertdialog" aria-label={t("instruction.deleteAllSteps")} data-testid="dialog-instructions-delete-all">
-                <p>{t(plan.studioLayout ? "instruction.deleteAllStepsConfirmStudio" : "instruction.deleteAllStepsConfirm")}</p>
-                <div>
-                  <button className="ins-ghost" onClick={() => setConfirmDeleteAll(false)} data-testid="button-instructions-delete-all-cancel">{t("inventory.cancel")}</button>
-                  <button className="ins-danger" onClick={deleteAllSteps} data-testid="button-instructions-delete-all-confirm">{t("instruction.deleteAllStepsProceed")}</button>
                 </div>
               </div>
             )}
@@ -733,7 +694,64 @@ export default function InstructionsPanel({
               </div>
             )}
             {autoError && <p className="ins-note is-error" role="alert" data-testid="status-instructions-auto-error">{autoError}</p>}
+            <div className="ins-actions">
+              {(step.rotation || rotation.some(angle => Math.abs(angle) > 0.0001)) && (
+                <button className="ins-ghost" onClick={resetRotation} data-testid="button-instructions-rotation-reset">{t("instruction.resetRotation")}</button>
+              )}
+              <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
+              <button className="ins-ghost" onClick={() => moveStep(-1)} disabled={current === 0} aria-label={t("instruction.moveEarlier")} data-testid="button-instructions-move-earlier"><ChevronLeft size={15} /> {t("instruction.moveEarlierShort")}</button>
+              <button className="ins-ghost" onClick={() => moveStep(1)} disabled={current === plan.steps.length - 1} aria-label={t("instruction.moveLater")} data-testid="button-instructions-move-later">{t("instruction.moveLaterShort")} <ChevronRight size={15} /></button>
+              {confirmDelete ? (
+                <span className="ins-confirm">
+                  <button className="ins-danger ins-delete-step-confirm" onClick={deleteStep} data-testid="button-instructions-delete-confirm">{t("instruction.delete")}</button>
+                  <button className="ins-ghost" onClick={() => setConfirmDelete(false)} data-testid="button-instructions-delete-cancel">{t("instruction.no")}</button>
+                </span>
+              ) : (
+                <button className="ins-ghost is-danger" onClick={() => setConfirmDelete(true)} disabled={plan.steps.length < 2}
+                  aria-label={t("instruction.deleteStep")} data-testid="button-instructions-delete-step"><Trash2 size={15} /></button>
+              )}
+            </div>
             {confirmDelete && <p className="ins-hint">{t("instruction.deleteParts", { count: step.partIds.length, target: current > 0 ? t("instruction.stepNumber", { number: current }) : t("instruction.followingStep") })}</p>}
+            <div className="ins-delete-all">
+              <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
+                disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
+                data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
+            </div>
+            {confirmDeleteAll && (
+              <div className="ins-auto-confirm ins-delete-all-confirm" role="alertdialog" aria-label={t("instruction.deleteAllSteps")} data-testid="dialog-instructions-delete-all">
+                <p>{t(plan.studioLayout ? "instruction.deleteAllStepsConfirmStudio" : "instruction.deleteAllStepsConfirm")}</p>
+                <div>
+                  <button className="ins-ghost" onClick={() => setConfirmDeleteAll(false)} data-testid="button-instructions-delete-all-cancel">{t("inventory.cancel")}</button>
+                  <button className="ins-danger" onClick={deleteAllSteps} data-testid="button-instructions-delete-all-confirm">{t("instruction.deleteAllStepsProceed")}</button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="ins-card ins-options" role="group" aria-label={t("instruction.help.displayTitle")}>
+            <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
+              aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
+              onClick={() => toggleExportOption("highlight")} data-testid="button-instructions-highlight">
+              <ScanSquare size={18} aria-hidden="true" />
+              <span>{t("instruction.highlightLabel")}</span>
+              <i className="ins-switch-track" aria-hidden="true"><i /></i>
+            </button>
+            <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
+              aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
+              onClick={() => toggleExportOption("fadePreviousParts")} data-testid="button-instructions-fade">
+              <EyeDashed size={18} aria-hidden="true" />
+              <span>{t("instruction.fadePreviousLabel")}</span>
+              <i className="ins-switch-track" aria-hidden="true"><i /></i>
+            </button>
+            <button className="ins-ghost ins-highlight" role="switch" aria-checked={showBranding}
+              disabled={!!exporting || !canCustomizeBranding} onClick={() => toggleExportOption("showBranding")}
+              aria-label={t("instruction.footerBranding", { state: showBranding ? t("instruction.on") : t("instruction.off") })}
+              title={t(canCustomizeBranding ? "instruction.footerBrandingLabel" : "instruction.footerBrandingPremium")}
+              data-testid="button-instructions-footer-branding">
+              <AppLogo size={15} />
+              <span>{t("instruction.footerBrandingLabel")}</span>
+              <i className="ins-switch-track" aria-hidden="true"><i /></i>
+            </button>
           </div>
 
           <div className="ins-card ins-parts">
