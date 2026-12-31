@@ -21,9 +21,11 @@ interface Props {
   checked: boolean;
   /** Keep this function stable, so that only changed rows are drawn again. */
   onChange: (checked: boolean, id: string) => void;
+  /** Position within a list that only draws the rows in view. */
+  top?: number;
 }
 
-function GroupSelectionItem({ target, document, checked, onChange }: Props) {
+function GroupSelectionItem({ target, document, checked, onChange, top }: Props) {
   const { t } = useI18n();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -54,7 +56,8 @@ function GroupSelectionItem({ target, document, checked, onChange }: Props) {
     : unavailable ? t("thumbnail.unavailable") : visible ? t("thumbnail.loading") : t("thumbnail.whenVisible");
 
   return (
-    <label className="rotation-selection-item" data-testid={`group-selection-item-${target.id}`}>
+    <label className="rotation-selection-item" data-testid={`group-selection-item-${target.id}`}
+      data-target-id={target.id} style={top === undefined ? undefined : { top }}>
       <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked, target.id)} />
       <span ref={host} className={`rotation-selection-preview${current?.image ? " is-ready" : ""}`}
         role="img" aria-label={previewLabel} title={current?.error ?? previewLabel}

@@ -1,9 +1,10 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import type { Editor } from './editor-types';
 import type { PartSelection } from './use-part-selection';
 import type { SubmodelVisibility } from './use-submodel-visibility';
 import DraggablePanel from '@/features/editor/DraggablePanel';
-import GroupSelectionItem from '@/features/editor/GroupSelectionItem';
+import type { GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
+import GroupSelectionRows from '@/features/editor/GroupSelectionRows';
 import { matchesPartSearchText } from '@/features/parts/search-normalize';
 import { useI18n } from '@/i18n/I18nProvider';
 
@@ -12,6 +13,8 @@ interface SelectionListPanelProps {
   submodels: SubmodelVisibility;
   selection: PartSelection;
 }
+
+const NO_TARGETS: GroupSelectionTarget[] = [];
 
 /** List of all parts for selecting several of them. */
 export default function SelectionListPanel({ editor, submodels, selection }: SelectionListPanelProps) {
@@ -25,6 +28,10 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
   const toggleTarget = useRef(toggleSelectionTarget);
   toggleTarget.current = toggleSelectionTarget;
   const handleItemChange = useCallback((checked: boolean, id: string) => toggleTarget.current(id, checked), []);
+  const listedTargets = useMemo(() => groupSelectionOpen
+    ? availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
+      matchesPartSearchText(rotationTargetQuery, target.searchText)) : NO_TARGETS,
+  [groupSelectionOpen, availableRotationTargets, hiddenPartIds, rotationTargetQuery]);
   return (
     <div className="rotation-selection selection-panel-host rotation-selection-mobile"
       data-open={groupSelectionOpen} data-testid="group-selection-menu">
@@ -53,15 +60,8 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
           <button type="button" onClick={clearSelection} disabled={!rotationTargetIds.length}
             data-testid="button-selection-clear">{t("selection.clear")}</button>
         </div>
-        <div className="rotation-selection-list">
-          {/* One row for every part of the model: too many to keep up to date while closed. */}
-          {groupSelectionOpen && availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
-            matchesPartSearchText(rotationTargetQuery, target.searchText)).map(target => (
-            <GroupSelectionItem key={target.id} target={target} document={editor.document}
-              checked={selectionIdSet.has(target.id)}
-              onChange={handleItemChange} />
-          ))}
-        </div>
+        <GroupSelectionRows targets={listedTargets} document={editor.document}
+          selectedIds={selectionIdSet} onChange={handleItemChange} />
       </DraggablePanel>
     </div>
   );
