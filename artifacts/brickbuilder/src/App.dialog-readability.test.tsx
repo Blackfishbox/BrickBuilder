@@ -2815,6 +2815,17 @@ it("keeps multi-selection checkboxes in sync with viewport selection and applies
   expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["selected-brick", "second-brick"]);
 });
 
+it("lists the parts for multi-selection only while the panel is open", async () => {
+  const container = await mount("light", true);
+  const rows = () => documentRef.body.querySelectorAll('[data-testid^="group-selection-item-"]').length;
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!;
+  expect(rows()).toBe(0);
+  await act(async () => toggle.click());
+  expect(rows()).toBe(2);
+  await act(async () => toggle.click());
+  expect(rows()).toBe(0);
+});
+
 it("finds multi-selection targets when dimension spacing is omitted", async () => {
   const container = await mount("light", true);
   const sourceText = "0 FILE synthetic.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n";

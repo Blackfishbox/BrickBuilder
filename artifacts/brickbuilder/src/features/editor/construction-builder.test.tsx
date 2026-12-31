@@ -17,7 +17,7 @@ import { builderDatabase, loadCurrentProject, loadProject, saveProject } from "@
 import { brickBounds } from "./brick-transform";
 import { stackingBounds } from "../engine/stacking";
 import { localPartBounds } from "../engine/stacking";
-import { worldMatrix } from "../engine/ldraw-geometry";
+import { installCompiledPart, worldMatrix } from "../engine/ldraw-geometry";
 import { activeConnections, activeNativeBrickConnections } from "../connections/engine";
 import * as connectionEngine from "../connections/engine";
 import { connectedPartComponent } from "../connections/connected-move";
@@ -2651,4 +2651,33 @@ it("moves a mixed selected group together as one saveable undo step", async () =
   await act(async () => editor.undo());
   expect(editor.bricks).toHaveLength(2);
   expect(editor.imported!.instances[0]).toEqual(moved);
+});
+
+it("determines the ground from the parts the 3D view has already compiled", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  const sourceText = "0 FILE ground.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 ground.dat\n";
+  const imported: ImportedModel = {
+    version: 1, sourceName: "ground.ldr", sourceText, originalBytes: new TextEncoder().encode(sourceText),
+    ...parseLDraw(sourceText), legalDocuments: [],
+    resources: { "parts/ground.dat": {
+      path: "parts/ground.dat", sourceUrl: "https://library.ldraw.org/library/official/parts/ground.dat",
+      author: "Fixture", license: "CC-BY-4.0", content: "3 16 0 0 0 20 0 0 0 0 20\n",
+    } },
+  };
+  imported.instances.forEach(instance => { instance.part.status = "resolved"; });
+  await saveProject({ ...createEmptyDocument(), imported });
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  const model = editor.imported!;
+  // Reaches 40 LDU below the origin, unlike the source: compiling again would show.
+  installCompiledPart(model, "ground.dat", [{
+    colorCode: "16", positions: new Float32Array([0, 40, 0, 20, 40, 0, 0, 0, 20]),
+    normals: new Float32Array(9), edges: new Float32Array(),
+  }]);
+  expect(editor.getConstructionGround(model)).toBe(-2);
 });

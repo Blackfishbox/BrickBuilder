@@ -1,3 +1,4 @@
+import { useCallback, useRef } from 'react';
 import type { Editor } from './editor-types';
 import type { PartSelection } from './use-part-selection';
 import type { SubmodelVisibility } from './use-submodel-visibility';
@@ -21,6 +22,9 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
     clearSelection, toggleSelectionTarget,
   } = selection;
   const { t } = useI18n();
+  const toggleTarget = useRef(toggleSelectionTarget);
+  toggleTarget.current = toggleSelectionTarget;
+  const handleItemChange = useCallback((checked: boolean, id: string) => toggleTarget.current(id, checked), []);
   return (
     <div className="rotation-selection selection-panel-host rotation-selection-mobile"
       data-open={groupSelectionOpen} data-testid="group-selection-menu">
@@ -50,11 +54,12 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
             data-testid="button-selection-clear">{t("selection.clear")}</button>
         </div>
         <div className="rotation-selection-list">
-          {availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
+          {/* One row for every part of the model: too many to keep up to date while closed. */}
+          {groupSelectionOpen && availableRotationTargets.filter(target => !hiddenPartIds.has(target.id) &&
             matchesPartSearchText(rotationTargetQuery, target.searchText)).map(target => (
             <GroupSelectionItem key={target.id} target={target} document={editor.document}
               checked={selectionIdSet.has(target.id)}
-              onChange={checked => toggleSelectionTarget(target.id, checked)} />
+              onChange={handleItemChange} />
           ))}
         </div>
       </DraggablePanel>

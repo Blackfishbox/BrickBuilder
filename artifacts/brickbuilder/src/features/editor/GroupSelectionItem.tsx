@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Box, ImageOff, LoaderCircle } from "lucide-react";
 import type { BuilderDocument } from "./model";
 import type { InstructionPart } from "../instructions/parts";
@@ -19,10 +19,11 @@ interface Props {
   target: GroupSelectionTarget;
   document: BuilderDocument;
   checked: boolean;
-  onChange: (checked: boolean) => void;
+  /** Keep this function stable, so that only changed rows are drawn again. */
+  onChange: (checked: boolean, id: string) => void;
 }
 
-export default function GroupSelectionItem({ target, document, checked, onChange }: Props) {
+function GroupSelectionItem({ target, document, checked, onChange }: Props) {
   const { t } = useI18n();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -54,7 +55,7 @@ export default function GroupSelectionItem({ target, document, checked, onChange
 
   return (
     <label className="rotation-selection-item" data-testid={`group-selection-item-${target.id}`}>
-      <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
+      <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked, target.id)} />
       <span ref={host} className={`rotation-selection-preview${current?.image ? " is-ready" : ""}`}
         role="img" aria-label={previewLabel} title={current?.error ?? previewLabel}
         data-testid={`group-selection-preview-${target.id}`}>
@@ -73,3 +74,5 @@ export default function GroupSelectionItem({ target, document, checked, onChange
     </label>
   );
 }
+
+export default memo(GroupSelectionItem);

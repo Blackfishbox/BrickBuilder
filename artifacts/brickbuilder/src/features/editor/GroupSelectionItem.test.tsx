@@ -46,7 +46,7 @@ it("shows the part number, name, and color without row numbering or LDraw text",
     expect(mock.request).toHaveBeenCalledOnce();
 
     await act(async () => row.querySelector("input")!.click());
-    expect(onChange).toHaveBeenCalledWith(true);
+    expect(onChange).toHaveBeenCalledWith(true, "part-one");
   } finally {
     await act(async () => root.unmount());
     host.remove();

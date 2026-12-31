@@ -13,6 +13,7 @@ import type { PreparedPart } from "./ldraw-editing";
 import type { ImportedModel } from "../formats/types";
 import type { InventoryChoice } from "../inventory/types";
 import { modelGround } from "./positioning";
+import { reuseGeometryCache } from "../engine/ldraw-geometry";
 import { refreshedCatalogModel } from "../catalog/refresh-model";
 import type { ImportedInstance } from "../formats/types";
 import { selectionColorEvidence } from "../catalog/color-evidence";
@@ -43,7 +44,12 @@ export function useBuilderCore() {
   }, [history.document.id, history.document.imported?.originalBytes]);
   const constructionGround = useCallback((model: ImportedModel) => {
     const state = groundRef.current;
-    state.floor ??= modelGround(state.initial ? { ...state.initial, resources: model.resources } : model);
+    if (state.floor === undefined) {
+      const initial = state.initial ? { ...state.initial, resources: model.resources } : model;
+      // The copy has no compiled parts yet; the 3D view already prepared them.
+      reuseGeometryCache(model, initial);
+      state.floor = modelGround(initial);
+    }
     return state.floor;
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
