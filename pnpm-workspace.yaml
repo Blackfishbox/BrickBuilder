@@ -96,7 +96,7 @@ overrides:
   esbuild>@esbuild/win32-x64: '-'
   fast-uri@^3: ^3.1.9
   fast-xml-parser: ^5.12.1
-  js-yaml: 4.3.2
+  js-yaml: ^4.3.3
   minimatch@^11.0.0: ^11.0.28
   lightningcss>lightningcss-android-arm64: '-'
   lightningcss>lightningcss-darwin-arm64: '-'
@@ -138,4 +138,4 @@ overrides:
   tar: ^8.2.3
   terser: ^5.51.3
   uuid: ^11.1.1
-  workbox-build>glob: ^14.0.6
+  workbox-build>glob: ^15.0.5
