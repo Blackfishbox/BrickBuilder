@@ -689,11 +689,9 @@ it("searches for joints after the selection has been shown and keeps the button 
     act(async () => root.render(<I18nProvider>
       <Harness current={current} selectedId={selectedId} open={open} />
     </I18nProvider>));
-  const found = async () => {
-    for (let i = 0; i < 100 && !joints.marker; i++) {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
-    }
-  };
+  // The search pauses with timers. It must not finish before the test says so.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const found = () => act(async () => { await vi.runAllTimersAsync(); });
   try {
     await render(initial, first);
     expect(joints.view).toBeNull();
@@ -710,14 +708,18 @@ it("searches for joints after the selection has been shown and keeps the button 
     // Another part never shows the joint of the previous one.
     await render(edited, second);
     expect(joints.view).toBeNull();
+    await found();
+    expect(joints.view?.side).toContain(second);
     await render(edited, null);
     expect(joints.view).toBeNull();
 
     // The open panel does not wait.
+    await render(edited, first);
     await render(edited, second, true);
     expect(joints.view?.side).toContain(second);
     expect(joints.marker).not.toBeNull();
   } finally {
     await act(async () => root.unmount());
+    vi.useRealTimers();
   }
 });
