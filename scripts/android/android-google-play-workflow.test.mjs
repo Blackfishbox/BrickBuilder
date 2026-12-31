@@ -34,3 +34,11 @@ test("production waits for every part of the complete app test suite", () => {
   // No path filter: a new test file must never be left out.
   assert.match(workflow, /exec vitest run --shard=\S+ \S+ \S+ --testTimeout=\d+\n/);
 });
+
+test("repeating only the production job finds the bundle of the attempt that built it", () => {
+  assert.match(workflow, /outputs:\s*\n(?:\s+.*\n)*?\s+build_attempt: \$\{\{ github\.run_attempt \}\}/);
+  const production = workflow.slice(workflow.indexOf("\n  production:"));
+  const downloads = [...production.matchAll(/uses: actions\/download-artifact@\S+\s+with:\s+name: (.+)/g)].map(match => match[1]);
+  assert.equal(downloads.length, 2);
+  for (const name of downloads) assert.match(name, /-\$\{\{ needs\.android\.outputs\.build_attempt \}\}$/);
+});

@@ -33,6 +33,8 @@ jobs:
     outputs:
       version_code: ${{ steps.release.outputs.version_code }}
       version_name: ${{ steps.release.outputs.version_name }}
+      # Re-running only a failed production job keeps the artifacts of the earlier attempt.
+      build_attempt: ${{ github.run_attempt }}
     env:
       BRICKBUILDER_VERSION_NAME: ${{ inputs.version_name }}
       VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET || '0' }}
@@ -330,12 +332,12 @@ jobs:
       - name: Download this run's verified signed AAB
         uses: actions/download-artifact@v4
         with:
-          name: brickbuilder-play-aab-${{ needs.android.outputs.version_code }}-${{ github.run_attempt }}
+          name: brickbuilder-play-aab-${{ needs.android.outputs.version_code }}-${{ needs.android.outputs.build_attempt }}
           path: generated-artifacts/google-play/aab
       - name: Download this run's matching ProGuard mapping
         uses: actions/download-artifact@v4
         with:
-          name: brickbuilder-proguard-${{ needs.android.outputs.version_code }}-${{ github.run_attempt }}
+          name: brickbuilder-proguard-${{ needs.android.outputs.version_code }}-${{ needs.android.outputs.build_attempt }}
           path: generated-artifacts/google-play/mapping
       - name: Build localized release notes
         env:

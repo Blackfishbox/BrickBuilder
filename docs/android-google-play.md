@@ -313,7 +313,9 @@ Unless manually overridden, the displayed Android version and Play release name
 are `1.0.<versionCode>` (for example, version code `372` becomes `1.0.372`).
 **Every Play upload must have a strictly higher code than previous uploads**,
 including manual uploads. Adjust the offset before the next release if
-necessary. Re-running a run that already uploaded its AAB does not create a new
+necessary. If Google Play was temporarily unavailable, **Re-run failed jobs**
+repeats only the upload with the already built AAB and asks for approval again.
+Re-running a run that already uploaded its AAB does not create a new
 code; push a new commit to `main` or start a manual run instead.
 
 The workflow verifies signatures and uses the existing permanent upload key,
