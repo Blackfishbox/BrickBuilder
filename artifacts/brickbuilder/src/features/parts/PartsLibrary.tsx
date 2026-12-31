@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bookmark, Check, CloudOff, Download, ExternalLink, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, Check, CloudOff, CopyPlus, Download, ExternalLink, LoaderCircle, RotateCw, Search, X } from 'lucide-react';
 import { PART_PACKAGES, ensureBundledPackages, installPackage, listInstalledPackages, searchLocalParts } from './library';
 import { errorText as translatedError } from '@/i18n/error-text';
 import { formatPartPackageFetchError } from './package-error';
@@ -30,8 +30,6 @@ const CATEGORIES = [
   { value: 'Duplo', label: 'parts.cat.duplo' as const },
   { value: 'Minifiguren', label: 'parts.cat.minifigs' as const },
 ];
-const categoryLabel = (value: string, t: ReturnType<typeof useI18n>['t']) =>
-  t(CATEGORIES.find(category => category.value === value)?.label ?? 'parts.category');
 
 const formatBytes = (bytes: number, locale: Locale) =>
   bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} KB`;
@@ -74,6 +72,8 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
   const [recentSearches, setRecentSearches] = useState(readRecentSearchEntries);
   const [pinnedSearches, setPinnedSearches] = useState(readPinnedSearchEntries);
   const [favoriteParts, setFavoriteParts] = useState(readFavoriteParts);
+  /** Part whose quantity field is open; undefined: that of the selected part. */
+  const [placementPart, setPlacementPart] = useState<string | null>();
   const [selectionPending, setSelectionPending] = useState(false);
   const [localSelectionError, setLocalSelectionError] = useState("");
   const favoriteIds = new Set(favoriteParts.map(part => part.ldrawId));
@@ -426,7 +426,7 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
         </ul>
       </section>}
 
-      <p className="plib-catalog-note">{t('parts.localInstalled')}</p>
+      {query.trim() && <p className="plib-catalog-note">{t('parts.localInstalled')}</p>}
       <div className="plib-results" aria-live="polite" aria-busy={results === null}>
         {searchError ? (
           <div className="plib-alert" role="alert">
@@ -442,6 +442,8 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
             <span>{hasInstalled ? t('parts.searchHint') : t('parts.packageHint')}</span>
           </div>
         ) : results.slice(0, visibleCount).map((part) => {
+          const chosen = selectedPartId === part.ldrawId;
+          const placementOpen = placementPart === undefined ? chosen : placementPart === part.id;
           const body = (
             <>
               <PartThumbnail part={part}
@@ -450,7 +452,6 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
               <span className="drawer-piece-copy">
                 <strong>{part.name}</strong>
                 <span className="plib-part-number">{part.ldrawId}</span>
-                <small>{categoryLabel(part.category, t)}</small>
               </span>
             </>
           );
@@ -459,19 +460,26 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
               <div className="plib-part-actions">
                 <button
                   type="button"
-                  className={`drawer-piece plib-part ${selectedPartId === part.ldrawId ? 'chosen' : ''}`}
+                  className={`drawer-piece plib-part ${chosen ? 'chosen' : ''}`}
                   disabled={loading || selectionPending}
                   onClick={() => void choosePart(part)}
                   aria-label={t('parts.selectPart', { name: part.name, id: part.ldrawId })}
                   data-testid={`button-library-part-${part.ldrawId}`}
                 >
                   {body}
-                  {selectedPartId === part.ldrawId ? <Check size={17} className="chosen-check" /> : <Plus size={17} className="add-glyph" />}
+                  {chosen && <Check size={17} className="chosen-check" />}
                 </button>
                 <FavoritePartButton part={part} favorite={favoriteIds.has(part.ldrawId)}
                   onToggle={toggleFavorite} testId={`button-favorite-${part.ldrawId}`} />
+                {placeParts && <button type="button" className="plib-several-toggle" aria-expanded={placementOpen}
+                  aria-label={t('parts.placeSeveral', { name: part.name, id: part.ldrawId })}
+                  title={t('parts.placeSeveral', { name: part.name, id: part.ldrawId })}
+                  onClick={() => setPlacementPart(placementOpen ? null : part.id)}
+                  data-testid={`button-several-${part.ldrawId}`}>
+                  <CopyPlus size={17} aria-hidden="true" />
+                </button>}
               </div>
-              {placeParts && <PartPlacementControl part={part} disabled={loading} onPlace={placeParts} />}
+              {placeParts && placementOpen && <PartPlacementControl part={part} disabled={loading} onPlace={placeParts} />}
             </div>
           );
         })}

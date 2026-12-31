@@ -1,0 +1,21 @@
+/**
+ * Common parts first: the selectable parts seen in at least 20 colors, those
+ * with the most colors first. 3023 stands for its successor 3023b. A test compares this list with the color evidence.
+ */
+export const COMMON_PARTS: readonly string[] = `
+  3001 3023 3024 3005 3069b 3004 3710 3010 3020 3022 2431 3070b 3003 3009 3021 3622 2456 6141 98138 3623
+  3002 25269 54200 3666 3068b 11477 3795 6636 3008 2357 3040b 6143 24246 85984 2412b 3460 15068 4162
+  4286 6091 87079 29119 29120 3660c 2420 30602 35787 4032a 50950 61678 63864 93273 26601 87087 14769
+  22385 85080 24299 24307 41740 4865a 24201 32524 60481a 32523 4477 6180 70681 93606 1748 32028 3832
+  4150 3678b 69729 2445 34103 35480 60581 73825 2540 3037 33909 26603 42023 52031 6179 99780 11211
+  32803 3297 36840 6081 88930 33243 3937 87994 27263 36841 3006 3245c 5404 24309 32009 60593 40490
+  60897 6239 2555 3065 3822 6191 92593 3938 41239 4515 48336 48933 67095 3794b 4533 99206 3821 60483
+  87552
+`.trim().split(/\s+/);
+
+const positions = new Map(COMMON_PARTS.map((id, index) => [id, index]));
+
+/** Position in the list of common parts; all other parts share the last place. */
+export function partOrder(ldrawId: string): number {
+  return positions.get(ldrawId) ?? COMMON_PARTS.length;
+}

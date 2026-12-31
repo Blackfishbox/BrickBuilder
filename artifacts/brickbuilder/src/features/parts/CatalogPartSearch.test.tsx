@@ -70,7 +70,9 @@ it("offers a quantity placement control for searchable catalog parts", async () 
   search.mockResolvedValue({ results: [mapped], total: 1 });
   await act(async () => root!.render(<CatalogPartSearch query="cone" category="" installedIds={new Set()}
     color="#B40000" colorCode="4" loading={false} onSelect={vi.fn()} onPlaceQuantity={place} />));
-  await settle(() => expect(host.querySelector('[data-testid="button-place-quantity-catalog-rb-cone-99999"]')).not.toBeNull());
+  await settle(() => expect(host.querySelector('[data-testid="button-several-catalog-rb-cone"]')).not.toBeNull());
+  expect(host.querySelector('[data-testid="button-place-quantity-catalog-rb-cone-99999"]')).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-several-catalog-rb-cone"]')!.click());
   const input = host.querySelector<HTMLInputElement>('[data-testid="input-part-quantity-catalog-rb-cone-99999"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "3");

@@ -1,6 +1,6 @@
 import { errorText } from "@/i18n/error-text";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Download, Search } from "lucide-react";
+import { AlertTriangle, CopyPlus, Download, Search } from "lucide-react";
 import { searchBuildingCatalog, type CatalogSearchResult } from "../catalog/client";
 import InventoryThumbnail from "../inventory/InventoryThumbnail";
 import type { LibraryPart } from "./types";
@@ -26,6 +26,7 @@ export default function CatalogPartSearch({ query, category, installedIds, color
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<{ key: string; rows?: CatalogSearchResult[]; total?: number; error?: string }>();
   const [choices, setChoices] = useState<Record<string, string>>({});
+  const [placementRow, setPlacementRow] = useState<string>();
   const [selection, setSelection] = useState<{ id: string; pending?: boolean; error?: string }>();
   async function select(part: LibraryPart, rowId: string) {
     setSelection({ id: rowId, pending: true });
@@ -108,8 +109,12 @@ export default function CatalogPartSearch({ query, category, installedIds, color
               </button>
               {part && onToggleFavorite && <FavoritePartButton part={part} favorite={favoriteIds.has(part.ldrawId)}
                 onToggle={onToggleFavorite} testId={`button-catalog-favorite-${row.id}`} />}
+              {part && onPlaceQuantity && <button type="button" className="plib-several-toggle" aria-expanded={placementRow === row.id}
+                aria-label={t("parts.placeSeveral", { name: row.name, id: chosen })} title={t("parts.placeSeveral", { name: row.name, id: chosen })}
+                onClick={() => setPlacementRow(placementRow === row.id ? undefined : row.id)}
+                data-testid={`button-several-catalog-${row.id}`}><CopyPlus size={17} aria-hidden="true" /></button>}
             </div>
-            {part && onPlaceQuantity && (
+            {part && onPlaceQuantity && placementRow === row.id && (
               <PartPlacementControl part={part} disabled={loading || Boolean(selection?.pending)} onPlace={onPlaceQuantity} />
             )}
             {selection?.id === row.id && selection.pending && <p role="status">{t("catalog.loadingGeometry", { id: chosen })}</p>}

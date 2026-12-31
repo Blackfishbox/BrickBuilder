@@ -1,3 +1,4 @@
+import { partOrder } from "./part-order";
 import { z } from "zod";
 import { gunzipSync } from "fflate";
 import { builderDatabase } from "@/storage/database";
@@ -232,9 +233,13 @@ export async function listInstalledPackages() {
   return builderDatabase.partPackages.toArray();
 }
 
+/** LDraw names the predecessor of a renamed part only "~Moved to …"; people know it by its name. */
+const RENAMED_PARTS: Record<string, string> = { "3023": "Plate 1 x 2" };
+
 export async function searchLocalParts(query = "", category = ""): Promise<LibraryPart[]> {
   // No network path here: installed catalogue remains available offline.
-  const parts = await builderDatabase.libraryParts.toArray();
+  const parts = (await builderDatabase.libraryParts.toArray()).map(part =>
+    RENAMED_PARTS[part.ldrawId] && part.name.startsWith("~Moved to") ? { ...part, name: RENAMED_PARTS[part.ldrawId] } : part);
   const normalizedQuery = normalizePartSearchText(query.trim());
   const matching = parts.flatMap(part => {
     let confirmedNames = "";
@@ -256,6 +261,7 @@ export async function searchLocalParts(query = "", category = ""): Promise<Libra
   });
   return matching
     .sort((a, b) => Number(b.exact) - Number(a.exact) ||
+      partOrder(a.part.ldrawId) - partOrder(b.part.ldrawId) ||
       a.part.name.localeCompare(b.part.name, "de", { numeric: true }))
     .map(({ part }) => part);
 }

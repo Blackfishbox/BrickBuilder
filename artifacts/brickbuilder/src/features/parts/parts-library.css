@@ -50,9 +50,18 @@
 .plib-favorite-toggle:hover, .plib-favorite-toggle.is-favorite { border-color: #d89d49; background: #fff5d9; color: #9c6419; }
 .plib-favorite-toggle.is-favorite svg { fill: currentColor; }
 .plib-favorite-toggle:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2px; }
-.plib-part-actions { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
-.plib-part-actions .plib-part { flex: 1; min-width: 0; }
-.plib-part-actions .plib-favorite-toggle { flex: 0 0 48px; width: 48px; min-width: 48px; min-height: 48px; }
+.plib-several-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid #dcded3; border-radius: 9px; background: #f8f7ef; color: #718276; cursor: pointer; }
+.plib-several-toggle:hover, .plib-several-toggle[aria-expanded="true"] { border-color: #809a88; background: #e8eee4; color: #30463d; }
+.plib-several-toggle:focus-visible { outline: 3px solid rgba(190,92,65,.38); outline-offset: 2px; }
+/* Tiles: the picture with both buttons beside it, the name below. */
+.plib-part-actions { position: relative; min-width: 0; }
+.plib-part-actions .plib-part { position: relative; flex-direction: column; align-items: flex-start; gap: 4px; height: 100%; padding: 6px 8px 8px; }
+.plib-part-actions .plib-thumbnail-host { justify-content: center; min-height: 86px; }
+.plib-part-actions .drawer-piece-copy { width: 100%; }
+.plib-part-actions .drawer-piece-copy strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; min-height: 2.5em; overflow-wrap: anywhere; }
+.plib-part-actions .chosen-check { position: absolute; bottom: 8px; right: 8px; }
+.plib-part-actions > :is(.plib-favorite-toggle, .plib-several-toggle) { position: absolute; top: 5px; right: 5px; border-color: transparent; background: transparent; }
+.plib-part-actions > .plib-several-toggle { top: 49px; }
 @media (orientation: landscape) and (max-height: 560px) {
   .plib-recent { display: flex; align-items: center; gap: 8px; }
   .plib-recent h4 { flex: 0 0 auto; margin: 0; font-size: 10px; }
@@ -78,7 +87,7 @@
 .plib-installed { display: inline-flex; align-items: center; gap: 5px; color: #527760; font-size: 11px; font-weight: 800; flex: none; }
 .plib-skel,.plib-row-skel { display: block; border-radius: 9px; background: linear-gradient(90deg, #ece9de, #f5f3ea, #ece9de); background-size: 200% 100%; animation: plib-shimmer 1.2s linear infinite; }
 .plib-skel { width: 82px; height: 34px; flex: none; }
-.plib-row-skel { height: 58px; border-radius: 13px; }
+.plib-row-skel { height: 142px; border-radius: 13px; }
 @keyframes plib-shimmer { to { background-position: -200% 0; } }
 .plib-error { display: flex; align-items: center; gap: 6px; margin: 9px 0 0; color: #a84f3a; font-size: 10px; }
 .plib-installed-at { margin: 7px 0 0; color: #6a8473; font: 9px var(--app-font-mono); }
@@ -95,9 +104,10 @@
 .plib-alert button { border: 1px solid #e0c4b6; border-radius: 7px; background: #fbf6f0; color: #a84f3a; padding: 5px 9px; cursor: pointer; font-size: 10px; font-weight: 800; }
 .plib-search-row { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid #e5e1d5; }
 .plib-filter { display: flex; flex-wrap: wrap; gap: 6px; }
-.plib-filter button { min-height: 30px; padding: 0 12px; border: 1px solid #dcded3; border-radius: 999px; background: #f8f7ef; color: #5d7064; cursor: pointer; font-size: 10px; font-weight: 800; }
+.plib-filter button { flex: none; min-height: 34px; padding: 0 12px; border: 1px solid #dcded3; border-radius: 999px; background: #f8f7ef; color: #5d7064; cursor: pointer; font-size: 10px; font-weight: 800; }
 .plib-filter button.active { border-color: #809a88; background: #e8eee4; color: #30463d; }
-.plib-results { display: flex; flex-direction: column; gap: 8px; }
+.plib-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); align-items: start; gap: 8px; }
+.plib-results > :is(.plib-alert, .drawer-empty) { grid-column: 1 / -1; }
 .plib-part-entry { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .plib-id { display: grid; place-items: center; width: 55px; height: 40px; flex: none; border-radius: 8px; background: #214a42; color: #cfe0d6; font: 500 8px/1.2 var(--app-font-mono); text-align: center; letter-spacing: .08em; }
 .plib-id b { color: #f9f4e7; font-size: 12px; letter-spacing: 0; }
@@ -118,7 +128,7 @@
 .plib-thumbnail.is-ready { background: #f8f6ed; }
 .plib-part-number { color: #5d7064; font: 500 10px/1.4 var(--app-font-mono); }
 .plib-placement-wrap { min-width: 0; padding: 0 4px; }
-.plib-placement-control { display: grid; grid-template-columns: minmax(72px, 84px) minmax(0, 1fr); align-items: end; gap: 8px; }
+.plib-placement-control { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: end; gap: 6px; }
 .plib-placement-control label { display: flex; flex-direction: column; gap: 3px; color: #68776e; font-size: 10px; font-weight: 700; }
 .plib-placement-control input { width: 100%; min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid #d5d9cf; border-radius: 8px; background: #fbfaf5; color: #30463d; font: 600 13px var(--app-font-mono); }
 .plib-placement-button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #c9563b; border-radius: 9px; background: #d85d41; color: #fff8ed; cursor: pointer; font-size: 11px; font-weight: 800; }
@@ -139,10 +149,17 @@
 .plib-catalog-row button, .plib-catalog-row select, .plib-catalog-pager button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; width: 100%; min-width: 0; border: 1px solid #b9c8be; border-radius: 8px; background: #f6f5eb; color: #214a42; font-size: 12px; padding: 6px; }
 .plib-catalog-actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .plib-catalog-actions > button:first-child { flex: 1; }
-.plib-catalog-actions .plib-favorite-toggle { flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; }
+.plib-catalog-actions :is(.plib-favorite-toggle, .plib-several-toggle) { flex: 0 0 44px; width: 44px; min-width: 44px; min-height: 44px; }
 .plib-catalog-row button:disabled, .plib-catalog-pager button:disabled { opacity: .5; }
 .plib-catalog-pager { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .plib-catalog-pager span { flex: 0 0 auto; }
+/* One line of categories on phones leaves room for the parts themselves. */
+@media (max-width: 760px) {
+  .plib-filter { flex-wrap: nowrap; margin-inline: -4px; padding: 2px 4px 4px; overflow-x: auto; scrollbar-width: none; }
+  .parts-drawer .drawer-handle { margin-bottom: 8px; }
+  .parts-drawer .drawer-heading { margin-bottom: 10px; }
+  .parts-drawer .drawer-heading .popover-eyebrow { display: none; }
+}
 @media (max-width: 380px) {
   .plib-thumbnail { width: 64px; height: 52px; flex-basis: 64px; }
   .plib-thumbnail img { width: 64px; height: 48px; }

@@ -1,6 +1,12 @@
 # Building search beyond installed parts
 
-The building drawer searches the local packages first. With at least two
+The building drawer shows the local packages as tiles. Common parts come first:
+[`part-order.ts`](../artifacts/brickbuilder/src/features/parts/part-order.ts) lists the
+parts with the most colors in the pinned color evidence, all others follow by name.
+An exact match always stays on top. The quantity field opens for the selected
+part or with the button for placing several parts.
+
+The drawer searches the local packages first. With at least two
 characters it also searches the pinned catalog in the existing background
 worker. The Android catalog is bundled, so metadata search does not require a
 live BrickLink connection or a geometry download. The web app may need to

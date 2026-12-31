@@ -91,7 +91,10 @@ it("automatically shows offline parts, bounds rendered results, filters categori
     expect(firstPart.querySelector(".plib-part-number")?.textContent).toMatch(/\d/);
     expect(firstPart.querySelector(".plib-part-number")?.textContent).not.toContain("LDraw");
     expect(firstPart.textContent).not.toContain("LDraw");
-    expect(firstPart.querySelector(".drawer-piece-copy small")?.textContent).not.toContain("Geometrie wird");
+    // Common bricks and plates come first, not the alphabet or renamed entries.
+    expect([...host.querySelectorAll(".plib-part-number")].slice(0, 3).map(node => node.textContent)).toEqual(["3001", "3023", "3024"]);
+    expect(host.querySelector('[data-testid="part-entry-3023"]')?.textContent).toContain("Plate 1 x 2");
+    expect(host.textContent).not.toContain("~Moved to");
     const searchInput = host.querySelector('[data-testid="input-search-library"]')!;
     expect(searchInput.getAttribute("data-tour-target")).toBe("true");
     const detailsHeading = host.querySelector("#plib-title")!;
@@ -162,6 +165,10 @@ it("lets the user choose a quantity and place that many local parts", async () =
       expect(host.querySelector('[data-testid="part-entry-3001"]')).not.toBeNull();
     }, { timeout: 5_000 });
     const entry = host.querySelector<HTMLElement>('[data-testid="part-entry-3001"]')!;
+    expect(entry.querySelector('input[type="number"]')).toBeNull();
+    const several = entry.querySelector<HTMLButtonElement>('[data-testid="button-several-3001"]')!;
+    await act(async () => several.click());
+    expect(several.getAttribute("aria-expanded")).toBe("true");
     const input = entry.querySelector<HTMLInputElement>('input[type="number"]')!;
     const button = entry.querySelector<HTMLButtonElement>(".plib-placement-button")!;
     await act(async () => {

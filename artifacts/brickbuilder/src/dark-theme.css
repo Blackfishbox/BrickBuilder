@@ -107,10 +107,18 @@
 .dark .sle-meta div {
   background-color: hsl(var(--muted));
 }
-.dark .parts-drawer .plib-favorite-toggle {
+.dark .parts-drawer :is(.plib-favorite-toggle, .plib-several-toggle) {
   background-color: hsl(var(--input));
   border-color: hsl(var(--border));
   color: hsl(var(--muted-foreground));
+}
+.dark .parts-drawer .plib-part-actions > :is(.plib-favorite-toggle, .plib-several-toggle):not(.is-favorite):not([aria-expanded="true"]):not(:hover) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.dark .parts-drawer .plib-several-toggle[aria-expanded="true"] {
+  background-color: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
 }
 .dark .parts-drawer .plib-favorite-toggle:hover,
 .dark .parts-drawer .plib-favorite-toggle.is-favorite {
