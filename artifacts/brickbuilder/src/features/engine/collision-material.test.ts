@@ -16,7 +16,7 @@ const openStud = () => triangles(new CylinderGeometry(.2, .2, .2, 16, 1, true).t
   .concat(triangles(new CylinderGeometry(.2, .2, 0, 16).translate(0, .7, 0))
     .filter(triangle => triangle.getArea() > 1e-9 && triangle.getNormal(new Vector3()).y > .9));
 const classify = (faces: Triangle[]) => materialClassifier(meshOf(faces), faces.length,
-  collisionComponents(faces, () => {}).flatMap(part => part.boundaries.filter(edge => edge.manifold)));
+  collisionComponents(meshOf(faces), () => {}).flatMap(part => part.boundaries.filter(edge => edge.manifold)));
 
 describe("flooded material test", () => {
   it("fills a stud that rests openly on a face", () => {
@@ -63,4 +63,14 @@ describe("rim capping", () => {
     rim[3].y = .2;
     expect(capTriangles([rim])).toBeNull();
   });
+});
+
+it("keeps the results when its small cache starts over", () => {
+  const material = classify([...cube(), ...openStud()])!;
+  const points = Array.from({ length: 9000 }, (_, i) =>
+    new Vector3((i % 30) / 30 - .5, Math.floor(i / 30) % 30 / 25 - .5, Math.floor(i / 900) / 10 - .5));
+  const first = points.map(point => material(point, .001));
+  expect(points.map(point => material(point, .001))).toEqual(first);
+  expect(first).toContain(true);
+  expect(first).toContain(false);
 });

@@ -229,25 +229,34 @@ export function compilePart(model: ImportedModel, reference: string, color: stri
    const root = candidates(geometryReferenceFor(model, reference)).find(path => Object.hasOwn(model.resources, path));
    if (!root) throw new Error(`Geometrie fehlt: ${reference}`);
    visit(root, IDENTITY, "16", []);
-  const result: Surface[] = [...surfaces.values()].map(surface => {
-    const positions = new Float32Array(surface.positions);
-    const normals = new Float32Array(positions.length);
-    for (let i = 0; i < positions.length; i += 9) {
-      const ax = positions[i + 3] - positions[i], ay = positions[i + 4] - positions[i + 1], az = positions[i + 5] - positions[i + 2];
-      const bx = positions[i + 6] - positions[i], by = positions[i + 7] - positions[i + 1], bz = positions[i + 8] - positions[i + 2];
-      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-      const length = Math.hypot(nx, ny, nz) || 1;
-      for (let vertex = 0; vertex < 9; vertex += 3) {
-        normals[i + vertex] = nx / length;
-        normals[i + vertex + 1] = ny / length;
-        normals[i + vertex + 2] = nz / length;
-      }
-    }
-    return { colorCode: surface.colorCode, positions, normals, edges: new Float32Array(surface.edges) };
-  });
+  const result = [...surfaces.values()].map(surfaceOf);
   applyStudioFrame(model, reference, root, result);
   modelCache.set(key, result);
   return resolveSurfaces(result, color);
+}
+function surfaceOf(source: PendingSurface): Surface {
+  const positions = new Float32Array(source.positions);
+  let normals: Float32Array | undefined;
+  return {
+    colorCode: source.colorCode, positions, edges: new Float32Array(source.edges),
+    // Only drawing needs them; planning steps and checking collisions do not.
+    get normals() { return normals ??= flatNormals(positions); },
+  };
+}
+function flatNormals(positions: Float32Array): Float32Array {
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 9) {
+    const ax = positions[i + 3] - positions[i], ay = positions[i + 4] - positions[i + 1], az = positions[i + 5] - positions[i + 2];
+    const bx = positions[i + 6] - positions[i], by = positions[i + 7] - positions[i + 1], bz = positions[i + 8] - positions[i + 2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    for (let vertex = 0; vertex < 9; vertex += 3) {
+      normals[i + vertex] = nx / length;
+      normals[i + vertex + 1] = ny / length;
+      normals[i + vertex + 2] = nz / length;
+    }
+  }
+  return normals;
 }
 function resolveSurfaces(surfaces: Surface[], color: string): Surface[] {
   if (color === "16") return surfaces;

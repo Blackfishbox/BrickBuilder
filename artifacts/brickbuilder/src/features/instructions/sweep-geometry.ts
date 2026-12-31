@@ -41,7 +41,8 @@ export interface Direction { line: number; sign: 1 | -1; vector: Vector3 }
  * finished model, so its placement rather than the path is at fault. */
 export type Obstruction = "clear" | "blocked" | "unknown" | "overlap";
 
-interface Line { n: Vector3; u: Vector3; v: Vector3; rects: Rect[]; cells: Map<string, number[]>; wide: number[] }
+interface Line { n: Vector3; u: Vector3; v: Vector3; rects?: Float64Array; cells: Map<string, number[]>; wide: number[] }
+/** Bounds of a part as seen along a line; `low` and `high` are its depth. */
 interface Rect { u0: number; u1: number; v0: number; v1: number; low: number; high: number }
 interface DepthMap { u: number; v: number; width: number; height: number; low: Float32Array; high: Float32Array }
 interface PlacedMap { map: DepthMap; u: number; v: number; depth: number }
@@ -111,12 +112,14 @@ export class SweepGeometry {
     // Keep the raster aligned with the building grid wherever possible.
     const helper = Math.abs(n.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
     const u = helper.addScaledVector(n, -helper.dot(n)).normalize();
-    this.lines.push({ n, u, v: new Vector3().crossVectors(n, u), rects: [], cells: new Map(), wide: [] });
+    this.lines.push({ n, u, v: new Vector3().crossVectors(n, u), cells: new Map(), wide: [] });
     return { line: this.lines.length - 1, sign: 1, vector: n.clone() };
   }
 
-  private rects(line: Line): Rect[] {
-    if (line.rects.length) return line.rects;
+  /** Six numbers per part; objects would dominate the memory of a large model. */
+  private rects(line: Line): Float64Array {
+    if (line.rects) return line.rects;
+    const rects = line.rects = new Float64Array(this.parts.length * 6);
     const corner = new Vector3();
     for (const [index, { box }] of this.parts.entries()) {
       const rect: Rect = { u0: Infinity, u1: -Infinity, v0: Infinity, v1: -Infinity, low: Infinity, high: -Infinity };
@@ -127,14 +130,19 @@ export class SweepGeometry {
         rect.v0 = Math.min(rect.v0, v); rect.v1 = Math.max(rect.v1, v);
         rect.low = Math.min(rect.low, n); rect.high = Math.max(rect.high, n);
       }
-      line.rects.push(rect);
+      rects.set([rect.u0, rect.u1, rect.v0, rect.v1, rect.low, rect.high], index * 6);
       if (!Number.isFinite(rect.u0)) continue;
       if (!this.eachCell(rect, key => {
         const bucket = line.cells.get(key);
         if (bucket) bucket.push(index); else line.cells.set(key, [index]);
       })) line.wide.push(index);
     }
-    return line.rects;
+    return rects;
+  }
+
+  private rectAt(rects: Float64Array, part: number): Rect {
+    const at = part * 6;
+    return { u0: rects[at], u1: rects[at + 1], v0: rects[at + 2], v1: rects[at + 3], low: rects[at + 4], high: rects[at + 5] };
   }
 
   private eachCell(rect: Rect, visit: (key: string) => void): boolean {
@@ -148,7 +156,7 @@ export class SweepGeometry {
   /** Parts whose bounds reach into the path, nearest first. */
   ahead(part: number, direction: Direction, offset?: Vector3): number[] {
     const line = this.lines[direction.line], rects = this.rects(line);
-    let rect = rects[part];
+    let rect = this.rectAt(rects, part);
     if (!Number.isFinite(rect.u0)) return [];
     if (offset) {
       const u = offset.dot(line.u), v = offset.dot(line.v), n = offset.dot(line.n);
@@ -156,16 +164,17 @@ export class SweepGeometry {
     }
     const found = new Set<number>(line.wide);
     if (!this.eachCell(rect, key => { for (const other of line.cells.get(key) ?? []) found.add(other); })) {
-      rects.forEach((other, index) => { if (Number.isFinite(other.u0)) found.add(index); });
+      for (let index = 0; index < this.parts.length; index++) if (Number.isFinite(rects[index * 6])) found.add(index);
     }
     found.delete(part);
     const slack = PIXEL / 2;
-    const gap = (other: Rect) => direction.sign === 1 ? other.low - rect.high : rect.low - other.high;
+    const forward = direction.sign === 1;
+    const gap = (other: number) => forward ? rects[other * 6 + 4] - rect.high : rect.low - rects[other * 6 + 5];
     return [...found].filter(index => {
-      const other = rects[index];
+      const other = this.rectAt(rects, index);
       return other.u0 < rect.u1 - slack && other.u1 > rect.u0 + slack && other.v0 < rect.v1 - slack && other.v1 > rect.v0 + slack &&
-        (direction.sign === 1 ? other.high > rect.low + DEPTH_TOLERANCE : other.low < rect.high - DEPTH_TOLERANCE);
-    }).sort((a, b) => gap(rects[a]) - gap(rects[b]) || a - b);
+        (forward ? other.high > rect.low + DEPTH_TOLERANCE : other.low < rect.high - DEPTH_TOLERANCE);
+    }).sort((a, b) => gap(a) - gap(b) || a - b);
   }
 
   private depthMap(part: number, lineIndex: number): PlacedMap | null {

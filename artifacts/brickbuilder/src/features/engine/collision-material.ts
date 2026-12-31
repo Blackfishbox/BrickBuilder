@@ -3,7 +3,7 @@ import { readFace, type Mesh } from "./collision-mesh";
 
 /** Kinds of grid cells; two bits each. */
 const UNREACHED = 0, EXTERIOR = 1, SURFACE = 2;
-const MAX_BLOCKS = 4096;
+const MAX_BLOCKS = 4096, MAX_POOL = 1 << 18;
 const CELL = 0.05; // Studs (1 LDU).
 const MAX_CELLS = 3_000_000, MAX_RASTER_TESTS = 20_000_000;
 
@@ -88,12 +88,15 @@ export function materialClassifier(mesh: Mesh, faceCount: number, openEdges: Ope
     while (low < high) { const middle = (low + high) >> 1; if (cells[middle] < key) low = middle + 1; else high = middle; }
     return low;
   };
-  const blocks = new Map<number, Int32Array>(), found = new Set<number>();
-  /** Faces in the 3×3×3 cells around one cell. */
+  // One buffer for all lists, each preceded by its length: a buffer per cell
+  // would need many times the memory of the few numbers in it.
+  const blocks = new Map<number, number>(), found = new Set<number>();
+  let pool = new Int32Array(0), pooled = 0;
+  /** Position of the list of faces in the 3×3×3 cells around one cell. */
   const nearby = (x: number, y: number, z: number) => {
     const key = index(x, y, z);
-    let block = blocks.get(key);
-    if (block) return block;
+    const known = blocks.get(key);
+    if (known !== undefined) return known;
     found.clear();
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
       const neighbor = index(x + dx, y + dy, z + dz);
@@ -101,17 +104,27 @@ export function materialClassifier(mesh: Mesh, faceCount: number, openEdges: Ope
       const row = rowOf(neighbor);
       for (let i = starts[row]; i < starts[row + 1]; i++) found.add(faces[i]);
     }
-    block = Int32Array.from(found);
-    if (blocks.size >= MAX_BLOCKS) blocks.clear();
-    blocks.set(key, block);
-    return block;
+    if (blocks.size >= MAX_BLOCKS || pooled > MAX_POOL) { blocks.clear(); pooled = 0; }
+    const at = pooled, end = at + 1 + found.size;
+    if (end > pool.length) {
+      const grown = new Int32Array(Math.max(end, Math.ceil(pool.length * 1.5), 64));
+      grown.set(pool.subarray(0, at)); pool = grown;
+    }
+    pool[pooled++] = found.size;
+    for (const face of found) pool[pooled++] = face;
+    blocks.set(key, at);
+    return at;
+  };
+  const someFace = (list: number, test: (face: number) => boolean) => {
+    for (let i = list + 1, end = i + pool[list]; i < end; i++) if (test(pool[i])) return true;
+    return false;
   };
   const closest = new Vector3();
   for (const edge of openEdges) {
     for (const at of [0.25, 0.5, 0.75]) {
       const sample = edge.a.clone().lerp(edge.b, at);
       const [x, y, z] = coordinates(sample);
-      if (!nearby(x, y, z).some(i => i !== edge.face &&
+      if (!someFace(nearby(x, y, z), i => i !== edge.face &&
         readFace(mesh, i, t).closestPointToPoint(sample, closest).distanceTo(sample) < cell)) return null;
     }
   }
@@ -147,14 +160,14 @@ export function materialClassifier(mesh: Mesh, faceCount: number, openEdges: Ope
     // Reached cells contain no surface at all: cheap, unambiguous air.
     if (kind(index(x, y, z)) === EXTERIOR) return false;
     const block = nearby(x, y, z);
-    if (block.some(i => readFace(mesh, i, t).closestPointToPoint(point, closest).distanceTo(point) <= tolerance)) return false;
+    if (someFace(block, i => readFace(mesh, i, t).closestPointToPoint(point, closest).distanceTo(point) <= tolerance)) return false;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
       if (kind(index(x + dx, y + dy, z + dz)) !== EXTERIOR) continue;
       target.set(x + dx + 0.5, y + dy + 0.5, z + dz + 0.5).multiplyScalar(cell).add(origin);
       const length = point.distanceTo(target);
       ray.set(point, target.sub(point).normalize());
       // The line stays within the 3×3×3 block, whose faces were collected.
-      if (!block.some(i => {
+      if (!someFace(block, i => {
         readFace(mesh, i, t);
         return ray.intersectTriangle(t.a, t.b, t.c, false, hit) !== null && hit.distanceTo(point) <= length;
       })) return false;

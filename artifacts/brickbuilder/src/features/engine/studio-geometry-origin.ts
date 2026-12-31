@@ -56,7 +56,9 @@ export function applyStudioFrame(model: ImportedModel, reference: string, root: 
     }
   };
   for (const surface of surfaces) {
-    transform(surface.positions, 1); transform(surface.edges, 1); transform(surface.normals, 0);
+    // Computed on first use, which must happen before the positions change.
+    const { normals } = surface;
+    transform(surface.positions, 1); transform(surface.edges, 1); transform(normals, 0);
     surface.studioFrame = frame;
   }
 }

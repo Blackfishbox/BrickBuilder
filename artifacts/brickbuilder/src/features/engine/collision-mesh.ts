@@ -3,8 +3,12 @@ import { Box3, Vector3, type Matrix4, type Triangle } from "three";
 /** Faces of a part in compact buffers. A part has thousands of them, so objects
  * per vertex or face would dominate the memory needed for a whole model. */
 export interface Mesh {
-  /** Nine coordinates per face. */
-  vertices: Float64Array;
+  /** Nine coordinates per face of the part itself, in the scale of the source.
+   * Usually the renderer's own buffer. */
+  source: Float32Array;
+  scale: number;
+  /** Further faces, already scaled. */
+  added: Float64Array;
 }
 
 /** Bounding volume hierarchy over some faces of a mesh. Nodes are stored in
@@ -21,20 +25,43 @@ export interface FaceTree {
 }
 export const LEAF_FACES = 8;
 
-export function meshOf(triangles: readonly Triangle[]): Mesh {
-  const vertices = new Float64Array(triangles.length * 9);
+export function meshOf(triangles: readonly Triangle[], source: Float32Array = new Float32Array(0), scale = 1): Mesh {
+  const added = new Float64Array(triangles.length * 9);
   triangles.forEach(({ a, b, c }, i) => {
-    a.toArray(vertices, i * 9); b.toArray(vertices, i * 9 + 3); c.toArray(vertices, i * 9 + 6);
+    a.toArray(added, i * 9); b.toArray(added, i * 9 + 3); c.toArray(added, i * 9 + 6);
   });
-  return { vertices };
+  return { source, scale, added };
 }
+
+/** The faces of some buffers that are to be kept, without a copy if possible. */
+export function joinFaces(buffers: readonly Float32Array[], keep?: Uint8Array): Float32Array {
+  const count = buffers.reduce((sum, buffer) => sum + buffer.length / 9, 0);
+  const kept = keep ? keep.reduce((sum, value) => sum + value, 0) : count;
+  if (buffers.length === 1 && kept === count) return buffers[0];
+  const result = new Float32Array(kept * 9);
+  let face = 0, at = 0;
+  for (const buffer of buffers) for (let i = 0; i < buffer.length; i += 9) {
+    if (!keep || keep[face++]) { result.set(buffer.subarray(i, i + 9), at); at += 9; }
+  }
+  return result;
+}
+
+export const faceCountOf = (mesh: Mesh) => (mesh.source.length + mesh.added.length) / 9;
 
 /** Read one face into a reused triangle. */
 export function readFace(mesh: Mesh, face: number, target: Triangle): Triangle {
-  const { vertices } = mesh, at = face * 9;
-  target.a.set(vertices[at], vertices[at + 1], vertices[at + 2]);
-  target.b.set(vertices[at + 3], vertices[at + 4], vertices[at + 5]);
-  target.c.set(vertices[at + 6], vertices[at + 7], vertices[at + 8]);
+  const { source, scale, added } = mesh;
+  let at = face * 9;
+  if (at < source.length) {
+    target.a.set(source[at] * scale, source[at + 1] * scale, source[at + 2] * scale);
+    target.b.set(source[at + 3] * scale, source[at + 4] * scale, source[at + 5] * scale);
+    target.c.set(source[at + 6] * scale, source[at + 7] * scale, source[at + 8] * scale);
+    return target;
+  }
+  at -= source.length;
+  target.a.set(added[at], added[at + 1], added[at + 2]);
+  target.b.set(added[at + 3], added[at + 4], added[at + 5]);
+  target.c.set(added[at + 6], added[at + 7], added[at + 8]);
   return target;
 }
 
@@ -50,12 +77,13 @@ export function writeBox(boxes: Float64Array, index: number, box: Box3): void {
 }
 
 export function faceTree(mesh: Mesh, faces: ArrayLike<number>): FaceTree {
-  const { vertices } = mesh, order = Int32Array.from(faces);
+  const { source, scale, added } = mesh, order = Int32Array.from(faces);
+  const value = (at: number) => at < source.length ? source[at] * scale : added[at - source.length];
   const boxes: number[] = [], second: number[] = [], start: number[] = [], end: number[] = [];
   const low = (face: number, axis: number) =>
-    Math.min(vertices[face * 9 + axis], vertices[face * 9 + 3 + axis], vertices[face * 9 + 6 + axis]);
+    Math.min(value(face * 9 + axis), value(face * 9 + 3 + axis), value(face * 9 + 6 + axis));
   const high = (face: number, axis: number) =>
-    Math.max(vertices[face * 9 + axis], vertices[face * 9 + 3 + axis], vertices[face * 9 + 6 + axis]);
+    Math.max(value(face * 9 + axis), value(face * 9 + 3 + axis), value(face * 9 + 6 + axis));
   const build = (from: number, to: number) => {
     const node = second.length, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (let i = from; i < to; i++) for (let axis = 0; axis < 3; axis++) {

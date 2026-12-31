@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BoxGeometry, Triangle, Vector3 } from "three";
+import { meshOf } from "./collision-mesh";
 import { collisionComponents } from "./collision-topology";
 
 function cube() {
@@ -12,7 +13,7 @@ function cube() {
   geometry.dispose(); indexed.dispose();
   return faces;
 }
-const components = (faces: Triangle[]) => collisionComponents(faces, () => {});
+const components = (faces: Triangle[]) => collisionComponents(meshOf(faces), () => {});
 describe("geometric collision topology", () => {
   it("joins a coarse primitive edge to subdivided edges without changing faces", () => {
     const faces = cube(), first = faces.shift()!, mid = first.a.clone().lerp(first.b, .5);
@@ -22,7 +23,7 @@ describe("geometric collision topology", () => {
     expect(result[0].closed).toBe(true);
     expect(result[0].boundaries).toEqual([]);
     expect(faces).toHaveLength(13);
-    expect(collisionComponents(faces, () => {}, false).some(group => !group.closed)).toBe(true);
+    expect(collisionComponents(meshOf(faces), () => {}, false).some(group => !group.closed)).toBe(true);
   });
   it("ignores repeated coincident faces when deciding closure", () => {
     const faces = cube(), duplicate = faces[0];
@@ -56,6 +57,6 @@ describe("geometric collision topology", () => {
     expect(result[0].loops?.map(loop => loop.length)).toEqual([4, 4]);
   });
   it("propagates the interactive caller's work budget", () => {
-    expect(() => collisionComponents(cube(), () => { throw new Error("exhausted"); })).toThrow("exhausted");
+    expect(() => collisionComponents(meshOf(cube()), () => { throw new Error("exhausted"); })).toThrow("exhausted");
   });
 });

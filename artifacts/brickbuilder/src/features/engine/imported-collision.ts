@@ -5,7 +5,7 @@ import { compilePart, getCompiledPart, worldMatrix, type Surface } from "./ldraw
 import { collisionComponents } from "./collision-topology";
 import { materialClassifier, type OpenEdge } from "./collision-material";
 import { capTriangles } from "./collision-closure";
-import { faceTree, LEAF_FACES, meshOf, PlacedBoxes, readBox, readFace, type FaceTree, type Mesh } from "./collision-mesh";
+import { faceCountOf, faceTree, joinFaces, LEAF_FACES, meshOf, PlacedBoxes, readBox, readFace, type FaceTree, type Mesh } from "./collision-mesh";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 
 /** Unknown is deliberately distinct from geometric clearance. */
@@ -70,16 +70,15 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
   // Cold preparation is part of the same per-placement budget too. A crowd
   // of previously unseen parts must not each receive a fresh build allowance.
   budget.spend(faceCount * 2);
-  const triangles: Triangle[] = [];
-  for (const surface of surfaces) for (let i = 0; i < surface.positions.length; i += 9) {
-    // Keep a well-scaled local coordinate system; the instance carries the
-    // original affine transform, including reflections and non-uniform scales.
-    const vs = [0, 3, 6].map(offset => new Vector3().fromArray(surface.positions, i + offset).divideScalar(20));
-    const triangle = new Triangle(vs[0], vs[1], vs[2]);
-    if (triangle.getArea() < 1e-14) continue;
-    triangles.push(triangle);
-  }
-  const topology = collisionComponents(triangles, () => budget.spend(), budget.left === Infinity);
+  const triangle = new Triangle(), buffers = surfaces.map(surface => surface.positions);
+  const all = meshOf([], joinFaces(buffers), 1 / 20), keep = new Uint8Array(faceCount);
+  // Keep a well-scaled local coordinate system; the instance carries the
+  // original affine transform, including reflections and non-uniform scales.
+  for (let face = 0; face < faceCount; face++) keep[face] = readFace(all, face, triangle).getArea() < 1e-14 ? 0 : 1;
+  // One mesh instead of objects per face: a part can have 100,000 faces.
+  // The renderer's buffer is shared where possible.
+  const own = meshOf([], joinFaces([all.source], keep), 1 / 20), ownCount = faceCountOf(own);
+  const topology = collisionComponents(own, () => budget.spend(), budget.left === Infinity);
   let closed = topology.every(component => component.closed);
   // LDraw parts often combine overlapping primitive shells. Global parity
   // would incorrectly subtract their intersection (XOR instead of union).
@@ -90,7 +89,7 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
   const boxes = topology.map(component => {
     const box = new Box3();
     for (const i of component.indices) {
-      const { a, b, c } = triangles[i];
+      const { a, b, c } = readFace(own, i, triangle);
       box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
     }
     return box;
@@ -108,19 +107,24 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
   // which only ever adds material. Disjoint stand-ins certify clearance;
   // intersecting ones prove nothing. Flat sheets stay unknown.
   const unresolved: Box3[] = [], stands: { faces: number[]; closed: boolean }[] = [];
-  const all = [...triangles], covered = !closed && budget.left === Infinity;
-  const append = (added: Triangle[]) => added.map(triangle => all.push(triangle) - 1);
+  const extra: Triangle[] = [], covered = !closed && budget.left === Infinity;
+  const append = (added: Triangle[]) => added.map(triangle => ownCount + extra.push(triangle) - 1);
   if (covered) topology.forEach((component, i) => {
     if (component.closed) { stands.push({ faces: component.indices, closed: true }); return; }
-    const group = component.indices.map(index => triangles[index]);
-    const vertices = group.flatMap(({ a, b, c }) => [a, b, c]);
     // A flat sheet bounds no volume of its own, so nothing can be certified.
-    const normal = group[0].getNormal(new Vector3()), origin = group[0].a;
-    if (vertices.every(p => Math.abs(normal.dot(p.clone().sub(origin))) < EPS)) { unresolved.push(boxes[i]); return; }
+    const normal = readFace(own, component.indices[0], triangle).getNormal(new Vector3()), origin = triangle.a.clone();
+    const flat = component.indices.every(index => {
+      const { a, b, c } = readFace(own, index, triangle);
+      return [a, b, c].every(p => Math.abs(normal.dot(p.sub(origin))) < EPS);
+    });
+    if (flat) { unresolved.push(boxes[i]); return; }
     const caps = component.rims && capTriangles(component.rims);
     if (caps) { stands.push({ faces: [...component.indices, ...append(caps)], closed: false }); return; }
     // Curved rims: the convex hull still contains all possible material.
-    const unique = new Map(vertices.map(p => [p.toArray().join(","), p]));
+    const unique = new Map(component.indices.flatMap(index => {
+      const { a, b, c } = readFace(own, index, new Triangle());
+      return [a, b, c].map(p => [p.toArray().join(","), p] as const);
+    }));
     const geometry = new ConvexGeometry([...unique.values()]);
     try {
       const positions = geometry.getAttribute("position"), hull: Triangle[] = [];
@@ -131,9 +135,10 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
       if (hull.length >= 4) stands.push({ faces: append(hull), closed: false }); else unresolved.push(boxes[i]);
     } finally { geometry.dispose(); }
   });
-  if (!triangles.length) { cache.set(surfaces, null); return null; }
+  if (!ownCount) { cache.set(surfaces, null); return null; }
   // Stand-ins share the buffer of the part's own faces.
-  const mesh = meshOf(all), shape = shapeOf(mesh, Int32Array.from(triangles.keys()), closed);
+  const mesh = meshOf(extra, own.source, own.scale);
+  const shape = shapeOf(mesh, Int32Array.from({ length: ownCount }, (_, i) => i), closed);
   if (covered) {
     const cover = stands.map(stand => ({ own: stand.closed, shape: shapeOf(mesh, Int32Array.from(stand.faces), true) }));
     shape.cover = cover.map(stand => stand.shape);
@@ -144,7 +149,7 @@ function shapeFor(model: ImportedModel, reference: string, budget: Budget): Shap
     // Built on demand: only pairs the cheap stand-ins cannot separate need it.
     const openEdges = topology.flatMap(component => component.boundaries.filter(edge => edge.manifold))
       .map(({ face, a, b }) => ({ face, a, b }));
-    shape.flooded = floodedShape(shape, triangles.length, openEdges);
+    shape.flooded = floodedShape(shape, ownCount, openEdges);
   } else if (!closed) {
     shape.solids = topology.filter(component => component.closed)
       .map(component => shapeOf(mesh, Int32Array.from(component.indices), true));

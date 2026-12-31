@@ -1,77 +1,149 @@
 import { Box3, Triangle, Vector3 } from "three";
+import { faceCountOf, readFace, type Mesh } from "./collision-mesh";
 
 // Below both diagnostic contact tolerances, but above Float32 primitive seams.
 const WELD = 1e-5;
-interface Edge { a: Vector3; b: Vector3; faces: number[] }
+interface Vertex { id: number; point: Vector3 }
+interface Edge { a: Vertex; b: Vertex; faces: number[] }
+
+const hashOf = (x: number, y: number, z: number) =>
+  Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+/** Slots of a hash table that is at most half full. */
+const tableSize = (entries: number) => 2 ** Math.ceil(Math.log2(Math.max(1, entries) * 2));
+
+/** Numbers equal corners, so that faces and edges can be compared by integers. */
+function vertexIndex(capacity: number) {
+  // Chains per slot; equal hashes of distant points do no harm because the
+  // coordinates decide. Objects per corner would need many times the memory.
+  const mask = tableSize(capacity) - 1;
+  const knownSlots = new Int32Array(mask + 1), knownNext = new Int32Array(capacity), knownId = new Int32Array(capacity);
+  const known = new Float64Array(capacity * 3);
+  const slots = new Int32Array(mask + 1), next = new Int32Array(capacity), hashes = new Int32Array(capacity);
+  const points = new Float64Array(capacity * 3);
+  let knownCount = 0, count = 0;
+  /** The first vertex of a grid cell that lies within the welding distance. */
+  const close = (hash: number, p: Vector3): number => {
+    for (let at = slots[hash & mask]; at; at = next[at - 1]) {
+      if (hashes[at - 1] !== hash) continue;
+      const i = (at - 1) * 3, dx = points[i] - p.x, dy = points[i + 1] - p.y, dz = points[i + 2] - p.z;
+      if (dx * dx + dy * dy + dz * dz <= WELD * WELD) return at - 1;
+    }
+    return -1;
+  };
+  const add = (hash: number, p: Vector3): number => {
+    p.toArray(points, count * 3); hashes[count] = hash;
+    // Earlier vertices keep precedence.
+    let last = slots[hash & mask];
+    if (!last) slots[hash & mask] = count + 1;
+    else { while (next[last - 1]) last = next[last - 1]; next[last - 1] = count + 1; }
+    return count++;
+  };
+  const idOf = (p: Vector3): number => {
+    const x = Math.floor(p.x / WELD), y = Math.floor(p.y / WELD), z = Math.floor(p.z / WELD);
+    const hash = hashOf(x, y, z), slot = hash & mask;
+    for (let at = knownSlots[slot]; at; at = knownNext[at - 1]) {
+      const i = (at - 1) * 3;
+      if (known[i] === p.x && known[i + 1] === p.y && known[i + 2] === p.z) return knownId[at - 1];
+    }
+    let id = -1;
+    for (let dx = -1; dx <= 1 && id < 0; dx++) for (let dy = -1; dy <= 1 && id < 0; dy++) for (let dz = -1; dz <= 1 && id < 0; dz++) {
+      id = close(hashOf(x + dx, y + dy, z + dz), p);
+    }
+    if (id < 0) id = add(hash, p);
+    p.toArray(known, knownCount * 3); knownId[knownCount] = id;
+    knownNext[knownCount] = knownSlots[slot]; knownSlots[slot] = ++knownCount;
+    return id;
+  };
+  /** Only for the few vertices at open edges. */
+  const objects = new Map<number, Vertex>();
+  const vertex = (id: number): Vertex => {
+    let value = objects.get(id);
+    if (!value) objects.set(id, value = { id, point: new Vector3().fromArray(points, id * 3) });
+    return value;
+  };
+  return { add, idOf, vertex };
+}
+
+/** Finds the entry with the same integers, or adds a new one. */
+class IntegerKeys {
+  private readonly mask: number;
+  private readonly slots: Int32Array;
+  readonly keys: Int32Array;
+  count = 0;
+  constructor(capacity: number, private readonly width: number) {
+    this.mask = tableSize(capacity) - 1;
+    this.slots = new Int32Array(this.mask + 1);
+    this.keys = new Int32Array(capacity * width);
+  }
+  indexOf(a: number, b: number, c = 0): number {
+    const { keys, slots, mask, width } = this;
+    let hash = hashOf(a, b, c);
+    hash = Math.imul(hash ^ hash >>> 15, 0x45d9f3b);
+    for (let slot = (hash ^ hash >>> 13) & mask; ; slot = slot + 1 & mask) {
+      const at = slots[slot] - 1, key = at * width;
+      if (at < 0) {
+        keys[this.count * width] = a; keys[this.count * width + 1] = b;
+        if (width > 2) keys[this.count * width + 2] = c;
+        slots[slot] = ++this.count;
+        return this.count - 1;
+      }
+      if (keys[key] === a && keys[key + 1] === b && (width < 3 || keys[key + 2] === c)) return at;
+    }
+  }
+}
 
 /** Match geometric edges, including coarse edges abutting several finer ones.
  * LDraw primitives need not share triangulation at their common boundary.
  * This repairs topology only: no holes are filled and no render faces change.
  */
-export function collisionComponents(triangles: Triangle[], spend: () => void, repair = true) {
-  const parents = triangles.map((_, i) => i);
+export function collisionComponents(mesh: Mesh, spend: () => void, repair = true) {
+  const faceCount = faceCountOf(mesh), triangle = new Triangle();
+  const parents = Int32Array.from({ length: faceCount }, (_, i) => i);
   const find = (i: number): number => {
     while (parents[i] !== i) { parents[i] = parents[parents[i]]; i = parents[i]; }
     return i;
   };
   const join = (a: number, b: number) => { parents[find(a)] = find(b); };
-  const vertices = new Map<string, { id: string; point: Vector3 }>();
-  // Numeric hashes avoid building strings for every corner. Equal hashes of
-  // distant points do no harm: the coordinates decide.
-  const buckets = new Map<number, { id: string; point: Vector3 }[]>();
-  const known = new Map<number, { x: number; y: number; z: number; value: { id: string; point: Vector3 } }[]>();
-  const hash = (x: number, y: number, z: number) =>
-    Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
-  let vertexCount = 0;
-  const vertex = (p: Vector3) => {
-    if (!repair) {
-      const exact = p.toArray().map(n => Math.round(n * 1e7)).join(",");
-      let value = vertices.get(exact);
-      if (!value) { value = { id: String(vertexCount++), point: p }; vertices.set(exact, value); }
-      return value;
-    }
-    const x = Math.floor(p.x / WELD), y = Math.floor(p.y / WELD), z = Math.floor(p.z / WELD);
-    const key = hash(x, y, z), exact = known.get(key) ?? [];
-    const cached = exact.find(entry => entry.x === p.x && entry.y === p.y && entry.z === p.z);
-    if (cached) return cached.value;
-    if (!exact.length) known.set(key, exact);
-    let value: { id: string; point: Vector3 } | undefined;
-    for (let dx = -1; dx <= 1 && !value; dx++) for (let dy = -1; dy <= 1 && !value; dy++) for (let dz = -1; dz <= 1 && !value; dz++) {
-      value = buckets.get(hash(x + dx, y + dy, z + dz))
-        ?.find(candidate => candidate.point.distanceToSquared(p) <= WELD * WELD);
-    }
-    if (!value) {
-      value = { id: String(vertexCount++), point: p };
-      const bucket = buckets.get(key);
-      if (bucket) bucket.push(value); else buckets.set(key, [value]);
-    }
-    exact.push({ x: p.x, y: p.y, z: p.z, value });
-    return value;
+  const { add, idOf, vertex } = vertexIndex(faceCount * 3), rounded = new Map<string, number>();
+  const cornerId = (p: Vector3): number => {
+    if (repair) return idOf(p);
+    const exact = p.toArray().map(n => Math.round(n * 1e7)).join(",");
+    let id = rounded.get(exact);
+    if (id === undefined) rounded.set(exact, id = add(0, p));
+    return id;
   };
-  const edges = new Map<string, Edge>(), unique = new Map<string, number>();
-  triangles.forEach((triangle, i) => {
+  // Edges in the order of their first use, each with its first two faces.
+  const uniqueFaces = new IntegerKeys(faceCount, 3), edgeKeys = new IntegerKeys(faceCount * 3, 2);
+  const firstFace = new Int32Array(faceCount), start = new Int32Array(faceCount * 3), end = new Int32Array(faceCount * 3);
+  const uses = new Int32Array(faceCount * 3), used = new Int32Array(faceCount * 6), further = new Map<number, number[]>();
+  for (let i = 0; i < faceCount; i++) {
     if (repair) spend();
-    const vertices = [triangle.a, triangle.b, triangle.c].map(vertex), keys = vertices.map(v => v.id);
-    const faceKey = [...keys].sort().join("|"), duplicate = unique.get(faceKey);
-    if (repair && duplicate !== undefined) { join(i, duplicate); return; }
-    unique.set(faceKey, i);
-    for (let j = 0; j < 3; j++) {
-      const edgeKey = [keys[j], keys[(j + 1) % 3]].sort().join("|");
-      const previous = edges.get(edgeKey);
-      if (previous) { previous.faces.push(i); join(i, previous.faces[0]); }
-      else edges.set(edgeKey, { a: vertices[j].point, b: vertices[(j + 1) % 3].point, faces: [i] });
+    readFace(mesh, i, triangle);
+    const ids = [cornerId(triangle.a), cornerId(triangle.b), cornerId(triangle.c)];
+    if (repair) {
+      const [a, b, c] = [...ids].sort((x, y) => x - y), before = uniqueFaces.count, face = uniqueFaces.indexOf(a, b, c);
+      if (face < before) { join(i, firstFace[face]); continue; }
+      firstFace[face] = i;
     }
-  });
+    for (let j = 0; j < 3; j++) {
+      const a = ids[j], b = ids[(j + 1) % 3], edge = edgeKeys.indexOf(Math.min(a, b), Math.max(a, b));
+      const use = uses[edge]++;
+      if (!use) { start[edge] = a; end[edge] = b; }
+      if (use < 2) used[edge * 2 + use] = i;
+      else if (use === 2) further.set(edge, [i]); else further.get(edge)!.push(i);
+      if (use) join(i, used[edge * 2]);
+    }
+  }
   if (!repair) {
     // Preserve the strict legacy topology and work allowance for interactive
     // placement. Diagnostic certificates must not silently change snapping.
-    const open = new Set([...edges.values()].filter(edge => edge.faces.length !== 2)
-      .map(edge => find(edge.faces[0])));
+    const open = new Set<number>();
+    for (let edge = 0; edge < edgeKeys.count; edge++) if (uses[edge] !== 2) open.add(find(used[edge * 2]));
     const groups = new Map<number, number[]>();
-    triangles.forEach((_, i) => {
+    for (let i = 0; i < faceCount; i++) {
       const root = find(i), group = groups.get(root) ?? [];
       group.push(i); groups.set(root, group);
-    });
+    }
     return [...groups].map(([root, indices]) => ({
       indices, closed: !open.has(root),
       boundaries: [] as { face: number; a: Vector3; b: Vector3; manifold: boolean }[],
@@ -82,11 +154,14 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
   const open = new Set<number>();
   // Edges used by an odd number of faces are what keeps a surface from
   // enclosing a volume.
-  const odd: { face: number; a: Vector3; b: Vector3 }[] = [];
-  const boundaries: { face: number; a: Vector3; b: Vector3; manifold: boolean }[] = [];
-  const unmatched = [...edges.values()].filter(edge => edge.faces.length !== 2);
-  const endpoints = [...new Set(unmatched.flatMap(edge => [vertex(edge.a), vertex(edge.b)]))];
-  type Vertex = typeof endpoints[number];
+  const odd: { face: number; a: Vertex; b: Vertex }[] = [];
+  const boundaries: { face: number; a: Vertex; b: Vertex; manifold: boolean }[] = [];
+  const unmatched: Edge[] = [];
+  for (let edge = 0; edge < edgeKeys.count; edge++) if (uses[edge] !== 2) unmatched.push({
+    a: vertex(start[edge]), b: vertex(end[edge]), faces: [used[edge * 2],
+      ...(uses[edge] > 2 ? [used[edge * 2 + 1], ...further.get(edge)!] : [])],
+  });
+  const endpoints = [...new Set(unmatched.flatMap(edge => [edge.a, edge.b]))];
   interface PointNode { box: Box3; points?: Vertex[]; children?: PointNode[] }
   const pointTree = (points: Vertex[]): PointNode => {
     spend();
@@ -100,24 +175,24 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
   };
   const root = pointTree(endpoints), segments = new Map<string, Edge>();
   for (const edge of unmatched) {
-    const direction = edge.b.clone().sub(edge.a), lengthSq = direction.lengthSq();
+    const from = edge.a.point, direction = edge.b.point.clone().sub(from), lengthSq = direction.lengthSq();
     if (lengthSq <= WELD * WELD) {
       edge.faces.forEach(face => {
         open.add(face); boundaries.push({ face, a: edge.a, b: edge.b, manifold: false });
       });
       continue;
     }
-    const cuts = [{ at: 0, vertex: vertex(edge.a) }, { at: 1, vertex: vertex(edge.b) }];
-    const box = new Box3().setFromPoints([edge.a, edge.b]).expandByScalar(WELD);
+    const cuts = [{ at: 0, vertex: edge.a }, { at: 1, vertex: edge.b }];
+    const box = new Box3().setFromPoints([from, edge.b.point]).expandByScalar(WELD);
     const visit = (node: PointNode) => {
       spend();
       if (!box.intersectsBox(node.box)) return;
       if (node.children) { node.children.forEach(visit); return; }
       for (const p of node.points!) {
         spend();
-        const at = p.point.clone().sub(edge.a).dot(direction) / lengthSq;
+        const at = p.point.clone().sub(from).dot(direction) / lengthSq;
         if (at <= 0 || at >= 1) continue;
-        if (edge.a.clone().addScaledVector(direction, at).distanceToSquared(p.point) <= WELD * WELD) {
+        if (from.clone().addScaledVector(direction, at).distanceToSquared(p.point) <= WELD * WELD) {
           cuts.push({ at, vertex: p });
         }
       }
@@ -126,9 +201,9 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
     for (let i = 1; i < cuts.length; i++) {
       const a = cuts[i - 1].vertex, b = cuts[i].vertex;
       if (a.id === b.id) continue;
-      const key = [a.id, b.id].sort().join("|"), segment = segments.get(key);
+      const key = `${Math.min(a.id, b.id)}|${Math.max(a.id, b.id)}`, segment = segments.get(key);
       if (segment) segment.faces.push(...edge.faces);
-      else segments.set(key, { a: a.point, b: b.point, faces: [...edge.faces] });
+      else segments.set(key, { a, b, faces: [...edge.faces] });
     }
   }
   for (const segment of segments.values()) {
@@ -140,10 +215,10 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
     });
   }
   const groups = new Map<number, number[]>(), openRoots = new Set([...open].map(find));
-  triangles.forEach((_, i) => {
+  for (let i = 0; i < faceCount; i++) {
     const root = find(i), indices = groups.get(root) ?? [];
     indices.push(i); groups.set(root, indices);
-  });
+  }
   const byRoot = new Map<number, typeof boundaries>();
   for (const boundary of boundaries) {
     const root = find(boundary.face), group = byRoot.get(root) ?? [];
@@ -156,10 +231,9 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
   }
   /** Split an edge set into simple cycles; null if it does not close up. */
   const cycles = (edgeSet: typeof odd): Vector3[][] | null => {
-    const neighbors = new Map<string, string[]>(), points = new Map<string, Vector3>();
+    const neighbors = new Map<number, number[]>(), points = new Map<number, Vector3>();
     for (const edge of edgeSet) {
-      const a = vertex(edge.a), b = vertex(edge.b);
-      for (const [p, q] of [[a, b], [b, a]]) {
+      for (const [p, q] of [[edge.a, edge.b], [edge.b, edge.a]]) {
         const adjacent = neighbors.get(p.id) ?? [];
         adjacent.push(q.id); neighbors.set(p.id, adjacent); points.set(p.id, p.point);
       }
@@ -187,10 +261,9 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
   };
   return [...groups].map(([root, indices]) => {
     const boundary = byRoot.get(root) ?? [];
-    const neighbors = new Map<string, string[]>(), points = new Map<string, Vector3>();
+    const neighbors = new Map<number, number[]>(), points = new Map<number, Vector3>();
     for (const edge of boundary) {
-      const a = vertex(edge.a), b = vertex(edge.b);
-      for (const [p, q] of [[a, b], [b, a]]) {
+      for (const [p, q] of [[edge.a, edge.b], [edge.b, edge.a]]) {
         const adjacent = neighbors.get(p.id) ?? [];
         adjacent.push(q.id); neighbors.set(p.id, adjacent); points.set(p.id, p.point);
       }
@@ -199,11 +272,11 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
     if (boundary.every(edge => edge.manifold) &&
         [...neighbors.values()].every(adjacent => adjacent.length === 2)) {
       loops = [];
-      const seen = new Set<string>();
+      const seen = new Set<number>();
       for (const start of neighbors.keys()) {
         if (seen.has(start)) continue;
         const loop: Vector3[] = [];
-        let current = start, previous = "";
+        let current = start, previous = -1;
         while (!seen.has(current)) {
           seen.add(current); loop.push(points.get(current)!);
           const next = neighbors.get(current)!.find(id => id !== previous)!;
@@ -213,6 +286,6 @@ export function collisionComponents(triangles: Triangle[], spend: () => void, re
         loops.push(loop);
       }
     }
-    return { indices, closed: !openRoots.has(root), boundaries: boundary, loops, rims: cycles(oddByRoot.get(root) ?? []) };
+    return { indices, closed: !openRoots.has(root), boundaries: boundary.map(edge => ({ ...edge, a: edge.a.point, b: edge.b.point })), loops, rims: cycles(oddByRoot.get(root) ?? []) };
   });
 }
