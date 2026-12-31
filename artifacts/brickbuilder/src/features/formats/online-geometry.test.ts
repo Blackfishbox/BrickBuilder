@@ -521,6 +521,49 @@ describe("approved recursive acquisition", () => {
     expect(Array.from(doc.imported!.originalBytes)).toEqual(Array.from(original));
     expect(doc.imported!.issues.some(i => i.code === "geometry-cancelled")).toBe(false);
   });
+  it("gives up early without a connection and keeps the source", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const names = (kind: string) => Array.from({ length: 30 }, (_, i) => `offline-${kind}${i}.dat`);
+    const load = async (kind: string) => {
+      const fetcher = vi.fn(async (input: string | URL | Request): Promise<Response> => {
+        if (String(input).includes(manifest.url)) return new Response(snapshotBytes);
+        throw new TypeError("Failed to fetch");
+      });
+      vi.stubGlobal("fetch", fetcher);
+      const imported = (await importLDraw(encode(names(kind).map(ref).join("\n")), "offline.ldr")).imported!;
+      return { imported, requests: fetcher.mock.calls.filter(([url]) => !String(url).includes(manifest.url)).length };
+    };
+    const unknown = await load("unknown");
+    expect(unknown.imported.instances.map(instance => instance.part.status)).toEqual(Array(30).fill("missing"));
+    expect(unknown.imported.issues.filter(issue => issue.code === "missing-part")).toHaveLength(30);
+    expect(unknown.requests).toBeLessThanOrEqual(8);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect((await load("known")).requests).toBeLessThanOrEqual(4);
+  });
+  it("requests missing files side by side and plain part numbers only as parts", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const calls: string[] = [];
+    const files = serve({
+      "parts/990001.dat": licensed("1 16 0 0 0 1 0 0 0 1 0 0 0 1 side-child.dat"), "p/side-child.dat": licensed(),
+      "parts/990003.dat": licensed(),
+    }, calls);
+    let running = 0, most = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      most = Math.max(most, ++running);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      try { return await files(input); } finally { running--; }
+    }));
+    const progress: number[] = [];
+    const source = encode(["990001.dat", "990002.dat", "990003.dat"].map(ref).join("\n"));
+    const { imported } = await importLDraw(source, "side.ldr", "ldr", source, { onProgress: value => progress.push(value.roots) });
+    expect(imported!.instances.map(instance => instance.part.status)).toEqual(["resolved", "missing", "resolved"]);
+    expect(most).toBeGreaterThan(1);
+    expect(calls).toContain("p/side-child.dat");
+    expect(calls).not.toContain("p/990002.dat");
+    expect(new Set(calls).size).toBe(calls.length);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+    expect(progress.at(-1)).toBe(3);
+  });
   it("negative-caches a 404 and does not retry a timeout indefinitely", async () => {
     const fetcher = serve({}); vi.stubGlobal("fetch", fetcher);
     await expect(new OnlineGeometry({}).get("parts/negative-fixture.dat")).rejects.toThrow(/404/);

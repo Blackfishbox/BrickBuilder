@@ -142,7 +142,7 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   const key = (ref: string) => { try { return normalizeReference(ref); } catch { return ref.toLowerCase(); } };
   const needed = [...new Set(model.instances.map(i => key(i.reference)))];
   let snapshot: Snapshot | undefined;
-  let snapshotAttempted = false;
+  let snapshotAttempt: Promise<void> | undefined;
   async function decodeSnapshot(bytes: Uint8Array): Promise<Snapshot> {
     if (bytes.length !== manifest.bytes) throw new Error("Paketgröße stimmt nicht.");
     const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
@@ -151,9 +151,8 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     }
     return JSON.parse(new TextDecoder().decode(gunzipSync(bytes))) as Snapshot;
   }
-  async function loadSnapshot() {
-    if (snapshotAttempted) return;
-    snapshotAttempted = true;
+  const loadSnapshot = () => snapshotAttempt ??= readSnapshot();
+  async function readSnapshot() {
     try {
       let networkError: unknown;
       try {
@@ -182,16 +181,16 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
   })) await loadSnapshot();
   const included = new Set<string>();
   const graph: Record<string, string[]> = Object.create(null);
-  let completed = 0;
+  let completed = 0, prepared = 0;
   const online = new OnlineGeometry({
     ...options,
     onProgress: options.onProgress
-      ? value => options.onProgress?.({ ...value, roots: completed, total: needed.length })
+      ? value => options.onProgress?.({ ...value, roots: Math.max(completed, prepared), total: needed.length })
       : undefined,
   });
   const downloaded = new Set<string>();
   const progress = (reference?: string) => options.onProgress?.({
-    files: online.files, bytes: online.bytes, roots: completed, total: needed.length, reference,
+    files: online.files, bytes: online.bytes, roots: Math.max(completed, prepared), total: needed.length, reference,
   });
   async function locate(reference: string): Promise<string> {
     const paths = candidates(reference);
@@ -208,6 +207,48 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     progress(reference);
     return file.path;
   }
+  /**
+   * Request every file that is missing locally side by side. The traversal below
+   * decides one file at a time and then finds the answers already in `online`.
+   */
+  async function requestMissing(): Promise<void> {
+    if (options.online === false || options.signal?.aborted) return;
+    const files = new Map<string, ModelGeometryFile | undefined>();
+    const children = (file: ModelGeometryFile) => {
+      try { return dependencies(file.content).map(key); } catch { return []; }
+    };
+    const request = async (references: string[], isRoot: boolean): Promise<void> => {
+      await Promise.all(references.map(async reference => {
+        if (!files.has(reference)) {
+          files.set(reference, undefined);
+          let file: ModelGeometryFile | undefined;
+          try {
+            const local = () => candidates(reference).map(path => available[path]).find(Boolean);
+            file = local();
+            if (!file) {
+              await loadSnapshot();
+              file = local() ?? await findOnline(reference, online);
+            }
+          } catch { /* The traversal meets the same failure and reports it. */ }
+          files.set(reference, file);
+          if (file) await request(children(file), false);
+        }
+        if (isRoot) { prepared++; progress(reference); }
+      }));
+    };
+    const complete = (reference: string, seen = new Set<string>()): boolean => {
+      if (seen.has(reference)) return true;
+      seen.add(reference);
+      const file = files.get(reference);
+      return !!file && children(file).every(child => complete(child, seen));
+    };
+    await request(needed, true);
+    for (const alternative of [printedGeometryReference, baseGeometryFallback]) {
+      const failed = needed.filter(reference => !complete(reference) &&
+        ![printedGeometryReference(reference), baseGeometryFallback(reference)].some(other => other && files.has(key(other)) && complete(key(other))));
+      await request(failed.flatMap(reference => alternative(reference) ?? []).map(key), false);
+    }
+  }
   async function collect(path: string, chain: string[], closure: Set<string>): Promise<void> {
     if (chain.includes(path) || chain.length > 48) throw new Error(`Zyklische/zu tiefe Geometrie: ${path}`);
     if (closure.has(path)) return;
@@ -222,6 +263,7 @@ export async function resolveGeometry(model: ImportedModel, options: ResolveOpti
     }
     closure.add(path);
   }
+  await requestMissing();
   for (const reference of needed) {
     let error: string | undefined;
     let usedFallback: string | undefined;

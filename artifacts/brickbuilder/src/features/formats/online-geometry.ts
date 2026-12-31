@@ -1,4 +1,4 @@
-import { candidates, inspectFile, LEGAL_PATHS, normalizePath, sourceUrl } from "@workspace/ldraw-source";
+import { candidates, inspectFile, LEGAL_PATHS, normalizePath, normalizeReference, sourceUrl } from "@workspace/ldraw-source";
 import type { LibraryFile, PackagePayload } from "../parts/types";
 import { requireGeometryPermission } from "../privacy/geometry-consent";
 import { requestGeometry } from "../../platform/geometry-request";
@@ -14,10 +14,14 @@ export const hashBytes = async (bytes: Uint8Array) => Array.from(new Uint8Array(
   await crypto.subtle.digest("SHA-256", bytes as BufferSource)), b => b.toString(16).padStart(2, "0")).join("");
 
 class DownloadError extends Error {
-  constructor(message: string, public status: number, public until = 0) { super(message); }
+  constructor(message: string, public status: number, public until = 0,
+    /** No usable answer at all: no network, a time limit or a broken server. */
+    public unreachable = status >= 500) { super(message); }
 }
 const negative = new Map<string, DownloadError>();
 const inflight = new Map<string, Promise<{ bytes: Uint8Array; snapshot: string }>>();
+/** The server refuses more than four requests of all users together. */
+const MAX_REQUESTS = 2;
 let active = 0;
 const queue: (() => void)[] = [];
 let blockedUntil = 0;
@@ -50,7 +54,7 @@ async function transport(path: string) {
   const shared = inflight.get(path);
   if (shared) return shared;
   const request = (async () => {
-    if (active >= 2) await new Promise<void>(resolve => queue.push(resolve));
+    if (active >= MAX_REQUESTS) await new Promise<void>(resolve => queue.push(resolve));
     active++;
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -119,6 +123,10 @@ async function transport(path: string) {
   return request;
 }
 
+/** Single files can fail while the source works, so one failure is not enough to give up. */
+const UNREACHABLE_LIMIT = 3;
+const deviceIsOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
 export class OnlineGeometry {
   private pending = new Map<string, Promise<LibraryFile>>();
   private legal?: Promise<PackagePayload["legalDocuments"]>;
@@ -126,6 +134,10 @@ export class OnlineGeometry {
   files = 0;
   bytes = 0;
   stopped?: string;
+  /** Failures without an answer since the last answer of any kind. */
+  private unreachable = 0;
+  private running = 0;
+  private waiting: (() => void)[] = [];
   constructor(private options: ResolveOptions) {
     if (options.retry) {
       // User retries may clear ordinary failures, but must respect upstream cooldowns.
@@ -139,7 +151,7 @@ export class OnlineGeometry {
     if (!request) {
       if (this.pending.size >= 3000) throw new Error("Dateibudget erreicht; kleineres Modell oder geprüftes Paket verwenden.");
       request = (async () => {
-        const result = await abortable(transport(path), this.options.signal);
+        const result = await this.inTurn(() => abortable(transport(path), this.options.signal));
         this.bytes += result.bytes.length; this.files++;
         if (this.options.onProgress && (this.files === 1 || Date.now() - this.lastProgressAt >= 200)) {
           this.lastProgressAt = Date.now();
@@ -164,6 +176,27 @@ export class OnlineGeometry {
     }
     return request;
   }
+  /** Files that wait here are not requested anymore once the source turns out to be unreachable. */
+  private async inTurn<T>(request: () => Promise<T>): Promise<T> {
+    if (this.running >= MAX_REQUESTS) await new Promise<void>(resolve => this.waiting.push(resolve));
+    this.running++;
+    try {
+      this.options.signal?.throwIfAborted();
+      if (this.stopped) throw new Error(this.stopped);
+      const result = await request();
+      this.unreachable = 0;
+      return result;
+    } catch (error) {
+      if (error instanceof DownloadError) {
+        this.unreachable = error.unreachable ? this.unreachable + 1 : 0;
+        if (this.unreachable >= (deviceIsOffline() ? 1 : UNREACHABLE_LIMIT)) this.stopped = error.message;
+      }
+      throw error;
+    } finally {
+      this.running--;
+      this.waiting.shift()?.();
+    }
+  }
   documents() {
     this.legal ??= Promise.all(LEGAL_PATHS.map(async name => {
       const { bytes, snapshot } = await abortable(transport(name), this.options.signal);
@@ -177,8 +210,13 @@ export class OnlineGeometry {
     return this.legal;
   }
 }
+/** Primitives have names like "4-4cyli" or "stud": a plain part number is never one of them. */
+function onlineCandidates(reference: string): string[] {
+  const paths = candidates(reference);
+  return /^\d+[a-z0-9]*\.dat$/.test(normalizeReference(reference)) ? paths.slice(0, 1) : paths;
+}
 export async function findOnline(reference: string, provider: OnlineGeometry) {
-  for (const path of candidates(reference)) {
+  for (const path of onlineCandidates(reference)) {
     try { return await provider.get(path, reference); }
     catch (error) { if (!(error instanceof DownloadError) || error.status !== 404) throw error; }
   }
