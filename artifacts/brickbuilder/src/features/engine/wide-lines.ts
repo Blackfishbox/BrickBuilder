@@ -107,12 +107,13 @@ export function expandWideLines(
   const segments = Math.floor(source.length / 6);
   const positions = new Float32Array(segments * 18);
   const lineEnds = new Float32Array(positions.length);
-  const endpoints = new Float32Array(segments * 6);
-  const sides = new Float32Array(segments * 6);
+  // Flags are exact in one byte; a model can have hundreds of thousands of them.
+  const endpoints = new Uint8Array(segments * 6);
+  const sides = new Int8Array(segments * 6);
   const normals = sourceNormals ? new Float32Array(positions.length) : undefined;
   const alternateNormals = sourceNormals ? new Float32Array(positions.length) : undefined;
   const baseColors = new Float32Array(positions.length);
-  const useInstanceColor = new Float32Array(segments * 6);
+  const useInstanceColor = new Uint8Array(segments * 6);
   const endpointForVertex = [0, 0, 1, 1, 0, 1];
   const sideForVertex = [-1, 1, -1, -1, 1, 1];
   let vertex = 0;

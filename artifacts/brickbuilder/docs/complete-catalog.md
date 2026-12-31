@@ -99,6 +99,12 @@ Worker. The complete table search also runs in that worker. Only compact indexes
 and bounded search results cross to the UI; large CSV parsing is not done on the
 main thread.
 
+The searchable table takes well over 100 MB in the worker. The worker therefore
+ends five seconds after loading, or one minute after the last search or part-list
+import. The compact indexes stay available. The next search starts the worker
+again from the stored catalog, without a network request and without rebuilding
+the indexes; it takes about a second longer.
+
 Verified compressed bytes persist in IndexedDB. Later starts and local searches
 need no catalog network request. Worker code is included in the PWA precache.
 An unavailable or corrupt catalog never silently claims complete coverage:

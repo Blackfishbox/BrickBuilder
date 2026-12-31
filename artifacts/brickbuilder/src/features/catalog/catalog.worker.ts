@@ -22,7 +22,8 @@ self.onmessage = async (event: MessageEvent) => {
       const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)), b => b.toString(16).padStart(2, "0")).join("");
       if (digest !== sha256) throw new Error("Katalog-Prüfsumme stimmt nicht.");
       const next = decodeCatalog(raw);
-      const index = indexCatalog(next);
+      // A restarted worker reads the same verified file; its index is known already.
+      const index = event.data.searchOnly ? undefined : indexCatalog(next);
       data = next;
       self.postMessage({ id, index, version: data.version, attribution: data.attribution });
     } else {
