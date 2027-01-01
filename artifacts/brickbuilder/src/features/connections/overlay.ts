@@ -6,7 +6,6 @@ import { MarkedOutlines, type OutlineMark } from "../engine/marked-outlines";
 /** Draw at most 32 suggested and 32 committed markers per frame (64 total). */
 export const MARKER_LIMIT = 32;
 export const INSTRUCTION_CHECKBOX_COLOR = "#00b8d9";
-export const INSTRUCTION_ACTIVE_COLOR = "#e45e32";
 export const OVERLAPPING_INSTRUCTION_STROKE_WIDTH = 4;
 const SUGGESTION_MARKER_CLEARANCE = 16;
 /** One small renderer-independent overlay. It never participates in picking,
@@ -26,7 +25,7 @@ export class ConnectionOverlay {
   private readonly outlines = new PartOutlines();
   private readonly warnings: MarkedOutlines;
   private readonly neighbors: MarkedOutlines;
-  private selectionOutlineOffset = 0;
+  private readonly selected: MarkedOutlines;
   visible = true;
   constructor(host: HTMLElement) {
     this.canvas.dataset.testid = "connection-overlay";
@@ -34,6 +33,7 @@ export class ConnectionOverlay {
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: "2" });
     this.warnings = new MarkedOutlines(host, "warning-outlines");
     this.neighbors = new MarkedOutlines(host, "neighbor-outlines");
+    this.selected = new MarkedOutlines(host, "selection-outlines");
     host.appendChild(this.canvas);
   }
   draw(camera: PerspectiveCamera, offset: number, bounds: (id: string) => Box3 | null,
@@ -105,12 +105,6 @@ export class ConnectionOverlay {
       marked.delete(id);
       marked.set(id, this.selectionColors.get(id) ?? this.selectionColor);
     }
-    const selectedIds = [...this.selection];
-    if (selectedIds.length) {
-      const start = this.selectionOutlineOffset % selectedIds.length;
-      this.selectionOutlineOffset = (start + 1) % selectedIds.length;
-      selectedIds.push(...selectedIds.splice(0, start));
-    }
     const drawSelected = (id: string, color: string, strokeWidth = 2) => {
       try {
         const part = partGeometry?.(id, false);
@@ -124,11 +118,24 @@ export class ConnectionOverlay {
       try { box = bounds(id) ?? box; } catch { /* Keep the diagnostic snapshot. */ }
       return box ? box.clone().translate(new Vector3(0, offset, 0)) : null;
     };
-    for (const id of selectedIds) {
-      const accent = this.selectionAccents.get(id);
-      if (accent) drawSelected(id, accent.color, accent.strokeWidth);
-      drawSelected(id, marked.get(id)!);
+    // A single part follows every movement exactly. Several would exceed the
+    // time of a frame, so their contours are completed once the view rests.
+    const several: OutlineMark[] = [];
+    for (const id of this.selection) {
+      const accent = this.selectionAccents.get(id), color = marked.get(id)!;
+      if (this.selection.size === 1) {
+        if (accent) drawSelected(id, accent.color, accent.strokeWidth);
+        drawSelected(id, color);
+        continue;
+      }
+      let part: OutlinePart | null = null;
+      try { part = partGeometry?.(id, false) ?? null; } catch { /* Selected parts are never marked by a mere box. */ }
+      if (!part?.geometry.length) continue;
+      const priority = several.length === 0;
+      if (accent) several.push({ id, part, color: accent.color, strokeWidth: accent.strokeWidth, priority });
+      several.push({ id, part, color, priority });
     }
+    this.selected.draw(camera, width, height, several);
     const focused = new Set(focusedCollisionIds);
     const mark = (id: string, color: string, priority = false): OutlineMark => {
       let part: OutlinePart | null = null;
@@ -175,6 +182,6 @@ export class ConnectionOverlay {
     this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear();
     this.focusedCollisions = new Set(); this.selection = new Set();
     this.selectionColors = new Map(); this.selectionAccents = new Map();
-    this.outlines.dispose(); this.warnings.dispose(); this.neighbors.dispose(); this.canvas.remove();
+    this.outlines.dispose(); this.warnings.dispose(); this.neighbors.dispose(); this.selected.dispose(); this.canvas.remove();
   }
 }

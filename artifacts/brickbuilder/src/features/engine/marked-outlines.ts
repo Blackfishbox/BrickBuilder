@@ -5,6 +5,7 @@ import { RectangleOutlines } from "./rectangle-outlines";
 export interface OutlineMark {
   id: string;
   color: string;
+  strokeWidth?: number;
   /** Traced before other marks, even while the view is moving. */
   priority?: boolean;
   part: OutlinePart | null;
@@ -65,7 +66,7 @@ export function screenHull(points: Point[]): Point[] {
 const triangleCount = (geometry: OutlineGeometry[]) =>
   geometry.reduce((sum, draw) => sum + (draw.indices?.length ?? draw.positions.length / 3) / 3, 0);
 
-/** Contours of all marked parts, such as warnings or connected neighbors.
+/** Contours of all marked parts, such as warnings, connected neighbors or a selection.
  *
  * Tracing a real silhouette costs milliseconds per part, too much to repeat for
  * dozens of parts in every frame. They are therefore traced over several frames
@@ -97,8 +98,8 @@ export class MarkedOutlines {
   draw(camera: Camera, width: number, height: number, marks: OutlineMark[]): void {
     camera.updateMatrixWorld(true);
     const state: unknown[] = [width, height, ...camera.projectionMatrix.elements, ...camera.matrixWorldInverse.elements];
-    for (const { id, color, part, box } of marks) {
-      state.push(id, color, part?.geometry.length ?? -1);
+    for (const { id, color, strokeWidth, part, box } of marks) {
+      state.push(id, color, strokeWidth, part?.geometry.length ?? -1);
       for (const draw of part?.geometry ?? []) state.push(draw.positions, ...draw.matrix.elements);
       const extent = part?.bounds ?? box;
       if (extent) state.push(extent.min.x, extent.min.y, extent.min.z, extent.max.x, extent.max.y, extent.max.z);
@@ -144,7 +145,7 @@ export class MarkedOutlines {
   private trace(context: CanvasRenderingContext2D, mark: OutlineMark): boolean {
     try {
       return this.outlines.canDraw(true, true) &&
-        this.outlines.draw(context, this.camera, mark.part!, this.width, this.height, mark.color, true, 2, true);
+        this.outlines.draw(context, this.camera, mark.part!, this.width, this.height, mark.color, true, mark.strokeWidth ?? 2, true);
     } catch {
       return false; // One failed mask must not suppress the remaining marks.
     }
@@ -171,9 +172,9 @@ export class MarkedOutlines {
   private showShapes(): void {
     this.shapes.beginFrame(this.camera, this.width, this.height);
     const projection = new Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    for (const { part, box, color } of [...this.untraceable, ...this.queue]) {
+    for (const { part, box, color, strokeWidth } of [...this.untraceable, ...this.queue]) {
       const hull = part && this.hull(part, projection);
-      if (hull) this.shapes.addPolygon(hull, this.width, this.height, color);
+      if (hull) this.shapes.addPolygon(hull, this.width, this.height, color, strokeWidth);
       else {
         const extent = part?.bounds ?? box;
         if (extent) this.shapes.add(extent, this.width, this.height, color);

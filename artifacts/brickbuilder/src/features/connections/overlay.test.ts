@@ -272,28 +272,37 @@ it("gives selected parts and warnings separate silhouette budgets", () => {
   overlay.dispose();
 });
 
-it("rotates selected outline order so each oversized part gets a frame opportunity", () => {
-  const context = { clearRect: vi.fn() };
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+it("outlines every selected part: by its hull while moving, exactly once the view rests", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect: vi.fn() } as unknown as CanvasRenderingContext2D);
   const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
-  const overlay = new ConnectionOverlay(document.createElement("div"));
+  const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
   vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 300, height: 300 } as DOMRect);
+  const camera = new PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, 0, 10); camera.lookAt(0, 0, 0);
   const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
-  const part = { bounds: box, geometry: [{ positions: new Float32Array(9), matrix: new Matrix4() }] };
-  const geometry = vi.fn(() => part);
-  overlay.selection = new Set(["first", "second", "third"]);
+  const part = { bounds: box, geometry: [{ positions: new Float32Array(9 * 5_000).map((_, i) => Math.sin(i)), matrix: new Matrix4() }] };
+  overlay.selection = new Set(["first", "second", "third", "without-geometry"]);
+  overlay.selectionColors = new Map([["second", "#00b8d9"]]);
+  overlay.selectionAccents = new Map([["second", { color: "#e45e32", strokeWidth: 4 }]]);
+  const shapes = () => [...host.querySelectorAll("path")].map(path => path.getAttribute("d")).join("");
+  const frame = () => overlay.draw(camera, 0, () => box, id => id === "without-geometry" ? { bounds: box, geometry: [] } : part);
 
-  for (let frame = 0; frame < 3; frame++) {
-    overlay.draw(new PerspectiveCamera(), 0, () => box, geometry);
+  for (let moved = 1; moved <= 3; moved++) {
+    camera.position.x = moved / 10;
+    frame();
+    expect(draw).toHaveBeenCalledTimes(moved); // Only the first part, in every frame.
+    expect(shapes().match(/M/g)).toHaveLength(3); // The second with its accent, and the third.
+    expect(shapes()).not.toMatch(/[HV]/);
   }
-
-  expect(geometry.mock.calls.map(call => call[0])).toEqual([
-    "first", "second", "third",
-    "second", "third", "first",
-    "third", "first", "second",
-  ]);
-  expect(draw).toHaveBeenCalledTimes(9);
+  draw.mockClear();
+  vi.advanceTimersByTime(1_000);
+  expect(draw.mock.calls.map(call => [call[5], call[7]])).toEqual([["#e45e32", 4], ["#00b8d9", 2], ["#e45e32", 2]]);
+  expect(shapes()).toBe("");
+  frame(); // Another frame without any movement keeps the contours.
+  expect(draw).toHaveBeenCalledTimes(3);
   overlay.dispose();
+  vi.useRealTimers();
 });
 
 it("highlights a focused collision pair first and in a distinct color from other collision warnings", () => {
