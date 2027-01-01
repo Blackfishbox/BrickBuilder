@@ -24,6 +24,7 @@ import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
 import { type EdgeMode, nextEdgeMode, readEdgeModePreference } from '@/features/engine/edge-mode';
 import type { ViewExporter } from '@/features/engine/view-export';
 import { moveFlexAnchor } from '@/features/flex/operations';
+import { isImportedFromFile } from '@/features/formats/import-diagnostics';
 import { useI18n } from '@/i18n/I18nProvider';
 
 const BuilderCanvas = lazy(() => import('@/features/engine/BuilderCanvas'));
@@ -53,12 +54,14 @@ interface CanvasStageProps {
   viewExporterRef: MutableRefObject<ViewExporter | null>;
   finePositionBasisRef: MutableRefObject<CameraGroundBasis>;
   onNudge: (delta: { x: number; y: number; z: number }) => void;
+  onOpenProjectInfo: () => void;
 }
 
 /** The 3D view with its top line, notices and the selection actions on phones. */
 export default function CanvasStage({
   editor, appearance, drawers, projects, formats, tour, premiumAccess, submodels, selection, selectedPart,
   rotation, colors, panels, instructionsOpen, overlayOpen, viewExporterRef, finePositionBasisRef, onNudge,
+  onOpenProjectInfo,
 }: CanvasStageProps) {
   const { theme } = appearance;
   const { partsOpen, setPartsTab, openPartsDrawer } = drawers;
@@ -88,6 +91,7 @@ export default function CanvasStage({
   const [showFloatingWarnings, setShowFloatingWarnings] = useState(false);
   const activeInventoryRow = editor.selectedInventory && editor.document.inventory?.id === editor.selectedInventory.listId
     ? editor.document.inventory.rows.find(row => row.id === editor.selectedInventory!.rowId) : undefined;
+  const partCount = t(editor.brickCount === 1 ? "canvas.partCount.one" : "canvas.partCount", { count: editor.brickCount });
   return (
     <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
       aria-label={t("canvas.workspace")} data-tour-target={
@@ -98,7 +102,12 @@ export default function CanvasStage({
         <div className="canvas-context">
           <span className="context-label">{editor.toolMode === 'view' ? t("canvas.view") : t("canvas.buildArea")}</span>
           <span className="context-divider" />
-          <span className="brick-count" data-testid="text-brick-count">{t(editor.brickCount === 1 ? "canvas.partCount.one" : "canvas.partCount", { count: editor.brickCount })}</span>
+          {isImportedFromFile(editor.imported)
+            ? <button type="button" className="brick-count" data-testid="button-project-info"
+              title={t("projectInfo.open")} aria-label={`${partCount}, ${t("projectInfo.open")}`} onClick={onOpenProjectInfo}>
+              {partCount} <CONTROL_SYMBOLS.projectInfo size={14} aria-hidden="true" />
+            </button>
+            : <span className="brick-count" data-testid="text-brick-count">{partCount}</span>}
         </div>
         <div className="canvas-topline-actions">
           <button type="button" className="thick-edges-toggle"

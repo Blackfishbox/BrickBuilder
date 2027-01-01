@@ -1,0 +1,416 @@
+[
+  {
+    "version": "1.0.569",
+    "versionCode": 569,
+    "date": "2027-01-01T16:29:25Z",
+    "de": [
+      "Neu: Teile zusammenführen und aufteilen! Wähle z. B. mehrere Platten aus und ersetze sie durch ein passendes Einzelteil – oder teile ein Teil in kleinere auf. Das Menü öffnest du durch langes Tippen oder Rechtsklick auf die Auswahl. Farbe, Gruppe und Anleitungsschritt bleiben erhalten."
+    ],
+    "en": [
+      "New: merge and split parts! Select several plates, for example, and replace them with one fitting part, or split a part into smaller ones. Open the menu with a long press or right-click on the selection. Color, group and instruction step are kept."
+    ]
+  },
+  {
+    "version": "1.0.565",
+    "versionCode": 565,
+    "date": "2027-01-01T08:48:53Z",
+    "de": [
+      "Sind mehrere Teile ausgewählt, ist jetzt jedes davon umrandet.",
+      "Bauanleitung überarbeitet: Teile lassen sich direkt in andere oder neue Schritte verschieben, neue Teile sind in der 3D-Ansicht rot umrandet. Alle PDF-Optionen samt Studio-PDF findest du jetzt im PDF-Dialog."
+    ],
+    "en": [
+      "When several parts are selected, every one of them is now outlined.",
+      "Building instructions reworked: move parts directly to other or new steps, new parts are outlined in red in the 3D view. All PDF options including Studio PDF are now in the PDF dialog."
+    ]
+  },
+  {
+    "version": "1.0.564",
+    "versionCode": 564,
+    "date": "2027-01-01T05:54:29Z",
+    "de": [
+      "Beim Import erscheint der Hinweis auf fehlende Teile nur noch, wenn wirklich Teile auf dem Gerät fehlen.",
+      "Verbundene Nachbarsteine werden bei ruhender Ansicht immer mit ihrer echten Form umrandet, nicht mehr mit Rechtecken."
+    ],
+    "en": [
+      "When importing, the note about missing parts now only appears if parts are really missing on your device.",
+      "Connected neighboring parts are now always outlined by their real shape when the view is still, no longer by rectangles."
+    ]
+  },
+  {
+    "version": "1.0.563",
+    "versionCode": 563,
+    "date": "2027-01-01T04:57:54Z",
+    "de": [
+      "Nach dem Einstellen eines Gelenkwinkels hängt die App bei großen Modellen nicht mehr. Verbindungen werden deutlich schneller erkannt."
+    ],
+    "en": [
+      "The app no longer freezes after setting a joint angle in large models. Connections are detected much faster."
+    ]
+  },
+  {
+    "version": "1.0.562",
+    "versionCode": 562,
+    "date": "2026-12-31T23:27:51Z",
+    "de": [
+      "Drehgriffe erscheinen nach dem Antippen eines Steins zuverlässig; Knöpfe überdecken sich am Handy nicht mehr."
+    ],
+    "en": [
+      "Rotation handles reliably appear after tapping a brick; buttons no longer overlap on phones."
+    ]
+  },
+  {
+    "version": "1.0.561",
+    "versionCode": 561,
+    "date": "2026-12-31T22:18:50Z",
+    "de": [
+      "Die Teileauswahl zeigt mehr Teile auf einmal, gängige zuerst.",
+      "Fehlende Teile erscheinen nach dem Import als durchsichtige Platzhalter.",
+      "Der Import zeigt eine kurze Übersicht mit richtigen Zahlen, der Hinweis verdeckt das Modell nicht mehr.",
+      "Bauanleitung am Handy: großes Modell, Blättern per Wischen über die Schrittleiste, Werkzeuge zum Aufklappen."
+    ],
+    "en": [
+      "The part picker shows more parts at once, common ones first.",
+      "Missing parts now show as see-through placeholders after an import.",
+      "The import shows a short summary with correct numbers and its notice no longer covers the model.",
+      "Instructions on phones: large model, swipe the step bar to turn pages, tools open on demand."
+    ]
+  },
+  {
+    "version": "1.0.560",
+    "versionCode": 560,
+    "date": "2026-12-31T21:37:11Z",
+    "de": [
+      "Der Import kommt besser mit beschädigten Modelldateien zurecht und zeigt fehlende Autorenangaben richtig an.",
+      "Der Import wartet bei fehlendem oder langsamem Netz deutlich kürzer.",
+      "Die App bleibt beim Import großer Modelle bedienbar.",
+      "Fehlermeldungen erscheinen in der eingestellten Sprache.",
+      "Die App ist rund 3,4 MB kleiner."
+    ],
+    "en": [
+      "Import copes better with damaged model files and shows missing author details correctly.",
+      "Import waits much less when the network is slow or missing.",
+      "The app stays responsive while importing large models.",
+      "Error messages now appear in the selected language.",
+      "The app is about 3.4 MB smaller."
+    ]
+  },
+  {
+    "version": "1.0.558",
+    "versionCode": 558,
+    "date": "2026-12-31T18:55:47Z",
+    "de": [
+      "Das automatische Speichern schreibt nur noch Änderungen. Große Modelle reagieren dadurch flüssiger.",
+      "Beim ersten Wechsel in den Bearbeitungsmodus stockt die App nicht mehr und braucht weniger Speicher.",
+      "Die Mehrfachauswahl öffnet und reagiert bei großen Modellen deutlich schneller.",
+      "Anleitungsschritte und Kollisionsprüfung brauchen bei großen Modellen weniger Speicher und laufen dadurch auch auf schwächeren Geräten."
+    ],
+    "en": [
+      "Automatic saving only writes changes, so large models respond more smoothly.",
+      "Switching to editing for the first time no longer stalls the app and needs less memory.",
+      "Multi-selection opens and responds much faster in large models.",
+      "Instruction steps and collision checks need less memory for large models, so they also run on weaker devices."
+    ]
+  },
+  {
+    "version": "1.0.557",
+    "versionCode": 557,
+    "date": "2026-12-31T15:46:55Z",
+    "de": [
+      "Große Modelle reagieren deutlich schneller beim Auswählen, Bearbeiten und Öffnen von Menüs. Beim Erstellen von Anleitungsschritten bleibt die App bedienbar, und große Modelle führen nicht mehr zu einer Fehlermeldung. Nach einem abgebrochenen Import erscheint das Modell wieder in der 3D-Ansicht. Exportierte Projektdateien (JSON) und die App selbst sind kleiner; ältere Projektdateien bleiben lesbar."
+    ],
+    "en": [
+      "Large models respond much faster when selecting and editing parts and opening menus. The app stays responsive while generating instruction steps, and large models no longer cause an error message. After a canceled import, the model returns to the 3D view. Exported project files (JSON) and the app itself are smaller; older project files stay readable."
+    ]
+  },
+  {
+    "version": "1.0.553",
+    "versionCode": 553,
+    "date": "2026-12-31T11:00:31Z",
+    "de": [
+      "Für importierte Studio-Modelle erkennt die App jetzt deutlich mehr Verbindungen, vor allem bei Technic-Pins, Achsen und Buchsen. Automatisch erstellte Anleitungsschritte berücksichtigen diese Verbindungen. Bei großen Modellen bricht das Erstellen nicht mehr mit einer Fehlermeldung ab, und Hinweise zu betroffenen Teilen sind kürzer."
+    ],
+    "en": [
+      "The app now recognizes far more connections in imported Studio models, especially for Technic pins, axles and bushes. Automatically generated instruction steps take these connections into account. Generating steps for large models no longer fails with an error, and notices about affected parts are shorter."
+    ]
+  },
+  {
+    "version": "1.0.552",
+    "versionCode": 552,
+    "date": "2026-12-31T07:15:16Z",
+    "de": [
+      "Importe und Katalogsuche benötigen weniger Speicher; die 3D-Ansicht pausiert während der Dateiauswahl. Kollisionen werden genauer und ressourcenschonender geprüft. Importierte Studio-Teile und ihre Verbindungen werden zuverlässiger an ihrer Geometrie ausgerichtet."
+    ],
+    "en": [
+      "Model imports and catalog search use less memory; the 3D view pauses while selecting a file. Collision checks are more accurate and use fewer resources. Imported Studio parts and their connections align more reliably with their geometry."
+    ]
+  },
+  {
+    "version": "1.0.547",
+    "versionCode": 547,
+    "date": "2026-12-31T01:38:18Z",
+    "de": [
+      "Kollisionsprüfung verbessert: Kleine Ungenauigkeiten bis 0,6 mm, etwa bei leicht versetzten Baugruppen oder angelehnten Dächern, gelten nicht mehr als Kollision. Gemeldet werden nur noch Teile, die sich wirklich durchdringen. Kollidierende und schwebende Teile werden mit ihrer echten Kontur statt mit Rechtecken markiert, auch bei vielen Teilen."
+    ],
+    "en": [
+      "Improved collision check: small inaccuracies of up to 0.6 mm, such as slightly shifted groups or leaning roofs, no longer count as collisions. Only parts that really intersect are reported. Colliding and floating parts are now marked by their true outline instead of rectangles, even when many parts are affected."
+    ]
+  },
+  {
+    "version": "1.0.545",
+    "versionCode": 545,
+    "date": "2026-12-30T20:49:58Z",
+    "de": [
+      "Automatische Anleitungen neu entwickelt: Jeder Schritt wird auf Halt und freie Einbauwege geprüft. Teile schweben nicht, Achsen und Pins folgen einer steckbaren Reihenfolge, gebaut wird von innen nach außen mit höchstens fünf Teilen pro Schritt. Baugruppen werden bei Bedarf separat vormontiert. Technic-Verbindungen und Kollisionen werden genauer erkannt. Neu: Fertigmeldung nach dem Erstellen und klarere Umrisse. Beim Dokumentwechsel bleiben keine alten Markierungen zurück."
+    ],
+    "en": [
+      "Automatic instructions rebuilt: every step is checked for support and free insertion paths. Parts no longer float, axles and pins follow an order that really fits, and models grow from the inside out with at most five parts per step. Subassemblies are built separately when needed. Technic connections and collisions are detected more accurately. New: a message when generation finishes and clearer outlines. Switching documents no longer leaves old selections behind."
+    ]
+  },
+  {
+    "version": "1.0.537",
+    "versionCode": 537,
+    "date": "2026-12-30T12:22:34Z",
+    "de": [
+      "Automatische Anleitungen prüfen Baufolge und Einbauwege, behalten alle Teile und warnen bei Unsicherheit; normale Schritte haben meist höchstens vier Teile. Die 3D-Anleitung hebt neue Teile geometrisch hervor, unterscheidet Checkbox-Markierungen, zeigt mehr Modellkontext, erlaubt Zwei-Finger-Verschieben und blendet Gelenksteuerung aus. Android bietet abbrechbaren Hintergrundfortschritt. Fotoexport hält Kontaktabschattung über Kacheln verschiedener Höhe hinweg gleichmäßig."
+    ],
+    "en": [
+      "Automatic instructions check build order and insertion paths, keep every part and flag uncertainty; ordinary steps usually contain at most four parts. The 3D guide highlights new parts by actual geometry, distinguishes checkbox selection, shows more model context, supports two-finger panning and hides joint controls. Android adds cancellable background progress. Photo exports keep contact shading continuous across tiles of different heights."
+    ]
+  },
+  {
+    "version": "1.0.520",
+    "versionCode": 520,
+    "date": "2026-12-29T06:52:07Z",
+    "de": [
+      "In der 3D-Bauanleitung folgt das Modell beim Verschieben mit zwei Fingern jetzt wie beim Bauen den Fingern. Gedrehte Schritte behalten beim Verschieben und Zoomen ihre Ausrichtung."
+    ],
+    "en": [
+      "Two-finger panning in 3D instructions now follows your fingers, just like in the build view. Rotated steps keep their orientation when you pan or zoom."
+    ]
+  },
+  {
+    "version": "1.0.519",
+    "versionCode": 519,
+    "date": "2026-12-29T05:53:13Z",
+    "de": [
+      "Automatische Bauanleitungen berücksichtigen den Einschubweg auf Achsen und Pins; unklare Steckrichtungen werden mit Schrittnummern markiert. Zoom, Blickwinkel und Durchsicht zeigen neue Teile und ihre Einbaustelle; der Boden verdeckt keine Steine. Zwei-Finger-Verschieben der 3D-Ansicht funktioniert auch im Anleitungsmodus und bleibt nach dem Speichern des Schritts erhalten."
+    ],
+    "en": [
+      "Automatic instructions account for axle and pin insertion paths and flag uncertain connection directions by step number. Zoom, viewing angle, and transparency keep new parts and their attachment area visible; the floor no longer hides bricks. Two-finger panning now works in 3D instructions and remains after the step camera is saved."
+    ]
+  },
+  {
+    "version": "1.0.516",
+    "versionCode": 516,
+    "date": "2026-12-28T20:54:08Z",
+    "de": [
+      "Beim Ziehen eines Reglers wird das Dreh- und Gelenkmenü durchsichtig und bleibt ohne Unterbrechung bedienbar. Kugelgelenke rasten zuverlässiger ein. Minifiguren und gestapelte 1×1-Steine lassen sich drehen. Gelenkachsen sind besser unterscheidbar, Winkelvorgaben beachten Kollisionen. Winkel lassen sich je Bauschritt festhalten. Automatische Anleitungen berücksichtigen den Halt der Teile. Rückgängig und Wiederholen bleiben nach erneutem Öffnen erhalten."
+    ],
+    "en": [
+      "Rotation and joint menus turn see-through and sliders keep responding while you drag. Ball joints snap more reliably. Minifigure parts and stacked 1×1 bricks can rotate. Joint axes are easier to tell apart and angle presets respect collisions. Save joint angles per building step. Automatic instructions consider whether parts are supported. Undo and redo now survive reopening a project."
+    ]
+  },
+  {
+    "version": "1.0.511",
+    "versionCode": 511,
+    "date": "2026-12-28T06:53:21Z",
+    "de": [
+      "Datenschutzseiten folgen Gerätesprache; Links behalten die Auswahl. Android lädt fehlende Teile nur mit Premium und Zustimmung; Erstattung löscht Zustimmung. Flex- und Fotoexport zeigen Premium-Hinweise; Exportarten sind klarer getrennt. Wechsel, Speichern und Teilezahlen bleiben nach Fehlern, Löschen, Rückgängigmachen und erneutem Öffnen korrekt. Alte JSON-Projekte bleiben importierbar; Teile behalten nach Grafik-Wiederherstellung ihre Position, Flex-Schnappen bleibt hochauflösend präzise."
+    ],
+    "en": [
+      "Privacy pages follow the device language, and legal links keep the selection. Android loads missing parts online only with Premium and consent; refunds clear consent. Flex and photo exports show Premium badges, and export options are clearer. Project switching, saving and part totals stay reliable after failures, deletion, undo and reopening. Older JSON projects remain importable; parts keep their transforms after graphics recovery, and flex snapping stays accurate on high-density displays."
+    ]
+  },
+  {
+    "version": "1.0.509",
+    "versionCode": 509,
+    "date": "2026-12-27T18:58:26Z",
+    "de": [
+      "Neu in Premium: Scharnier- und Gelenkwerkzeug. Bewege Scharniere, Drehscharniere, Türen, Fensterläden und weitere echte Gelenke – einzelne Teile oder ganze Baugruppen. Die Bewegung endet automatisch dort, wo Teile zusammenstoßen würden."
+    ],
+    "en": [
+      "New in Premium: hinge and joint tool. Move hinges, swivel hinges, doors, shutters and other real joints – single parts or whole assemblies. Movement stops automatically where parts would collide."
+    ]
+  },
+  {
+    "version": "1.0.505",
+    "versionCode": 505,
+    "date": "2026-12-27T12:05:06Z",
+    "de": [
+      "Der Kantenbutton wechselt jetzt zwischen dünnen schwarzen und weißen Kanten statt zwischen dünnen und dicken Kanten.",
+      "Der Kantenbutton wechselt jetzt zwischen dünnen schwarzen und weißen Kanten. Wenn WebGL ausfällt, erscheint statt der Ersatzgrafik ein Hinweis zum manuellen Neustart.",
+      "Der Hinweis erklärt den möglichen Grafikspeicher-Engpass verständlich und fordert zum manuellen Neustart auf."
+    ],
+    "en": [
+      "The edge button now switches between thin black and white edges instead of thin and thick styles.",
+      "The edge button now switches between thin black and white edges. If WebGL fails, the fallback graphic is replaced by a notice to restart the app manually.",
+      "The notice explains the possible graphics memory overload in plain language and asks users to restart the app manually."
+    ]
+  },
+  {
+    "version": "1.0.502",
+    "versionCode": 502,
+    "date": "2026-12-27T04:50:05Z",
+    "de": [
+      "Fertige Renderseiten und Exporteinstellungen bleiben für fortsetzbare Android-PDF-Exporte erhalten. Antippen der Abschlussmeldung öffnet wieder die laufende Anleitung. BrickBuilder erkennt mehr Verbindungen beim Bauen und in Importmodellen."
+    ],
+    "en": [
+      "Completed render pages and export settings persist for resumable Android PDF exports. Tapping the completion notification returns to the running instruction view. BrickBuilder recognizes more connections while building and in imported models."
+    ]
+  },
+  {
+    "version": "1.0.499",
+    "versionCode": 499,
+    "date": "2026-12-26T05:34:24Z",
+    "de": [
+      "Premium schaltet jetzt das Erstellen, Bearbeiten, Organisieren und Sperren von Untermodellen frei.",
+      "Farbe eines Teils aufnehmen und per Fingertipp auf weitere Teile übertragen.",
+      "Die Hilfe erklärt jetzt, wie die Pipette Farben aufnimmt und auf weitere Teile überträgt."
+    ],
+    "en": [
+      "Premium now unlocks creating, editing, organizing and locking submodels.",
+      "Sample a part's color and apply it to other parts with a tap.",
+      "Help now explains how to sample and apply a part's color with the eyedropper."
+    ]
+  },
+  {
+    "version": "1.0.496",
+    "versionCode": 496,
+    "date": "2026-12-25T07:14:32Z",
+    "de": [
+      "Verbindungen erscheinen sofort beim Auswählen eines Teils. Kollisionswarnungen werden nach Projektwechseln neu berechnet. Bei Speicherfehlern kannst du erneut speichern oder ein JSON-Backup exportieren; das offene Projekt bleibt erhalten. Teilezahlen in der Projektliste berücksichtigen Importmodelle. Lasso, Auswahldarstellung und Grafik-Wiederherstellung wurden stabiler."
+    ],
+    "en": [
+      "Connections appear as soon as you select a part. Collision warnings are recalculated after switching projects. If saving fails, you can retry or export a JSON backup, and your open project is kept. Part counts in the project list now include imported models. Lasso selection, selected-part display and graphics recovery are more reliable."
+    ]
+  },
+  {
+    "version": "1.0.495",
+    "versionCode": 495,
+    "date": "2026-12-24T14:42:10Z",
+    "de": [
+      "Die Offline-Speicherverwaltung zeigt Projekte und Pakete wieder zuverlässig an, auch wenn die PDF-Cache-Prüfung verzögert antwortet."
+    ],
+    "en": [
+      "Offline storage management now reliably shows projects and packages even when the PDF cache check is slow."
+    ]
+  },
+  {
+    "version": "1.0.494",
+    "versionCode": 494,
+    "date": "2026-12-24T13:19:57Z",
+    "de": [
+      "Die Kollisionsprüfung kann deutlich mehr Teile eindeutig prüfen. Das Menü für Standardansichten schließt sich jetzt, wenn du daneben tippst."
+    ],
+    "en": [
+      "The collision check can now give a clear result for many more parts. The standard views menu now closes when you tap outside it."
+    ]
+  },
+  {
+    "version": "1.0.493",
+    "versionCode": 493,
+    "date": "2026-12-24T06:33:41Z",
+    "de": [
+      "Modelle werden in der 3D-Ansicht und Vorschau jetzt korrekt herum angezeigt. Die Kamera startet auf der Vorderseite; exportierte Modellbilder zeigen die richtige Ausrichtung."
+    ],
+    "en": [
+      "The 3D view, previews, and exported model images now show the correct left-right orientation. The camera opens facing the front; imported Studio instruction pages keep their original orientation."
+    ]
+  },
+  {
+    "version": "1.0.492",
+    "versionCode": 492,
+    "date": "2026-12-24T03:47:02Z",
+    "de": [
+      "IO-Importe stellen fehlende Untermodelle aus weiteren LDraw-Dateien wieder her und melden nicht eindeutig zuordenbare Studio-Farben. Der Anleitung-PDF-Export bestätigt den erfolgreichen Abschluss. Projektwechsel verhindern, dass ältere Speicherungen oder verspätete Teilevorschauen das aktuelle Projekt überschreiben."
+    ],
+    "en": [
+      "IO imports restore missing submodels from included LDraw files and warn when Studio colors cannot be mapped unambiguously. Instruction PDF exports confirm successful completion. Project switches prevent older saves or delayed part previews from overwriting the active project."
+    ]
+  },
+  {
+    "version": "1.0.491",
+    "versionCode": 491,
+    "date": "2026-12-23T21:26:48Z",
+    "de": [
+      "Android: Korrigiert die geerbte Teilefarbe in der 3D-Ansicht und in Bauanleitungs-PDFs. Importwarnungen sind im Dunkelmodus lesbar und zeigen betroffene Teile und konkurrierende BrickLink-Farb-IDs."
+    ],
+    "en": [
+      "Android: Corrected inherited part colors in 3D and instruction PDFs. Import warnings are readable in dark mode and identify affected parts and competing BrickLink color IDs."
+    ]
+  },
+  {
+    "version": "1.0.490",
+    "versionCode": 490,
+    "date": "2026-12-23T20:02:28Z",
+    "de": [
+      "Android verwendet aktualisierte Komponenten für Dateifreigabe und Premiumkäufe sowie aktuelle AndroidX- und Gradle-Build-Tools."
+    ],
+    "en": [
+      "Android uses updated components for file sharing and premium purchases, plus current AndroidX and Gradle build tooling."
+    ]
+  },
+  {
+    "version": "1.0.489",
+    "versionCode": 489,
+    "date": "2026-12-23T19:16:38Z",
+    "de": [
+      "Untermodelle lassen sich jetzt in Gruppen organisieren, ein- und ausblenden und als gruppierte MPD-Datei exportieren. Studio-Importe übernehmen eingebettete Teilgeometrie, Drehungen und Anleitungshinweise. Auswahl und Verbindungen bleiben bei Größenänderungen, Verschieben und Rückgängig zuverlässiger."
+    ],
+    "en": [
+      "Submodels can now be organized into groups, shown or hidden, and exported as grouped MPD files. Studio imports retain embedded part geometry, rotations, and instruction callouts. Selection and connections behave more reliably during viewport resizing, moves, and undo."
+    ]
+  },
+  {
+    "version": "1.0.488",
+    "versionCode": 488,
+    "date": "2026-12-23T12:42:34Z",
+    "de": [
+      "Beim Ziehen eines Pins wird die Auswahl verbundener Teile live aktualisiert und bei Abbruch wiederhergestellt. Mehrfachlöschen bewahrt Verbindungen zu nicht ausgewählten Teilen. Android-Datenschutzhinweis präzisiert: BrickBuilder verwaltet den API-Server und löscht Protokolle nach 30 Tagen; Ultahost hat keinen Serverzugriff (Stand: 23. Dezember 2026)."
+    ],
+    "en": [
+      "Dragging a pin updates the connected-part selection live and restores it if canceled. Bulk deletion preserves links to unselected parts. Android privacy notice clarifies that BrickBuilder administers the API server and deletes logs after 30 days; Ultahost has no server access (dated 23 December 2026)."
+    ]
+  },
+  {
+    "version": "1.0.474",
+    "versionCode": 474,
+    "date": "2026-12-21T09:05:17Z",
+    "de": [
+      "Neues Premium-Flex-Tool für Schläuche, Seile und Flex-Achsen mit LDraw-Endstücken, korrekter Seil-Endausrichtung, Ankerpunkten, Längeneinstellung, Einrasten und klarer Hilfe. Saisonales Android-Launcher-Symbol vom 1.–30. Dezember. Außerdem: unabhängige Drehwinkel, präziseres Achsen-Einrasten und Teilesuche, stabilere 3D-Auswahl, aktualisierte Teilekataloge, verbesserte PDF-Wiederaufnahme und Modellwarnungen. Premium-Dialog mit kürzerer Vorteilsliste und klarer Nachlade-Fußnote."
+    ],
+    "en": [
+      "New Premium Flex tool for hoses, ropes, and flex axles with LDraw end caps, upright rope ends, anchors, length controls, snapping, and clearer help. Seasonal Android launcher icon, Dec 1–30. Also includes synchronized independent rotation controls, improved axle snapping and part search, steadier 3D selection, updated part catalogs, improved PDF recovery and model warnings. Premium dialog now has shorter benefits and a clear parts-download consent footnote."
+    ]
+  },
+  {
+    "version": "1.0.423",
+    "versionCode": 423,
+    "date": "2026-12-15T05:45:19Z",
+    "de": [
+      "Studio-Schritte übernehmen Reihenfolge, Ansicht und Callouts; Teilbaugruppen zeigen nur aktuelle Teile.",
+      "PDF-Exporte laufen mit Fortschritt und Abbruch bei App-Wechsel weiter.",
+      "Teile auswählen, drehen, neigen, duplizieren und verbinden; Kollisionshinweise zeigen betroffene Teile.",
+      "Offline-Favoriten, Suchverlauf, präzisere Teile-/Farbsuche und Importprüfung fehlender Geometrie.",
+      "Fotovorschauen mit Hintergrund und Oberfläche exportieren; Android-Zurück speichert vor dem Beenden."
+    ],
+    "en": [
+      "Studio steps preserve order, views and callouts; submodels show only current parts.",
+      "PDF exports continue with progress and cancellation during app switching.",
+      "Select, rotate, tilt, duplicate and connect parts; collision warnings locate affected parts.",
+      "Offline favorites, search history, improved part/color search and import checks for missing geometry.",
+      "Export photo views with adjustable backgrounds and surfaces; Android Back saves before exit."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "versionCode": 365,
+    "date": "2026-12-06T18:58:09Z",
+    "de": [
+      "Version 1.0.0 sichert Projekte vor dem Schließen. Bei Speicherfehlern bleibt BrickBuilder geöffnet."
+    ],
+    "en": [
+      "Version 1.0.0 saves projects before exit. If saving fails, BrickBuilder stays open."
+    ]
+  }
+]

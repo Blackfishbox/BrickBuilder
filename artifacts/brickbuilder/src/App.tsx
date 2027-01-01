@@ -1,5 +1,5 @@
 import '@/app/editor-styles';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import CanvasStage from '@/app/CanvasStage';
 import ColorDrawer from '@/app/ColorDrawer';
@@ -37,6 +37,8 @@ import type { ViewExporter } from '@/features/engine/view-export';
 import FlexControls from '@/features/flex/FlexControls';
 import FormatDialog from '@/features/formats/FormatDialog';
 import ImportPartNotification from '@/features/formats/ImportPartNotification';
+import ProjectInfoDialog from '@/features/formats/ProjectInfoDialog';
+import { isImportedFromFile } from '@/features/formats/import-diagnostics';
 import PremiumDialog from '@/features/premium/PremiumDialog';
 import PrivacyDialog from '@/features/privacy/PrivacyDialog';
 import { isAndroidBuild } from '@/features/privacy/geometry-consent';
@@ -46,11 +48,15 @@ import { useAndroidBackLayer } from '@/platform/android-back';
 import { installAndroidExitSave } from '@/platform/android-exit-save';
 import { importFileAccept } from '@/platform/import-file';
 
+const ChangelogDialog = lazy(() => import('@/features/changelog/ChangelogDialog'));
+
 function App() {
   const editor = useBuilder();
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [projectInfoOpen, setProjectInfoOpen] = useState(false);
   const viewExporterRef = useRef<ViewExporter | null>(null);
   const finePositionBasisRef = useRef<CameraGroundBasis>(
     cameraGroundBasis(EDITOR_DEFAULT_THETA, DEFAULT_INSTRUCTION_PHI),
@@ -129,7 +135,7 @@ function App() {
     noteToolMode(mode);
   };
   const overlayOpen = gestureHelpOpen || projectMenu || languageMenuOpen || partsOpen || colorsOpen ||
-    formatsOpen || instructionsOpen || storageOpen || privacyOpen || premiumOpen || confirmNew;
+    formatsOpen || instructionsOpen || storageOpen || privacyOpen || changelogOpen || projectInfoOpen || premiumOpen || confirmNew;
   const handlePremiumClose = () => {
     for (const tool of closePremium()) {
       if (tool === "submodels" && submodelAccess && submodelsAvailable) setSubmodelsOpen(true);
@@ -163,7 +169,8 @@ function App() {
         <ProjectMenu
           editor={editor} projects={projects} formats={formats} tour={tour} premiumAccess={premiumAccess}
           instructionsOpen={instructionsOpen} onOpenInstructions={() => setInstructionsOpen(true)}
-          onOpenStorage={() => setStorageOpen(true)} onOpenPrivacy={() => setPrivacyOpen(true)} />
+          onOpenStorage={() => setStorageOpen(true)} onOpenPrivacy={() => setPrivacyOpen(true)}
+          onOpenChangelog={() => setChangelogOpen(true)} />
         <TopbarActions appearance={appearance} language={language} projects={projects} tour={tour} />
       </header>
 
@@ -173,7 +180,8 @@ function App() {
           tour={tour} premiumAccess={premiumAccess} submodels={submodels} selection={selection}
           selectedPart={selectedPart} rotation={rotation} colors={colors} panels={panels}
           instructionsOpen={instructionsOpen} overlayOpen={overlayOpen} viewExporterRef={viewExporterRef}
-          finePositionBasisRef={finePositionBasisRef} onNudge={nudgeSelection} />
+          finePositionBasisRef={finePositionBasisRef} onNudge={nudgeSelection}
+          onOpenProjectInfo={() => setProjectInfoOpen(true)} />
         <ToolRail
           editor={editor} appearance={appearance} drawers={drawers} projects={projects} tour={tour}
           premiumAccess={premiumAccess} submodels={submodels} selection={selection}
@@ -207,6 +215,9 @@ function App() {
         setPremiumPreviewMode(false);
         setPremiumOpen(true);
       }} />}
+      {changelogOpen && <Suspense fallback={null}><ChangelogDialog onClose={() => setChangelogOpen(false)} /></Suspense>}
+      {projectInfoOpen && isImportedFromFile(editor.document.imported) && <ProjectInfoDialog
+        document={editor.document} model={editor.document.imported} onClose={() => setProjectInfoOpen(false)} />}
       {flexAccess && <FlexControls
         open={flexOpen}
         darkMode={darkMode}

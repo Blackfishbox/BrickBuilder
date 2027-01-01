@@ -4,7 +4,7 @@ import { importDiagnostics, isImportWarning } from "./import-diagnostics";
 import { resolveColor } from "./colors";
 import { refreshModelColors } from "./model-colors";
 import { parseLDraw } from "./ldraw/parser";
-import { Report } from "./FormatDialog";
+import { Report } from "./ImportReport";
 import type { ImportedModel } from "./types";
 
 function modelFor(text: string): ImportedModel {
@@ -39,14 +39,14 @@ describe("catalog information versus real import warnings", () => {
       { code: "io-scope", message: "Supported IO scope" },
       { code: "geometry-fallback", reference: "printed.dat", fallbackReference: "base.dat", message: "Unprinted base shown" },
     ];
-    const html = renderToStaticMarkup(<Report model={model} bricks={0} />);
+    const html = renderToStaticMarkup(<Report model={model} bricks={[]} />);
     expect(html).toContain("Catalog and format information");
     expect(html).not.toContain('class="fmt-warn"');
     expect(html).not.toContain("12×");
     expect(html).toContain("base.dat");
     expect(html).toContain("The unprinted base shape base.dat is shown instead of printed.dat");
     model.issues.push({ code: "missing-part", reference: "unavailable.dat", message: "Geometrie fehlt" });
-    const warned = renderToStaticMarkup(<Report model={model} bricks={0} />);
+    const warned = renderToStaticMarkup(<Report model={model} bricks={[]} />);
     expect(warned).toContain('class="fmt-warn"');
     expect(warned).toContain("1 import warning");
     expect(warned).toContain("There is no shape for unavailable.dat");
@@ -62,7 +62,7 @@ describe("catalog information versus real import warnings", () => {
       { code: "geometry-color", reference: "999998", count: 1, partReferences: ["synthetic-fixed-surface-part.dat"], message: "Unknown fixed geometry color" },
     ];
 
-    const html = renderToStaticMarkup(<Report model={model} bricks={0} />);
+    const html = renderToStaticMarkup(<Report model={model} bricks={[]} />);
 
     expect(html).toContain("Affected parts: synthetic-unknown-color.dat");
     expect(html).toContain("Affected parts: synthetic-metallic-part.dat");

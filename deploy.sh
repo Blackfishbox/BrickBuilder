@@ -55,6 +55,10 @@ fi
 echo "=== Abhängigkeiten installieren ==="
 pnpm install --frozen-lockfile
 
+echo "=== Changelog ergänzen ==="
+node scripts/android/changelog.mjs ||
+  echo "Hinweis: Neuere Versionen konnten nicht abgefragt werden; der Changelog bleibt auf dem letzten Stand." >&2
+
 echo "=== BrickBuilder bauen ==="
 BASE_PATH=/ PORT=4173 pnpm --filter @workspace/brickbuilder run build
 [[ -f "$PUBLIC_DIR/index.html" ]] || fail "Der Build hat $PUBLIC_DIR/index.html nicht erzeugt."

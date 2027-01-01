@@ -19,12 +19,13 @@ interface ProjectMenuProps {
   onOpenInstructions: () => void;
   onOpenStorage: () => void;
   onOpenPrivacy: () => void;
+  onOpenChangelog: () => void;
 }
 
 /** Project title with the menu for projects, import, export and dialogs. */
 export default function ProjectMenu({
   editor, projects, formats, tour, premiumAccess, instructionsOpen, onOpenInstructions, onOpenStorage,
-  onOpenPrivacy,
+  onOpenPrivacy, onOpenChangelog,
 }: ProjectMenuProps) {
   const {
     displayedProjectName, projectNameDraft, setProjectNameDraft, projectNameEditing, setProjectNameEditing,
@@ -161,6 +162,9 @@ export default function ProjectMenu({
               </button>
             )) : <span className="no-saved-projects">{t("project.empty")}</span>}
           </div>
+          <button type="button" className="popover-action" onClick={() => { onOpenChangelog(); setProjectMenu(false); }} data-testid="button-open-changelog">
+            <CONTROL_SYMBOLS.changelog size={20} aria-hidden="true" /> {t("project.changelog")}
+          </button>
         </div>
       )}
     </div>

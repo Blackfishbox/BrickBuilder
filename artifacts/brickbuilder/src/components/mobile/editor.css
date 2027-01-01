@@ -334,6 +334,7 @@
 .popover-action { width: 100%; min-height: 48px; padding: 10px 4px; display: flex; gap: 10px; align-items: center; background: none; border: 0; border-bottom: 1px solid hsl(var(--border)); cursor: pointer; text-align: left; color: hsl(var(--foreground)); font-size: 14px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .popover-action:first-of-type { margin-top: 9px; }
 .popover-action:last-child { border: 0; }
+.saved-projects + .popover-action { margin-top: 10px; border-top: 1px solid hsl(var(--border)); }
 .popover-action svg { flex: none; color: hsl(var(--primary)); }
 .popover-action:hover { background: hsl(var(--accent)); border-radius: 6px; }
 .project-popover :is(.popover-action, .saved-project):focus-visible { background: hsl(var(--accent)); }
@@ -368,6 +369,10 @@
 .context-label { font: 500 9px var(--app-font-mono); letter-spacing: .17em; color: #85918a; }
 .context-divider { width: 1px; height: 13px; background: #d4d4c8; }
 .brick-count { color: #41534b; font: 500 11px var(--app-font-mono); }
+button.brick-count { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 9px; background: none; cursor: pointer; }
+button.brick-count svg { flex: none; color: hsl(var(--primary)); }
+button.brick-count:hover { background: hsl(var(--accent)); }
+button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
 .history-controls { display: flex; gap: 5px; }
 @media (max-width: 620px) {
   .thick-edges-toggle { min-width: 36px; padding: 0 6px; gap: 5px; }
@@ -777,6 +782,8 @@
 .parts-drawer { display: flex; flex-direction: column; width: min(100%, 520px); max-height: min(86dvh, 720px); overflow: hidden; padding: 9px 22px max(20px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
 .parts-drawer :is(button, input, select, textarea, [tabindex]):focus,
 .color-drawer :is(button, input, select, textarea, [tabindex]):focus { scroll-margin-block: 12px; }
+.drawer-dialog-scrim { z-index: 74; }
+.parts-drawer.drawer-dialog { width: min(100%, 620px); max-height: min(90dvh, 820px); }
 .drawer-handle { width: 37px; height: 4px; flex: none; border-radius: 8px; margin: 0 auto 21px; background: #d1d2c6; }
 .drawer-heading { display: flex; flex: none; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .drawer-heading h2 { margin: 0; color: #2d443a; font-size: 23px; letter-spacing: -1px; }

@@ -19,7 +19,7 @@ import { importInternal } from "@/features/formats/internal/adapter";
 import { readStudioInstructions } from "@/features/instructions/studio";
 import { sourceInstructionPlan } from "@/features/instructions/model";
 import { COLOR_THEME_STORAGE_KEY } from "@/platform/color-theme";
-import { ANDROID_BACK_EVENT, installAndroidBackNavigation } from "@/platform/android-back";
+import { ANDROID_BACK_EVENT, dismissAndroidBackLayer, installAndroidBackNavigation } from "@/platform/android-back";
 const premium = vi.hoisted(() => ({ active: false, status: "ready" }));
 const pdfExport = vi.hoisted(() => ({ run: vi.fn() }));
 const backupDownload = vi.hoisted(() => ({
@@ -68,6 +68,7 @@ const { editor, getStorageOverview, clearRemovableStorage, canvasProps } = vi.ho
 vi.mock("@/features/editor/useBuilder", () => ({ useBuilder: () => editor }));
 vi.mock("@/features/catalog/client", () => ({
   useCatalog: () => ({ status: "ready" }),
+  catalogManifest: { version: "test", bytes: 1024 },
   resolveStoredInventory: async (inventory: { rows: { id: string; partId: string; colorId: string }[] }) => ({
     inventory,
     resolutions: Object.fromEntries(inventory.rows.map(row => [row.id, {
@@ -137,6 +138,7 @@ vi.mock("@/features/parts/PreparedPartThumbnail", () => ({
 }));
 vi.mock("@/storage/management", () => ({
   getStorageOverview,
+  projectStorageBytes: vi.fn().mockResolvedValue(3 * 1024 * 1024),
   clearRemovableStorage,
   removeGeometrySnapshot: vi.fn(),
   removeInstalledPackage: vi.fn(),
@@ -1757,6 +1759,61 @@ it.each([
   );
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
   expect(dialog.textContent).toContain("Android: the export can continue in the background or with the screen off for up to two hours.");
+});
+
+it("opens the changelog below the saved projects and closes it on Android back", async () => {
+  const container = await mount("light", false, "de", { projects: [{ id: "older", name: "Älteres Modell", brickCount: 3 }] });
+  openProjectMenu(container);
+  const entry = container.querySelector<HTMLButtonElement>('[data-testid="button-open-changelog"]')!;
+  expect(entry.parentElement!.lastElementChild).toBe(entry);
+  expect(entry.previousElementSibling?.classList.contains("saved-projects")).toBe(true);
+  await act(async () => entry.click());
+  await vi.waitFor(async () => {
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('[data-testid="dialog-changelog"]')).not.toBeNull();
+  });
+  const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-changelog"]')!;
+  expect(container.querySelector("#project-menu")).toBeNull();
+  const versions = [...dialog.querySelectorAll("h3")].map(heading => heading.textContent);
+  expect(versions.length).toBeGreaterThanOrEqual(34);
+  expect(versions.at(-1)).toBe("Version 1.0.0");
+  expect(dialog.querySelector('[data-testid="changelog-569"]')?.textContent).toContain("1. Januar 2027");
+  expect(dialog.querySelector('[data-testid="changelog-569"]')?.textContent).toContain("Teile zusammenführen und aufteilen");
+  await act(async () => { dismissAndroidBackLayer(); });
+  expect(container.querySelector('[data-testid="dialog-changelog"]')).toBeNull();
+});
+
+it.each(["view", "build", "select", "delete"])("shows the project info of an imported model in %s mode", async toolMode => {
+  const container = await mount("light", false, "en");
+  const sourceText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat";
+  editor.imported = {
+    version: 1, format: "io", sourceName: "house.io", originalBytes: new Uint8Array(2048), sourceText,
+    ...parseLDraw(sourceText), resources: {}, legalDocuments: [],
+  };
+  editor.document = { ...editor.document, imported: editor.imported };
+  editor.brickCount = 1;
+  editor.toolMode = toolMode;
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  const count = container.querySelector<HTMLButtonElement>('[data-testid="button-project-info"]')!;
+  expect(count.textContent).toContain("1 part");
+  await act(async () => count.click());
+  const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-project-info"]')!;
+  expect(dialog.textContent).toContain("house.io");
+  // The dark colors of the import report depend on this class.
+  expect(dialog.classList.contains("fmt-drawer")).toBe(true);
+  await vi.waitFor(async () => {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve)); });
+    expect(dialog.querySelector('[data-testid="project-storage"]')?.textContent).toBe("Takes up 3 MiB on this device");
+  });
+  expect(dialog.querySelector('[data-testid="import-file-details"]')?.textContent).toContain("2");
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[data-testid="dialog-project-info-close"]')!.click());
+  expect(container.querySelector('[data-testid="dialog-project-info"]')).toBeNull();
+});
+
+it("leaves the part count of projects built in the app as plain text", async () => {
+  const container = await mount("light", true);
+  expect(container.querySelector('[data-testid="text-brick-count"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="button-project-info"]')).toBeNull();
 });
 
 it("keeps format and storage dismiss controls visible on short screens with enlarged text", async () => {

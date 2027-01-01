@@ -7,6 +7,7 @@ const productionPublishJobName = "Publish production release";
 const outputDirectory = "generated-artifacts/google-play/whatsnew";
 const githubPageSize = 100;
 const githubMaxPages = 10;
+const playNoteLimit = 500;
 
 const LANGUAGES = {
   de: { locale: "de-DE", label: "German", trailer: "Release-Notes-DE", completeTrailer: "Release-Notes-DE-Complete" },
@@ -22,6 +23,9 @@ const RELEASE_AUTOMATION_FILES = new Set([
   "scripts/android/android-google-play-workflow.test.mjs",
   "scripts/android/play-release-notes.mjs",
   "scripts/android/play-release-notes.test.mjs",
+  "scripts/android/changelog.mjs",
+  "scripts/android/changelog.test.mjs",
+  "artifacts/brickbuilder/src/features/changelog/changelog.json",
   "scripts/android/version-name.mjs",
   "scripts/android/version-name.test.mjs",
   "scripts/android/promote-google-play.test.mjs",
@@ -32,7 +36,7 @@ const RELEASE_AUTOMATION_FILES = new Set([
 const APP_TEST_FILE = /^artifacts\/brickbuilder\/src\/.+\.test\.tsx?$/;
 
 /** Every non-merge commit since the previous successful Play release must state its actual user-visible change. */
-export function summarizeCommitMessages(messages, language = "de") {
+export function summarizeCommitMessages(messages, language = "de", limit = playNoteLimit) {
   const locale = LANGUAGES[language];
   if (!locale) throw new Error(`Unsupported release-note language: ${language}`);
   if (!messages.length) {
@@ -82,21 +86,21 @@ export function summarizeCommitMessages(messages, language = "de") {
     ...(completeSummary ? [notes[0]] : []),
     ...notes.slice(completeSummary ? 1 : 0).map(note => `• ${note}`),
   ].join("\n");
-  if ([...result].length > 500) {
+  if ([...result].length > limit) {
     throw new Error(
-      `Combined ${locale.label} release notes are ${[...result].length} characters; Google Play allows 500. ` +
+      `Combined ${locale.label} release notes are ${[...result].length} characters; Google Play allows ${limit}. ` +
       `Shorten or deduplicate the ${locale.trailer} trailers.`,
     );
   }
-  return validateNotes(result, language);
+  return validateNotes(result, language, limit);
 }
 
-export function validateNotes(text, language = "de") {
+export function validateNotes(text, language = "de", limit = playNoteLimit) {
   const locale = LANGUAGES[language];
   if (!locale) throw new Error(`Unsupported release-note language: ${language}`);
   const trimmed = text.trim();
-  if (!trimmed || [...trimmed].length > 500) {
-    throw new Error(`${locale.label} release notes must contain 1–500 characters.`);
+  if (!trimmed || [...trimmed].length > limit) {
+    throw new Error(`${locale.label} release notes must contain 1–${limit} characters.`);
   }
   if (/\bpwa\b|progressive web app/i.test(trimmed)) {
     throw new Error("Google Play release notes must not mention the PWA.");
@@ -107,8 +111,8 @@ export function validateNotes(text, language = "de") {
   return trimmed;
 }
 
-export function appendSupplementalNote(automaticNotes, supplementalNote, language = "de") {
-  const automatic = validateNotes(automaticNotes, language);
+export function appendSupplementalNote(automaticNotes, supplementalNote, language = "de", limit = playNoteLimit) {
+  const automatic = validateNotes(automaticNotes, language, limit);
   if (!supplementalNote?.trim()) return automatic;
 
   const supplemental = validateNotes(supplementalNote, language)
@@ -120,7 +124,7 @@ export function appendSupplementalNote(automaticNotes, supplementalNote, languag
   if (automatic.split(/\r?\n/).some(note => normalize(note) === normalize(supplemental))) {
     return automatic;
   }
-  return validateNotes(`${automatic}\n• ${supplemental}`, language);
+  return validateNotes(`${automatic}\n• ${supplemental}`, language, limit);
 }
 
 export function writeGooglePlayNoteFiles(notes, directory = outputDirectory) {
@@ -133,9 +137,20 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
   if (!env.GH_TOKEN || !env.GITHUB_REPOSITORY || !env.GITHUB_RUN_NUMBER) {
     throw new Error("GitHub Actions context and GH_TOKEN are required to identify the previous release.");
   }
+  for await (const release of publishedReleases(env, fetchImpl)) {
+    if (release.runNumber > Number(env.GITHUB_RUN_NUMBER)) {
+      throw new Error("A newer workflow has already published. Refusing to publish an older version.");
+    }
+    return release.sha;
+  }
+  return null;
+}
+
+/** Every release that reached production, newest first. The public repository can also be read without a token. */
+export async function* publishedReleases(env, fetchImpl = fetch) {
   const base = env.GITHUB_API_URL || "https://api.github.com";
   const headers = {
-    Authorization: `Bearer ${env.GH_TOKEN}`,
+    ...(env.GH_TOKEN ? { Authorization: `Bearer ${env.GH_TOKEN}` } : {}),
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
@@ -168,7 +183,7 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
 
       // Production publication is the release boundary. A build-only run or a
       // production job waiting for approval does not advance the notes baseline.
-      let productionPublished = false;
+      let published;
       for (let jobsPage = 1; jobsPage <= githubMaxPages; jobsPage += 1) {
         const jobsUrl = new URL(
           `${base}/repos/${env.GITHUB_REPOSITORY}/actions/runs/${run.id}/jobs`,
@@ -178,28 +193,25 @@ export async function previousPublishedCommit(env, fetchImpl = fetch) {
         }).toString();
         const { jobs } = await fetchJson(jobsUrl, "job");
         if (!Array.isArray(jobs)) throw new Error("Unexpected GitHub job response.");
-        if (jobs.some(job => job.name === productionPublishJobName && job.conclusion === "success")) {
-          productionPublished = true;
-          break;
-        }
+        published = jobs.find(job => job.name === productionPublishJobName && job.conclusion === "success");
+        if (published) break;
         if (jobs.length < githubPageSize) break;
         if (jobsPage === githubMaxPages) {
           throw new Error("Production publish job not found within 1,000 jobs. Review the release baseline.");
         }
       }
-      if (!productionPublished) continue;
-      if (Number(run.run_number) > Number(env.GITHUB_RUN_NUMBER)) {
-        throw new Error("A newer workflow has already published. Refusing to publish an older version.");
-      }
+      if (!published) continue;
       if (!/^[0-9a-f]{40}$/.test(run.head_sha)) throw new Error("Invalid previous release commit.");
-      return run.head_sha;
+      yield { sha: run.head_sha, runNumber: Number(run.run_number), publishedAt: published.completed_at };
     }
-    if (runs.length < githubPageSize) return null;
+    if (runs.length < githubPageSize) return;
   }
   throw new Error("Previous published release not found within 1,000 workflow runs. Review the release baseline.");
 }
 
-export function releaseNotesSince(base, git = (...args) => execFileSync("git", args, { encoding: "utf8" }), language = "de") {
+const runGit = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+export function releaseNotesSince(base, git = runGit, language = "de", { head = "HEAD", limit = playNoteLimit } = {}) {
   const locale = LANGUAGES[language];
   if (!locale) throw new Error(`Unsupported release-note language: ${language}`);
   // Follow main's first-parent history. Merge trailers summarize incorporated
@@ -207,14 +219,14 @@ export function releaseNotesSince(base, git = (...args) => execFileSync("git", a
   // Failed manual runs remain on this path and must be included.
   let output;
   if (!base) {
-    output = git("log", "--first-parent", "-1", "--format=%H%x00%B%x00", "HEAD", "--");
+    output = git("log", "--first-parent", "-1", "--format=%H%x00%B%x00", head, "--");
   } else {
     try {
-      output = git("log", "--first-parent", "--reverse", "--format=%H%x00%B%x00", `${base}..HEAD`, "--");
+      output = git("log", "--first-parent", "--reverse", "--format=%H%x00%B%x00", `${base}..${head}`, "--");
     } catch (error) {
       const failure = `${error?.stderr ?? ""}\n${error?.message ?? error}`;
       if (!/invalid revision range|unknown revision|bad revision/i.test(failure)) throw error;
-      const latest = git("log", "-1", "--format=%H%x00%B%x00", "HEAD", "--");
+      const latest = git("log", "-1", "--format=%H%x00%B%x00", head, "--");
       const fields = latest.split("\0");
       const latestMessage = fields[1]?.trim() ?? "";
       const completeTrailer = new RegExp(`^${locale.completeTrailer}:\\s*\\S`, "im");
@@ -251,7 +263,7 @@ export function releaseNotesSince(base, git = (...args) => execFileSync("git", a
     }
     messages.push(message);
   }
-  return summarizeCommitMessages(messages, language);
+  return summarizeCommitMessages(messages, language, limit);
 }
 
 async function main() {

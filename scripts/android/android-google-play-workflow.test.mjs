@@ -57,3 +57,10 @@ test("actions of other publishers are pinned to a commit, because a tag can be m
   assert.ok(foreign.length >= 7);
   for (const name of foreign) assert.match(name, /@[0-9a-f]{40}$/);
 });
+
+test("the changelog is extended from the complete history before the app is built", () => {
+  const build = workflow.slice(workflow.indexOf("\n  android:"), workflow.indexOf("\n  tests:"));
+  assert.match(build, /uses: actions\/checkout@\S+\s+with:\s+fetch-depth: 0/);
+  const extend = build.indexOf("run: node scripts/android/changelog.mjs");
+  assert.ok(extend > build.indexOf("id: release") && extend < build.indexOf("android:prepare"));
+});

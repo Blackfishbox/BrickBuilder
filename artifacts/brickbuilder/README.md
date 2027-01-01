@@ -37,6 +37,7 @@ with offline worker processing, directional evidence and explicit unknowns.
 - InstancedMesh grouping by type/color in WebGL2 mode.
 - 2D Canvas projection fallback when WebGL2 is unavailable.
 - Local IndexedDB projects, autosave, recovery and project switching.
+- Changelog of all published versions in the project menu.
 - Manifest and generated service worker for the bundled app after initial load;
   a model-analysis worker keeps metrics/overlap analysis off the UI thread.
 - No accounts, required application server, external fonts or paid services. The
@@ -69,8 +70,9 @@ Open the project menu and choose **Import file** (the label follows the
 selected language) to select a local IO, LDR, MPD or JSON file. The preview
 shows instance, part and color counts and issues. Only **Create project from
 import** saves/opens a new project; the previous model is retained. Read/save
-failures do not replace existing projects. A notice above the model opens the
-saved import report.
+failures do not replace existing projects. The part count above the 3D view
+opens the project info of imported projects: parts, storage space, import notes,
+mapped parts and colors, and licenses.
 
 Synthetic import regressions cover submodels, effective colors and affine
 transforms. They verify the supported data paths without claiming general Studio

@@ -11,3 +11,8 @@ export function importDiagnostics(model: ImportedModel) {
     information: model.issues.filter(issue => !isImportWarning(issue)),
   };
 }
+
+/** Projects built in the app keep their library parts in the same form, but have no original file. */
+export function isImportedFromFile(model?: ImportedModel): model is ImportedModel {
+  return !!model?.originalBytes?.length;
+}

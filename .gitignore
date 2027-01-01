@@ -57,6 +57,9 @@ Thumbs.db
 .cache/
 .local/
 
+# Releases added to the changelog for each build
+/artifacts/brickbuilder/src/features/changelog/changelog.generated.json
+
 # Private uploads, local agent context, and generated downloads
 /attached_assets/
 /.agents/

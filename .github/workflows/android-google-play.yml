@@ -40,8 +40,10 @@ jobs:
       VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET || '0' }}
       ANDROID_CATALOG_PATH: ${{ github.workspace }}/generated-artifacts/android-inputs/catalog.bin
     steps:
+      # The changelog is built from the commits of all releases since its last entry.
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Require main and all release secrets
         env:
@@ -106,6 +108,14 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `version_name=${name}\n`);
           JS
           node scripts/android/prepare-catalog.mjs
+      - name: Extend the changelog in the app up to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGELOG_VERSION_CODE: ${{ steps.release.outputs.version_code }}
+          CHANGELOG_VERSION_NAME: ${{ steps.release.outputs.version_name }}
+          PLAY_RELEASE_NOTES_DE: ${{ inputs.release_notes_de }}
+          PLAY_RELEASE_NOTES_EN: ${{ inputs.release_notes_en }}
+        run: node scripts/android/changelog.mjs
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

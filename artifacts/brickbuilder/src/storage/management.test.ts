@@ -11,7 +11,7 @@ import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache,
 } from "../platform/pdf-resume-cache";
 import {
-  clearProjectPdfResumeData, clearRemovableStorage, estimateRecordBytes, getStorageOverview,
+  clearProjectPdfResumeData, clearRemovableStorage, estimateRecordBytes, getStorageOverview, projectStorageBytes,
   removeGeometrySnapshot, removeInstalledPackage, removeStoredProject, retryProjectPdfCacheCleanup,
 } from "./management";
 
@@ -87,6 +87,20 @@ describe("user-controlled offline storage", () => {
     expect(overview.snapshots[0].bytes).toBe(estimateRecordBytes(snapshot));
     expect(overview.packages[0].bytes).toBeGreaterThan(1); // Not compressed download size.
     expect(estimateRecordBytes("ä")).toBe(4);
+  });
+
+  it("measures records like their JSON text, but files by their real size", async () => {
+    const record = { text: "Ä \"x\"\n", list: [1, -2.5, null, undefined, true, { a: [] }], skipped: undefined, empty: {} };
+    expect(estimateRecordBytes(record)).toBe(new TextEncoder().encode(JSON.stringify(record)).byteLength);
+    expect(estimateRecordBytes({ file: new Uint8Array(1000) })).toBe('{"file":}'.length + 1000);
+  });
+
+  it("gives a single project the same size as the overview", async () => {
+    const project = await seed();
+    await builderDatabase.projectHistory.put({ projectId: project.id, steps: ["x".repeat(500)] } as never);
+    const size = await projectStorageBytes(project);
+    expect(size).toBeGreaterThan(estimateRecordBytes(project) + 500);
+    expect((await getStorageOverview()).projects[0].bytes).toBe(size);
   });
 
   it("keeps the IndexedDB read transaction out of the external PDF cache check", async () => {

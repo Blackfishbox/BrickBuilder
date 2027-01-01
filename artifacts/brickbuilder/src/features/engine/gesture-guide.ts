@@ -61,6 +61,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
   {
     title: "help.section.workspace",
     buttons: [
+      { icon: CONTROL_SYMBOLS.projectInfo, title: "help.button.partCount", description: "help.button.partCount.description" },
       { icon: CONTROL_SYMBOLS.edges, title: "canvas.thickEdges", description: "help.button.edges.description" },
       { icon: CONTROL_SYMBOLS.submodels, title: "submodels.title", description: "help.button.submodels.description" },
       { icon: CONTROL_SYMBOLS.flexTool, title: "flex.panelTitle", description: "help.button.flex.description" },
@@ -117,6 +118,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
         pwaOnly: true,
       },
       { title: "project.device", description: "help.menu.projects.description" },
+      { icon: CONTROL_SYMBOLS.changelog, title: "project.changelog", description: "help.menu.changelog.description" },
     ],
   },
 ];

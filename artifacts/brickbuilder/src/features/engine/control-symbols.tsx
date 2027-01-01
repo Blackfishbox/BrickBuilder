@@ -13,6 +13,7 @@ import {
   Group,
   HardDrive,
   Hammer,
+  Info,
   Languages,
   Boxes,
   Link2,
@@ -25,6 +26,7 @@ import {
   Palette,
   Plus,
   Rotate3d,
+  ScrollText,
   ShieldCheck,
   Spline,
   Star,
@@ -143,5 +145,7 @@ export const CONTROL_SYMBOLS = {
   storage: HardDrive,
   privacy: ShieldCheck,
   androidAppLink: ExternalLink,
+  changelog: ScrollText,
+  projectInfo: Info,
   language: Languages,
 } satisfies Record<string, ControlSymbol>;

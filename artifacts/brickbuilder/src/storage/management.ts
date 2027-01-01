@@ -3,9 +3,12 @@ import {
   clearPendingPdfCacheCleanup,
   listPendingPdfCacheCleanups,
   pdfCacheCleanupRetryMetadata,
+  type CollisionResultsRecord,
   type PendingPdfCacheCleanup,
 } from "./database";
 import { completeProject } from "./project-data";
+import type { ProjectHistoryRecord } from "./project-history";
+import type { BuilderDocument } from "../features/editor/model";
 import { translate, translatePlural, type Locale } from "../i18n/messages";
 import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache, withPdfResumeLease,
@@ -40,20 +43,42 @@ export class ProjectDeletedCacheCleanupError extends Error {
   }
 }
 
-/** Logical UTF-8 payload size, not the browser's IndexedDB allocation size. */
-export function estimateRecordBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+const encoder = new TextEncoder();
+
+/** UTF-8 size of the JSON text, without building that text: projects can be large. */
+function jsonBytes(value: unknown, seen?: Set<object>): number {
+  if (typeof value !== "object" || value === null) {
+    const text = JSON.stringify(value) ?? "";
+    return typeof value === "string" ? encoder.encode(text).byteLength : text.length;
+  }
+  // Files are stored as they are, not as text.
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return value.byteLength;
+  if (seen?.has(value)) return 1;
+  seen?.add(value);
+  let bytes = 2, entries = 0;
+  if (Array.isArray(value)) {
+    for (const entry of value) { bytes += jsonBytes(entry, seen) || 4; entries++; }
+  } else for (const [key, entry] of Object.entries(value)) {
+    if (entry === undefined) continue;
+    bytes += jsonBytes(key) + 1 + jsonBytes(entry, seen); entries++;
+  }
+  return bytes + Math.max(0, entries - 1);
 }
 
-/** Like the database, count an object shared between undo steps only once. */
-function estimateSharedRecordBytes(value: unknown): number {
-  const seen = new Set<object>();
-  return new TextEncoder().encode(JSON.stringify(value, (_key, entry: unknown) => {
-    if (typeof entry !== "object" || entry === null) return entry;
-    if (seen.has(entry)) return 0;
-    seen.add(entry);
-    return entry;
-  })).byteLength;
+/** Logical payload size, not the browser's IndexedDB allocation size. */
+export function estimateRecordBytes(value: unknown): number {
+  return jsonBytes(value);
+}
+
+const historyBytes = (record: ProjectHistoryRecord) => jsonBytes(record, new Set());
+const collisionBytes = ({ boxes, ...record }: CollisionResultsRecord) => boxes.byteLength + estimateRecordBytes(record);
+
+/** The size the storage overview shows for this project, including its undo steps. */
+export async function projectStorageBytes(document: BuilderDocument): Promise<number> {
+  const [history, collisions] = await Promise.all([
+    builderDatabase.projectHistory.get(document.id), builderDatabase.collisionResults.get(document.id),
+  ]);
+  return estimateRecordBytes(document) + (history ? historyBytes(history) : 0) + (collisions ? collisionBytes(collisions) : 0);
 }
 
 async function browserEstimate(locale: Locale): Promise<StorageOverview["browser"]> {
@@ -125,11 +150,10 @@ export async function getStorageOverview(locale: Locale = "en"): Promise<Storage
       }));
       const derivedBytes = new Map<string, number>();
       await builderDatabase.projectHistory.each(record => {
-        derivedBytes.set(record.projectId, estimateSharedRecordBytes(record));
+        derivedBytes.set(record.projectId, historyBytes(record));
       });
-      await builderDatabase.collisionResults.each(({ boxes, ...record }) => {
-        derivedBytes.set(record.projectId, (derivedBytes.get(record.projectId) ?? 0) +
-          boxes.byteLength + estimateRecordBytes(record));
+      await builderDatabase.collisionResults.each(record => {
+        derivedBytes.set(record.projectId, (derivedBytes.get(record.projectId) ?? 0) + collisionBytes(record));
       });
       return { derivedBytes, projectRecords, packageEntries, snapshots, catalogSnapshots, pendingPdfCacheCleanups };
     });

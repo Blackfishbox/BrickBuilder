@@ -1,0 +1,8 @@
+.changelog section { padding: 14px 0; border-top: 1px solid hsl(var(--border)); }
+.changelog section:first-child { padding-top: 0; border-top: 0; }
+.changelog header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.changelog h3 { margin: 0; color: hsl(var(--foreground)); font-size: 15px; font-weight: 800; }
+.changelog time { color: hsl(var(--muted-foreground)); font-size: 12px; }
+.changelog :is(p, ul) { margin: 6px 0 0; color: hsl(var(--foreground)); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.changelog ul { padding-left: 18px; list-style: disc; }
+.changelog li + li { margin-top: 4px; }

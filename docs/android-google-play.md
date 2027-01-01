@@ -295,6 +295,29 @@ override the generated notes with `release_notes_de` and/or `release_notes_en`;
 the optional `version_name` input overrides the generated `1.0.<versionCode>`
 displayed version. The GitHub Actions step summary shows both localized notes.
 
+### Changelog in the app
+
+The main menu ends with a changelog of all production releases. The notes of
+earlier releases are kept in
+`artifacts/brickbuilder/src/features/changelog/changelog.json`, exactly as they
+were published. Before each build, `scripts/android/changelog.mjs` asks GitHub
+for production releases that are newer than this file, reads their notes from the
+commit trailers and writes them, together with the release being built, to
+`changelog.generated.json` next to it. That file is not committed, so no
+workflow needs write access to the repository. `deploy.sh` does the same for the
+web app, without an entry for unpublished changes; if GitHub cannot be reached,
+it keeps the entries it already has.
+
+If an earlier release is still waiting for approval while the next one is built,
+the next one lists the changes of both. Notes and version names entered for a
+manual run are only contained in that run's own build. To keep them, and at
+least once a year because GitHub removes old workflow runs, write the later
+releases into the committed file, correct them if needed, and commit it:
+
+```sh
+GH_TOKEN=… node scripts/android/changelog.mjs --update-committed
+```
+
 `completed` submits the production release for Google Play review after the
 GitHub environment approval. Google review, managed publishing, incomplete
 declarations or account restrictions can delay/prevent availability;

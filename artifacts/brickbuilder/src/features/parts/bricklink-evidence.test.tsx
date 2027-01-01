@@ -11,7 +11,7 @@ import manifest from "../formats/geometry-manifest.json";
 import catalogManifest from "../catalog/manifest.json";
 import { validatePayload } from "./library";
 import { PART_PACKAGES } from "./library";
-import { Report } from "../formats/FormatDialog";
+import { Report } from "../formats/ImportReport";
 import type { ImportedModel } from "../formats/types";
 import { IDENTITY } from "../formats/ldraw/parser";
 import { candidates, dependencies, OFFICIAL } from "@workspace/ldraw-source";
@@ -147,7 +147,7 @@ describe("separately licensed explicit BrickLink evidence", () => {
           mapping: n === 401 ? resolvePartMapping("unknown.dat") : resolvePartMapping("3023b.dat", [localPart("3023b", "3023old")]) },
       })),
     };
-    const html = renderToStaticMarkup(<Report model={model} bricks={0} />);
+    const html = renderToStaticMarkup(<Report model={model} bricks={[]} />);
     for (const text of ["401×", "unknown.dat", "ambiguous", "3023old", "CC-BY-4.0", MAPPING_SET.version, BRICKLINK_EVIDENCE[1].sourceSha256, "unconfirmed"]) expect(html).toContain(text);
   });
 });
