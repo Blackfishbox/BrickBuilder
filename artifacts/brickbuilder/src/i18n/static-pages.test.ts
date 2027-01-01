@@ -59,13 +59,13 @@ it("shows all eight localized screenshots in the landing-page gallery", () => {
     const screenshots = [...document.querySelectorAll<HTMLImageElement>(".gallery-item img")];
     expect(screenshots).toHaveLength(8);
     expect(heroImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-01.webp");
-    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-07.webp");
+    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-03.webp");
     expect(screenshots.map(image => image.getAttribute("src"))).toEqual(
       Array.from({ length: 8 }, (_, index) =>
         `images/brickbuilder-gallery-en-${String(index + 1).padStart(2, "0")}.webp`,
       ),
     );
-    expect(document.querySelector('[data-copy="gallery.8.title"]')?.textContent).toBe("Open bigger builds");
+    expect(document.querySelector('[data-copy="gallery.8.title"]')?.textContent).toBe("Work in the dark");
     for (const locale of ["en", "de"]) {
       for (let index = 1; index <= 8; index += 1) {
         const assetPath = `images/brickbuilder-gallery-${locale}-${String(index).padStart(2, "0")}.webp`;
@@ -77,14 +77,14 @@ it("shows all eight localized screenshots in the landing-page gallery", () => {
 
     expect(document.documentElement.lang).toBe("de");
     expect(heroImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-01.webp");
-    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-07.webp");
+    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-03.webp");
     expect(screenshots.map(image => image.getAttribute("src"))).toEqual(
       Array.from({ length: 8 }, (_, index) =>
         `images/brickbuilder-gallery-de-${String(index + 1).padStart(2, "0")}.webp`,
       ),
     );
-    expect(document.querySelector('[data-copy="gallery.8.title"]')?.textContent).toBe("Große Modelle öffnen");
-    expect(screenshots[6].alt).toBe("Ein ausgewähltes Modellteil mit vier bestätigten Verbindungen.");
+    expect(document.querySelector('[data-copy="gallery.8.title"]')?.textContent).toBe("Dunkles Design");
+    expect(screenshots[2].alt).toBe("Ein ausgewähltes LKW-Teil mit zwölf geprüften Verbindungen.");
   } finally {
     dom.window.close();
   }

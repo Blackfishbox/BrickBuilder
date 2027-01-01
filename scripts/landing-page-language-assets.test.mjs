@@ -331,7 +331,7 @@ test("every landing-page copy key exists in both language catalogs", () => {
 function expectedImagePaths(language) {
   return [
     `images/brickbuilder-gallery-${language}-01.webp`,
-    `images/brickbuilder-gallery-${language}-07.webp`,
+    `images/brickbuilder-gallery-${language}-03.webp`,
     ...Array.from({ length: 8 }, (_, index) =>
       `images/brickbuilder-gallery-${language}-${String(index + 1).padStart(2, "0")}.webp`,
     ),
@@ -370,9 +370,8 @@ async function assertImagesExist(paths) {
 
 test("hero and process screenshots stay clipped inside their frames", () => {
   assert.match(html, /<div class="hero-screen-frame">\s*<img class="hero-screen"/);
-  assert.match(html, /\.hero-screen-frame\s*\{[^}]*overflow:\s*hidden/s);
   assert.match(html, /<div class="process-image-frame">\s*<img class="process-image"/);
-  assert.match(html, /\.process-image-frame\s*\{[^}]*overflow:\s*hidden/s);
+  assert.match(html, /\.hero-screen-frame, \.process-image-frame, \.gallery-frame\s*\{[^}]*overflow:\s*hidden/s);
   assert.doesNotMatch(html, /class="art-index"|BUILDER\s*\/\s*01[—-]06/);
 });
 
@@ -435,13 +434,27 @@ test("landing-page images follow the selected language and all referenced files 
   await assertSelectedImages(reloadedPage, "de", german);
 });
 
-test("landing-page section surfaces stay dark", () => {
-  assert.match(html, /color-scheme:\s*dark/);
-  assert.match(html, /background:\s*var\(--night\)/);
-  assert.doesNotMatch(html, /#f7f6f0|#fffefa|#e5faff|#f2e9fc|#fff0de/i);
-  assert.match(html, /\.feature:first-child\s*\{\s*background:\s*#10253d/i);
-  assert.match(html, /\.feature:nth-child\(2\)\s*\{\s*background:\s*#211b3b/i);
-  assert.match(html, /\.feature:nth-child\(3\)\s*\{\s*background:\s*#2d211c/i);
+test("landing page shares the orange-to-blue design of the store pictures", () => {
+  assert.match(html, /color-scheme:\s*light/);
+  assert.match(html, /\.hero\s*\{[^}]*linear-gradient\([^}]*#ffbd70[^}]*#62a3ee/s);
+  assert.match(html, /url\("images\/brickbuilder-brick-chain\.webp"\)/);
+
+  // Every section starts in the color the one above ends in.
+  const surface = name => html.match(new RegExp(`\\.${name} \\{[^}]*?background: linear-gradient\\(180deg,([^)]*)\\)`))?.[1]
+    .match(/#[0-9a-f]{6}\b|var\(--night/g);
+  const sections = ["intro", "process", "gallery"].map(surface);
+  assert.equal(sections[0][0], "#fff6ea");
+  for (let index = 1; index < sections.length; index += 1) {
+    assert.equal(sections[index][0], sections[index - 1].at(-1));
+  }
+  assert.equal(surface("install")[0], sections.at(-1).at(-1));
+});
+
+test("every icon on the page is defined once", () => {
+  const used = new Set([...html.matchAll(/<use href="#(icon-[a-z]+)"/g)].map(([, id]) => id));
+  const defined = [...html.matchAll(/<symbol id="(icon-[a-z]+)"/g)].map(([, id]) => id);
+  assert.ok(used.size > 0);
+  assert.deepEqual([...defined].sort(), [...used].sort());
 });
 
 test("the primary browser language sets the default unless a saved choice exists", () => {
