@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import CanvasStage from '@/app/CanvasStage';
 import ColorDrawer from '@/app/ColorDrawer';
+import DeleteProjectDialog from '@/app/DeleteProjectDialog';
 import InstructionsView from '@/app/InstructionsView';
 import MobileDock from '@/app/MobileDock';
 import NewProjectDialog from '@/app/NewProjectDialog';
@@ -15,6 +16,7 @@ import { useConnectionWarmUp } from '@/app/use-connection-warm-up';
 import { useEditorDrawers } from '@/app/use-editor-drawers';
 import { useEditorPanels } from '@/app/use-editor-panels';
 import { useGettingStartedTour } from '@/app/use-getting-started-tour';
+import { useKeyboardShortcuts } from '@/app/use-keyboard-shortcuts';
 import { useLanguageMenu } from '@/app/use-language-menu';
 import { useModelImport } from '@/app/use-model-import';
 import { usePartSelection } from '@/app/use-part-selection';
@@ -31,8 +33,10 @@ import GestureHelpDialog from '@/features/engine/GestureHelpDialog';
 import GettingStartedTour from '@/features/engine/GettingStartedTour';
 import {
   type CameraGroundBasis, EDITOR_DEFAULT_THETA, cameraAlignedNudge, cameraGroundBasis,
+  gridAlignedNudge,
 } from '@/features/engine/camera-views';
 import { DEFAULT_INSTRUCTION_PHI } from '@/features/engine/instruction-camera';
+import type { ModelPreviewer } from '@/features/engine/model-preview';
 import type { ViewExporter } from '@/features/engine/view-export';
 import FlexControls from '@/features/flex/FlexControls';
 import FormatDialog from '@/features/formats/FormatDialog';
@@ -58,13 +62,14 @@ function App() {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [projectInfoOpen, setProjectInfoOpen] = useState(false);
   const viewExporterRef = useRef<ViewExporter | null>(null);
+  const modelPreviewerRef = useRef<ModelPreviewer | null>(null);
   const finePositionBasisRef = useRef<CameraGroundBasis>(
     cameraGroundBasis(EDITOR_DEFAULT_THETA, DEFAULT_INSTRUCTION_PHI),
   );
   const appearance = useThemePreference();
   const language = useLanguageMenu();
   const drawers = useEditorDrawers({ editor });
-  const projects = useProjectActions({ editor });
+  const projects = useProjectActions({ editor, modelPreviewerRef });
   const formats = useModelImport({ projects, editorReady: editor.isReady });
   const tour = useGettingStartedTour({ editor });
   const premiumAccess = usePremiumAccess();
@@ -82,7 +87,7 @@ function App() {
   } = drawers;
   const {
     setProjectNameDraft, projectNameEditing, setProjectNameEditing, projectMenu, setProjectMenu,
-    projectMenuOpenerRef, confirmNew, setConfirmNew,
+    projectMenuOpenerRef, confirmNew, setConfirmNew, deletingProject, setDeletingProject,
   } = projects;
   const {
     menuImportInputRef, formatsOpen, setFormatsOpen, formatsMode, setFormatsMode, menuImportFile,
@@ -135,7 +140,9 @@ function App() {
     noteToolMode(mode);
   };
   const overlayOpen = gestureHelpOpen || projectMenu || languageMenuOpen || partsOpen || colorsOpen ||
-    formatsOpen || instructionsOpen || storageOpen || privacyOpen || changelogOpen || projectInfoOpen || premiumOpen || confirmNew;
+    formatsOpen || instructionsOpen || storageOpen || privacyOpen || changelogOpen || projectInfoOpen || premiumOpen || confirmNew || !!deletingProject;
+  useKeyboardShortcuts({ editor, selection, disabled: overlayOpen || !!selectionContextMenu, 
+    onNudge: delta => editor.nudgeSelected(gridAlignedNudge(delta, finePositionBasisRef.current), rotationTargetIds) });
   const handlePremiumClose = () => {
     for (const tool of closePremium()) {
       if (tool === "submodels" && submodelAccess && submodelsAvailable) setSubmodelsOpen(true);
@@ -180,7 +187,7 @@ function App() {
           tour={tour} premiumAccess={premiumAccess} submodels={submodels} selection={selection}
           selectedPart={selectedPart} rotation={rotation} colors={colors} panels={panels}
           instructionsOpen={instructionsOpen} overlayOpen={overlayOpen} viewExporterRef={viewExporterRef}
-          finePositionBasisRef={finePositionBasisRef} onNudge={nudgeSelection}
+          modelPreviewerRef={modelPreviewerRef} finePositionBasisRef={finePositionBasisRef} onNudge={nudgeSelection}
           onOpenProjectInfo={() => setProjectInfoOpen(true)} />
         <ToolRail
           editor={editor} appearance={appearance} drawers={drawers} projects={projects} tour={tour}
@@ -195,6 +202,8 @@ function App() {
         editor={editor} drawers={drawers} tour={tour} selection={selection} colors={colors} />}
       {partsOpen && <PartsDrawer editor={editor} drawers={drawers} tour={tour} />}
       {confirmNew && <NewProjectDialog editor={editor} projects={projects} />}
+      {deletingProject && <DeleteProjectDialog project={deletingProject} currentProjectId={editor.document.id}
+        onClose={() => setDeletingProject(null)} onDeleted={editor.refreshProjects} />}
       {formatsOpen && <FormatDialog document={editor.document} viewExporterRef={viewExporterRef}
         initialMode={formatsMode} initialFile={externalImportFile ?? menuImportFile} autoImportInitialFile={!!externalImportFile}
         onUnlockPremium={() => { requestPremium("export"); setFormatsOpen(false); }}

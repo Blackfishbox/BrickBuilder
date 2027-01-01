@@ -752,8 +752,8 @@ it("discards deferred automatic generation after switching documents", async () 
 it.each([
   ["de", "unconnected", "Für 2 Teile wurde keine bestätigte Verbindung gefunden: 2 × Imported part label with a deliberately long visible name. Prüfe ihre Platzierung in den erzeugten Schritten."],
   ["en", "unconnected", "No confirmed connection was found for 2 parts: 2 × Imported part label with a deliberately long visible name. Check their placement in the generated steps."],
-  ["de", "missingGeometry", "Für 2 Teile (2 × Imported part label with a deliberately long visible name) fehlt Geometrie; ihre Verbindungen konnten daher nicht geprüft werden."],
-  ["en", "missingGeometry", "Geometry is unavailable for 2 parts (2 × Imported part label with a deliberately long visible name), so their connections could not be checked."],
+  ["de", "missingGeometry", "Für 2 Teile (2 × Imported part label with a deliberately long visible name) fehlt die Form; ihre Verbindungen konnten daher nicht geprüft werden."],
+  ["en", "missingGeometry", "The shape is missing for 2 parts (2 × Imported part label with a deliberately long visible name), so their connections could not be checked."],
 ] as const)("shows the localized generated-instruction review notice for %s %s", async (language, noticeType, notice) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
@@ -795,7 +795,7 @@ it.each([
   const warnings = host.querySelector('[data-testid="list-instructions-warnings"]');
   expect(warnings?.textContent).toContain(notice);
   expect(warnings?.textContent).not.toContain(noticeType === "unconnected"
-    ? language === "de" ? "fehlt Geometrie" : "Geometry is unavailable"
+    ? language === "de" ? "fehlt die Form" : "The shape is missing"
     : language === "de" ? "keine bestätigte Verbindung" : "No confirmed connection");
 });
 
@@ -835,8 +835,8 @@ it.each(["de", "en"])("keeps review notices for hundreds of affected parts withi
 });
 
 it.each([
-  ["de", "Die Generierung erstellt immer Schritte. Sie prüft Stützen und Einbauwege", "Die aktuelle Schrittfolge ersetzen?"],
-  ["en", "Generation always creates steps. It checks support and insertion paths", "Replace the current step sequence?"],
+  ["de", "Schritte werden immer erstellt. Stützen und Einbauwege werden geprüft", "Die aktuelle Schrittfolge ersetzen?"],
+  ["en", "Steps are always created. Supports and insertion paths are checked", "Replace the current step sequence?"],
 ])("shows the localized reliability note without a mapped Studio layout (%s)", async (language, reliabilityNote, confirmText) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
@@ -906,8 +906,8 @@ it.each([
   const confirmation = host.querySelector('[data-testid="dialog-instructions-auto-generate"]')?.textContent;
   expect(confirmation).toContain(studioWarning);
   expect(confirmation).toContain(language === "de"
-    ? "Die Generierung erstellt immer Schritte. Sie prüft Stützen und Einbauwege"
-    : "Generation always creates steps. It checks support and insertion paths");
+    ? "Schritte werden immer erstellt. Stützen und Einbauwege werden geprüft"
+    : "Steps are always created. Supports and insertion paths are checked");
 });
 
 it("confirms clearing all steps while preserving model parts", () => {

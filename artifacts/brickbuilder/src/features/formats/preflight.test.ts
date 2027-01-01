@@ -196,8 +196,8 @@ describe("model import preflight without geometry resolution", () => {
 
     const invalidUtf8 = new Uint8Array([0xff, 0xfe, 0x00, 0x80]);
     const utf8Error = await preflightLDraw(invalidUtf8, "binary.ldr", "ldr").catch(error => error);
-    expect(localizedImportError(utf8Error, (id, values) => translate("de", id, values))).toContain("UTF-8");
-    expect(localizedImportError(utf8Error, (id, values) => translate("en", id, values))).toContain("UTF-8");
+    expect(localizedImportError(utf8Error, (id, values) => translate("de", id, values))).toBe("Der Text in der Datei lässt sich nicht lesen.");
+    expect(localizedImportError(utf8Error, (id, values) => translate("en", id, values))).toBe("The text in the file cannot be read.");
 
     const missingErr = new Error("IO-Variante ohne model.ldr wird nicht unterstützt.");
     expect(localizedImportError(missingErr, (id, values) => translate("en", id, values)))

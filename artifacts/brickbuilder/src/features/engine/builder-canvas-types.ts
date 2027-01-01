@@ -1,5 +1,6 @@
 import type { MutableRefObject, ReactNode } from "react";
 import type { PerspectiveCamera, Vector3 } from "three";
+import type { ModelPreviewer } from "./model-preview";
 import type { ViewExporter } from "./view-export";
 import type { EdgeMode } from "./edge-mode";
 import type { CameraGroundBasis } from "./camera-views";
@@ -20,6 +21,7 @@ import type { MessageId } from "@/i18n/messages";
 
 export interface BuilderCanvasProps {
   viewExporterRef?: MutableRefObject<ViewExporter | null>;
+  modelPreviewerRef?: MutableRefObject<ModelPreviewer | null>;
   showConstructionControls?: boolean;
   showCollisionWarnings?: boolean;
   onShowCollisionWarningsChange?: (visible: boolean) => void;

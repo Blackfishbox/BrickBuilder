@@ -143,7 +143,7 @@ describe("FormatDialog import preflight step", () => {
     expect(card?.textContent).toContain("256,0 KiB");
     expect(host.querySelector('[data-testid="import-preflight-local-parts"]')?.textContent).toContain("7");
     expect(host.querySelector('[data-testid="import-preflight-online-parts"]')?.textContent).toContain("4");
-    expect(host.querySelector('[data-testid="import-preflight-archive"]')?.textContent).toContain("8 Archiveinträge");
+    expect(host.querySelector('[data-testid="import-preflight-archive"]')?.textContent).toContain("8 enthaltene Dateien");
     expect(host.querySelector('[data-testid="import-preflight-warnings"]')).not.toBeNull();
     expect(importer).not.toHaveBeenCalled();
     expect(onImport).not.toHaveBeenCalled();

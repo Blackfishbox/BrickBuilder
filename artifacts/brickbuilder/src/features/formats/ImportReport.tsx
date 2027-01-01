@@ -142,7 +142,6 @@ export function Report({ model, bricks, storage, children }: ReportProps) {
       {children}
       <CatalogPanel />
       <p className="fmt-muted">{t('format.sourcePreserved', { count: Object.keys(model.resources ?? {}).length })}</p>
-      <p className="fmt-muted">{t('format.exportDetails')}</p>
       <details className="fmt-details">
         <summary>{t('format.geometryLicenses')} <ChevronDown size={14} /></summary>
         <p className="fmt-muted">{t('format.ldrawLicense')}</p>
@@ -153,7 +152,7 @@ export function Report({ model, bricks, storage, children }: ReportProps) {
           </li>
         ))}</ul>
         {model.legalDocuments.map((doc, index) => (
-          <details key={`${doc.name}-${index}`}><summary>{doc.name}</summary><pre style={{ whiteSpace: 'pre-wrap', fontSize: 10 }}>{doc.content}</pre></details>
+          <details key={`${doc.name}-${index}`}><summary>{doc.name}</summary><pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{doc.content}</pre></details>
         ))}
       </details>
     </div>

@@ -177,7 +177,7 @@ it("offers bulk distribution for remaining stock and excludes ambiguous or unres
   expect(view.container.querySelector('[data-testid="status-inventory-spread-result"]')?.textContent)
     .toContain("1 Teile auf der Baufläche verteilt");
   expect(view.container.querySelector('[data-testid="status-inventory-spread-result"]')?.textContent)
-    .toContain("2 wegen nicht geladener Geometrie übersprungen");
+    .toContain("2 übersprungen, weil ihre Form nicht geladen wurde");
   expect(view.container.querySelector('[data-testid="status-inventory-spread-result"]')?.textContent)
     .toContain("4 weitere bleiben für den nächsten Durchgang verfügbar");
   expect(view.container.querySelector('[data-testid="status-inventory-spread-result"]')?.textContent)

@@ -56,6 +56,9 @@ export interface ProjectSummary {
   brickCount: number;
 }
 const SUMMARY_PREFIX = "project-summary:";
+const PREVIEW_PREFIX = "project-preview:";
+/** Everything derived from a project that has to go together with it. */
+export const projectMetadataKeys = (id: string) => [SUMMARY_PREFIX + id, PREVIEW_PREFIX + id];
 function summaryMetadata(document: BuilderDocument): AppMetadata {
   const summary: ProjectSummary = {
     id: document.id, name: document.name, updatedAt: document.updatedAt,
@@ -219,6 +222,21 @@ export async function listProjectSummaries(): Promise<ProjectSummary[]> {
     if (summary) result.push(summary);
   }
   return result.sort((first, second) => second.updatedAt.localeCompare(first.updatedAt));
+}
+
+/** Small preview images by project ID, as data URLs. */
+export async function loadProjectPreviews(ids: readonly string[]): Promise<Map<string, string>> {
+  const records = await builderDatabase.metadata.bulkGet(ids.map(id => PREVIEW_PREFIX + id));
+  return new Map(records.flatMap((record, index) =>
+    record?.value.startsWith("data:image/") ? [[ids[index], record.value] as const] : []));
+}
+
+export async function saveProjectPreview(id: string, image: string | null): Promise<void> {
+  const { projects, metadata } = builderDatabase;
+  await builderDatabase.transaction("rw", projects, metadata, async () => {
+    if (image === null) await metadata.delete(PREVIEW_PREFIX + id);
+    else if (await projects.where("id").equals(id).count()) await metadata.put({ key: PREVIEW_PREFIX + id, value: image });
+  });
 }
 
 export async function requestPersistentStorage(): Promise<boolean> {

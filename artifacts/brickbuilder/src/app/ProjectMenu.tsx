@@ -1,4 +1,5 @@
 import { ChevronDown, Star } from 'lucide-react';
+import SavedProjects from './SavedProjects';
 import type { Editor } from './editor-types';
 import type { GettingStartedTourState } from './use-getting-started-tour';
 import type { ModelImport } from './use-model-import';
@@ -7,7 +8,6 @@ import type { ProjectActions } from './use-project-actions';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
 import { isAndroidBuild } from '@/features/privacy/geometry-consent';
 import { useI18n } from '@/i18n/I18nProvider';
-import { isGeneratedProjectName } from '@/i18n/project-name';
 
 interface ProjectMenuProps {
   editor: Editor;
@@ -30,14 +30,19 @@ export default function ProjectMenu({
   const {
     displayedProjectName, projectNameDraft, setProjectNameDraft, projectNameEditing, setProjectNameEditing,
     projectMenu, setProjectMenu, projectMenuOpenerRef, projectMenuRef, closeProjectMenu, setConfirmNew,
-    openProject,
   } = projects;
   const { setFormatsOpen, setFormatsMode, openMenuImportPicker } = formats;
   const { tourStep, advanceTour } = tour;
   const { premium, setPremiumOpen, previewPremium } = premiumAccess;
   const { t } = useI18n();
   return (
-    <div className="project-wrap" ref={projectMenuRef}>
+    <div className="project-wrap" ref={projectMenuRef}
+      onKeyDown={event => {
+        if (event.key !== "Escape" || !projectMenu) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeProjectMenu(true);
+      }}>
       <button
         type="button"
         className="project-title-button"
@@ -62,12 +67,6 @@ export default function ProjectMenu({
       <div
         id="project-menu"
         className="project-popover rise-in"
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          event.stopPropagation();
-          closeProjectMenu(true);
-        }}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) {
             event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -147,21 +146,7 @@ export default function ProjectMenu({
               <Star size={20} aria-hidden="true" /> {t("premium.previewOpen")}
             </button>
           )}
-        <div className="saved-projects" aria-label={t("editor.savedProjects")}>
-            <p>{t("project.device")}</p>
-            {editor.projects.length ? editor.projects.map((project) => (
-              <button
-                key={project.id}
-                type="button"
-                className="saved-project"
-                onClick={() => void openProject(project.id)}
-                data-testid={`button-open-project-${project.id}`}
-              >
-                <span>{isGeneratedProjectName(project.name) ? t("project.new") : project.name}</span>
-                <small>{t(project.brickCount === 1 ? "project.savedCount.one" : "project.savedCount", { count: project.brickCount })}</small>
-              </button>
-            )) : <span className="no-saved-projects">{t("project.empty")}</span>}
-          </div>
+          <SavedProjects editor={editor} projects={projects} />
           <button type="button" className="popover-action" onClick={() => { onOpenChangelog(); setProjectMenu(false); }} data-testid="button-open-changelog">
             <CONTROL_SYMBOLS.changelog size={20} aria-hidden="true" /> {t("project.changelog")}
           </button>

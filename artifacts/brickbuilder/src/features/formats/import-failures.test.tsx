@@ -110,11 +110,11 @@ describe('failed-part notifications', () => {
     localStorage.setItem('brickbuilder-language', 'en');
     await act(async () => root.render(<ImportPartNotification model={doc} />));
     await act(async () => toggle().click());
-    expect(text()).toContain('Geometry downloads are temporarily rate-limited (HTTP 429).');
+    expect(text()).toContain('Too many parts were requested at once. Please try again later (HTTP 429).');
 
     localStorage.setItem('brickbuilder-language', 'de');
     await act(async () => root.render(<ImportPartNotification model={doc} />));
-    expect(text()).toContain('Geometrie-Downloads sind vorübergehend begrenzt (HTTP 429).');
+    expect(text()).toContain('Es wurden zu viele Teile auf einmal angefragt. Bitte versuche es später erneut (HTTP 429).');
   });
 
   it('keeps the notification visible in previews and restores it when another project opens', async () => {

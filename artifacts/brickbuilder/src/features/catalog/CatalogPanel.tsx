@@ -54,7 +54,7 @@ export default function CatalogPanel() {
           <p>{t("catalog.limit")}</p>
         </>}
         <p><a href="https://rebrickable.com/downloads/" target="_blank" rel="noreferrer">{t("catalog.sourceFiles")}</a> · <a href={catalogManifest.termsUrl} target="_blank" rel="noreferrer">{t("color.terms")}</a></p>
-        <details><summary>{t("catalog.provenance")}</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10 }}>{JSON.stringify(catalogManifest, null, 2)}</pre></details>
+        <details><summary>{t("catalog.provenance")}</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 }}>{JSON.stringify(catalogManifest, null, 2)}</pre></details>
         <p>{catalogManifest.attribution}</p>
         </div>
       </details>

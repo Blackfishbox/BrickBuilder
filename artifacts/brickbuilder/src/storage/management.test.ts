@@ -6,7 +6,9 @@ import { compilePart } from "@/features/engine/ldraw-geometry";
 import { exportInternal, importInternal } from "@/features/formats/internal/adapter";
 import type { RetrievalSnapshot } from "@/features/formats/types";
 import type { LibraryFile } from "@/features/parts/types";
-import { builderDatabase, loadCurrentProject, loadProject, saveProject } from "./database";
+import {
+  builderDatabase, loadCurrentProject, loadProject, loadProjectPreviews, saveProject, saveProjectPreview,
+} from "./database";
 import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache,
 } from "../platform/pdf-resume-cache";
@@ -123,7 +125,7 @@ describe("user-controlled offline storage", () => {
     expect((await getStorageOverview()).pdfResumeData.error).toContain("Android");
     vi.mocked(estimatePdfResumeCacheBytes).mockRejectedValueOnce(new Error("metadata missing"));
     const unavailablePdfEstimate = await getStorageOverview();
-    expect(unavailablePdfEstimate.pdfResumeData).toEqual({ error: expect.stringContaining("filesystem metadata") });
+    expect(unavailablePdfEstimate.pdfResumeData).toEqual({ error: expect.stringContaining("saved PDF progress") });
     expect(unavailablePdfEstimate.projects).toHaveLength(1);
     vi.stubGlobal("navigator", {});
     expect((await getStorageOverview()).browser).toEqual({ error: expect.any(String) });
@@ -201,7 +203,13 @@ describe("user-controlled offline storage", () => {
     await saveProject(active);
     await expect(removeStoredProject(retained.id, retained.id)).rejects.toThrow("geöffnet");
     await expect(removeStoredProject(active.id, retained.id)).rejects.toThrow("geöffnet");
+    for (const { id } of [retained, active]) await saveProjectPreview(id, "data:image/webp;base64,AA");
     await removeStoredProject(retained.id, active.id);
+    // A picture that was still being drawn must not come back after the deletion.
+    await saveProjectPreview(retained.id, "data:image/webp;base64,BB");
+    expect([...(await loadProjectPreviews([retained.id, active.id])).keys()]).toEqual([active.id]);
+    await saveProjectPreview(active.id, null);
+    expect((await loadProjectPreviews([active.id])).size).toBe(0);
     expect(clearPdfResumeCache).toHaveBeenCalledExactlyOnceWith(retained.id);
     expect(await loadProject(retained.id)).toBeNull();
     expect((await loadCurrentProject())!.id).toBe(active.id);
@@ -277,8 +285,11 @@ describe("user-controlled offline storage", () => {
     await builderDatabase.metadata.put({ key: `project-summary:${secondOldProject.id}`, value: "stale summary" });
     await builderDatabase.catalogSnapshots.add({ id: "cached-catalog", bytes: new Uint8Array([1, 2, 3]) });
 
+    for (const { id } of [current, oldProject]) await saveProjectPreview(id, "data:image/webp;base64,AA");
+
     const removed = await clearRemovableStorage(current.id);
 
+    expect([...(await loadProjectPreviews([current.id, oldProject.id])).keys()]).toEqual([current.id]);
     expect(removed).toEqual({ projects: 2, packages: 1, snapshots: 1, catalogSnapshots: 1 });
     expect(clearPdfResumeCache).toHaveBeenCalledTimes(2);
     expect(clearPdfResumeCache).toHaveBeenCalledWith(oldProject.id);

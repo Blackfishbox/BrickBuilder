@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_INSTRUCTION_PHI, DEFAULT_INSTRUCTION_THETA } from "./instruction-camera";
-import { cameraAlignedNudge, cameraAxisEndpoints, cameraGroundBasis, standardCameraAngles, EDITOR_DEFAULT_THETA, initialViewTheta } from "./camera-views";
+import { cameraAlignedNudge, cameraAxisEndpoints, cameraGroundBasis, gridAlignedNudge, standardCameraAngles, EDITOR_DEFAULT_THETA, initialViewTheta } from "./camera-views";
+
+describe("movement along the stud grid", () => {
+  it.each(Array.from({ length: 24 }, (_, index) => [index * 15]))("gives each arrow its own floor axis at %i degrees", degrees => {
+    const theta = degrees * Math.PI / 180;
+    const basis = cameraGroundBasis(theta, 1);
+    const right = gridAlignedNudge({ x: 1, y: 0, z: 0 }, basis), up = gridAlignedNudge({ x: 0, y: 0.4, z: -1 }, basis);
+    for (const step of [right, up]) expect([Math.abs(step.x), Math.abs(step.z)].sort()).toEqual([0, 1]);
+    expect(Math.abs(right.x * up.x + right.z * up.z)).toBe(0);
+    expect(up.y).toBe(0.4);
+    // Never more than half a quarter turn away from what the eye expects.
+    expect(right.x * basis.right.x + right.z * basis.right.z).toBeGreaterThan(0.7);
+    expect(up.x * basis.up.x + up.z * basis.up.z).toBeGreaterThan(0.7);
+  });
+});
 
 describe("standard camera views", () => {
   it.each([

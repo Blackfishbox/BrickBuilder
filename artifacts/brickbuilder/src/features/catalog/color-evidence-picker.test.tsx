@@ -55,12 +55,12 @@ it("defaults to proven colors and shows a retained out-of-snapshot direct color 
   const onChange = vi.fn();
   await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["basep01"]} locked={false}
     current={[{ name: "Imported", value: "#abcdef", ldrawCode: "0x2ABCDEF" }]} onChange={onChange} />));
-  expect(container.textContent).toContain("Nachgewiesene Farben");
-  expect(container.textContent).toContain("öffentliche Inventare offizieller Sets und Minifiguren");
+  expect(container.textContent).toContain("In diesen Farben gibt es das Teil.");
+  expect(container.textContent).toContain("Listen offizieller Sets und Minifiguren");
   expect(container.querySelector('[aria-label="Blue auswählen"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="Red auswählen"]')).toBeNull();
   expect(container.textContent).toContain("0x2ABCDEF");
-  expect(container.querySelector('[data-testid="preserved-colors"]')?.textContent).toContain("nicht gemeinsam nachgewiesen");
+  expect(container.querySelector('[data-testid="preserved-colors"]')?.textContent).toContain("nicht für alle ausgewählten Teile bekannt");
   expect(onChange).not.toHaveBeenCalled();
 });
 it("lets part 4162 deliberately select an unproven Dark Green color", async () => {
@@ -88,7 +88,7 @@ it("lets part 4162 deliberately select an unproven Dark Green color", async () =
   expect(container.querySelector('[data-testid="color-show-all-toggle"]')?.getAttribute("aria-pressed")).toBe("true");
   expect(container.querySelector('[aria-label="Dark Green auswählen"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="color-override-notice"]')?.textContent)
-    .toContain("Das bestätigt keine BrickLink-Zuordnung");
+    .toContain("gibt es das Teil vielleicht nicht");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Dark Green auswählen"]')!.click());
   expect(onChange).toHaveBeenCalledWith(colors[1], true);
 });
@@ -105,8 +105,8 @@ it("starts the sampled-color tool from the color picker", async () => {
 it("leaves unknown and ambiguous selections unrestricted with an explicit explanation", async () => {
   await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["unknown", "ambiguous"]}
     locked={false} current={[palette[0]]} onChange={() => {}} />));
-  expect(container.textContent).toContain("Farbverfügbarkeit unbekannt");
-  expect(container.textContent).toContain("mehrdeutige");
+  expect(container.textContent).toContain("Für dieses Teil gibt es keine Farbdaten");
+  expect(container.textContent).toContain("nicht sicher zuordnen");
   expect(container.querySelectorAll(".swatch[aria-pressed]")).toHaveLength(2);
 });
 it("offers an intersection for mixed selections and locks all inventory recoloring", async () => {
@@ -115,7 +115,7 @@ it("offers an intersection for mixed selections and locks all inventory recolori
     locked={false} current={[palette[1]]} mobile onChange={onChange} />));
   expect(container.querySelector('[aria-label="Red auswählen"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="Blue auswählen"]')).toBeNull();
-  expect(container.textContent).toContain("Teil ohne Nachweis schränkt die Auswahl nicht ein");
+  expect(container.textContent).toContain("keine Farbdaten, es schränkt die Auswahl nicht ein");
   await act(async () => root.render(<EvidencedColorPicker palette={palette} references={["base"]}
     locked current={[palette[0]]} onChange={onChange} />));
   const red = container.querySelector<HTMLButtonElement>('[aria-label="Red auswählen"]')!;

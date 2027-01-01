@@ -1,4 +1,4 @@
-.tilt-controls { position: relative; color: #365346; font-size: 11px; }
+.tilt-controls { position: relative; color: #365346; font-size: 12px; }
 .tilt-controls-toggle {
   display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0;
   border: 1px solid #dcded3; border-radius: 9px; background: #f8f7ef; color: #536c5f;
@@ -11,6 +11,8 @@
 .tilt-panel {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 200px; padding: 10px;
   border: 1px solid #e1ddd0; border-radius: 10px; background: #faf8f0; box-shadow: 0 4px 14px #27393024;
+  /* The panel can be rendered outside .tilt-controls, where it would inherit the page's larger font. */
+  font-size: 13px;
 }
 .tilt-panel[hidden] { display: none; }
 .draggable-panel-heading {
@@ -20,7 +22,7 @@
 .tilt-panel-heading { grid-column: 1 / -1; }
 .draggable-panel-heading strong { min-width: 0; }
 .tilt-panel small { grid-column: 1 / -1; }
-.tilt-panel small { color: #78867c; font-size: 10px; }
+.tilt-panel small { color: #78867c; font-size: 12px; }
 .panel-drag-handle {
   display: grid; place-items: center; flex: none; width: 40px; height: 36px;
   border: 1px solid #dcded3; border-radius: 8px; background: #f0eee4; color: #536c5f;
@@ -41,7 +43,7 @@
   .draggable-panel-portal { bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
 .tilt-anchor-control {
-  display: grid; grid-column: 1 / -1; gap: 6px; color: #536c5f; font-size: 10px; font-weight: 800;
+  display: grid; grid-column: 1 / -1; gap: 6px; color: #536c5f; font-size: 12px; font-weight: 800;
 }
 .tilt-anchor-control select {
   min-width: 0; width: 100%; min-height: 40px; padding: 0 8px;
@@ -49,10 +51,10 @@
 }
 .tilt-anchor-control .tilt-anchor-source { font-weight: 500; }
 .tilt-axis-control {
-  display: grid; grid-column: 1 / -1; grid-template-columns: 58px minmax(80px, 1fr) 42px;
+  display: grid; grid-column: 1 / -1; grid-template-columns: max-content minmax(80px, 1fr) 42px;
   align-items: center; gap: 8px; min-height: 44px;
 }
-.tilt-axis-control label { color: #536c5f; font-weight: 800; }
+.tilt-axis-control label { min-width: 62px; color: #536c5f; font-weight: 800; white-space: nowrap; }
 .tilt-axis-control input[type="range"] {
   width: 100%; min-width: 0; height: 40px; margin: 0; accent-color: #365f4d; touch-action: pan-y;
   cursor: pointer;
@@ -78,13 +80,14 @@
   gap: 4px; margin-top: -5px;
 }
 .tilt-tilt-detents button {
-  min-width: 0; padding: 0 2px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  min-width: 0; padding: 0; white-space: nowrap; font-size: 12px; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 900px) {
   .mobile-selection-actions .tilt-controls { position: relative; flex: 0 0 auto; }
   .mobile-selection-actions .tilt-controls-toggle {
     width: 40px; min-width: 40px; min-height: 40px; padding: 0;
-    border: 0; border-radius: 8px; background: #f0eee4; color: #5a7263; font-size: 9px;
+    border: 0; border-radius: 8px; background: #f0eee4; color: #5a7263; font-size: 12px;
   }
   .mobile-selection-actions .tilt-panel {
     position: fixed; z-index: 100; left: 50%; right: auto; bottom: calc(125px + env(safe-area-inset-bottom));
@@ -153,4 +156,23 @@
 .tilt-panel[data-adjusting] > [data-adjusting-row] > :not(label, input, output) { opacity: .12; }
 .tilt-panel[data-adjusting] > [data-adjusting-row] > :is(label, output) {
   text-shadow: 0 0 3px var(--floating-panel-bg), 0 0 6px var(--floating-panel-bg);
+}
+
+/* In the tool rail the buttons share narrow columns. An open panel would be
+   squeezed into one of them, so it takes a row of its own below the buttons. */
+@media (orientation: landscape) {
+  .tool-rail .selection-control-row > :is(.tilt-controls, .fine-position):has(> :is(.tilt-panel, .fine-position-panel):not([hidden]):not(.is-positioned)) {
+    display: contents;
+  }
+  .tool-rail .selection-control-row > :is(.tilt-controls, .fine-position) > button { justify-self: center; }
+  .tool-rail .selection-control-row :is(.tilt-panel, .fine-position-panel):not([hidden]):not(.is-positioned) {
+    grid-column: 1 / -1; order: 1; box-sizing: border-box; width: 100%; min-width: 0;
+  }
+  .tool-rail .tilt-panel:not(.is-positioned) .tilt-tilt-detents { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tool-rail .tilt-panel:not(.is-positioned) .tilt-rotation-detents { grid-column: 1 / -1; gap: 4px; }
+  .tool-rail .tilt-panel:not(.is-positioned) .tilt-rotation-detents button { flex: 1; min-width: 0; padding: 0; }
+}
+/* Here the same panel is already shown above the model. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .editor-shell.pwa-editor .tool-rail .selection-control-row :is(.tilt-panel, .fine-position-panel) { display: none; }
 }

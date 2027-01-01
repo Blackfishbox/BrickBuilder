@@ -631,19 +631,19 @@ it.each([
   const lastProject = menu.querySelector<HTMLButtonElement>('[data-testid="button-open-project-saved-project-7"]')!;
   const menuSizing = cssRule(editorCss, ".project-popover");
   const brandSizing = cssRule(brandCss, ".project-popover");
-  const savedProjectText = cssRule(editorCss, ".saved-project span");
+  const savedProjectText = cssRule(editorCss, ".saved-project-name");
 
   expect(textScaleStyle.textContent).toContain("text-size-adjust: 200%");
   expect(language).not.toBeNull();
   expect(menu.querySelector('[data-testid="select-language"]')).toBeNull();
   expect(lastProject.textContent).toContain(lastProjectName);
-  expect(menuSizing.width).toBe("min(290px, calc(100vw - 28px))");
+  expect(menuSizing.width).toBe("min(340px, calc(100vw - 28px))");
   expect(brandSizing["max-width"]).toBe("calc(100vw - 24px)");
   expect(brandSizing["max-height"]).toBe("min(76dvh, 680px)");
   expect(menuSizing["overflow-y"]).toBe("auto");
   expect(savedProjectText.overflow).toBe("hidden");
-  expect(savedProjectText["text-overflow"]).toBe("ellipsis");
-  expect(savedProjectText["white-space"]).toBe("nowrap");
+  expect(savedProjectText["-webkit-line-clamp"]).toBe("2");
+  expect(savedProjectText["overflow-wrap"]).toBe("anywhere");
 });
 
 it("keeps an empty project-name draft while editing and saves the replacement on blur", async () => {
@@ -1879,7 +1879,7 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   await act(async () => clearAll.click());
   const clearConfirmation = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-confirm-storage"]')!;
   expect(clearConfirmation.textContent).toContain("1 other project");
-  expect(clearConfirmation.textContent).toContain("1 offline catalog cache");
+  expect(clearConfirmation.textContent).toContain("1 saved catalog");
   expect(clearConfirmation.textContent).toContain("open project");
   await act(async () => clearConfirmation.querySelector<HTMLButtonElement>('[data-testid="button-confirm-storage-action"]')!.click());
   expect(clearRemovableStorage).toHaveBeenCalledWith(editor.document.id);
@@ -1940,7 +1940,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     ["project.import", "button-open-import", "Import a model or parts list", "Importiert ein Modell oder eine Teileliste"],
     ["project.export", "button-open-export", "Export the model, its parts list or the current view", "Exportiert das Modell, dessen Teileliste oder die aktuelle Ansicht"],
     ["project.instructions", "button-open-instructions", "View or edit building steps", "Bauanleitungsschritte ansehen oder bearbeiten"],
-    ["project.storage", "button-open-storage", "Review or remove locally stored projects", "Lokal gespeicherte Projekte"],
+    ["project.storage", "button-open-storage", "Review or remove projects, parts, and offline data", "Auf diesem Gerät gespeicherte Projekte"],
     ["project.privacy", "button-open-privacy", "Manage privacy options", "Datenschutzoptionen verwalten"],
   ] as const;
   const menuLabels = menuControls.map(([title, testId, ...phrases]) => {

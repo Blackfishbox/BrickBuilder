@@ -44,6 +44,23 @@ export function cameraAlignedNudge(
   };
 }
 
+/** The same movement along the stud grid: each screen direction takes the nearest floor axis. */
+export function gridAlignedNudge(
+  delta: { x: number; y: number; z: number },
+  { right }: CameraGroundBasis,
+): { x: number; y: number; z: number } {
+  // The arrows must never share an axis, so that only the right one is rounded.
+  const alongX = Math.abs(right.x) >= Math.abs(right.z);
+  const sign = Math.sign(alongX ? right.x : right.z) || 1;
+  const snapped = alongX ? { x: sign, z: 0 } : { x: 0, z: sign };
+  const screenUp = -delta.z;
+  return {
+    x: delta.x * snapped.x - screenUp * snapped.z || 0,
+    y: delta.y,
+    z: delta.x * snapped.z + screenUp * snapped.x || 0,
+  };
+}
+
 /** Front-right three-quarter view, as in Studio. LDraw models face -Z. */
 export const EDITOR_DEFAULT_THETA = Math.PI - DEFAULT_INSTRUCTION_THETA;
 

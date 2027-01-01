@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
-import { Color, Group, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial } from "three";
+import { Color, Group, LineBasicMaterial, LineSegments, Mesh, MeshLambertMaterial, WebGLRenderer } from "three";
 import type { BuilderCanvasProps, SelectionGestureMode } from "./builder-canvas-types";
 import { type GraphicsProfile, fitBoundsToView } from "./builder-canvas-utils";
 import { rebuildBrickRoot } from "./canvas-brick-root";
@@ -21,6 +21,7 @@ import { applyInstructionFocus } from "./instruction-focus";
 import type { RotationHandleLabels } from "./selection-rotation-gizmo";
 import { useSelectionRotationPreview } from "./selection-rotation-preview";
 import type { SelectionOperation } from "./selection-state";
+import { type ModelPreviewer, renderModelPreview } from "./model-preview";
 import { applySoftwareInstructionFocus } from "./software-scene";
 import { useCanvasCameraController } from "./use-canvas-camera-controller";
 import { useCanvasCollisions, useCollisionCheck } from "./use-canvas-collisions";
@@ -39,6 +40,7 @@ export { fitBoundsToView };
 
 export function BuilderCanvas({
   viewExporterRef,
+  modelPreviewerRef,
   showConstructionControls = true,
   showCollisionWarnings,
   onShowCollisionWarningsChange,
@@ -263,6 +265,22 @@ export function BuilderCanvas({
     viewExporterRef.current = exporter;
     return () => { if (viewExporterRef.current === exporter) viewExporterRef.current = null; };
   }, [viewExporterRef]);
+  useEffect(() => {
+    if (!modelPreviewerRef) return;
+    const previewer: ModelPreviewer = () => {
+      const renderer = rendererRef.current, scene = sceneRef.current;
+      const { imported, projectId: shownProject, bricks: shownBricks } = propsRef.current;
+      if (!shownBricks.length && !imported?.instances.length) return null;
+      if (!(renderer instanceof WebGLRenderer) || renderer.getContext().isContextLost() || !scene ||
+        // Not while parts are still being loaded or flying into place.
+        assemblyAnimationRef.current ||
+        (imported && (sceneModelRef.current !== imported || sceneProjectRef.current !== shownProject))) return undefined;
+      const roots = [brickRootRef.current, importedRootRef.current].filter((root): root is Group => root !== null);
+      try { return renderModelPreview(renderer, scene, roots); } catch { return undefined; }
+    };
+    modelPreviewerRef.current = previewer;
+    return () => { if (modelPreviewerRef.current === previewer) modelPreviewerRef.current = null; };
+  }, [modelPreviewerRef]);
   const [renderWarning, setRenderWarning] = useState<string | null>(null);
   const [buildAttempt, setBuildAttempt] = useState(0);
   const [graphicsProfile, setGraphicsProfile] = useState<GraphicsProfile>("standard");

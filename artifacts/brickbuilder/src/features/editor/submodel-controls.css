@@ -1,7 +1,7 @@
 .submodel-toggle { position: relative; }
 .submodel-toggle-badge {
   position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
-  border-radius: 8px; background: var(--floating-open-border); color: var(--floating-panel-bg); font-size: 9px; font-weight: 700; line-height: 16px; text-align: center;
+  border-radius: 8px; background: var(--floating-open-border); color: var(--floating-panel-bg); font-size: 12px; font-weight: 700; line-height: 16px; text-align: center;
 }
 .submodel-panel { position: absolute; display: flex; flex-direction: column; z-index: 60; top: auto; bottom: calc(100% + 6px); right: 0; width: min(330px, calc(100vw - 16px)); max-width: calc(100vw - 16px); min-width: 0; max-height: min(70dvh, 520px); overflow-x: hidden; overflow-y: hidden; box-shadow: 0 4px 14px #27393024; box-sizing: border-box; }
 .submodel-panel > *, .submodel-row > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -27,7 +27,7 @@
 .submodel-bulk[data-selection-enabled="false"] { grid-template-columns: 1fr; }
 .submodel-bulk button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 4px;
-  border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 10px; line-height: 1.2; touch-action: manipulation; cursor: pointer;
+  border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 12px; line-height: 1.2; touch-action: manipulation; cursor: pointer;
 }
 .submodel-bulk button:disabled { opacity: .45; cursor: default; }
 .submodel-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -38,13 +38,13 @@
 .submodel-row-actions:has([aria-expanded]) { display: grid; grid-template-columns: repeat(2, 44px); width: 88px; }
 .submodel-row:has([data-testid^="button-group-edit"]) { grid-template-columns: 28px 56px minmax(0, 1fr) 88px; }
 .submodel-row:has([data-testid^="button-group-edit"]):not(:has(.submodel-check)) { grid-template-columns: 56px minmax(0, 1fr) 88px; }
-.group-editor { grid-column: 1 / -1; display: grid; gap: 6px; margin: 0; padding: 4px 0; font-size: 11px; min-width: 0; }
+.group-editor { grid-column: 1 / -1; display: grid; gap: 6px; margin: 0; padding: 4px 0; font-size: 12px; min-width: 0; }
 .group-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .submodel-list-scroll > .group-form { margin-bottom: 6px; }
 .group-form input, .group-parent select { box-sizing: border-box; min-width: 0; width: 100%; min-height: 44px; padding: 0 8px; border: 1px solid var(--floating-open-border); border-radius: 8px; background: var(--floating-panel-bg); color: var(--floating-panel-color); font-size: 16px; }
 .group-parent { display: grid; gap: 3px; }
 .group-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.group-form button, .group-actions button { min-height: 44px; padding: 4px 8px; border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 11px; cursor: pointer; }
+.group-form button, .group-actions button { min-height: 44px; padding: 4px 8px; border: 0; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); font-size: 12px; cursor: pointer; }
 .group-form button:disabled, .group-actions button:disabled { opacity: .45; cursor: default; }
 .submodel-panel select:focus-visible { outline: 2px solid var(--floating-open-border); outline-offset: 2px; }
 .submodel-row[data-hidden] { background: var(--floating-panel-bg); }
@@ -54,12 +54,12 @@
 .submodel-check input { width: 18px; height: 18px; accent-color: var(--floating-open-border); }
 .submodel-preview { display: grid; place-items: center; width: 56px; height: 42px; overflow: hidden; border-radius: 6px; background: var(--floating-action-bg); }
 .submodel-preview img { width: 100%; height: 100%; object-fit: contain; }
-.submodel-preview-note { padding: 2px; border: 0; background: none; color: var(--floating-panel-color); font-size: 8px; line-height: 1.2; text-align: center; }
+.submodel-preview-note { padding: 2px; border: 0; background: none; color: var(--floating-panel-color); font-size: 11px; line-height: 1.2; text-align: center; }
 button.submodel-preview-note { cursor: pointer; color: var(--floating-open-color); text-decoration: underline; }
 .submodel-text { display: grid; min-width: 0; gap: 1px; }
 .submodel-text strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.submodel-text span { color: var(--floating-toggle-color); font-size: 10px; line-height: 1.3; }
-.submodel-text em { color: var(--floating-toggle-color); font-size: 9px; font-style: normal; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.submodel-text span { color: var(--floating-toggle-color); font-size: 12px; line-height: 1.3; }
+.submodel-text em { color: var(--floating-toggle-color); font-size: 12px; font-style: normal; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .submodel-row[data-hidden] .submodel-text em { color: var(--floating-open-color); }
 .submodel-eye { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: var(--floating-action-bg); color: var(--floating-panel-color); touch-action: manipulation; cursor: pointer; }
 .submodel-eye[aria-pressed="true"] { border: 2px solid var(--floating-open-border); color: var(--floating-open-color); background: var(--floating-panel-bg); }

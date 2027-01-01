@@ -14,10 +14,10 @@ describe("part package fetch messages", () => {
     });
 
     expect(formatPartPackageFetchError(error, "en")).toBe(
-      "Could not load part package ldraw-bricks: Failed to fetch. Package URL: https://example.test/parts/ldraw-bricks.json; app origin: https://example.test; frame: top-level page; service worker: none.",
+      "Could not load part package ldraw-bricks: Failed to fetch. Technical details: https://example.test/parts/ldraw-bricks.json; https://example.test; frame: top-level page; service worker: none.",
     );
     expect(formatPartPackageFetchError(error, "de")).toBe(
-      "Teilepaket ldraw-bricks konnte nicht geladen werden: Failed to fetch. Paket-URL: https://example.test/parts/ldraw-bricks.json; App-Ursprung: https://example.test; Frame: Hauptseite; Service Worker: keiner.",
+      "Teilepaket ldraw-bricks konnte nicht geladen werden: Failed to fetch. Technische Details: https://example.test/parts/ldraw-bricks.json; https://example.test; Frame: Hauptseite; Service Worker: keiner.",
     );
     expect(formatPartPackageFetchError(new Error("other"), "en")).toBeNull();
   });

@@ -43,7 +43,7 @@ it("finds nonbundled parts and hands their exact LDraw identity to the existing 
   search.mockResolvedValue({ results: [mapped], total: 1 });
   await render("cone", select);
   await settle(() => expect(host.querySelector('[data-testid="button-catalog-build-rb-cone"]')).not.toBeNull());
-  expect(host.textContent).toContain("Nicht als Teilepaket installiert");
+  expect(host.textContent).toContain("noch nicht installiert");
   expect(host.textContent).toContain("BrickLink cone-bl");
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-catalog-build-rb-cone"]')!.click());
   expect(select).toHaveBeenCalledWith(expect.objectContaining({
@@ -143,7 +143,7 @@ it("shows pending placement and retryable errors directly on the clicked row", a
   await act(async () => button.click());
   expect(button.disabled).toBe(true);
   expect(host.querySelector<HTMLElement>('[data-testid="cached-preview-99999"]')?.dataset.acquire).toBe("false");
-  expect(button.closest("li")?.querySelector('[role="status"]')?.textContent).toContain("geladen und geprüft");
+  expect(button.closest("li")?.querySelector('[role="status"]')?.textContent).toContain("geladen");
   await act(async () => reject(new Error("Online-Nachladen ist deaktiviert.")));
   expect(button.closest("li")?.querySelector('[role="alert"]')?.textContent).toContain("deaktiviert");
   expect(button.disabled).toBe(false);

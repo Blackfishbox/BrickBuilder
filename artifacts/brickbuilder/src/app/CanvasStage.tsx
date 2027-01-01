@@ -22,6 +22,7 @@ import { ensureCatalog, useCatalog } from '@/features/catalog/client';
 import type { CameraGroundBasis } from '@/features/engine/camera-views';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
 import { type EdgeMode, nextEdgeMode, readEdgeModePreference } from '@/features/engine/edge-mode';
+import type { ModelPreviewer } from '@/features/engine/model-preview';
 import type { ViewExporter } from '@/features/engine/view-export';
 import { moveFlexAnchor } from '@/features/flex/operations';
 import { isImportedFromFile } from '@/features/formats/import-diagnostics';
@@ -52,6 +53,7 @@ interface CanvasStageProps {
   instructionsOpen: boolean;
   overlayOpen: boolean;
   viewExporterRef: MutableRefObject<ViewExporter | null>;
+  modelPreviewerRef: MutableRefObject<ModelPreviewer | null>;
   finePositionBasisRef: MutableRefObject<CameraGroundBasis>;
   onNudge: (delta: { x: number; y: number; z: number }) => void;
   onOpenProjectInfo: () => void;
@@ -60,7 +62,7 @@ interface CanvasStageProps {
 /** The 3D view with its top line, notices and the selection actions on phones. */
 export default function CanvasStage({
   editor, appearance, drawers, projects, formats, tour, premiumAccess, submodels, selection, selectedPart,
-  rotation, colors, panels, instructionsOpen, overlayOpen, viewExporterRef, finePositionBasisRef, onNudge,
+  rotation, colors, panels, instructionsOpen, overlayOpen, viewExporterRef, modelPreviewerRef, finePositionBasisRef, onNudge,
   onOpenProjectInfo,
 }: CanvasStageProps) {
   const { theme } = appearance;
@@ -139,6 +141,7 @@ export default function CanvasStage({
           <Suspense fallback={<div className="canvas-loading">{t("canvas.loading")}</div>}>
           {!instructionsOpen && !canvasSuspendedForImport && <BuilderCanvas
             viewExporterRef={viewExporterRef}
+            modelPreviewerRef={modelPreviewerRef}
             showConstructionControls={panelsClosed}
             showCollisionWarnings={showCollisionWarnings}
             onShowCollisionWarningsChange={setShowCollisionWarnings}

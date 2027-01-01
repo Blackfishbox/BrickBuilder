@@ -128,7 +128,7 @@
 }
 
 .flex-section-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -136,7 +136,7 @@
 }
 
 .flex-section-meta {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--floating-panel-color);
@@ -145,7 +145,7 @@
 .flex-hint,
 .flex-empty-hint {
   margin: 0;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--floating-toggle-color);
 }
@@ -182,7 +182,7 @@
   border-radius: 8px;
   background: var(--floating-action-bg);
   color: var(--floating-panel-color);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   touch-action: manipulation;
   cursor: pointer;
@@ -196,7 +196,7 @@
 .flex-chip.compact {
   min-height: 32px;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .flex-chip.active {
@@ -246,7 +246,7 @@
   align-items: center;
   gap: 8px;
   min-height: 36px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--floating-panel-color);
 }
@@ -260,7 +260,7 @@
 
 .flex-slider-value {
   text-align: right;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--floating-toggle-color);

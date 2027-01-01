@@ -346,6 +346,11 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               </button>
             ))}
           </div>
+          <details className="fmt-details fmt-formats" data-testid="export-format-details">
+            <summary>{t('format.formatsTitle')} <ChevronDown size={14} /></summary>
+            <ul>{(['formatsJson', 'formatsIo', 'formatsMpd', 'formatsLdr', 'formatsLimits'] as const).map(line =>
+              <li key={line}>{t(`format.${line}`)}</li>)}</ul>
+          </details>
           <h3>{t('render.title')}</h3>
           <p className="fmt-muted">{t('render.note')}</p>
           <div className="fmt-exports">

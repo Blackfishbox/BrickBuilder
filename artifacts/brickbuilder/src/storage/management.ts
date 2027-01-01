@@ -3,6 +3,7 @@ import {
   clearPendingPdfCacheCleanup,
   listPendingPdfCacheCleanups,
   pdfCacheCleanupRetryMetadata,
+  projectMetadataKeys,
   type CollisionResultsRecord,
   type PendingPdfCacheCleanup,
 } from "./database";
@@ -225,7 +226,7 @@ export async function removeStoredProject(id: string, currentProjectId: string):
     await builderDatabase.projectData.where("projectId").equals(id).delete();
     await builderDatabase.projectHistory.delete(id);
     await builderDatabase.collisionResults.delete(id);
-    await builderDatabase.metadata.delete("project-summary:" + id);
+    await builderDatabase.metadata.bulkDelete(projectMetadataKeys(id));
   });
   try {
     await retryProjectPdfCacheCleanup(id);
@@ -275,13 +276,12 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     const packageIds = await builderDatabase.partPackages.toCollection().primaryKeys();
     const snapshotCount = await builderDatabase.geometrySnapshots.count();
     const catalogSnapshotCount = await builderDatabase.catalogSnapshots.count();
-    const projectSummaryIds = projectIds.map(id => `project-summary:${id}`);
 
     await builderDatabase.projects.bulkDelete(projectIds);
     await builderDatabase.projectData.where("projectId").anyOf(projectIds).delete();
     await builderDatabase.projectHistory.bulkDelete(projectIds);
     await builderDatabase.collisionResults.bulkDelete(projectIds);
-    await builderDatabase.metadata.bulkDelete(projectSummaryIds);
+    await builderDatabase.metadata.bulkDelete(projectIds.flatMap(projectMetadataKeys));
     if (cleanupRecords.length > 0) await builderDatabase.metadata.bulkPut(cleanupRecords);
     await builderDatabase.libraryParts.clear();
     await builderDatabase.libraryFiles.clear();

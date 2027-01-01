@@ -5,7 +5,7 @@
 }
 .fine-position-toggle.is-open { border: 2px solid #d75b3f; color: #b84e37; box-shadow: 0 0 0 2px rgba(215,91,63,.16); }
 .fine-position-toggle:focus-visible, .fine-position button:focus-visible { outline: 2px solid #214a42; outline-offset: 2px; }
-.fine-position-panel { display: grid; gap: 8px; padding: 10px; border: 1px solid #e1ddd0; border-radius: 10px; background: #faf8f0; }
+.fine-position-panel { display: grid; gap: 8px; padding: 10px; border: 1px solid #e1ddd0; border-radius: 10px; background: #faf8f0; font-size: 13px; }
 .fine-position-panel[hidden] { display: none; }
 .fine-position-heading { grid-column: 1 / -1; }
 .fine-position-heading strong { min-width: 0; }
@@ -13,9 +13,9 @@
   position: fixed; z-index: 120; inset: auto; transform: none; margin: 0; box-sizing: border-box;
   width: min(260px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto;
 }
-.fine-position-panel small { font-size: 10px; line-height: 1.5; }
+.fine-position-panel small { font-size: 12px; line-height: 1.5; }
 .fine-position-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.fine-position-grid button { min-width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: #e8ecdf; color: #365346; font-size: 12px; touch-action: manipulation; cursor: pointer; }
+.fine-position-grid button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 8px; background: #e8ecdf; color: #365346; font-size: 12px; touch-action: manipulation; cursor: pointer; }
 @media (max-width: 900px) {
   .mobile-selection-actions { z-index: 20; }
   .mobile-selection-actions .fine-position-panel {

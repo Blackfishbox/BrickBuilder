@@ -143,6 +143,17 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
     ],
   },
   {
+    title: "gesture.section.keyboard",
+    gestures: [
+      { title: "gesture.keyboard.undo.title", description: "gesture.keyboard.undo.description" },
+      { title: "gesture.keyboard.move.title", description: "gesture.keyboard.move.description" },
+      { title: "gesture.keyboard.height.title", description: "gesture.keyboard.height.description" },
+      { title: "gesture.keyboard.duplicate.title", description: "gesture.keyboard.duplicate.description" },
+      { title: "gesture.keyboard.delete.title", description: "gesture.keyboard.delete.description" },
+      { title: "gesture.keyboard.escape.title", description: "gesture.keyboard.escape.description" },
+    ],
+  },
+  {
     title: "gesture.section.controls",
     gestures: [
       { title: "gesture.controls.slider.title", description: "gesture.controls.slider.description" },

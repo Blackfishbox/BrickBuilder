@@ -118,8 +118,8 @@ it("omits the Android lock notice after Premium is confirmed", () => {
 });
 
 it.each([
-  ["en", "Online loading of missing part geometry requires Premium", "Buy or restore Premium"],
-  ["de", "Das Online-Nachladen fehlender Teilegeometrie erfordert Premium", "Premium kaufen oder wiederherstellen"],
+  ["en", "Loading missing parts online requires Premium", "Buy or restore Premium"],
+  ["de", "Das Nachladen fehlender Teile aus dem Internet erfordert Premium", "Premium kaufen oder wiederherstellen"],
 ] as const)("clearly marks online geometry loading as Premium-only on Android in %s", (locale, expected, actionLabel) => {
   const previousLocale = localStorage.getItem("brickbuilder-language");
   premium.active = false;

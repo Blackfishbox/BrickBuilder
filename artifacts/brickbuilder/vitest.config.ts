@@ -18,7 +18,7 @@ export default defineConfig({
     maxWorkers: 2,
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
-    exclude: ["src/features/engine/photo-occlusion.webgl.test.ts"],
+    exclude: ["src/**/*.webgl.test.ts"],
     setupFiles: ["./src/test/setup.ts"],
   },
 });

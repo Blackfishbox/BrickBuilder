@@ -15,7 +15,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/features/engine/photo-occlusion.webgl.test.ts"],
+    include: ["src/**/*.webgl.test.ts"],
     browser: {
       enabled: true,
       headless: true,

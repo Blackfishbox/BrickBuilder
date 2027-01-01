@@ -29,6 +29,7 @@ vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Encoding:
 vi.mock("../storage/database", () => ({
   clearPendingPdfCacheCleanup: vi.fn(async () => undefined),
   listPendingPdfCacheCleanups: vi.fn(async () => []),
+  projectMetadataKeys: (id: string) => [`project-summary:${id}`, `project-preview:${id}`],
   pdfCacheCleanupRetryMetadata: (projectId: string, projectName: string) => ({
     key: `pdf-cache-cleanup-retry:${projectId}`,
     value: projectName,
@@ -40,7 +41,8 @@ vi.mock("../storage/database", () => ({
     projectHistory: { delete: vi.fn() },
     collisionResults: { delete: vi.fn() },
     projectData: { where: () => ({ equals: () => ({ delete: storage.projectDataDelete }) }) },
-    metadata: { get: storage.metadataGet, put: storage.metadataPut, delete: storage.metadataDelete },
+    metadata: { get: storage.metadataGet, put: storage.metadataPut, delete: storage.metadataDelete,
+      bulkDelete: storage.metadataDelete },
     transaction: storage.transaction,
   },
 }));

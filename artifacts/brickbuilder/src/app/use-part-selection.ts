@@ -200,14 +200,18 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     }
     setAdditionalSelectionIds(nextIds.filter(selectedId => selectedId !== editor.selectedId));
   };
-  const duplicateLongPressedSelection = () => {
-    if (!selectionContextMenu) return;
-    const copiedIds = editor.duplicateSelected(selectionContextMenu.ids);
-    setSelectionContextMenu(null);
+  /** Selects the copies, so that they can be moved right away. */
+  const duplicateParts = (ids: readonly string[]) => {
+    const copiedIds = editor.duplicateSelected(ids);
     if (!copiedIds.length) return;
     selectionMenuAnchorUpdateRef.current = true;
     setAdditionalSelectionIds(copiedIds.slice(1));
     editor.select(copiedIds[0]);
+  };
+  const duplicateLongPressedSelection = () => {
+    if (!selectionContextMenu) return;
+    duplicateParts(selectionContextMenu.ids);
+    setSelectionContextMenu(null);
   };
   const changeLongPressedSelection = async (change: PartChange) => {
     if (!selectionContextMenu || changingParts) return;
@@ -244,7 +248,7 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     groupSelectionOpen, setGroupSelectionOpen, selectionContextMenu, setSelectionContextMenu,
     rotationTargetQuery, setRotationTargetQuery, availableRotationTargets, rotationTargetIds, selectionIdSet,
     applySelectionIds, invertSelection, selectConnectedAssembly, selectMatchingParts, clearSelection,
-    selectSubmodelParts, toggleSelectionTarget, toggleCanvasSelection, duplicateLongPressedSelection,
+    selectSubmodelParts, toggleSelectionTarget, toggleCanvasSelection, duplicateParts, duplicateLongPressedSelection,
     selectionChanges, changingParts, changeLongPressedSelection,
     inspectPart, inspectParts,
   };

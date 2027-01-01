@@ -37,6 +37,10 @@ with offline worker processing, directional evidence and explicit unknowns.
 - InstancedMesh grouping by type/color in WebGL2 mode.
 - 2D Canvas projection fallback when WebGL2 is unavailable.
 - Local IndexedDB projects, autosave, recovery and project switching.
+- Project menu with a preview, size and date of every saved project, the open
+  one marked; other projects can be backed up and deleted there.
+- Keyboard shortcuts for undo/redo, moving, duplicating, deleting and clearing
+  the selection; they are listed in the in-app help.
 - Changelog of all published versions in the project menu.
 - Manifest and generated service worker for the bundled app after initial load;
   a model-analysis worker keeps metrics/overlap analysis off the UI thread.

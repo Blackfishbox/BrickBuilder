@@ -421,7 +421,7 @@ it.each(["thin", "thin-white"] as const)("keeps tilted placed bricks visible thr
   expect(fallbackCanvas).not.toBeNull();
   expect(fallbackCanvas!.isConnected).toBe(true);
   expect(fallbackCanvas!.getAttribute("role")).toBe("application");
-  expect(fallbackCanvas!.getAttribute("aria-label")).toBe("3D-Kompatibilitätsansicht");
+  expect(fallbackCanvas!.getAttribute("aria-label")).toBe("Vereinfachte 3D-Ansicht");
   expect(fallbackCanvas!.width).toBeGreaterThan(0);
   expect(fallbackCanvas!.height).toBeGreaterThan(0);
   expect(fallbackCanvas!.style.width).toBe("600px");
@@ -2772,7 +2772,7 @@ describe("frame-coalesced drag transactions", () => {
     })) };
     await act(async () => root.render(<BuilderCanvas {...props} imported={incomplete} />));
     expect(element.querySelector("[data-testid='collision-warning'] [role='status']")?.textContent)
-      .toBe("Keine Kollisionen nachgewiesen · einige Geometrien nicht eindeutig prüfbar");
+      .toBe("Keine Kollisionen gefunden · einige Teile ließen sich nicht sicher prüfen");
     const uncertainParts = [...element.querySelectorAll<HTMLButtonElement>("[data-testid='uncertain-collision-part']")];
     expect(uncertainParts).toHaveLength(2);
     expect(uncertainParts.map(button => button.textContent).sort()).toEqual(["3001", "3003"]);
@@ -3013,7 +3013,7 @@ describe("frame-coalesced drag transactions", () => {
       pairs: [["new", "peer"]], uncertainIds: ["new"],
     } } as MessageEvent));
     expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("2 Teile kollidieren");
-    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("Einige Geometrien nicht eindeutig prüfbar");
+    expect(element.querySelector("[data-testid='collision-warning']")?.textContent).toContain("Einige Teile ließen sich nicht sicher prüfen");
     expect(element.querySelectorAll("[data-testid='collision-pair']")).toHaveLength(1);
     expect(element.querySelector("[data-testid='collision-pair']")?.getAttribute("data-collision-pair-a")).toBe("new");
     expect(element.querySelector("[data-testid='collision-pair']")?.getAttribute("data-collision-pair-b")).toBe("peer");

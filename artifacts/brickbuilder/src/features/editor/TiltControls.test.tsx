@@ -110,8 +110,8 @@ it("uses only supplied anchors and reports an explicit origin fallback", () => {
 });
 
 it.each([
-  ["en", "Only the part origin is available as a rotation pivot."],
-  ["de", "Als Drehpunkt für die Drehung steht nur der Teilursprung zur Verfügung."],
+  ["en", "This part can only be rotated around its center."],
+  ["de", "Dieses Teil lässt sich nur um seine Mitte drehen."],
 ] as const)("explains origin-only rotation in %s", (locale, expectedMessage) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, locale);

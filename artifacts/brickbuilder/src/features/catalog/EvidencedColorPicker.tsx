@@ -49,12 +49,10 @@ export default function EvidencedColorPicker({
   return <>
     <p className="color-evidence-status" role="status" data-testid="color-evidence-status">
       {locked ? t("color.locked") : result.known
-        ? t(result.known > 1 ? "color.observedMany" : "color.observed", { date: manifest.snapshotDate })
+        ? t(result.known > 1 ? "color.observedMany" : "color.observed")
         : t("color.unknown")}
       {!locked && result.known > 0 && result.codes?.length === 0 && t("color.noMatches")}
       {result.unknown > 0 && result.known > 0 && ` ${t(result.unknown === 1 ? "color.unknownParts" : "color.unknownPartsMany", { count: result.unknown })}`}
-      {result.ambiguous > 0 && ` ${t(result.ambiguous === 1 ? "color.ambiguousParts" : "color.ambiguousPartsMany", { count: result.ambiguous })}`}
-      {result.unmappedColors > 0 && ` ${t(result.unmappedColors === 1 ? "color.unmapped" : "color.unmappedMany", { count: result.unmappedColors })}`}
       {evidence.status === "loading" && t("color.loadingEvidence")}
       {evidence.status === "error" && <> {errorText(evidence.error, locale)} <button type="button" onClick={() => void ensureColorEvidence().catch(() => undefined)}>{t("color.retryEvidence")}</button></>}
     </p>
@@ -121,6 +119,8 @@ export default function EvidencedColorPicker({
       </div>)}
     </div>}
     <details className="color-evidence-status"><summary>{t("color.evidenceTitle")}</summary>
+      {!locked && result.ambiguous > 0 && <p>{t(result.ambiguous === 1 ? "color.ambiguousParts" : "color.ambiguousPartsMany", { count: result.ambiguous })}</p>}
+      {!locked && result.unmappedColors > 0 && <p>{t(result.unmappedColors === 1 ? "color.unmapped" : "color.unmappedMany", { count: result.unmappedColors })}</p>}
       <p>{t("color.evidenceDescription", { date: manifest.snapshotDate })}</p>
       <p>{t("color.attributionPrefix")} <a href="https://rebrickable.com/downloads/" target="_blank" rel="noreferrer">Rebrickable</a> {t("color.attributionSuffix")} {t("color.license")}</p>
       <p><a href="https://rebrickable.com/downloads/" target="_blank" rel="noreferrer">{t("color.source")}</a>
