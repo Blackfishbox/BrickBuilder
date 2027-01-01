@@ -3,11 +3,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "@/features/editor/model";
+import { setRemoteGeometryEnabled } from "@/features/privacy/geometry-consent";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import FormatDialog from "./FormatDialog";
 import type { ModelImportPreflight } from "./preflight";
 
-const { preflighter, importer } = vi.hoisted(() => ({
+const { preflighter, importer, premium } = vi.hoisted(() => ({
+  premium: { active: false },
   preflighter: vi.fn(),
   importer: vi.fn(),
 }));
@@ -20,6 +22,7 @@ vi.mock("./adapters", async () => {
     importModelFile: importer,
   };
 });
+vi.mock("../premium/usePremium", () => ({ usePremium: () => premium }));
 vi.mock("../catalog/CatalogPanel", () => ({ default: () => null }));
 
 let root: ReturnType<typeof createRoot> | undefined;
@@ -33,6 +36,9 @@ afterEach(() => {
   importer.mockReset();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  localStorage.clear();
+  premium.active = false;
 });
 
 function renderDialog(options: {
@@ -151,6 +157,42 @@ describe("FormatDialog import preflight step", () => {
     expect(importer).not.toHaveBeenCalled();
     expect(onImport).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["de", "Import kann unvollständig sein"],
+    ["en", "The import may be incomplete"],
+  ])("warns on Android only if parts of the file are missing on the device (%s)", async (locale, title) => {
+    vi.stubEnv("VITE_NATIVE_ANDROID", "true");
+    localStorage.setItem("brickbuilder-language", locale);
+    const warning = () => host.querySelector('[data-testid="warning-offline-import-incomplete"]');
+    const checked = (missing: number) => preflighter.mockResolvedValue({
+      format: "io", fileName: "house.io", fileSizeBytes: 1024, instanceCount: 42, uniquePartCount: 11,
+      locallyAvailablePartCount: 11 - missing, requiresOnlineLookupPartCount: missing, submodelCount: 1, issues: [],
+    } satisfies ModelImportPreflight);
+    renderDialog();
+    expect(warning()).toBeNull();
+
+    checked(0);
+    await selectFile(new File(["archive"], "house.io"));
+    expect(host.querySelector('[data-testid="import-preflight"]')).not.toBeNull();
+    expect(warning()).toBeNull();
+
+    checked(2);
+    await selectFile(new File(["archive"], "house.io"));
+    expect(warning()?.textContent).toContain(title);
+
+    // With Premium and the opt-in, the missing parts are loaded.
+    premium.active = true;
+    expect(setRemoteGeometryEnabled(true)).toBe(true);
+    await selectFile(new File(["archive"], "house.io"));
+    expect(warning()).toBeNull();
+
+    // The web version loads missing parts itself.
+    premium.active = false;
+    vi.stubEnv("VITE_NATIVE_ANDROID", "false");
+    await selectFile(new File(["archive"], "house.io"));
+    expect(warning()).toBeNull();
   });
 
   it("continues into geometry resolution and preserves the detailed preview and missing-part report", async () => {

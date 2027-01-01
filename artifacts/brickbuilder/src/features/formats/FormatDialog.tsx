@@ -201,7 +201,9 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<GeometryProgress | null>(null);
   const mode = initialMode;
-  const showOfflineImportWarning = isAndroidBuild() && !(premium.active && storedGeometryConsent());
+  // Only worth a warning if this file really needs parts that are not on the device.
+  const showOfflineImportWarning = !!preflight?.requiresOnlineLookupPartCount &&
+    isAndroidBuild() && !(premium.active && storedGeometryConsent());
   useEffect(() => () => {
     controller.current?.abort(); viewController.current?.abort(); viewController.current = null; token.current++;
   }, []);
