@@ -1466,6 +1466,63 @@ it("duplicates selected local and imported parts in one undoable edit", async ()
     editor.imported!.instances.find(instance => instance.id === copiedIds[1])).toEqual(copiedImported);
 });
 
+it("splits and merges parts as one undoable change and respects locked groups", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  let editor!: ReturnType<typeof useBuilder>;
+  function Harness() { editor = useBuilder(); return null; }
+  root = createRoot(document.createElement("div"));
+  await act(async () => { root!.render(<Harness />); });
+  await act(async () => { await vi.waitFor(() => expect(editor.isReady).toBe(true)); });
+  const box = (width: number) => "3 16 -W -4 -20 W -4 -20 W 24 20\n3 16 -W -4 -20 W 24 20 -W 24 20".replaceAll("W", String(width));
+  vi.mocked(prepareLibraryPart).mockImplementation(async part => {
+    const text = `1 4 0 0 0 1 0 0 0 1 0 0 0 1 ${part.ldrawId}.dat`, path = `parts/${part.ldrawId}.dat`;
+    const model: ImportedModel = { version: 1, format: "ldr", sourceName: "part.ldr", originalBytes: [], sourceText: text,
+      ...parseLDraw(text), legalDocuments: [], resources: { [path]: { path, author: "Synthetic fixture", license: "CC0-1.0",
+        sourceUrl: "https://example.invalid", content: box(part.ldrawId === "3001" ? 40 : 20) } } };
+    model.instances[0].part.status = "resolved";
+    return { part, model, bottom: 0 };
+  });
+  const bricks = [0, 2].map(x => ({ id: `brick-${x}`, type: "brick-2x2" as const, color: "#B40000", x, y: 0, z: 0, rotation: 0 }));
+  await act(async () => editor.importProject({ ...createEmptyDocument("Merge test"), bricks }));
+  const ids = bricks.map(brick => brick.id), run = (...args: Parameters<typeof editor.changeSelectedParts>) =>
+    act(async () => { result = await editor.changeSelectedParts(...args); });
+  let result: string[] = [];
+
+  const stopped = new AbortController();
+  stopped.abort();
+  await run(ids, { type: "merge" }, stopped.signal);
+  expect(result).toEqual([]);
+  expect(editor.bricks).toEqual(bricks);
+
+  await run(ids, { type: "merge" }, new AbortController().signal);
+  expect(result).toHaveLength(1);
+  expect(editor.bricks).toEqual([]);
+  expect(editor.imported!.instances.map(part => part.part.ldrawId)).toEqual(["3001"]);
+  const merged = result;
+  await run(merged, { type: "split", direction: "length" }, new AbortController().signal);
+  expect(editor.imported!.instances.map(part => [part.part.ldrawId, part.matrix[3]])).toEqual([["3003", 0], ["3003", 40]]);
+
+  // Both changes are separate steps.
+  await act(async () => editor.undo());
+  expect(editor.imported!.instances.map(part => part.id)).toEqual(merged);
+  await act(async () => editor.undo());
+  expect(editor.bricks).toEqual(bricks);
+  await act(async () => editor.redo());
+
+  // Parts that no longer exist are reported instead of changed.
+  await run(ids, { type: "merge" }, new AbortController().signal);
+  expect(result).toEqual([]);
+  expect(editor.partError).toBeTruthy();
+
+  const locked = { ...editor.document, id: crypto.randomUUID(), groups: [{ id: "locked", name: "Locked", parentId: null, partIds: merged, locked: true }] };
+  await act(async () => editor.importProject(locked));
+  await run(merged, { type: "split", direction: "length" }, new AbortController().signal);
+  expect(result).toEqual([]);
+  expect(editor.imported!.instances.map(part => part.id)).toEqual(merged);
+});
+
 it("commits inventory snapping once and preserves exact height through manual edits, undo and local save", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });

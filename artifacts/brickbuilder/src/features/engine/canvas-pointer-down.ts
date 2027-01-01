@@ -6,7 +6,7 @@ import { SELECT_LONG_PRESS_DELAY_MS } from "./gesture-guide";
 
 /** Starts a tap, drag, region selection, long press or two-finger gesture. */
 export function createPointerDownHandler(context: PointerContext) {
-  const { refs, host, rollback, startGesture, refreshConnections, clearLongPressTimer } = context;
+  const { refs, host, startGesture, refreshConnections, clearLongPressTimer, openSelectionMenu } = context;
   const { cameraStateRef } = context.camera;
   const { findBrick, hideSelectionMarquee, drawSelectionMarquee, projectToPlane } = context.picking;
   const { placementTarget, updatePlacementPreview, resetPlacementLatch } = context.placement;
@@ -14,7 +14,7 @@ export function createPointerDownHandler(context: PointerContext) {
     selectionGestureRef, rotationGizmoRef, flexGizmoRef, cameraRef, importedOffsetRef, assemblyAnimationRef,
     selectionGestureModeRef, selectionOperationRef, propsRef, pointersRef, pointerLastRef, gesturePairRef,
     cameraInteractionStartRef, dragRef, clickRef, previousPartTapRef, previousEmptyTapRef, pendingTapActionRef,
-    longPressTimerRef, longPressPointerRef,
+    longPressTimerRef,
   } = refs;
   return (event: PointerEvent) => {
     if (rotationGizmoRef.current?.isDragging || flexGizmoRef.current?.dragging) return;
@@ -139,21 +139,7 @@ export function createPointerDownHandler(context: PointerContext) {
             const click = clickRef.current;
             if (!pointersRef.current.has(pointerId) || latest.projectId !== projectAtPress ||
                 latest.toolMode !== "select" || click?.id !== pointerId || click.moved) return;
-            const ids = latest.selectedIds?.length
-              ? latest.selectedIds
-              : latest.selectedId ? [latest.selectedId] : [];
-            if (!ids.includes(partId)) return;
-            longPressPointerRef.current = pointerId;
-            click.moved = true;
-            rollback();
-            dragRef.current = null;
-            previousPartTapRef.current = null;
-            previousEmptyTapRef.current = null;
-            if (pendingTapActionRef.current) {
-              window.clearTimeout(pendingTapActionRef.current.timer);
-              pendingTapActionRef.current = null;
-            }
-            latest.onLongPressSelected?.(ids, point);
+            openSelectionMenu(partId, point);
           }, SELECT_LONG_PRESS_DELAY_MS);
         }
       } else {

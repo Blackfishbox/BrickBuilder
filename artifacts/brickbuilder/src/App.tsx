@@ -93,7 +93,7 @@ function App() {
   const { submodelsOpen, setSubmodelsOpen, submodelsAvailable } = submodels;
   const {
     groupSelectionOpen, setGroupSelectionOpen, selectionContextMenu, setSelectionContextMenu,
-    rotationTargetIds, duplicateLongPressedSelection,
+    rotationTargetIds, duplicateLongPressedSelection, selectionChanges, changingParts, changeLongPressedSelection,
   } = selection;
   const {
     jointOpen, setJointOpen, flexOpen, setFlexOpen, selectedFlexAnchorIndex, setSelectedFlexAnchorIndex,
@@ -228,6 +228,8 @@ function App() {
       {selectionContextMenu && <SelectionContextMenu
         point={selectionContextMenu} count={selectionContextMenu.ids.length}
         onClose={() => setSelectionContextMenu(null)}
+        changes={selectionChanges} busy={changingParts}
+        onChange={change => { void changeLongPressedSelection(change); }}
         onDuplicate={duplicateLongPressedSelection} />}
       {!formatsOpen && (
         <ImportPartNotification key={editor.document.id} model={editor.imported} floating />

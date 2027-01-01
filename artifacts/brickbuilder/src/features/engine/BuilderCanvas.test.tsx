@@ -6626,6 +6626,42 @@ describe("frame-coalesced drag transactions", () => {
     expect(observed.camera!.position.equals(cameraBefore)).toBe(true);
     pointer("pointerup", point.x, point.y);
   });
+  function mouse(type: string, x: number, y: number) {
+    act(() => {
+      const event = new MouseEvent(type, { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true });
+      Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: "mouse" } });
+      host.dispatchEvent(event);
+      if (type === "contextmenu") lastMenuPrevented = event.defaultPrevented;
+    });
+  }
+  let lastMenuPrevented = false;
+  it.each([
+    ["before the button is released", ["pointerdown", "contextmenu", "pointerup"]],
+    ["after the button is released", ["pointerdown", "pointerup", "contextmenu"]],
+  ])("opens the same actions with a right click that is reported %s", async (_name, events) => {
+    const { props, point, model } = await mount("select");
+    for (const type of events) mouse(type, point.x, point.y);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, SELECT_LONG_PRESS_DELAY_MS + 30)); });
+    expect(props.onLongPressSelected).toHaveBeenCalledOnce();
+    expect(props.onLongPressSelected).toHaveBeenCalledWith([model.instances[0].id], point);
+    expect(lastMenuPrevented).toBe(true);
+    // Pressing selects the part; releasing must not count as another tap.
+    expect(props.onSelect.mock.calls).toEqual([[model.instances[0].id]]);
+    expect(props.onToggleSelection).not.toHaveBeenCalled();
+    expect(props.onMove).not.toHaveBeenCalled();
+  });
+  it("opens no actions when the right button is dragged or a finger reports a context menu", async () => {
+    const { props, point } = await mount("select");
+    mouse("pointerdown", point.x, point.y);
+    mouse("pointermove", point.x + 30, point.y);
+    mouse("pointerup", point.x + 30, point.y);
+    mouse("contextmenu", point.x + 30, point.y);
+    pointer("pointerdown", point.x, point.y);
+    pointer("pointerup", point.x, point.y);
+    mouse("contextmenu", point.x, point.y);
+    expect(props.onLongPressSelected).not.toHaveBeenCalled();
+    expect(lastMenuPrevented).toBe(false);
+  });
   it("cancels a selected-part long press during renderer recovery", async () => {
     observed.webglEnabled = true;
     const brick: Brick = {

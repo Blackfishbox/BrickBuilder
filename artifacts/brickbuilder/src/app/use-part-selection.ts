@@ -6,6 +6,7 @@ import { useCatalog } from '@/features/catalog/client';
 import { displayColorName } from '@/features/catalog/color-evidence';
 import { connectedPartComponent } from '@/features/connections/connected-move';
 import type { GroupSelectionTarget } from '@/features/editor/GroupSelectionItem';
+import { type PartChange, splitMergeOptions } from '@/features/editor/split-merge';
 import { BRICK_DEFINITIONS } from '@/features/editor/model';
 import {
   type SelectionOperation, applySelectionOperation, invertedSelectionIds, matchingPartIds,
@@ -31,6 +32,8 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
   const [selectionContextMenu, setSelectionContextMenu] = useState<{
     x: number; y: number; ids: string[];
   } | null>(null);
+  const [changingParts, setChangingParts] = useState(false);
+  const partChangeRef = useRef<AbortController | null>(null);
   const [rotationTargetQuery, setRotationTargetQuery] = useState("");
   const selectionMenuAnchorUpdateRef = useRef(false);
   useEffect(() => {
@@ -43,6 +46,10 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     setAdditionalSelectionIds([]);
   }, [editor.selectedId, editor.toolMode]);
   useEffect(() => { setAdditionalSelectionIds([]); setRotationTargetQuery(""); }, [editor.document.id]);
+  // Closing the menu stops a change whose parts are still being loaded.
+  useEffect(() => () => { partChangeRef.current?.abort(); }, [selectionContextMenu]);
+  const selectionChanges = useMemo(() => selectionContextMenu
+    ? splitMergeOptions(editor.document, selectionContextMenu.ids) : null, [selectionContextMenu, editor.document]);
   useEffect(() => {
     if (!hiddenPartIds.size) return;
     setAdditionalSelectionIds(ids => ids.some(id => hiddenPartIds.has(id)) ? ids.filter(id => !hiddenPartIds.has(id)) : ids);
@@ -202,6 +209,21 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     setAdditionalSelectionIds(copiedIds.slice(1));
     editor.select(copiedIds[0]);
   };
+  const changeLongPressedSelection = async (change: PartChange) => {
+    if (!selectionContextMenu || changingParts) return;
+    const controller = new AbortController();
+    partChangeRef.current = controller;
+    setChangingParts(true);
+    const newIds = await editor.changeSelectedParts(selectionContextMenu.ids, change, controller.signal);
+    setChangingParts(false);
+    if (controller.signal.aborted) return;
+    partChangeRef.current = null;
+    setSelectionContextMenu(null);
+    if (!newIds.length) return;
+    selectionMenuAnchorUpdateRef.current = true;
+    setAdditionalSelectionIds(newIds.slice(1));
+    editor.select(newIds[0]);
+  };
   const inspectPart = (id: string) => {
       setAdditionalSelectionIds([]);
       editor.select(id, true);
@@ -223,6 +245,7 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     rotationTargetQuery, setRotationTargetQuery, availableRotationTargets, rotationTargetIds, selectionIdSet,
     applySelectionIds, invertSelection, selectConnectedAssembly, selectMatchingParts, clearSelection,
     selectSubmodelParts, toggleSelectionTarget, toggleCanvasSelection, duplicateLongPressedSelection,
+    selectionChanges, changingParts, changeLongPressedSelection,
     inspectPart, inspectParts,
   };
 }

@@ -35,4 +35,6 @@ export interface PointerContext extends PointerEnvironment {
   placementOptions(destination: Position3 | null): { stayInBuildMode?: boolean; floorSnap?: boolean } | undefined;
   placeAtCanvasPoint(point: PointerPoint): boolean;
   openRotationControls(id: string): void;
+  /** Ends the current press and opens the actions of the selection, if the part belongs to it. */
+  openSelectionMenu(partId: string, point: PointerPoint): boolean;
 }

@@ -269,6 +269,7 @@ async function mount(
     changeHeight: vi.fn(),
     deleteSelected: vi.fn(),
     duplicateSelected: vi.fn().mockReturnValue([]),
+    changeSelectedParts: vi.fn().mockResolvedValue([]),
     importProject: vi.fn(),
     move: vi.fn(),
     nudgeSelected: vi.fn(),
@@ -1159,7 +1160,7 @@ it("opens the English gesture guide from the header after theme and language", a
   expect(helpScrollArea.contains(helpIntro)).toBe(true);
   expect(dialog.textContent).toContain("This guide covers the app's modes, buttons, and gestures.");
   expect(dialog.textContent).toContain("Build mode");
-  expect(dialog.textContent).toContain("Long-press a selected part");
+  expect(dialog.textContent).toContain("Long-press or right-click a selected part");
   expect(dialog.textContent).toContain("Duplicate to copy all selected parts");
   expect(dialog.textContent).toContain("Double-tap empty space");
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
@@ -1197,6 +1198,39 @@ it("duplicates every part in the long-pressed selection and selects only the cop
   expect(editor.duplicateSelected).toHaveBeenCalledWith(["selected-brick", "second-brick"]);
   expect(editor.select).toHaveBeenCalledWith("copy-one");
   expect(canvasProps.current.selectedIds).toEqual(["copy-one", "copy-two"]);
+  expect(container.querySelector('[data-testid="selection-context-menu"]')).toBeNull();
+});
+
+it("merges the long-pressed selection and selects the new part", async () => {
+  const container = await mount("light", true, "en");
+  const bricks = [0, 2].map(x => ({ id: `half-${x}`, type: "brick-2x2", color: "#d75b3f", x, y: 0, z: 0, rotation: 0 }));
+  editor.document.bricks.push(...bricks);
+  editor.select.mockImplementation((id: string) => { editor.selectedId = id; });
+  let finish!: (ids: string[]) => void;
+  editor.changeSelectedParts.mockImplementation(() => new Promise<string[]>(resolve => { finish = resolve; }));
+
+  const open = () => act(async () => canvasProps.current.onLongPressSelected(["half-0", "half-2"], { x: 30, y: 40 }));
+  const menu = () => documentRef.body.querySelector<HTMLElement>('[data-testid="selection-context-menu"]');
+  await open();
+  const entry = menu()!.querySelector<HTMLButtonElement>('[data-testid="button-merge-selected"]')!;
+  expect(entry.textContent).toBe("Merge into Brick 2 x 4");
+  await act(async () => entry.click());
+  const signal = editor.changeSelectedParts.mock.lastCall![2] as AbortSignal;
+  expect(editor.changeSelectedParts).toHaveBeenCalledWith(["half-0", "half-2"], { type: "merge" }, signal);
+  expect(menu()!.textContent).toContain("Loading part…");
+
+  // Closing the menu while the part is loading stops the change.
+  await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  expect(menu()).toBeNull();
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish([]));
+  expect(editor.select).not.toHaveBeenCalled();
+
+  await open();
+  await act(async () => menu()!.querySelector<HTMLButtonElement>('[data-testid="button-merge-selected"]')!.click());
+  await act(async () => finish(["half-0"]));
+  expect(editor.select).toHaveBeenCalledWith("half-0");
+  expect(menu()).toBeNull();
   expect(container.querySelector('[data-testid="selection-context-menu"]')).toBeNull();
 });
 

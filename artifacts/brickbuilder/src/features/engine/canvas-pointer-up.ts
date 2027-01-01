@@ -30,7 +30,9 @@ export function createPointerUpHandler(context: PointerContext) {
     const point = { x: event.clientX, y: event.clientY };
     const current = propsRef.current;
     const click = clickRef.current;
-    const longPressHandled = longPressPointerRef.current === event.pointerId;
+    // A right click opens the part actions instead of counting as a tap.
+    const rightClick = current.toolMode === "select" && event.pointerType === "mouse" && event.button === 2 && !click?.moved;
+    const longPressHandled = longPressPointerRef.current === event.pointerId || rightClick;
     const activeSelectionGesture = selectionGestureRef.current;
     const selectionModeChanged = activeSelectionGesture &&
       (current.toolMode !== "select" || selectionGestureModeRef.current !== activeSelectionGesture.mode);

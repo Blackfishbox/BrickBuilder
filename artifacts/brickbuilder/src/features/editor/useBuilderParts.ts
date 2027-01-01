@@ -13,6 +13,7 @@ import {
   prepareLibraryPart,
   type PreparedPart,
 } from "./ldraw-editing";
+import { changeParts, requiredParts, type PartChange } from "./split-merge";
 import { inheritStackingBounds } from "../engine/stacking";
 import type { Inventory, InventoryChoice } from "../inventory/types";
 import {
@@ -32,7 +33,7 @@ export function useBuilderParts(core: BuilderCore) {
     setSelectedId, setSelectedType, setSelectedColorValue, setSelectedColorCode,
     setPreparedPart, setSelectedInventory, placementRef, defaultBuildPartRef, defaultBuildPartLoadRef,
     lastPlacedPartRef, resumeBuildRef, resumeBuildRequestRef, partControllerRef, spreadControllerRef,
-    defaultBuildPartRequest, isReady, toolMode, setToolMode, updateDocument,
+    defaultBuildPartRequest, isReady, toolMode, setToolMode, updateDocument, isLocked,
   } = core;
   const projectId = core.history.document.id;
 
@@ -103,6 +104,32 @@ export function useBuilderParts(core: BuilderCore) {
       if (partControllerRef.current === controller && !controller.signal.aborted) setPartLoading(false);
     }
   }, [documentRef, lastPlacedPartRef, partControllerRef, partLoading, placementRef, resumeBuildRequestRef, selectedColor, selectedColorCode, setPartError, setPartLoading, setPreparedPart, setSelectedId, setSelectedInventory, setToolMode, t, updateDocument]);
+
+  /** Merges or splits parts as one undoable change; returns the IDs of the new parts. */
+  const changeSelectedParts = useCallback(async (ids: readonly string[], change: PartChange, signal: AbortSignal) => {
+    if (isLocked(ids)) return [];
+    setPartError(null);
+    try {
+      const prepared = await Promise.all(requiredParts(documentRef.current, ids, change)
+        .map(part => prepareLibraryPart(part, signal)));
+      if (signal.aborted) return [];
+      let newIds: string[] = [];
+      updateDocument(document => {
+        // The parts are checked again, because the model may have changed meanwhile.
+        const changed = changeParts(document, ids, change, prepared);
+        if (!changed) return document;
+        inheritStackingBounds(document.imported, changed.document.imported!);
+        newIds = changed.ids;
+        return changed.document;
+      });
+      if (newIds.length) playSoundEffect("brickPlacement");
+      else setPartError(t("selection.changeOutdated"));
+      return newIds;
+    } catch (error) {
+      if (!signal.aborted) setPartError(error instanceof Error ? error.message : String(error));
+      return [];
+    }
+  }, [documentRef, isLocked, setPartError, t, updateDocument]);
 
   const selectInventoryPart = useCallback(async (
     choice: InventoryChoice,
@@ -415,7 +442,7 @@ export function useBuilderParts(core: BuilderCore) {
   }, [documentRef, spreadControllerRef, t, updateDocument]);
 
   return {
-    selectLibraryPart, placeLibraryQuantity, selectInventoryPart, replacePartsInventory,
+    selectLibraryPart, placeLibraryQuantity, selectInventoryPart, replacePartsInventory, changeSelectedParts,
     cancelPartPreparation, spreadInventoryParts,
   };
 }

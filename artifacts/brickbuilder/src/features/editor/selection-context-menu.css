@@ -1,7 +1,9 @@
 .selection-context-menu {
   position: fixed;
   z-index: 2147483000;
-  width: min(200px, calc(100vw - 16px));
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 5px;
   border: 1px solid #d7ddd5;
   border-radius: 12px;
@@ -26,6 +28,22 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+.selection-context-menu button svg { flex: none; }
+.selection-context-menu button small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.selection-context-menu button[aria-disabled="true"] {
+  color: #5f6f66;
+  cursor: default;
+}
+.selection-context-menu p {
+  margin: 0;
+  padding: 6px 10px;
+  color: #5f6f66;
+  font-size: 12px;
+}
 .selection-context-menu button:hover,
 .selection-context-menu button:focus-visible {
   outline: none;
@@ -39,3 +57,5 @@
 .dark .selection-context-menu button { color: #d5e4da; }
 .dark .selection-context-menu button:hover,
 .dark .selection-context-menu button:focus-visible { background: #30443a; }
+.dark .selection-context-menu button[aria-disabled="true"],
+.dark .selection-context-menu p { color: #a3b3a8; }

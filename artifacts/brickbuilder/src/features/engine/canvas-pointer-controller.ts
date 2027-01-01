@@ -187,11 +187,49 @@ export function attachCanvasPointerController(host: HTMLDivElement, environment:
     flushPendingTap();
   };
 
+  const openSelectionMenu = (partId: string, point: PointerPoint) => {
+    const current = propsRef.current;
+    const ids = current.selectedIds?.length ? current.selectedIds : current.selectedId ? [current.selectedId] : [];
+    if (!ids.includes(partId)) return false;
+    clearLongPressTimer();
+    if (clickRef.current) {
+      // Releasing the pointer must not count as a tap any more.
+      longPressPointerRef.current = clickRef.current.id;
+      clickRef.current.moved = true;
+    }
+    rollback();
+    dragRef.current = null;
+    previousPartTapRef.current = null;
+    previousEmptyTapRef.current = null;
+    if (pendingTapActionRef.current) {
+      window.clearTimeout(pendingTapActionRef.current.timer);
+      pendingTapActionRef.current = null;
+    }
+    current.onLongPressSelected?.(ids, point);
+    return true;
+  };
+
   const context: PointerContext = {
     ...environment, host, picking, placement, drag,
     rollback, startGesture, flushPendingTap, placementOptions, placeAtCanvasPoint, openRotationControls,
+    openSelectionMenu,
   };
-  const onPointerDown = createPointerDownHandler(context);
+  const startPress = createPointerDownHandler(context);
+  let mousePress: PointerPoint | null = null;
+  const onPointerDown = (event: PointerEvent) => {
+    mousePress = event.pointerType === "mouse" ? { x: event.clientX, y: event.clientY } : null;
+    startPress(event);
+  };
+  /** Right click; on Windows it is reported after the button is released, elsewhere before. */
+  const onContextMenu = (event: MouseEvent) => {
+    const press = mousePress, current = propsRef.current;
+    mousePress = null;
+    if (!press || current.toolMode !== "select" || current.colorToolMode ||
+      event.target instanceof Element && event.target.closest("button, input, select, textarea, [data-canvas-overlay]") ||
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) return;
+    const hit = findBrick(press);
+    if (hit && openSelectionMenu(hit.id, press)) event.preventDefault();
+  };
   const onPointerMove = createPointerMoveHandler(context);
   const onPointerUp = createPointerUpHandler(context);
 
@@ -261,6 +299,7 @@ export function attachCanvasPointerController(host: HTMLDivElement, environment:
   host.addEventListener("pointercancel", onPointerCancel, { passive: false });
   host.addEventListener("lostpointercapture", onPointerCancel);
   host.addEventListener("wheel", onWheel, { passive: false });
+  host.addEventListener("contextmenu", onContextMenu);
   window.addEventListener("keydown", onKeyDown);
   const onBlur = () => {
     assemblyAnimationRef.current?.();
@@ -275,6 +314,7 @@ export function attachCanvasPointerController(host: HTMLDivElement, environment:
     host.removeEventListener("pointercancel", onPointerCancel);
     host.removeEventListener("lostpointercapture", onPointerCancel);
     host.removeEventListener("wheel", onWheel);
+    host.removeEventListener("contextmenu", onContextMenu);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("blur", onBlur);
     if (cancelActiveGestureRef.current === cancelActiveGesture) cancelActiveGestureRef.current = null;

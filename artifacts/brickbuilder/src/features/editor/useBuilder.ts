@@ -49,6 +49,7 @@ export function useBuilder() {
     selectLibraryPart: parts.selectLibraryPart,
     placeLibraryQuantity: parts.placeLibraryQuantity,
     selectInventoryPart: parts.selectInventoryPart,
+    changeSelectedParts: parts.changeSelectedParts,
     replacePartsInventory: parts.replacePartsInventory,
     selectedInventory: core.selectedInventory,
     cancelPartPreparation: parts.cancelPartPreparation,

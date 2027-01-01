@@ -749,27 +749,38 @@ export function moveImported(document: BuilderDocument, id: string, position: Po
   if (next.imported && next.imported !== source) carryPreviousConnections(source, next.imported);
   return next;
 }
+/** The model with the geometry of library parts, but without placing them. */
+export function addPreparedResources(original: ImportedModel | undefined, prepared: readonly PreparedPart[]): {
+  model: ImportedModel; referenceFor(part: PreparedPart): string;
+} {
+  const merged = mergePreparedResources(original?.resources ?? {}, prepared.map(item => item.model));
+  const legalDocuments = [...(original?.legalDocuments ?? [])];
+  const known = new Set(legalDocuments.map(legal => JSON.stringify(legal)));
+  for (const legal of prepared.flatMap(item => item.model.legalDocuments)) {
+    const key = JSON.stringify(legal);
+    if (!known.has(key)) { known.add(key); legalDocuments.push(legal); }
+  }
+  return {
+    model: { ...(original ?? { ...prepared[0].model, instances: [] }), resources: merged.resources, legalDocuments },
+    referenceFor: part => merged.referenceFor(part.model, part.model.instances[0].reference),
+  };
+}
+
 export function placePreparedPart(document: BuilderDocument, prepared: PreparedPart, position: Position3, hex: string, code?: string): BuilderDocument {
   if (![position.x, position.y, position.z].every(Number.isFinite)) throw new Error("Ungültige Platzierungsposition.");
-  const original = document.imported;
-  const merged = mergePreparedResources(original?.resources ?? {}, [prepared.model]);
+  const { model, referenceFor } = addPreparedResources(document.imported, [prepared]);
   const colorCode = appearanceCode(hex, code);
   const instance: ImportedInstance = {
     ...prepared.model.instances[0],
-    reference: merged.referenceFor(prepared.model, prepared.model.instances[0].reference),
+    reference: referenceFor(prepared),
     id: `ldraw:${crypto.randomUUID()}`, colorCode, color: resolveColor(colorCode),
     matrix: [1, 0, 0, Math.round(position.x * 2) / 2 * 20, 0, 1, 0, -(position.y - prepared.bottom) * 20, 0, 0, 1, Math.round(position.z * 2) / 2 * 20],
     sourcePath: ["BrickBuilder"],
     sourceOccurrence: undefined,
   };
-  const legalDocuments = [...(original?.legalDocuments ?? [])];
-  for (const legal of prepared.model.legalDocuments) {
-    if (!legalDocuments.some(existing => JSON.stringify(existing) === JSON.stringify(legal))) legalDocuments.push(legal);
-  }
   return {
     ...document, updatedAt: new Date().toISOString(),
-    imported: { ...(original ?? prepared.model), edited: true, resources: merged.resources, legalDocuments,
-      instances: [...(original?.instances ?? []), instance] },
+    imported: { ...model, edited: true, instances: [...model.instances, instance] },
   };
 }
 

@@ -23,6 +23,8 @@ with offline worker processing, directional evidence and explicit unknowns.
   licensed LDraw geometry. Previously saved procedural bricks remain editable.
 - Place, select (individually, by connected assembly or by part number), drag,
   rotate, tilt, recolor, duplicate, delete, undo and redo.
+- Merge plain plates, bricks or tiles that form a complete block into one fitting
+  part, or split a part into smaller ones (right-click or long-press menu).
 - Joint controls for hinges, clips, pins and ball joints, and a tool for flexible
   hoses, ropes and axles.
 - Magnetic snapping to evidenced connections, a collision check and an optional
