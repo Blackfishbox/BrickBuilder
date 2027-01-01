@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +11,8 @@ import vm from "node:vm";
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const landingPagePath = path.join(projectRoot, "landing-page", "index.html");
 const html = readFileSync(landingPagePath, "utf8");
+
+const withoutVersion = url => url.replace(/\?v=.*$/, "");
 
 function parseAttributes(tag) {
   return Object.fromEntries(
@@ -341,7 +344,7 @@ function expectedImagePaths(language) {
 
 function assertLocalizedImages(page, language) {
   const expected = expectedImagePaths(language);
-  assert.deepEqual(page.localizedImages.map(image => image.src), expected);
+  assert.deepEqual(page.localizedImages.map(image => withoutVersion(image.src)), expected);
   assert.equal(
     page.localizedImages.at(-1).alt,
     language === "de"
@@ -385,7 +388,7 @@ test("landing-page images follow the selected language and all referenced files 
   );
   const playStoreButton = html.match(/<a class="button"[\s\S]*?<\/a>/)?.[0];
   assert.ok(playStoreButton, "the landing page should include its Google Play button");
-  assert.match(playStoreButton, /<img class="google-play-logo" src="images\/google-play-logo\.svg"/);
+  assert.match(playStoreButton, /<img class="google-play-logo" src="images\/google-play-logo\.svg\?v=/);
   assert.doesNotMatch(playStoreButton, /<svg\b/);
   const english = expectedImagePaths("en");
   const german = expectedImagePaths("de");
@@ -394,7 +397,7 @@ test("landing-page images follow the selected language and all referenced files 
 
   const assertSelectedImages = async (targetPage, language, expected) => {
     assert.equal(targetPage.language(), language);
-    assert.deepEqual(targetPage.localizedImages.map(image => image.src), expected);
+    assert.deepEqual(targetPage.localizedImages.map(image => withoutVersion(image.src)), expected);
     assert.equal(targetPage.legalLinks.imprint.href, `impressum.html?lang=${language}`);
     assert.equal(targetPage.legalLinks.privacy.href, `privacy.html?lang=${language}`);
     await assertImagesExist([
@@ -437,7 +440,7 @@ test("landing-page images follow the selected language and all referenced files 
 test("landing page shares the orange-to-blue design of the store pictures", () => {
   assert.match(html, /color-scheme:\s*light/);
   assert.match(html, /\.hero\s*\{[^}]*linear-gradient\([^}]*#ffbd70[^}]*#62a3ee/s);
-  assert.match(html, /url\("images\/brickbuilder-brick-chain\.webp"\)/);
+  assert.match(html, /url\("images\/brickbuilder-brick-chain\.webp\?v=[0-9a-f]{8}"\)/);
 
   // Every section starts in the color the one above ends in.
   const surface = name => html.match(new RegExp(`\\.${name} \\{[^}]*?background: linear-gradient\\(180deg,([^)]*)\\)`))?.[1]
@@ -448,6 +451,15 @@ test("landing page shares the orange-to-blue design of the store pictures", () =
     assert.equal(sections[index][0], sections[index - 1].at(-1));
   }
   assert.equal(surface("install")[0], sections.at(-1).at(-1));
+});
+
+test("a replaced picture gets a new address, so that browsers do not keep showing the old one", () => {
+  const addresses = [...html.matchAll(/(images\/[\w.-]+\.(?:webp|svg))(?:\?v=([0-9a-f]*))?/g)];
+  assert.ok(addresses.length > 0);
+  for (const [, file, version] of addresses) {
+    const expected = createHash("sha256").update(readFileSync(path.join(projectRoot, "landing-page", file))).digest("hex").slice(0, 8);
+    assert.equal(version, expected, `${file} must be referenced as ${file}?v=${expected}`);
+  }
 });
 
 test("every icon on the page is defined once", () => {

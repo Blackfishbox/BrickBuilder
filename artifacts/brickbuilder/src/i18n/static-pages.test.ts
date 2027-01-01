@@ -3,6 +3,9 @@ import { JSDOM } from "jsdom";
 import { expect, it } from "vitest";
 import { translate } from "./messages";
 
+/** The file of a picture, without the version that changes with its content. */
+const pictureFile = (image: HTMLImageElement) => image.getAttribute("src")?.replace(/\?v=.*$/, "");
+
 const pages = [
   {
     file: "../../../../landing-page/index.html",
@@ -58,9 +61,9 @@ it("shows all eight localized screenshots in the landing-page gallery", () => {
     const processImage = document.querySelector<HTMLImageElement>(".process-image")!;
     const screenshots = [...document.querySelectorAll<HTMLImageElement>(".gallery-item img")];
     expect(screenshots).toHaveLength(8);
-    expect(heroImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-01.webp");
-    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-en-03.webp");
-    expect(screenshots.map(image => image.getAttribute("src"))).toEqual(
+    expect(pictureFile(heroImage)).toBe("images/brickbuilder-gallery-en-01.webp");
+    expect(pictureFile(processImage)).toBe("images/brickbuilder-gallery-en-03.webp");
+    expect(screenshots.map(pictureFile)).toEqual(
       Array.from({ length: 8 }, (_, index) =>
         `images/brickbuilder-gallery-en-${String(index + 1).padStart(2, "0")}.webp`,
       ),
@@ -76,9 +79,9 @@ it("shows all eight localized screenshots in the landing-page gallery", () => {
     document.querySelector<HTMLButtonElement>("#language-toggle")!.click();
 
     expect(document.documentElement.lang).toBe("de");
-    expect(heroImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-01.webp");
-    expect(processImage.getAttribute("src")).toBe("images/brickbuilder-gallery-de-03.webp");
-    expect(screenshots.map(image => image.getAttribute("src"))).toEqual(
+    expect(pictureFile(heroImage)).toBe("images/brickbuilder-gallery-de-01.webp");
+    expect(pictureFile(processImage)).toBe("images/brickbuilder-gallery-de-03.webp");
+    expect(screenshots.map(pictureFile)).toEqual(
       Array.from({ length: 8 }, (_, index) =>
         `images/brickbuilder-gallery-de-${String(index + 1).padStart(2, "0")}.webp`,
       ),
