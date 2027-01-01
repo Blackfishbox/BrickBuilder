@@ -1,6 +1,7 @@
+import { INSTRUCTION_ACTIVE_COLOR } from "../instructions/highlight-color";
 import { Box3, LineSegments, Mesh, PerspectiveCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer } from "three";
 import {
-  ConnectionOverlay, INSTRUCTION_ACTIVE_COLOR, INSTRUCTION_CHECKBOX_COLOR,
+  ConnectionOverlay, INSTRUCTION_CHECKBOX_COLOR,
   OVERLAPPING_INSTRUCTION_STROKE_WIDTH,
 } from "../connections/overlay";
 import { resolveFlexSpecForInstance } from "../flex/detect";

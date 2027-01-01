@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Pencil, Plus, ScanSquare, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Plus, RotateCcw, ScanSquare, Trash2 } from "lucide-react";
 import { AppLogo } from "@/features/engine/control-symbols";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -32,28 +32,9 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
               <h3>{t("instruction.help.previewTitle")}</h3>
               <ul className="gesture-guide-buttons">
                 {action(null, "instruction.help.dragTitle", "instruction.help.drag")}
-                {action(null, "instruction.resetRotation", "instruction.help.resetRotation")}
+                {action(<RotateCcw size={18} />, "instruction.resetRotation", "instruction.help.resetRotation")}
                 {action(<span className="instruction-guide-arrow-pair"><ChevronsLeft size={16} /><ChevronsRight size={16} /></span>,
                   "instruction.help.navigateTitle", "instruction.help.navigate")}
-              </ul>
-            </section>
-            <section>
-              <h3>{t("instruction.help.editTitle")}</h3>
-              <ul className="gesture-guide-buttons">
-                {action(<Pencil size={18} />, "instruction.edit", "instruction.help.edit")}
-                {action(<Plus size={18} />, "instruction.addStep", "instruction.help.addStep")}
-                {action(<ListOrdered size={18} />, "instruction.autoGenerate", "instruction.help.generateSteps")}
-                {action(<span className="instruction-guide-arrow-pair"><ChevronLeft size={16} /><ChevronRight size={16} /></span>,
-                  "instruction.help.reorderTitle", "instruction.help.reorderSteps")}
-                {action(<Trash2 size={18} />, "instruction.deleteStep", "instruction.help.deleteSteps")}
-              </ul>
-            </section>
-            <section>
-              <h3>{t("instruction.help.displayTitle")}</h3>
-              <ul className="gesture-guide-buttons">
-                {action(<ScanSquare size={18} />, "instruction.highlightLabel", "instruction.help.highlight")}
-                {action(<EyeDashed size={18} />, "instruction.fadePreviousLabel", "instruction.help.fade")}
-                {action(<AppLogo size={22} />, "instruction.footerBrandingLabel", "instruction.help.branding")}
               </ul>
             </section>
             <section>
@@ -64,10 +45,22 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
               </ul>
             </section>
             <section>
+              <h3>{t("instruction.help.editTitle")}</h3>
+              <ul className="gesture-guide-buttons">
+                {action(<Plus size={18} />, "instruction.addStep", "instruction.help.addStep")}
+                {action(<ListOrdered size={18} />, "instruction.autoGenerate", "instruction.help.generateSteps")}
+                {action(<ArrowLeftRight size={18} />, "instruction.help.reorderTitle", "instruction.help.reorderSteps")}
+                {action(<Trash2 size={18} />, "instruction.deleteStep", "instruction.help.deleteSteps")}
+              </ul>
+            </section>
+            <section>
               <h3>{t("instruction.help.pdfTitle")}</h3>
               <ul className="gesture-guide-buttons">
                 {action(<FileDown size={18} />, "instruction.exportPdf", "instruction.help.normalPdf")}
                 {action(<FileDown size={18} />, "instruction.exportStudioPdf", "instruction.help.studioPdf")}
+                {action(<ScanSquare size={18} />, "instruction.highlightLabel", "instruction.help.highlight")}
+                {action(<EyeDashed size={18} />, "instruction.fadePreviousLabel", "instruction.help.fade")}
+                {action(<AppLogo size={22} />, "instruction.footerBrandingLabel", "instruction.help.branding")}
               </ul>
             </section>
           </div>

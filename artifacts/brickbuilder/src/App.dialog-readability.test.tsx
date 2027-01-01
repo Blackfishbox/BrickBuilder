@@ -1307,11 +1307,13 @@ it("guides first-time users through searching, connecting bricks, and creating i
   await vi.waitFor(() => {
     expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Find the PDF export");
   });
-  expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("data-tour-target")).toBe("true");
-  await act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
+  expect(container.querySelector('[data-testid="button-instructions-pdf"]')?.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-pdf"]')!.click());
+  expect(document.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("data-tour-target")).toBe("true");
+  await act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
   expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}")).toEqual({ seen: true, step: null, version: 5 });
-  expect(container.querySelector('[data-testid="status-instructions-export"]')).not.toBeNull();
+  await vi.waitFor(() => expect(pdfExport.run).toHaveBeenCalledOnce());
 });
 
 it("lets users finish the final tour step without exporting the PDF", async () => {
@@ -1328,7 +1330,7 @@ it("lets users finish the final tour step without exporting the PDF", async () =
   )!;
   const finishButton = instructionTour.querySelector<HTMLButtonElement>('[data-testid="button-tour-finish"]');
   expect(finishButton).not.toBeNull();
-  expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="button-instructions-pdf"]')).not.toBeNull();
 
   await act(async () => finishButton!.click());
 
@@ -1346,9 +1348,10 @@ it("keeps the completed tour finished when a highlighted PDF export fails and re
 
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
-  await vi.waitFor(() => expect(container.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="button-instructions-pdf"]')).not.toBeNull());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-pdf"]')!.click());
 
-  const exportButton = container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
+  const exportButton = document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
   expect(exportButton.getAttribute("data-tour-target")).toBe("true");
   await act(async () => exportButton.click());
 
@@ -1400,15 +1403,16 @@ it("passes the browser-detected locale to both instruction PDF export paths", as
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-instructions"]')!.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-  await vi.waitFor(() => expect(
-    container.querySelector('[data-testid="button-instructions-export-studio-pdf"]'),
-  ).not.toBeNull());
+  await vi.waitFor(() => expect(container.querySelector('[data-testid="button-instructions-pdf"]')).not.toBeNull());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-pdf"]')!.click());
 
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
   await vi.waitFor(() => expect(pdfExport.run).toHaveBeenCalledTimes(1));
   await vi.waitFor(() => expect(container.querySelector('[data-testid="status-instructions-export"]')).toBeNull());
 
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-studio-pdf"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-pdf"]')!.click());
+  await act(async () => document.querySelector<HTMLInputElement>('[data-testid="radio-instructions-studio-pdf"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click());
   await vi.waitFor(() => expect(pdfExport.run).toHaveBeenCalledTimes(2));
   expect(pdfExport.run.mock.calls.map(([options]) => options)).toEqual([
     expect.objectContaining({ locale: "de" }),
@@ -1618,10 +1622,10 @@ it("guides desktop users through all revised tour highlights", async () => {
     await act(async () => autoConfirm.click());
   }
   await vi.waitFor(() => expectTourStep(10, "Find the PDF export"));
-  const pdfExportButton = desktop.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
+  expect(desktop.querySelector('[data-testid="button-instructions-pdf"]')?.getAttribute("data-tour-target")).toBe("true");
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-pdf"]')!.click());
+  const pdfExportButton = document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
   expect(pdfExportButton.getAttribute("data-tour-target")).toBe("true");
-  const studioPdfExportButton = desktop.querySelector('[data-testid="button-instructions-export-studio-pdf"]');
-  if (studioPdfExportButton) expect(studioPdfExportButton.getAttribute("data-tour-target")).toBeNull();
   await act(async () => pdfExportButton.click());
   expect(desktop.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
   expect(JSON.parse(localStorage.getItem(GETTING_STARTED_STORAGE_KEY) ?? "{}"))

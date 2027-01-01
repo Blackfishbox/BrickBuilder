@@ -292,27 +292,24 @@
   .sle-pagejump select, .sle-meta dd, .sle-styles) {
   color: hsl(var(--foreground));
 }
-.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-edit-toggle, .ins-delete-all, .ins-jump input,
+.dark :is(.ins-shell, .ins-shell-dialog) :is(.ins-icon, .ins-ghost, .ins-jump input,
   .ins-card, .ins-parts-box, .ins-callout, .ins-stepper, .ins-search,
   .ins-field input, .ins-field textarea, .sle-item, .sle-pagejump select,
   .sle-meta div, .sle-inputrow input) {
   background-color: hsl(var(--card));
   border-color: hsl(var(--border));
 }
-.dark .ins-shell :is(.ins-icon, .ins-ghost, .ins-edit-toggle) { color: hsl(var(--foreground)); }
-.dark .ins-shell .ins-studio-pdf {
-  background: hsl(var(--primary));
-  border-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  box-shadow: 0 2px 0 hsl(var(--primary) / .55);
-}
-.dark .ins-shell .ins-highlight[aria-checked="true"] {
+.dark :is(.ins-shell, .ins-shell-dialog) :is(.ins-icon, .ins-ghost) { color: hsl(var(--foreground)); }
+.dark .ins-pdf-layout label { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
+.dark .ins-pdf-layout label:has(input:checked) { background: hsl(var(--accent)); border-color: hsl(var(--primary)); color: hsl(var(--accent-foreground)); }
+.dark .ins-pdf-layout input { accent-color: hsl(var(--primary)); }
+.dark :is(.ins-shell, .ins-shell-dialog) .ins-highlight[aria-checked="true"] {
   background: hsl(var(--accent));
   border-color: hsl(var(--primary));
   color: hsl(var(--accent-foreground));
 }
-.dark .ins-shell .ins-highlight[aria-checked="true"] .ins-switch-track { background: hsl(var(--primary)); }
-.dark .ins-shell .ins-highlight[aria-checked="true"] .ins-switch-track > i { background: hsl(var(--primary-foreground)); }
+.dark :is(.ins-shell, .ins-shell-dialog) .ins-highlight[aria-checked="true"] .ins-switch-track { background: hsl(var(--primary)); }
+.dark :is(.ins-shell, .ins-shell-dialog) .ins-highlight[aria-checked="true"] .ins-switch-track > i { background: hsl(var(--primary-foreground)); }
 .dark .ins-shell :is(.ins-banner, .ins-banner.is-error, .ins-note, .sle-status) {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
@@ -324,6 +321,7 @@
   border-color: hsl(145 30% 35%);
 }
 .dark .ins-shell .ins-tabs { background: hsl(var(--muted)); }
+.dark .ins-shell .ins-tabs button { color: hsl(var(--muted-foreground)); }
 .dark .ins-shell .ins-tabs button[aria-selected="true"] {
   background: hsl(var(--card));
   color: hsl(var(--foreground));
@@ -462,6 +460,9 @@
 .dark .catalog-retry-button { border-color: #e7a38a; background: #a9442f; color: #fff8ed; }
 .dark .catalog-retry-button:hover { background: #8f3928; }
 .dark .inventory-mode-banner { background: hsl(164 35% 23%); color: hsl(40 28% 91%); }
+.dark .ins-shell .ins-step-menu { background: hsl(var(--card)); border-color: hsl(var(--border)); }
+.dark .ins-shell .ins-selbar { border-color: hsl(var(--border)); }
+.dark .ins-shell .ins-selbar small { color: hsl(var(--muted-foreground)); }
 .dark .ins-shell .ins-note {
   background: hsl(222 40% 13%); color: hsl(204 48% 88%); border-color: hsl(216 35% 30%);
 }

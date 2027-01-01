@@ -10,10 +10,16 @@ No model or instruction image is uploaded to a PDF service.
 - IO, LDR and MPD imports read `STEP` and numeric `ROTSTEP` boundaries.
 - Every physical occurrence has its own assignment, including repeated
   submodels and identical part numbers.
-- The viewer shows the cumulative assembly up to the selected step. Upright
-  screens show the model large; **Edit steps** opens the tools and display
-  options below it. Swiping over the step bar pages through the steps; dragging
-  the model itself turns the view.
+- The viewer shows the cumulative assembly up to the selected step. Parts that
+  are new in the step are outlined, earlier ones are paler. Swiping over the
+  step bar pages through the steps; dragging the model itself turns the view.
+- The list next to or below the viewer assigns parts: select some and move them
+  to the step before or after, to a new step, or go to any other step and assign
+  them there.
+- **PDF** opens the export with everything that only concerns the PDF:
+  highlighting new parts, fading earlier parts and the footer branding. Imported
+  files with a readable Studio page layout let you choose between the
+  BrickBuilder and the Studio PDF there.
 - Add, delete and reorder steps; edit their titles and notes; move one or
   multiple parts between steps. Deleting a step moves its parts to a neighbor.
 - Changes participate in the editor's local history and autosave. Close the

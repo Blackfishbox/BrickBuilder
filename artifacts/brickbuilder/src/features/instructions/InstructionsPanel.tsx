@@ -2,12 +2,13 @@ import { errorText } from "@/i18n/error-text";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { Capacitor } from "@capacitor/core";
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, EyeDashed, FileDown, ListOrdered, LoaderCircle, Pencil, Plus, ScanSquare, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleHelp, FileDown, ListOrdered, LoaderCircle, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { DialogCloseButton } from "@/components/ui/dialog";
 import { BRICK_DEFINITIONS, type BuilderDocument } from "@/features/editor/model";
 import BuilderCanvas from "@/features/engine/BuilderCanvas";
-import { AppLogo } from "@/features/engine/control-symbols";
 import InstructionsHelpDialog from "./InstructionsHelpDialog";
+import InstructionPdfDialog from "./InstructionPdfDialog";
+import { readExportOptions, writeExportOptions, type ExportOptions } from "./export-options";
 import { effectiveInstructions, instructionView } from "./model";
 import { applyInstructionJointPoses } from "./joint-poses";
 import type { InstructionPlan, InstructionStep } from "./types";
@@ -30,20 +31,6 @@ import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cach
 import { useStepSwipe } from "./use-step-swipe";
 import { matchesPartSearchText } from "@/features/parts/search-normalize";
 
-interface ExportOptions { highlight: boolean; fadePreviousParts: boolean; showBranding: boolean }
-const exportOptionsKey = (projectId: string) => `brickbuilder:instruction-options:${projectId}`;
-
-function readExportOptions(projectId: string): ExportOptions {
-  let stored: Partial<ExportOptions> | null = null;
-  try { stored = JSON.parse(localStorage.getItem(exportOptionsKey(projectId)) ?? "null"); }
-  catch { /* Unavailable or damaged storage falls back to the defaults. */ }
-  return {
-    highlight: stored?.highlight === true,
-    fadePreviousParts: stored?.fadePreviousParts === true,
-    showBranding: stored?.showBranding !== false,
-  };
-}
-
 interface Props {
   document: BuilderDocument;
   darkMode?: boolean;
@@ -61,6 +48,8 @@ interface Props {
 interface PartInfo { id: string; label: string; color: string; searchText?: string }
 
 const PAGE = 60;
+/** Shorter step lists are quicker to read than to search. */
+const SEARCH_FROM = 12;
 const noop = () => undefined;
 /** The tools can be a few lines high; a question must not open out of sight. */
 const scrollToQuestion = (element: HTMLElement | null) => element?.scrollIntoView?.({ block: "nearest" });
@@ -80,14 +69,10 @@ export default function InstructionsPanel({
   const toggleExportOption = (name: keyof ExportOptions) => {
     const next = { ...exportOptions, [name]: !exportOptions[name] };
     setExportOptions(next);
-    try { localStorage.setItem(exportOptionsKey(document.id), JSON.stringify(next)); }
-    catch { /* The switches still work for this session. */ }
+    writeExportOptions(document.id, next);
   };
   const [showHelp, setShowHelp] = useState(false);
-  // Upright screens show either a large model or the tools below it.
-  const [editing, setEditing] = useState(() => effectiveInstructions(document).steps.length <= 1);
-  // The tour asks for a button among the tools. They stay open when it is paused.
-  useEffect(() => { if (tourHighlight === "autoGenerate") setEditing(true); }, [tourHighlight]);
+  const [showPdf, setShowPdf] = useState(false);
   const plan = useMemo(() => {
     const source = effectiveInstructions(document);
     return {
@@ -107,9 +92,10 @@ export default function InstructionsPanel({
   const [index, setIndex] = useState(0);
   const current = Math.min(index, plan.steps.length - 1);
   const step = plan.steps[current];
+  // The preview always outlines what this step adds and fades the rest; the switches only affect the PDF.
   const focusIds = useMemo(
-    () => (highlight || fadePreviousParts) && current > 0 ? instructionHighlightIds(document, step) : undefined,
-    [highlight, fadePreviousParts, current, document, step],
+    () => current > 0 ? instructionHighlightIds(document, step) : undefined,
+    [current, document, step],
   );
   const [scope, setScope] = useState<"step" | "all">("step");
   const [query, setQuery] = useState("");
@@ -123,6 +109,7 @@ export default function InstructionsPanel({
     setLimit(PAGE);
     setSelection({ documentId: document.id, ids: new Set() });
   }, [document.id]);
+  const [stepMenu, setStepMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
@@ -160,6 +147,7 @@ export default function InstructionsPanel({
   const autoAbortRef = useRef<{ controller: AbortController; documentId: string } | null>(null);
   useAndroidBackLayer(true, () => {
     if (showHelp) setShowHelp(false);
+    else if (showPdf) setShowPdf(false);
     else if (confirmDelete) setConfirmDelete(false);
     else if (confirmDeleteAll) setConfirmDeleteAll(false);
     else if (showAutoConfirm) setShowAutoConfirm(false);
@@ -259,8 +247,9 @@ export default function InstructionsPanel({
   };
   const showExportSuccess = () => showSuccessToast("export");
 
-  const go = (i: number) => {
-    setIndex(Math.max(0, Math.min(plan.steps.length - 1, i)));
+  const go = (i: number, count = plan.steps.length) => {
+    setIndex(Math.max(0, Math.min(count - 1, i)));
+    setStepMenu(false);
     setConfirmDelete(false);
     setLimit(PAGE);
   };
@@ -272,6 +261,7 @@ export default function InstructionsPanel({
     steps.splice(current + 1, 0, { id: crypto.randomUUID(), title: t("instruction.stepNumber", { number: current + 2 }), notes: "", partIds: [] });
     commit(steps);
     setIndex(current + 1);
+    setStepMenu(false);
     setConfirmDelete(false);
     setLimit(PAGE);
   };
@@ -321,6 +311,17 @@ export default function InstructionsPanel({
       return i === target ? { ...s, partIds: [...kept, ...ids] } : { ...s, partIds: kept };
     }));
     setSelection({ documentId: document.id, ids: new Set() });
+  };
+  const assignToNewStep = (ids: string[]) => {
+    const moving = new Set(ids);
+    const steps = plan.steps.map(s => ({ ...s, partIds: s.partIds.filter(id => !moving.has(id)) }));
+    steps.splice(current + 1, 0, {
+      id: crypto.randomUUID(), title: t("instruction.stepNumber", { number: current + 2 }), notes: "", partIds: ids,
+    });
+    commit(steps);
+    setSelection({ documentId: document.id, ids: new Set() });
+    setScope("step");
+    go(current + 1, steps.length);
   };
   const generateSteps = async () => {
     setShowAutoConfirm(false);
@@ -401,7 +402,6 @@ export default function InstructionsPanel({
       setSelection({ documentId: document.id, ids: new Set() });
       setScope("step");
       setLimit(PAGE);
-      setEditing(false);
       onTourAutoGenerateComplete?.();
       showSuccessToast("autoGenerate");
     } catch (error) {
@@ -436,6 +436,7 @@ export default function InstructionsPanel({
   const exportPdf = async (studioLayout = false) => {
     setRetryStudioExport(studioLayout);
     const exportPlan = planRef.current;
+    setShowPdf(false);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -480,9 +481,11 @@ export default function InstructionsPanel({
   };
 
   const total = parts.size;
+  const selectionIsHere = selected.size > 0 && [...selected].every(id => stepOf.get(id) === current);
+  const resumeUnreadable = resumeStatus?.id === document.id && resumeStatus.unreadable === true;
   return (
     <div className="ins-shell" role="dialog" aria-modal="true" aria-label={t("instruction.dialog")} data-testid="panel-instructions">
-      <header className={`ins-head${studioPdfAvailable ? " has-studio-pdf" : ""}`} data-testid="header-instructions">
+      <header className="ins-head" data-testid="header-instructions">
         <div className="ins-head-title">
           <small>{t("instruction.title")}</small>
           <strong data-testid="text-instructions-summary">{t("instruction.summary", {
@@ -492,53 +495,45 @@ export default function InstructionsPanel({
             partUnit: t(total === 1 ? "instruction.partUnit" : "instruction.partsUnit"),
           })}</strong>
         </div>
-        <div className="ins-head-controls">
-          <div className="ins-head-actions">
-            <div className="ins-head-pdf-actions">
-              <button className="ins-primary" onClick={() => {
-                if (tourHighlight === "pdfExport") onTourPdfExport?.();
-                void exportPdf();
-              }} disabled={!!exporting || total === 0}
-                aria-label={t("instruction.exportPdf")} data-testid="button-instructions-export-pdf"
-                data-tour-target={tourHighlight === "pdfExport" ? "true" : undefined}>
-                <FileDown size={16} /> PDF
-              </button>
-              {studioPdfAvailable && (
-                <button className="ins-primary ins-studio-pdf" onClick={() => void exportPdf(true)} disabled={!!exporting || total === 0}
-                  aria-label={t("instruction.exportStudioPdf")} data-testid="button-instructions-export-studio-pdf">
-                  <FileDown size={16} /> {t("instruction.studioPdfShort")}
-                </button>
-              )}
-            </div>
-            <div className="ins-head-right-actions">
-              <button className="ins-icon" onClick={() => setShowHelp(value => !value)}
-                aria-label={t("instruction.help")} aria-haspopup="dialog" aria-expanded={showHelp} aria-controls="instructions-help"
-                data-testid="button-instructions-help"><CircleHelp size={18} /></button>
-              <DialogCloseButton onClick={onClose} label={t("instruction.close")} data-testid="button-instructions-close" />
-            </div>
-          </div>
-          {resumeCache && (
-            <div className="ins-resume-cache" data-testid="instructions-resume-cache">
-              <p role="status">{t("instruction.resume.available")}</p>
-              <label>
-                <input type="checkbox" checked={restartExport} onChange={event => setRestartExport(event.target.checked)}
-                  disabled={!!exporting || retryingShare} data-testid="checkbox-instructions-restart-export" />
-                {t("instruction.resume.restart")}
-              </label>
-            </div>
-          )}
-          {resumeStatus?.id === document.id && resumeStatus.unreadable && (
-            <div className="ins-resume-cache" role="status" data-testid="status-instructions-resume-unavailable">
-              {t(exporting ? "instruction.resume.unreadableExport" : "instruction.resume.unavailable")}
-            </div>
-          )}
+        <div className="ins-head-right-actions">
+          <button className="ins-icon" onClick={() => setShowHelp(value => !value)}
+            aria-label={t("instruction.help")} aria-haspopup="dialog" aria-expanded={showHelp} aria-controls="instructions-help"
+            data-testid="button-instructions-help"><CircleHelp size={18} /></button>
+          <DialogCloseButton onClick={onClose} label={t("instruction.close")} data-testid="button-instructions-close" />
+        </div>
+        <div className="ins-head-actions">
+          <button className="ins-ghost ins-auto-generate" onClick={() => {
+            setConfirmDeleteAll(false);
+            if (plan.steps.length <= 1) void generateSteps();
+            else setShowAutoConfirm(true);
+          }} disabled={!total || !!exporting || !!autoProgress}
+            data-testid="button-instructions-auto-generate"
+            data-tour-target={tourHighlight === "autoGenerate" && !showAutoConfirm ? "true" : undefined}>
+            <ListOrdered size={16} aria-hidden="true" /> {t("instruction.autoGenerate")}
+          </button>
+          <button className="ins-primary" onClick={() => setShowPdf(true)} disabled={!!exporting || total === 0}
+            aria-label={t("instruction.pdfDialogTitle")} aria-haspopup="dialog" aria-expanded={showPdf} aria-controls="instructions-pdf"
+            data-testid="button-instructions-pdf"
+            data-tour-target={tourHighlight === "pdfExport" ? "true" : undefined}>
+            <FileDown size={16} aria-hidden="true" /> PDF
+          </button>
         </div>
       </header>
       {tourNode && <div className="ins-tour-slot" data-testid="instructions-tour-slot">{tourNode}</div>}
       {showHelp && <InstructionsHelpDialog onClose={() => setShowHelp(false)} />}
 
-      {import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium.active &&
-        <p className="ins-hint ins-pdf-limit" data-testid="text-instructions-pdf-limit">{t("premium.pdfLimit")}</p>}
+      {showPdf && <InstructionPdfDialog options={exportOptions} canCustomizeBranding={canCustomizeBranding}
+        showPageLimit={import.meta.env.VITE_NATIVE_ANDROID === "true" && !premium.active}
+        studioAvailable={studioPdfAvailable} exportDisabled={!!exporting || retryingShare || total === 0}
+        exportIsTourTarget={tourHighlight === "pdfExport"}
+        resume={resumeCache ? { restart: restartExport, onRestartChange: setRestartExport } : undefined}
+        resumeUnreadable={resumeUnreadable}
+        onToggle={toggleExportOption}
+        onExport={studioLayout => {
+          if (tourHighlight === "pdfExport") onTourPdfExport?.();
+          void exportPdf(studioLayout);
+        }}
+        onClose={() => setShowPdf(false)} />}
 
       {(exporting || retryingShare) && (
         <div className="ins-banner" role="status" data-testid="status-instructions-export">
@@ -551,6 +546,9 @@ export default function InstructionsPanel({
           )}
           {!retryingShare && <button className="ins-ghost" onClick={() => abortRef.current?.abort()} data-testid="button-instructions-export-cancel">{t("inventory.cancel")}</button>}
         </div>
+      )}
+      {exporting && resumeUnreadable && (
+        <div className="ins-banner" role="status" data-testid="status-instructions-resume-unavailable">{t("instruction.resume.unreadableExport")}</div>
       )}
       {resumeWarning && (
         <div className="ins-banner" role="status" data-testid="status-instructions-resume-warning">
@@ -575,7 +573,7 @@ export default function InstructionsPanel({
         </div>
       )}
 
-      {!exporting && <div className={`ins-body${editing ? " is-editing" : ""}${tourNode ? " has-tour" : ""}`}>
+      {!exporting && <div className="ins-body">
         <section className="ins-preview" aria-label={`${t("format.preview")} ${t("instruction.stepNumber", { number: current + 1 })}`}>
           <div className="ins-model">
           {exporting ? (
@@ -609,8 +607,8 @@ export default function InstructionsPanel({
               })}
               instructionFocusIds={focusIds}
               instructionSelectionIds={selected}
-              instructionHighlightEnabled={highlight}
-              instructionFadePreviousParts={fadePreviousParts}
+              instructionHighlightEnabled
+              instructionFadePreviousParts
               projectId={`${document.id}-instructions`}
               bricks={view.bricks}
               imported={view.imported}
@@ -622,6 +620,10 @@ export default function InstructionsPanel({
               onSelect={noop}
               onMove={noop}
             />
+          )}
+          {total > 0 && (step.rotation || rotation.some(angle => Math.abs(angle) > 0.0001)) && (
+            <button className="ins-icon ins-reset-view" onClick={resetRotation} aria-label={t("instruction.resetRotation")} title={t("instruction.resetRotation")}
+              data-testid="button-instructions-rotation-reset"><RotateCcw size={18} aria-hidden="true" /></button>
           )}
           </div>
           <nav className="ins-stepper" aria-label={t("instruction.steps")} data-testid="navigation-instructions-steps" {...swipe}>
@@ -649,127 +651,76 @@ export default function InstructionsPanel({
           </nav>
         </section>
 
-        <button type="button" className="ins-edit-toggle" aria-expanded={editing} aria-controls="instructions-tools"
-          onClick={() => setEditing(!editing)} data-testid="button-instructions-edit"
-          data-tour-target={tourHighlight === "autoGenerate" && !editing ? "true" : undefined}>
-          <Pencil size={16} aria-hidden="true" /> {t("instruction.edit")} <ChevronDown size={16} aria-hidden="true" />
-        </button>
-
-        <section className="ins-side" id="instructions-tools">
-          <div className="ins-card">
-            <button className="ins-ghost ins-auto-generate" onClick={() => {
-              setConfirmDeleteAll(false);
-              if (plan.steps.length <= 1) void generateSteps();
-              else setShowAutoConfirm(true);
-            }} disabled={!total || !!exporting || !!autoProgress}
-              data-testid="button-instructions-auto-generate"
-              data-tour-target={tourHighlight === "autoGenerate" && !showAutoConfirm ? "true" : undefined}>
-              <ListOrdered size={15} /> {t("instruction.autoGenerate")}
-            </button>
-            {showAutoConfirm && (
-              <div ref={scrollToQuestion} className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
-                <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
-                <p>{t("instruction.autoGenerateReliability")}</p>
-                <div>
-                  <button className="ins-ghost" onClick={() => setShowAutoConfirm(false)} data-testid="button-instructions-auto-cancel">{t("inventory.cancel")}</button>
-                  <button className="ins-primary" onClick={() => void generateSteps()} data-testid="button-instructions-auto-confirm"
-                    data-tour-target={tourHighlight === "autoGenerate" ? "true" : undefined}>
-                    {t("instruction.autoGenerateProceed")}
-                  </button>
-                </div>
+        <section className="ins-side">
+          {showAutoConfirm && (
+            <div ref={scrollToQuestion} className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
+              <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
+              <p>{t("instruction.autoGenerateReliability")}</p>
+              <div>
+                <button className="ins-ghost" onClick={() => setShowAutoConfirm(false)} data-testid="button-instructions-auto-cancel">{t("inventory.cancel")}</button>
+                <button className="ins-primary" onClick={() => void generateSteps()} data-testid="button-instructions-auto-confirm"
+                  data-tour-target={tourHighlight === "autoGenerate" ? "true" : undefined}>
+                  {t("instruction.autoGenerateProceed")}
+                </button>
               </div>
-            )}
-            {autoProgress && (
-              <div className="ins-auto-progress" role="status" data-testid="status-instructions-auto-generate">
-                <LoaderCircle size={15} className="spin" />
-                <span>{t(autoProgressMessage, {
+            </div>
+          )}
+          {autoProgress && (
+            <div className="ins-auto-progress" role="status" data-testid="status-instructions-auto-generate">
+              <LoaderCircle size={15} className="spin" />
+              <span>{t(autoProgressMessage, {
+                done: autoProgress.completed, total: autoProgress.total,
+              })}</span>
+              <button className="ins-ghost" onClick={() => autoAbortRef.current?.controller.abort()} data-testid="button-instructions-auto-stop">{t("inventory.cancel")}</button>
+              <progress className="ins-auto-progress-bar" value={autoProgress.completed}
+                max={autoProgress.total || 1} aria-label={t(autoProgressMessage, {
                   done: autoProgress.completed, total: autoProgress.total,
-                })}</span>
-                <button className="ins-ghost" onClick={() => autoAbortRef.current?.controller.abort()} data-testid="button-instructions-auto-stop">{t("inventory.cancel")}</button>
-                <progress className="ins-auto-progress-bar" value={autoProgress.completed}
-                  max={autoProgress.total || 1} aria-label={t(autoProgressMessage, {
-                    done: autoProgress.completed, total: autoProgress.total,
-                  })} />
-                {autoProgress.path && autoProgress.path.total > 0 && (
-                  <small>{t("instruction.autoGeneratingPath", {
-                    done: autoProgress.path.completed, total: autoProgress.path.total,
-                  })}</small>
-                )}
-              </div>
+                })} />
+              {autoProgress.path && autoProgress.path.total > 0 && (
+                <small>{t("instruction.autoGeneratingPath", {
+                  done: autoProgress.path.completed, total: autoProgress.path.total,
+                })}</small>
+              )}
+            </div>
+          )}
+          {autoError && <p className="ins-note is-error" role="alert" data-testid="status-instructions-auto-error">{autoError}</p>}
+          <div className="ins-actions">
+            <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} aria-hidden="true" /> {t("instruction.addStep")}</button>
+            <button className="ins-ghost" onClick={() => { setStepMenu(!stepMenu); setConfirmDelete(false); }} disabled={plan.steps.length < 2}
+              aria-expanded={stepMenu} aria-controls="instructions-step-menu" data-testid="button-instructions-step-menu">
+              {t("instruction.changeStep", { number: current + 1 })} <ChevronDown size={15} aria-hidden="true" /></button>
+          </div>
+          <div className="ins-step-menu" id="instructions-step-menu" hidden={!stepMenu || plan.steps.length < 2}>
+            {current > 0 && (
+              <button className="ins-ghost" onClick={() => moveStep(-1)} data-testid="button-instructions-move-earlier">
+                <ArrowLeftRight size={16} aria-hidden="true" /> {t("instruction.swapStep", { number: current })}</button>
             )}
-            {autoError && <p className="ins-note is-error" role="alert" data-testid="status-instructions-auto-error">{autoError}</p>}
-            <div className="ins-actions">
-              {(step.rotation || rotation.some(angle => Math.abs(angle) > 0.0001)) && (
-                <button className="ins-ghost" onClick={resetRotation} data-testid="button-instructions-rotation-reset">{t("instruction.resetRotation")}</button>
-              )}
-              <button className="ins-ghost" onClick={addStep} data-testid="button-instructions-add-step"><Plus size={15} /> {t("instruction.addStep")}</button>
-              <button className="ins-ghost" onClick={() => moveStep(-1)} disabled={current === 0} aria-label={t("instruction.moveEarlier")} data-testid="button-instructions-move-earlier"><ChevronLeft size={15} /> {t("instruction.moveEarlierShort")}</button>
-              <button className="ins-ghost" onClick={() => moveStep(1)} disabled={current === plan.steps.length - 1} aria-label={t("instruction.moveLater")} data-testid="button-instructions-move-later">{t("instruction.moveLaterShort")} <ChevronRight size={15} /></button>
-              {confirmDelete ? (
-                <span className="ins-confirm">
-                  <button className="ins-danger ins-delete-step-confirm" onClick={deleteStep} data-testid="button-instructions-delete-confirm">{t("instruction.delete")}</button>
-                  <button className="ins-ghost" onClick={() => setConfirmDelete(false)} data-testid="button-instructions-delete-cancel">{t("instruction.no")}</button>
-                </span>
-              ) : (
-                <button className="ins-ghost is-danger" onClick={() => setConfirmDelete(true)} disabled={plan.steps.length < 2}
-                  aria-label={t("instruction.deleteStep")} data-testid="button-instructions-delete-step"><Trash2 size={15} /></button>
-              )}
-            </div>
-            {confirmDelete && <p className="ins-hint">{t("instruction.deleteParts", { count: step.partIds.length, target: current > 0 ? t("instruction.stepNumber", { number: current }) : t("instruction.followingStep") })}</p>}
-            <div className="ins-delete-all">
-              <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
-                disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
-                data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
-            </div>
-            {confirmDeleteAll && (
-              <div ref={scrollToQuestion} className="ins-auto-confirm ins-delete-all-confirm" role="alertdialog" aria-label={t("instruction.deleteAllSteps")} data-testid="dialog-instructions-delete-all">
-                <p>{t(plan.studioLayout ? "instruction.deleteAllStepsConfirmStudio" : "instruction.deleteAllStepsConfirm")}</p>
-                <div>
-                  <button className="ins-ghost" onClick={() => setConfirmDeleteAll(false)} data-testid="button-instructions-delete-all-cancel">{t("inventory.cancel")}</button>
-                  <button className="ins-danger" onClick={deleteAllSteps} data-testid="button-instructions-delete-all-confirm">{t("instruction.deleteAllStepsProceed")}</button>
-                </div>
+            {current < plan.steps.length - 1 && (
+              <button className="ins-ghost" onClick={() => moveStep(1)} data-testid="button-instructions-move-later">
+                <ArrowLeftRight size={16} aria-hidden="true" /> {t("instruction.swapStep", { number: current + 2 })}</button>
+            )}
+            {!confirmDelete ? (
+              <button className="ins-ghost is-danger" onClick={() => setConfirmDelete(true)} data-testid="button-instructions-delete-step">
+                <Trash2 size={16} aria-hidden="true" /> {t("instruction.deleteStepNumber", { number: current + 1 })}</button>
+            ) : (
+              <div className="ins-confirm">
+                <p className="ins-hint">{t("instruction.deleteParts", { count: step.partIds.length, target: current > 0 ? t("instruction.stepNumber", { number: current }) : t("instruction.followingStep") })}</p>
+                <button className="ins-danger ins-delete-step-confirm" onClick={deleteStep} data-testid="button-instructions-delete-confirm">{t("instruction.delete")}</button>
+                <button className="ins-ghost" onClick={() => setConfirmDelete(false)} data-testid="button-instructions-delete-cancel">{t("instruction.no")}</button>
               </div>
             )}
           </div>
-
-          <div className="ins-card ins-options" role="group" aria-label={t("instruction.help.displayTitle")}>
-            <button className="ins-ghost ins-highlight" role="switch" aria-checked={highlight}
-              aria-label={t("instruction.highlight", { state: highlight ? t("instruction.on") : t("instruction.off") })}
-              onClick={() => toggleExportOption("highlight")} data-testid="button-instructions-highlight">
-              <ScanSquare size={18} aria-hidden="true" />
-              <span>{t("instruction.highlightLabel")}</span>
-              <i className="ins-switch-track" aria-hidden="true"><i /></i>
-            </button>
-            <button className="ins-ghost ins-highlight" role="switch" aria-checked={fadePreviousParts}
-              aria-label={t("instruction.fadePrevious", { state: fadePreviousParts ? t("instruction.on") : t("instruction.off") })}
-              onClick={() => toggleExportOption("fadePreviousParts")} data-testid="button-instructions-fade">
-              <EyeDashed size={18} aria-hidden="true" />
-              <span>{t("instruction.fadePreviousLabel")}</span>
-              <i className="ins-switch-track" aria-hidden="true"><i /></i>
-            </button>
-            <button className="ins-ghost ins-highlight" role="switch" aria-checked={showBranding}
-              disabled={!!exporting || !canCustomizeBranding} onClick={() => toggleExportOption("showBranding")}
-              aria-label={t("instruction.footerBranding", { state: showBranding ? t("instruction.on") : t("instruction.off") })}
-              title={t(canCustomizeBranding ? "instruction.footerBrandingLabel" : "instruction.footerBrandingPremium")}
-              data-testid="button-instructions-footer-branding">
-              <AppLogo size={15} />
-              <span>{t("instruction.footerBrandingLabel")}</span>
-              <i className="ins-switch-track" aria-hidden="true"><i /></i>
-            </button>
-          </div>
-
           <div className="ins-card ins-parts">
             <div className="ins-tabs" role="tablist">
               <button role="tab" aria-selected={scope === "step"} onClick={() => { setScope("step"); setLimit(PAGE); }} data-testid="tab-instructions-step-parts">{t("instruction.inThisStep", { count: step.partIds.length })}</button>
               <button role="tab" aria-selected={scope === "all"} onClick={() => { setScope("all"); setLimit(PAGE); }} data-testid="tab-instructions-all-parts">{t("instruction.allParts", { count: total })}</button>
             </div>
-            <input className="ins-search" type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={t("instruction.searchPart")} aria-label={t("instruction.filterParts")} data-testid="input-instructions-part-search" />
-            {selected.size > 0 && (
-              <div className="ins-selbar" data-testid="status-instructions-selection">
-                <span>{t("instruction.selected", { count: selected.size })}</span>
-                <button className="ins-primary" onClick={() => assign([...selected], current)} data-testid="button-instructions-assign-selected">{t("instruction.assignTo", { number: current + 1 })}</button>
-                <button className="ins-ghost" onClick={() => setSelection({ documentId: document.id, ids: new Set() })} data-testid="button-instructions-clear-selection">{t("instruction.clearSelection")}</button>
-              </div>
+            {(scope === "all" || query || step.partIds.length > SEARCH_FROM) && <input className="ins-search" type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={t("instruction.searchPart")} aria-label={t("instruction.filterParts")} data-testid="input-instructions-part-search" />}
+            {listed.length > 0 && (
+              <p className="ins-hint" data-testid="text-instructions-assign-hint">{
+                plan.steps.length === 1 && scope === "step" ? t("instruction.assignHintSingle")
+                  : scope === "step" ? t("instruction.assignHintStep") : t("instruction.assignHintAll", { number: current + 1 })
+              }</p>
             )}
             {listed.length === 0 ? (
               <p className="ins-hint" data-testid="text-instructions-no-parts">{query ? t("instruction.noResults") : scope === "step" ? t("instruction.emptyStep") : t("instruction.noPartsAvailable")}</p>
@@ -798,7 +749,49 @@ export default function InstructionsPanel({
             {listed.length > 0 && (
               <button className="ins-ghost ins-more" onClick={() => setSelection({ documentId: document.id, ids: new Set(listed.slice(0, limit)) })} data-testid="button-instructions-select-visible">{t("instruction.selectVisible")}</button>
             )}
+            {selected.size > 0 && (
+              <div className="ins-selbar" data-testid="status-instructions-selection">
+                <span>{t("instruction.selected", { count: selected.size })}</span>
+                <button className="ins-ghost" onClick={() => assignToNewStep([...selected])} data-testid="button-instructions-assign-new">
+                  <Plus size={15} aria-hidden="true" /> {t("instruction.assignToNew")}</button>
+                <button className="ins-ghost" onClick={() => setSelection({ documentId: document.id, ids: new Set() })}
+                  aria-label={t("instruction.clearSelection")} title={t("instruction.clearSelection")} data-testid="button-instructions-clear-selection">
+                  <X size={16} aria-hidden="true" /></button>
+                {!selectionIsHere ? (
+                  <div>
+                    <button className="ins-primary" onClick={() => assign([...selected], current)} data-testid="button-instructions-assign-selected">{t("instruction.assignTo", { number: current + 1 })}</button>
+                  </div>
+                ) : plan.steps.length > 1 && <>
+                  <div>
+                    {current > 0 && (
+                      <button className="ins-primary" onClick={() => assign([...selected], current - 1)} data-testid="button-instructions-assign-previous">
+                        <ChevronLeft size={15} aria-hidden="true" /> {t("instruction.assignTo", { number: current })}</button>
+                    )}
+                    {current < plan.steps.length - 1 && (
+                      <button className="ins-primary" onClick={() => assign([...selected], current + 1)} data-testid="button-instructions-assign-next">
+                        {t("instruction.assignTo", { number: current + 2 })} <ChevronRight size={15} aria-hidden="true" /></button>
+                    )}
+                  </div>
+                  <small>{t("instruction.assignElsewhere")}</small>
+                </>}
+              </div>
+            )}
           </div>
+
+          <div className="ins-delete-all">
+            <button className="ins-ghost is-danger" onClick={() => { setConfirmDelete(false); setShowAutoConfirm(false); setConfirmDeleteAll(true); }}
+              disabled={!!exporting || !!autoProgress} aria-label={t("instruction.deleteAllSteps")} title={t("instruction.deleteAllSteps")}
+              data-testid="button-instructions-delete-all"><Trash2 size={15} /> {t("instruction.deleteAllSteps")}</button>
+          </div>
+          {confirmDeleteAll && (
+            <div ref={scrollToQuestion} className="ins-auto-confirm ins-delete-all-confirm" role="alertdialog" aria-label={t("instruction.deleteAllSteps")} data-testid="dialog-instructions-delete-all">
+              <p>{t(plan.studioLayout ? "instruction.deleteAllStepsConfirmStudio" : "instruction.deleteAllStepsConfirm")}</p>
+              <div>
+                <button className="ins-ghost" onClick={() => setConfirmDeleteAll(false)} data-testid="button-instructions-delete-all-cancel">{t("inventory.cancel")}</button>
+                <button className="ins-danger" onClick={deleteAllSteps} data-testid="button-instructions-delete-all-confirm">{t("instruction.deleteAllStepsProceed")}</button>
+              </div>
+            </div>
+          )}
 
           {plan.warnings.length > 0 && (
             <ul className="ins-note" data-testid="list-instructions-warnings">{plan.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>

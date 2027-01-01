@@ -45,6 +45,8 @@ vi.mock("./auto-generate", async importOriginal => {
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
 
+const openPdf = () => act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-pdf"]')!.click());
+
 function documentWithInstructionSteps(count: number): BuilderDocument {
   const source = createEmptyDocument("Step navigation");
   source.instructions = {
@@ -56,9 +58,10 @@ function documentWithInstructionSteps(count: number): BuilderDocument {
   return source;
 }
 
-it("uses Android back to close instruction help before leaving the instruction view", async () => {
+it("uses Android back to close the help and PDF dialogs before leaving the instruction view", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument("Synthetic back navigation");
+  source.bricks = [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }];
   const close = vi.fn();
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   const uninstall = installAndroidBackNavigation();
@@ -74,6 +77,11 @@ it("uses Android back to close instruction help before leaving the instruction v
     expect(back()).toBe(true);
     expect(document.querySelector('[data-testid="dialog-instructions-help"]')).toBeNull();
     expect(close).not.toHaveBeenCalled();
+    openPdf();
+    expect(document.querySelector('[data-testid="dialog-instructions-pdf"]')).not.toBeNull();
+    expect(back()).toBe(true);
+    expect(document.querySelector('[data-testid="dialog-instructions-pdf"]')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="panel-instructions"]')).not.toBeNull();
     expect(back()).toBe(true);
     expect(close).toHaveBeenCalledOnce();
@@ -88,9 +96,9 @@ afterEach(() => {
 
 it("keeps the export switches per project across an app restart", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const source = createEmptyDocument("Export switches");
+  const source = { ...createEmptyDocument("Export switches"), bricks: [{ id: "one", type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }] } as BuilderDocument;
   const pressed = () => ["highlight", "fade"].map(name =>
-    host.querySelector(`[data-testid="button-instructions-${name}"]`)!.getAttribute("aria-checked"));
+    document.querySelector(`[data-testid="button-instructions-${name}"]`)!.getAttribute("aria-checked"));
   const open = (project: BuilderDocument) => {
     if (root) act(() => root!.unmount());
     host?.remove();
@@ -98,12 +106,15 @@ it("keeps the export switches per project across an app restart", () => {
     act(() => root!.render(<InstructionsPanel document={project} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
   };
   open(source);
+  openPdf();
   for (const name of ["highlight", "fade"]) {
-    act(() => host.querySelector<HTMLButtonElement>(`[data-testid="button-instructions-${name}"]`)!.click());
+    act(() => document.querySelector<HTMLButtonElement>(`[data-testid="button-instructions-${name}"]`)!.click());
   }
   open(source);
+  openPdf();
   expect(pressed()).toEqual(["true", "true"]);
-  open(createEmptyDocument("Other project"));
+  open({ ...createEmptyDocument("Other project"), bricks: source.bricks });
+  openPdf();
   expect(pressed()).toEqual(["false", "false"]);
 });
 
@@ -297,7 +308,8 @@ it("keeps restart consent specific to each cached Android project", async () => 
   const save = vi.fn(async (..._args: unknown[]) => {});
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  const restart = host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
+  openPdf();
+  const restart = document.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
   expect(restart).not.toBeNull();
   expect(restart.checked).toBe(false);
   expect(restart.parentElement?.textContent).toContain(
@@ -305,7 +317,7 @@ it("keeps restart consent specific to each cached Android project", async () => 
   );
   act(() => restart.click());
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 20));
   });
   expect(save).toHaveBeenCalledOnce();
@@ -313,16 +325,18 @@ it("keeps restart consent specific to each cached Android project", async () => 
   const other = { ...source, id: "another-model" };
   resume.ids.add(other.id);
   await act(async () => root!.render(<InstructionsPanel document={other} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
-  const otherRestart = host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
+  openPdf();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  const otherRestart = document.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!;
   expect(otherRestart.checked).toBe(false);
   localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
   await act(async () => root!.render(<InstructionsPanel document={other} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  expect(host.querySelector('[data-testid="checkbox-instructions-restart-export"]')?.parentElement?.textContent).toContain(
+  expect(document.querySelector('[data-testid="checkbox-instructions-restart-export"]')?.parentElement?.textContent).toContain(
     "Den nächsten PDF-Export dieses Projekts von vorne beginnen und den gespeicherten Renderfortschritt verwerfen",
   );
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 20));
   });
   expect(save).toHaveBeenCalledTimes(2);
@@ -341,13 +355,14 @@ it("waits for the selected project's PDF cache check before showing resume", asy
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 
   await act(async () => root!.render(<InstructionsPanel document={first} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  openPdf();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
 
   act(() => root!.render(<InstructionsPanel document={second} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} />));
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
 
   await act(async () => { resolveSecond(true); });
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
 });
 
 it.each(["en", "de"] as const)("explains that a fresh PDF export cannot resume after an unreadable cache (%s)", async locale => {
@@ -364,16 +379,17 @@ it.each(["en", "de"] as const)("explains that a fresh PDF export cannot resume a
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 
   await act(async () => root!.render(<InstructionsPanel document={cached} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  openPdf();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
 
   await act(async () => root!.render(<InstructionsPanel document={unreadable} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  const unavailable = host.querySelector('[data-testid="status-instructions-resume-unavailable"]');
+  const unavailable = document.querySelector('[data-testid="status-instructions-resume-unavailable"]');
   expect(unavailable?.textContent).toContain(locale === "en" ? "could not be read" : "konnte nicht gelesen werden");
   expect(host.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull();
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
-  expect(host.querySelector('[data-testid="checkbox-instructions-restart-export"]')).toBeNull();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).toBeNull();
+  expect(document.querySelector('[data-testid="checkbox-instructions-restart-export"]')).toBeNull();
 
-  const exportButton = host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
+  const exportButton = document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!;
   expect(exportButton.disabled).toBe(false);
   await act(async () => {
     exportButton.click();
@@ -389,7 +405,8 @@ it.each(["en", "de"] as const)("explains that a fresh PDF export cannot resume a
   expect(host.querySelector('[data-testid="status-instructions-export-error"]')).toBeNull();
 
   await act(async () => finishExport());
-  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain(
+  openPdf();
+  expect(document.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain(
     locale === "en" ? "could not be read" : "konnte nicht gelesen werden",
   );
 });
@@ -406,14 +423,15 @@ it("keeps the unreadable-cache notice separate when PDF rendering also fails", a
 
   await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
   await act(async () => { await Promise.resolve(); });
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 20));
   });
-  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain("could not be read");
   expect(host.querySelector('[data-testid="status-instructions-export-error"]')?.textContent).toContain("PDF rendering failed");
   expect(host.querySelector('[data-testid="toast-instructions-export-success"]')).toBeNull();
-  expect(host.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.closest('[data-testid="status-instructions-export-error"]')).toBeNull();
+  openPdf();
+  expect(document.querySelector('[data-testid="status-instructions-resume-unavailable"]')?.textContent).toContain("could not be read");
   expect(host.querySelector('[data-testid="status-instructions-export"]')).toBeNull();
 });
 
@@ -428,16 +446,19 @@ it("rediscovers a cached export after reopening instructions and resumes by defa
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
 
   await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  openPdf();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
 
   act(() => root!.unmount());
   root = createRoot(host);
   await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={save} />));
-  expect(host.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
-  expect(host.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!.checked).toBe(false);
+  openPdf();
+  expect(document.querySelector('[data-testid="instructions-resume-cache"]')).not.toBeNull();
+  expect(document.querySelector<HTMLInputElement>('[data-testid="checkbox-instructions-restart-export"]')!.checked).toBe(false);
 
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 20));
   });
   expect(save).toHaveBeenCalledOnce();
@@ -1050,8 +1071,7 @@ it("removes instruction edit fields while keeping touch rotation and its reset",
     expect(host.querySelector(`[data-testid="input-instructions-rotation-${axis}"]`)).toBeNull();
   }
   expect(host.querySelector('[data-testid="input-instructions-step-notes"]')).toBeNull();
-  expect(host.querySelector(".ins-hint")).toBeNull();
-  expect(host.querySelector('[data-testid="button-instructions-add-step"]')?.textContent).toContain("Schritt danach");
+  expect(host.querySelector('[data-testid="button-instructions-add-step"]')?.textContent).toContain("Schritt einfügen");
 
   const camera = {
     theta: DEFAULT_INSTRUCTION_THETA, phi: DEFAULT_INSTRUCTION_PHI, distance: 12,
@@ -1059,7 +1079,7 @@ it("removes instruction edit fields while keeping touch rotation and its reset",
   };
   act(() => preview.mock.lastCall![0].onViewCameraChange(camera, [10, 20, 30]));
   expect(savedDocument.instructions?.steps[0].rotation).toEqual([10, 20, 30]);
-  expect(host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-rotation-reset"]')?.textContent)
+  expect(host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-rotation-reset"]')?.getAttribute("aria-label"))
     .toBe("Drehung zurücksetzen");
 
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-rotation-reset"]')!.click());
@@ -1185,7 +1205,7 @@ it("passes each saved rotation to the live view and resets it without changing m
   expect(source).toEqual(original);
 });
 
-it("toggles occurrence highlighting across cumulative, empty and previous steps without editing the document", () => {
+it("always marks the parts of the selected step in the preview; the switches are for the PDF only", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument();
   source.bricks = ["old", "new"].map(id => ({ id, type: "brick-1x2", color: "#ff0000", x: 0, y: 0, z: 0, rotation: 0 }));
@@ -1199,35 +1219,28 @@ it("toggles occurrence highlighting across cumulative, empty and previous steps 
   act(() => root!.render(<InstructionsPanel document={source} onChange={onChange} onClose={() => {}} onExportPDF={async () => {}} />));
   const props = () => preview.mock.lastCall![0];
   const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid="button-instructions-${id}"]`)!.click());
-  expect(props().instructionFocusIds).toBeUndefined();
-  expect(props().instructionHighlightEnabled).toBe(false);
-  expect(props().instructionFadePreviousParts).toBe(false);
-  click("highlight");
-  expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("role")).toBe("switch");
-  expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("true");
-  expect(props().instructionHighlightEnabled).toBe(true);
-  expect(props().instructionFadePreviousParts).toBe(false);
-  expect(props().instructionFocusIds).toBeUndefined();
-  expect(host.querySelector('[data-testid="text-instructions-highlight-legend"]')).toBeNull();
+  expect(props().instructionFocusIds).toBeUndefined(); // Everything is new in the first step.
   click("next");
   expect(props().bricks.map((b: { id: string }) => b.id)).toEqual(["old", "new"]);
+  expect(props().instructionHighlightEnabled).toBe(true);
   expect(props().instructionFocusIds).toEqual(new Set(["new"]));
   click("next");
   expect(props().instructionFocusIds).toEqual(new Set());
   expect(props().bricks).toHaveLength(2);
   click("prev");
   expect(props().instructionFocusIds).toEqual(new Set(["new"]));
-  click("highlight");
-  expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("false");
-  expect(props().instructionFocusIds).toBeUndefined();
-  expect(props().instructionHighlightEnabled).toBe(false);
-  expect(props().instructionFadePreviousParts).toBe(false);
-  click("fade");
-  expect(props().instructionHighlightEnabled).toBe(false);
-  expect(props().instructionFadePreviousParts).toBe(true);
-  expect(props().instructionFocusIds).toEqual(new Set(["new"]));
-  click("fade");
-  expect(props().instructionFocusIds).toBeUndefined();
+
+  openPdf();
+  const toggle = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="button-instructions-${id}"]`)!;
+  expect(toggle("highlight").getAttribute("role")).toBe("switch");
+  for (const id of ["highlight", "fade"]) {
+    expect(toggle(id).getAttribute("aria-checked")).toBe("false");
+    act(() => toggle(id).click());
+    expect(toggle(id).getAttribute("aria-checked")).toBe("true");
+    expect(props().instructionHighlightEnabled).toBe(true);
+    expect(props().instructionFadePreviousParts).toBe(true);
+    expect(props().instructionFocusIds).toEqual(new Set(["new"]));
+  }
   expect(onChange).not.toHaveBeenCalled();
   expect(source).toEqual(original);
 });
@@ -1242,12 +1255,14 @@ it("passes independent highlight and fade settings to PDF export", async () => {
   const onExportPDF = vi.fn(async () => {});
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={onExportPDF} />));
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-highlight"]')!.click());
-  expect(host.querySelector('[data-testid="button-instructions-fade"]')!.getAttribute("aria-checked")).toBe("false");
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-fade"]')!.click());
-  expect(host.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("true");
+  openPdf();
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-highlight"]')!.click());
+  expect(document.querySelector('[data-testid="button-instructions-fade"]')!.getAttribute("aria-checked")).toBe("false");
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-fade"]')!.click());
+  expect(document.querySelector('[data-testid="button-instructions-highlight"]')!.getAttribute("aria-checked")).toBe("true");
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   expect(onExportPDF).toHaveBeenCalledOnce();
@@ -1274,10 +1289,12 @@ it("keeps instruction previews stationary across steps and ordinary PDF export",
 
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
   expect(previewProps()).toMatchObject({ suppressModelLoadAnimation: true, viewStepId: "second" });
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-highlight"]')!.click());
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-fade"]')!.click());
+  openPdf();
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-highlight"]')!.click());
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-fade"]')!.click());
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 10));
   });
 
@@ -1296,15 +1313,17 @@ it("shows footer branding enabled by default in the PWA and exports the disabled
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   const render = () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={onExportPDF} />);
   act(render);
-  const branding = () => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-footer-branding"]')!;
+  const branding = () => document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-footer-branding"]')!;
+  openPdf();
   expect(branding()).not.toBeNull();
   expect(branding().disabled).toBe(false);
   expect(branding().querySelector("img.brickbuilder-app-logo")).not.toBeNull();
   expect(branding().getAttribute("aria-checked")).toBe("true");
   act(() => branding().click());
   expect(branding().getAttribute("aria-checked")).toBe("false");
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   expect(onExportPDF.mock.calls[0][5]).toBe(true);
@@ -1323,8 +1342,9 @@ it("hides the complete instruction body while a PDF is being created", async () 
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={onExportPDF} />));
   expect(host.querySelector('[data-testid="panel-instructions"] .ins-body')).not.toBeNull();
 
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 10));
   });
 
@@ -1351,8 +1371,9 @@ it("retries sharing the prepared PDF without rendering it again", async () => {
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
     onExportPDF={onExportPDF} onRetryExport={onRetryExport} />));
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   expect(onExportPDF).toHaveBeenCalledOnce();
@@ -1382,8 +1403,9 @@ it("shows the PDF success toast only after the export handler resolves", async (
   await act(async () => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
     onExportPDF={onExportPDF} />));
 
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 20));
   });
   expect(host.querySelector('[data-testid="toast-instructions-export-success"]')).toBeNull();
@@ -1404,8 +1426,9 @@ it("rebuilds the PDF on retry only when no prepared share file exists", async ()
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
     onExportPDF={onExportPDF} onRetryExport={onRetryExport} />));
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   await act(async () => {
@@ -1426,7 +1449,8 @@ it("shows Studio PDF export without mounting layout editors or mutating the layo
   const onChange = vi.fn();
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} onExportStudioPDF={onExportStudioPDF} />));
-  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).toBeNull();
+  openPdf();
+  expect(document.querySelector('[data-testid="radio-instructions-studio-pdf"]')).toBeNull();
 
   const singleStepText = "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat\n0 STEP\n";
   const singleImported = { version: 1 as const, format: "io" as const, sourceName: "single.io", originalBytes: [],
@@ -1435,13 +1459,13 @@ it("shows Studio PDF export without mounting layout editors or mutating the layo
   const noStepsLayout = { ...source, imported: singleImported,
     instructions: readStudioInstructions(emptyXml, sourceInstructionPlan(singleImported)) };
   act(() => root!.render(<InstructionsPanel document={noStepsLayout} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} onExportStudioPDF={onExportStudioPDF} />));
-  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).toBeNull();
+  expect(document.querySelector('[data-testid="radio-instructions-studio-pdf"]')).toBeNull();
 
   const singleXml = "<Instruction><GlobalSetting><PageSetup><PaperType>A4</PaperType></PageSetup></GlobalSetting><Pages><Page template='OneByOne'><Slot><Step SerializedIndex='0'/></Slot></Page></Pages></Instruction>";
   const singleStepLayout = { ...source, imported: singleImported,
     instructions: readStudioInstructions(singleXml, sourceInstructionPlan(singleImported)) };
   act(() => root!.render(<InstructionsPanel document={singleStepLayout} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}} onExportStudioPDF={onExportStudioPDF} />));
-  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="radio-instructions-studio-pdf"]')).not.toBeNull();
 
   const multiStepText = [
     "1 4 0 0 0 1 0 0 0 1 0 0 0 1 3004.dat", "0 STEP",
@@ -1453,12 +1477,14 @@ it("shows Studio PDF export without mounting layout editors or mutating the layo
   const multiStepLayout = { ...source, imported: multiImported,
     instructions: readStudioInstructions(multiXml, sourceInstructionPlan(multiImported)) };
   act(() => root!.render(<InstructionsPanel document={multiStepLayout} onChange={onChange} onClose={() => {}} onExportPDF={async () => {}} onExportStudioPDF={onExportStudioPDF} />));
-  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="radio-instructions-studio-pdf"]')).not.toBeNull();
   expect(host.querySelector('[data-testid="mock-studio-layout-editor"]')).toBeNull();
   expect(host.querySelector('[data-testid="mock-instructions-parts-box"]')).toBeNull();
 
+  openPdf();
+  act(() => document.querySelector<HTMLInputElement>('[data-testid="radio-instructions-studio-pdf"]')!.click());
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-studio-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
   expect(onChange).not.toHaveBeenCalled();
@@ -1466,7 +1492,7 @@ it("shows Studio PDF export without mounting layout editors or mutating the layo
   expect(onExportStudioPDF.mock.calls[0][0].studioLayout).toEqual(multiStepLayout.instructions?.studioLayout);
 });
 
-it("shows the model alone until the tools are opened, and pages by swiping over the step bar", () => {
+it("always shows the parts of the step, and pages by swiping over the step bar", () => {
   const step = (number: number) => ({ id: `step-${number}`, title: "", notes: "", partIds: [`brick-${number}`] });
   const document_ = createEmptyDocument("Swipe");
   document_.bricks = [1, 2, 3].map(number => ({
@@ -1479,11 +1505,7 @@ it("shows the model alone until the tools are opened, and pages by swiping over 
   ));
   render(document_);
   const find = <T extends HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`)!;
-  const isOpen = () => host.querySelector(".ins-body")!.classList.contains("is-editing");
-  expect(isOpen()).toBe(false);
-  act(() => find("button-instructions-edit").click());
-  expect(isOpen()).toBe(true);
-  expect(find("button-instructions-edit").getAttribute("aria-expanded")).toBe("true");
+  expect(find("tab-instructions-step-parts").closest(".ins-side")).not.toBeNull();
   expect(find("button-instructions-delete-all").parentElement)
     .not.toBe(find("button-instructions-move-later").parentElement);
 
@@ -1507,26 +1529,101 @@ it("shows the model alone until the tools are opened, and pages by swiping over 
   swipe(bar, -45, 60);
   expect(number()).toBe("2"); // Mostly vertical.
 
-  // The tour asks for a button among the tools, so it opens them.
   const renderTour = (tourHighlight?: "autoGenerate" | "pdfExport") => act(() => root!.render(
     <InstructionsPanel key="tour" document={document_} onChange={() => {}} onClose={() => {}} onExportPDF={async () => {}}
       tourHighlight={tourHighlight} tourNode={tourHighlight && <aside />} />,
   ));
-  const targets = () => [...host.querySelectorAll<HTMLElement>('[data-tour-target="true"]')].map(target => target.dataset.testid);
+  const targets = () => [...document.querySelectorAll<HTMLElement>('[data-tour-target="true"]')].map(target => target.dataset.testid);
   renderTour("autoGenerate");
-  expect(isOpen()).toBe(true);
   expect(targets()).toEqual(["button-instructions-auto-generate"]);
-  act(() => find("button-instructions-edit").click());
-  expect(isOpen()).toBe(false);
-  expect(targets()).toContain("button-instructions-edit");
-  act(() => find("button-instructions-edit").click());
-  renderTour(undefined); // Paused
-  expect(isOpen()).toBe(true);
   renderTour("pdfExport");
-  expect(targets()).toEqual(["button-instructions-export-pdf"]);
+  expect(targets()).toEqual(["button-instructions-pdf"]);
+  openPdf();
+  expect(targets()).toContain("button-instructions-export-pdf");
+});
 
-  render({ ...document_, id: "without-steps", instructions: undefined });
-  expect(isOpen()).toBe(true);
+it("names what changing a step does, and keeps its parts together", () => {
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, "de");
+  const source = documentWithInstructionSteps(3);
+  source.bricks = ["a", "b", "c"].map(id => ({ id, type: "brick-2x2" as const, color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 }));
+  source.instructions!.steps.forEach((step, index) => { step.partIds = [source.bricks[index].id]; });
+  let steps: string[][] = [];
+  function Harness() {
+    const [value, setValue] = useState(source);
+    return <InstructionsPanel document={value} onClose={() => {}} onExportPDF={async () => {}} onChange={plan => {
+      steps = plan.steps.map(step => step.partIds);
+      setValue({ ...value, instructions: plan });
+    }} />;
+  }
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<Harness />));
+  const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="button-instructions-${id}"]`);
+  const click = (id: string) => act(() => find(id)!.click());
+  const menu = () => host.querySelector<HTMLElement>("#instructions-step-menu")!;
+  click("next");
+  expect(menu().hidden).toBe(true);
+  expect(find("step-menu")!.textContent).toContain("Schritt 2 ändern");
+  click("step-menu");
+  expect(menu().hidden).toBe(false);
+  expect([...menu().querySelectorAll("button")].map(button => button.textContent?.trim()))
+    .toEqual(["Mit Schritt 1 tauschen", "Mit Schritt 3 tauschen", "Schritt 2 löschen"]);
+  click("move-earlier");
+  expect(steps).toEqual([["b"], ["a"], ["c"]]);
+  expect(find("step-menu")!.textContent).toContain("Schritt 1 ändern"); // Follows the moved step.
+  expect(find("move-earlier")).toBeNull();
+  click("next");
+  expect(menu().hidden).toBe(true);
+});
+
+it("moves selected parts to the neighboring, the displayed or a new step", () => {
+  const source = createEmptyDocument("Assign");
+  source.bricks = ["a", "b", "c", "d"].map((id, index) => ({
+    id, type: "brick-2x2" as const, color: "#d75b3f", x: index * 3, y: 0, z: 0, rotation: 0,
+  }));
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "one", title: "", notes: "", partIds: ["a", "b"] },
+    { id: "two", title: "", notes: "", partIds: ["c"] },
+    { id: "three", title: "", notes: "", partIds: ["d"] },
+  ] };
+  let steps: string[][] = [];
+  function Harness() {
+    const [value, setValue] = useState(source);
+    return <InstructionsPanel document={value} onClose={() => {}} onExportPDF={async () => {}} onChange={plan => {
+      steps = plan.steps.map(step => step.partIds);
+      setValue({ ...value, instructions: plan });
+    }} />;
+  }
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<Harness />));
+  const find = <T extends HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`);
+  const click = (id: string) => act(() => find(id)!.click());
+  const number = () => find<HTMLInputElement>("input-instructions-step-number")!.value;
+
+  expect(find("text-instructions-assign-hint")).not.toBeNull();
+  click("checkbox-instructions-part-a");
+  expect(find("button-instructions-assign-selected")).toBeNull(); // It is already here.
+  expect(find("button-instructions-assign-previous")).toBeNull(); // There is no earlier step.
+  click("button-instructions-assign-next");
+  expect(steps).toEqual([["b"], ["c", "a"], ["d"]]);
+  expect(find("status-instructions-selection")).toBeNull();
+
+  click("checkbox-instructions-part-b");
+  click("button-instructions-assign-new");
+  expect(steps).toEqual([[], ["b"], ["c", "a"], ["d"]]);
+  expect(number()).toBe("2");
+
+  click("checkbox-instructions-part-b"); // Keeps the selection while paging.
+  click("button-instructions-next");
+  click("button-instructions-next");
+  expect(number()).toBe("4");
+  expect(find("button-instructions-assign-next")).toBeNull();
+  click("button-instructions-assign-selected");
+  expect(steps).toEqual([[], [], ["c", "a"], ["d", "b"]]);
+
+  click("checkbox-instructions-part-d");
+  click("button-instructions-assign-previous");
+  expect(steps).toEqual([[], [], ["c", "a", "d"], ["b"]]);
+  expect(new Set(steps.flat()).size).toBe(4);
 });
 
 it("keeps the instruction header actions available at narrow mobile widths with and without Studio export", () => {
@@ -1551,50 +1648,37 @@ it("keeps the instruction header actions available at narrow mobile widths with 
 
   render(source);
   const header = () => host.querySelector<HTMLElement>('[data-testid="header-instructions"]')!;
-  expect(header().classList.contains("has-studio-pdf")).toBe(false);
-  expect(host.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("aria-label")).toBe("Anleitung als PDF exportieren");
-  expect(host.querySelector('[data-testid="button-instructions-export-studio-pdf"]')).toBeNull();
+  openPdf();
+  expect(header().querySelector('[data-testid="button-instructions-auto-generate"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="button-instructions-export-pdf"]')?.getAttribute("aria-label")).toBe("Anleitung als PDF exportieren");
+  expect(document.querySelector('[data-testid="radio-instructions-studio-pdf"]')).toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-close"]')?.getAttribute("aria-label")).toBe("Anleitung schließen");
   expect(host.querySelector(".ins-strip")).toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-prev"]')).not.toBeNull();
   expect(host.querySelector('[data-testid="button-instructions-next"]')).not.toBeNull();
-  const highlight = host.querySelector('[data-testid="button-instructions-highlight"]')!;
-  expect(highlight.closest(".ins-options")).not.toBeNull();
-  const controls = host.querySelector(".ins-head-controls")!;
-  const actions = host.querySelector('[data-testid="button-instructions-export-pdf"]')!.parentElement!.parentElement!;
-  expect(actions.parentElement).toBe(controls);
-  expect(actions.querySelector('[data-testid="button-instructions-close"]')).not.toBeNull();
-  expect(host.querySelector('[data-testid="button-instructions-export-pdf"]')!.parentElement?.classList.contains("ins-head-pdf-actions")).toBe(true);
+  const highlight = document.querySelector('[data-testid="button-instructions-highlight"]')!;
+  expect(highlight.closest('[data-testid="dialog-instructions-pdf"]')).not.toBeNull();
+  expect(host.contains(highlight)).toBe(false); // Not among the tools for the steps.
   expect(highlight.classList.contains("ins-highlight")).toBe(true);
 
   render(withStudioLayout);
-  expect(header().classList.contains("has-studio-pdf")).toBe(true);
-  expect(host.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull();
-  expect(host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-studio-pdf"]')?.textContent).toContain("Studio-PDF");
+  expect(document.querySelector('[data-testid="button-instructions-export-pdf"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="radio-instructions-studio-pdf"]')?.parentElement?.textContent).toContain("Studio-PDF");
+  expect(document.querySelector<HTMLInputElement>('[data-testid="radio-instructions-brickbuilder-pdf"]')!.checked).toBe(true);
   expect(host.querySelector('[data-testid="button-instructions-close"]')?.getAttribute("aria-label")).toBe("Anleitung schließen");
-  expect(host.querySelector('[data-testid="button-instructions-move-earlier"] .lucide-chevron-left')).not.toBeNull();
-  expect(host.querySelector('[data-testid="button-instructions-move-later"] .lucide-chevron-right')).not.toBeNull();
   expect(host.querySelector('[data-testid="mock-studio-layout-editor"]')).toBeNull();
   expect(host.querySelector('[data-testid="mock-instructions-parts-box"]')).toBeNull();
   expect(host.querySelector('[data-testid="text-instructions-studio-note"]')).toBeNull();
 
   const css = readFileSync("src/features/instructions/instructions.css", "utf8");
-  expect(css).toMatch(/\.ins-head\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  expect(css).toMatch(/\.ins-head\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) auto/);
   expect(css).toMatch(/\.ins-head-title strong\s*\{[^}]*overflow-wrap:\s*anywhere/);
-  expect(css).toMatch(/\.ins-head-actions\s*\{[^}]*justify-content:\s*space-between/);
-  expect(css).toMatch(/\.ins-head-controls\s*\{[^}]*align-items:\s*stretch/);
-  expect(css).toMatch(/\.ins-head-pdf-actions\s*\{[^}]*display:\s*flex/);
   expect(css).toMatch(/\.ins-highlight\s*\{[^}]*min-width:\s*0/);
-  expect(css).toMatch(/\.ins-body\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\) auto;/);
-  expect(css).toMatch(/\.ins-body:not\(\.is-editing\) > \.ins-side\s*\{\s*display:\s*none/);
-  const landscape = css.slice(css.indexOf("@media (orientation: landscape) and (min-width: 640px)"));
-  expect(landscape).toMatch(/\.ins-body:not\(\.is-editing\) > \.ins-side\s*\{\s*display:\s*flex/);
-  expect(landscape).toMatch(/\.ins-edit-toggle\s*\{\s*display:\s*none/);
-  expect(css).toMatch(/\.ins-studio-pdf\s*\{[^}]*background:\s*#146477/);
+  expect(css).toMatch(/\.ins-body\s*\{[^}]*grid-template-rows:\s*minmax\(170px,\s*\.8fr\) minmax\(0,\s*1fr\)/);
+  expect(css).not.toMatch(/\.ins-side\s*\{[^}]*display:\s*none/);
   expect(css).toMatch(/\.ins-auto-progress\s*\{[^}]*border:\s*1px solid #d5d8ca[^}]*background:\s*#f0efe6[^}]*color:\s*#394c43/);
   const darkCss = readFileSync("src/dark-theme.css", "utf8");
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-auto-progress\s*\{[^}]*background:\s*hsl\(var\(--muted\)\)[^}]*border-color:\s*hsl\(var\(--border\)\)[^}]*color:\s*hsl\(var\(--foreground\)\)/);
-  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-studio-pdf\s*\{[^}]*background:\s*hsl\(var\(--primary\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-all-confirm \.ins-danger\s*\{[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*color:\s*#fff\s*!important/);
 });
@@ -1619,26 +1703,22 @@ it.each([
   expect(help.textContent).toContain(language === "de" ? "Die Anleitungsansicht verwenden" : "Using the instruction view");
   expect(help.textContent).toContain(language === "de" ? "3D-Vorschau und Schritte" : "3D preview and steps");
   expect(help.textContent).toContain(language === "de" ? "Fußzeile" : "footer");
-  expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(5);
+  expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(4);
   expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(11);
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
   const helpIntro = help.querySelector<HTMLElement>(".gesture-guide-intro")!;
   expect(helpIntro.parentElement).toBe(help.querySelector(".gesture-guide-scroll-area"));
   expect(help.querySelector(".gesture-guide-header")?.contains(helpIntro)).toBe(false);
   expect(helpIntro.textContent).toContain(language === "de"
-    ? "Mit den Steuerelementen neben oder unter der Vorschau"
-    : "Use the controls beside or below the preview");
+    ? "Hier legst du fest, welche Teile in welchem Schritt dazukommen."
+    : "Decide here which parts are added in which step.");
   const helpAction = (key: string) => help.querySelector<HTMLElement>(`[data-testid="instruction-help-action-${key}"]`)!;
-  expect(helpAction("instruction.edit").querySelector(".lucide-pencil")).not.toBeNull();
-  expect(host.querySelector('[data-testid="button-instructions-edit"] .lucide-pencil')).not.toBeNull();
   expect(helpAction("instruction.autoGenerate").querySelector(".lucide-list-ordered")).not.toBeNull();
   expect(helpAction("instruction.autoGenerate").textContent).toContain(language === "de"
     ? "Sie dient nur zur Orientierung und garantiert weder, dass sich das Modell bauen lässt, noch dass alle Verbindungen stimmen."
     : "It is an orientation aid, not a guarantee that the model can be built or that every connection is correct.");
   expect(helpAction("instruction.highlightLabel").querySelector(".lucide-scan-square")).not.toBeNull();
   expect(helpAction("instruction.fadePreviousLabel").querySelector(".lucide-eye-dashed")).not.toBeNull();
-  expect(host.querySelector('[data-testid="button-instructions-highlight"] .lucide-scan-square')).not.toBeNull();
-  expect(host.querySelector('[data-testid="button-instructions-fade"] .lucide-eye-dashed')).not.toBeNull();
   expect(helpAction("instruction.exportPdf").querySelector(".lucide-file-down")).not.toBeNull();
   expect(helpAction("instruction.exportStudioPdf").querySelector(".lucide-file-down")).not.toBeNull();
   expect(helpAction("instruction.help.dragTitle").querySelector(".gesture-guide-button-visual")).toBeNull();
@@ -1666,6 +1746,7 @@ it("finds instruction parts by German aliases, English names, and identifiers", 
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
     onExportPDF={async () => {}} />));
 
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
   const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
   const setQuery = (query: string) => act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
@@ -1719,6 +1800,7 @@ it("finds imported instruction parts by LDraw and confirmed BrickLink IDs", () =
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
     onExportPDF={async () => {}} />));
 
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
   const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
   const setQuery = (query: string) => act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
@@ -1784,6 +1866,7 @@ it("does not search ambiguous or unknown BrickLink mapping names", () => {
   act(() => root!.render(<InstructionsPanel document={source} onChange={() => {}} onClose={() => {}}
     onExportPDF={async () => {}} />));
 
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="tab-instructions-all-parts"]')!.click());
   const search = host.querySelector<HTMLInputElement>('[data-testid="input-instructions-part-search"]')!;
   const setQuery = (query: string) => act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
@@ -1840,8 +1923,9 @@ it("exports the saved step unchanged without angle or note fields", async () => 
   expect(host.querySelector('[data-testid="input-instructions-rotation-x"]')).toBeNull();
   expect(host.querySelector('[data-testid="input-instructions-step-notes"]')).toBeNull();
 
+  openPdf();
   await act(async () => {
-    host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-instructions-export-pdf"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
   });
 

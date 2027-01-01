@@ -1943,7 +1943,7 @@ for (const webgl of [true, false]) {
     flushFrame();
     const overlay = drawing.mock.contexts.at(-1)!;
     expect([...overlay.selection].sort()).toEqual([...focus].sort());
-    expect(overlay.selectionColor).toBe("#e45e32");
+    expect(overlay.selectionColor).toBe("#e32620");
     const partGeometry = drawing.mock.lastCall![3]!;
     expect(partGeometry(imported.instances[0].id)?.geometry.length).toBeGreaterThan(0);
     expect(partGeometry(brick.id)?.geometry.length).toBeGreaterThan(0);
@@ -1974,12 +1974,12 @@ for (const webgl of [true, false]) {
     flushFrame();
     const overlay = drawing.mock.contexts.at(-1)!;
     expect([...overlay.selection].sort()).toEqual([...selected].sort());
-    expect(overlay.selectionColor).toBe("#e45e32");
+    expect(overlay.selectionColor).toBe("#e32620");
     expect(overlay.selectionColors).toEqual(new Map([
       [imported.instances[0]!.id, "#00b8d9"], [brick.id, "#00b8d9"],
     ]));
     expect(overlay.selectionAccents).toEqual(new Map([
-      [imported.instances[0]!.id, { color: "#e45e32", strokeWidth: 4 }],
+      [imported.instances[0]!.id, { color: "#e32620", strokeWidth: 4 }],
     ]));
     expect(overlay.contacts).toEqual([]);
     expect(overlay.previews).toEqual([]);

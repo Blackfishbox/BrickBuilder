@@ -1,3 +1,4 @@
+import { INSTRUCTION_ACTIVE_COLOR } from "./highlight-color";
 import { Box3, Camera, Matrix4, Vector3 } from "three";
 import type { Brick, BuilderDocument } from "../editor/model";
 import { brickTransformMatrix } from "../editor/brick-transform";
@@ -140,7 +141,7 @@ export function drawInstructionOutlines(
   context: CanvasRenderingContext2D, camera: Camera, boxes: Iterable<Box3 | InstructionOutlineFrame>, width: number, height: number,
 ): void {
   context.save();
-  context.strokeStyle = "#e32620"; context.lineWidth = 2.6; context.globalAlpha = 1;
+  context.strokeStyle = INSTRUCTION_ACTIVE_COLOR; context.lineWidth = 2.6; context.globalAlpha = 1;
   for (const entry of boxes) {
     const box = entry instanceof Box3 ? entry : entry.bounds;
     const points = [];
