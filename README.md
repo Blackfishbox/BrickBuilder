@@ -96,6 +96,7 @@ optional API services and troubleshooting.
 - [Catalog, part IDs and colors](artifacts/brickbuilder/docs/complete-catalog.md)
 - [Large-model performance](artifacts/brickbuilder/docs/performance.md)
 - [Studio IO import and archive limits](docs/io-import.md)
+- [Merging and splitting parts](docs/split-and-merge-parts.md)
 - [Building instructions and PDF export](docs/building-instructions.md)
 - [Android builds and Google Play releases](docs/android-google-play.md)
 - [Setup and hosting](docs/setup-and-hosting.md)
