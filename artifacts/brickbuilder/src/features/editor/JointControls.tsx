@@ -26,6 +26,8 @@ interface FoundJoints extends Pick<BuilderDocument, "id" | "bricks" | "imported"
   selectedId: string;
   revision: number;
   views: JointView[];
+  /** Joint just turned: its view already fits, the others wait for the new search. */
+  turnedKey?: string;
 }
 
 interface JointOptions {
@@ -46,7 +48,9 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const [scope, setScope] = useState<JointScope>("side");
   const [draft, setDraft] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
-  const gesture = useRef<{ view: JointView; ids: string[] } | null>(null);
+  const gesture = useRef<{
+    view: JointView; ids: string[]; turned?: { document: BuilderDocument; angle: number };
+  } | null>(null);
   const shown = useRef<JointView[]>(NO_VIEWS);
   const found = useRef<FoundJoints | null>(null);
   const [searches, setSearches] = useState(0);
@@ -62,9 +66,11 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const turned = useRef<Pick<BuilderDocument, "bricks" | "imported"> | null>(null);
 
   const searched = enabled ? selectedId : null;
-  const isCurrent = (value: FoundJoints | null): value is FoundJoints => !!value &&
-    value.selectedId === searched && value.revision === revision && value.id === document.id &&
+  const fitsModel = (value: FoundJoints | null): value is FoundJoints => !!value &&
+    value.selectedId === searched && value.id === document.id &&
     value.imported === document.imported && value.bricks === document.bricks && value.joints === document.joints;
+  const isCurrent = (value: FoundJoints | null): value is FoundJoints =>
+    fitsModel(value) && value.revision === revision && !value.turnedKey;
   const keep = (id: string, views: JointView[]) => {
     const { bricks, imported, joints } = document;
     found.current = { id: document.id, bricks, imported, joints, selectedId: id, revision, views };
@@ -72,10 +78,11 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   const views = useMemo(() => {
     // Keep the joint fixed while dragging; its own rotation must not move the axis.
     if (gesture.current) return shown.current;
-    // The open panel needs its joint at once. Otherwise only the button waits.
-    if (searched && open && !isCurrent(found.current)) keep(searched, jointViews(document, searched));
-    // After an edit, the button stays until the new search has finished.
-    const known = searched && found.current?.id === document.id && found.current.selectedId === searched;
+    // After an edit, the button and the panel stay until the new search has finished.
+    const isKnown = () => found.current?.id === document.id && found.current.selectedId === searched;
+    // The open panel needs the joint of a newly selected part at once.
+    if (searched && open && !isKnown()) keep(searched, jointViews(document, searched));
+    const known = searched && isKnown();
     shown.current = known ? found.current!.views : NO_VIEWS;
     return shown.current;
   }, [searched, open, document.id, document.imported, document.bricks, document.joints, revision, searches]);
@@ -91,6 +98,8 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     return () => controller.abort();
   }, [searched, open, document.id, document.imported, document.bricks, document.joints, revision]);
   const view = views.find(entry => entry.key === chosenKey) ?? views[0] ?? null;
+  /** The view fits the model, so the joint can be shown and turned. */
+  const settled = upToDate || !!view && fitsModel(found.current) && found.current.turnedKey === view.key;
   const partAvailable = !!view && view.side.length > 1 &&
     (selectedId === view.setting.first || selectedId === view.setting.second);
   const activeScope: JointScope = scope === "part" && !partAvailable ? "side" : scope;
@@ -98,7 +107,7 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
 
   // The joint stops where parts would collide. Turning it does not move that
   // stop, so only other changes to the model need a new search.
-  const limitKey = open && view && selectedId
+  const limitKey = open && view && selectedId && settled
     ? [document.id, selectedId, view.key, activeScope].join("|") : "";
   // Invalidate the previous result during render, before the recalculation
   // effect runs. Otherwise a preset from the old geometry can still be used.
@@ -135,10 +144,21 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   useEffect(() => { setScope("side"); setChosenKey(null); }, [selectedId]);
 
   const finish = () => {
-    if (!gesture.current) return;
+    const done = gesture.current;
+    if (!done) return;
     gesture.current = null;
     onEnd();
     setDraft(null);
+    if (!done.turned || !searched) return;
+    // Turning moves neither the pivot nor the axis of this joint. The panel can
+    // go on with it while the search for all joints runs in the background.
+    const { bricks, imported, joints } = done.turned.document;
+    found.current = {
+      id: document.id, bricks, imported, joints, selectedId: searched, revision,
+      turnedKey: done.view.key,
+      views: shown.current.map(entry => entry.key !== done.view.key ? entry
+        : { ...done.view, saved: true, angle: done.turned!.angle, split: undefined }),
+    };
     setRevision(value => value + 1);
   };
   useEffect(() => { if (!open) finish(); }, [open]);
@@ -153,13 +173,17 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     if (!current || !range || !Number.isFinite(angle)) return;
     const next = clampAngle(angle, range.min, range.max);
     setDraft(next);
-    onApply(start => turned.current = setJointAngle(start, current.view, current.ids, next));
+    onApply(start => {
+      const document = setJointAngle(start, current.view, current.ids, next);
+      current.turned = { document, angle: next };
+      return turned.current = document;
+    });
   };
 
   const point = view?.point.toArray(), axis = view?.axis.toArray();
   const markerKey = point && axis ? [...point, ...axis].join(",") : "";
-  const marker = useMemo<JointAxisMarker | null>(() => point && axis && upToDate ? { point, axis } : null,
-    [markerKey, upToDate]);
+  const marker = useMemo<JointAxisMarker | null>(() => point && axis && settled ? { point, axis } : null,
+    [markerKey, settled]);
 
   return {
     views, view, marker, ids, partAvailable, range, progress,

@@ -2376,6 +2376,10 @@ it("locks the hinge tool behind Android Premium and keeps it free in the PWA", a
   premium.status = "ready";
   await rerender();
   const button = () => documentRef.body.querySelector<HTMLButtonElement>('[data-testid="button-joint-controls"]')!;
+  // The joints are searched in the background.
+  for (let poll = 0; poll < 80 && !button(); poll++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  }
   expect(button().getAttribute("data-premium-locked")).toBe("true");
   await act(async () => button().click());
   expect(container.querySelector('[data-testid="mock-premium-dialog"]')).not.toBeNull();

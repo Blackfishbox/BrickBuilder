@@ -20,6 +20,18 @@ vi.mock("../engine/joint-limits", async importOriginal => {
   return { ...actual, detectJointLimits: vi.fn(actual.detectJointLimits) };
 });
 
+vi.mock("../connections/joints", async importOriginal => {
+  const actual = await importOriginal<typeof import("../connections/joints")>();
+  return { ...actual, jointViews: vi.fn(actual.jointViews) };
+});
+
+/** One act per poll, so state updates from the background search are rendered in between. */
+async function pollUntil(done: () => boolean) {
+  for (let poll = 0; poll < 200 && !done(); poll++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  }
+}
+
 it.each([
   ["en", "Axis", "0.707"],
   ["de", "Achse", "0,707"],
@@ -495,7 +507,7 @@ it("invalidates quick angles until collision stops are recalculated for changed 
     expect(onBegin).not.toHaveBeenCalled();
     expect(onApply).not.toHaveBeenCalled();
 
-    await act(async () => settleCheck());
+    await pollUntil(() => !preset(45));
     expect(preset(45)).toBeNull();
     expect(preset(-45)).toBeNull();
     expect(preset(0)?.disabled).toBe(false);
@@ -662,11 +674,61 @@ it("keeps the slider usable without a new collision search while it is dragged",
 
     // Any other change to the model still needs a new search.
     await act(async () => replace({ ...initialDocument, imported: { ...imported } }));
-    await act(async () => settleCheck());
+    await pollUntil(() => vi.mocked(detectJointLimits).mock.calls.length > 1);
     expect(detectJointLimits).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());
     container.remove();
+    vi.mocked(detectJointLimits).mockReset();
+  }
+});
+
+it("goes on with a turned joint at once and searches for all joints in the background", async () => {
+  const imported = connectionFixture([partLine("3937"), partLine("3938")].join("\n"));
+  const initial = { ...createEmptyDocument(), imported };
+  const selectedId = imported.instances[1].id;
+  vi.mocked(detectJointLimits).mockReset();
+  vi.mocked(detectJointLimits).mockResolvedValue({ min: -90, max: 90, uncertain: false });
+  let joints!: Joints, current = initial as BuilderDocument;
+  function Harness() {
+    const [document, setDocument] = useState<BuilderDocument>(initial);
+    const start = useRef(document);
+    current = document;
+    joints = useJoints({
+      document, selectedId, enabled: true, open: true,
+      onBegin: () => { start.current = document; },
+      onApply: edit => setDocument(edit(start.current)),
+      onEnd: vi.fn(),
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const background = () => act(async () => { await vi.runAllTimersAsync(); });
+  try {
+    await act(async () => root.render(<Harness />));
+    await background();
+    const { point, key } = joints.view!;
+    vi.mocked(jointViews).mockClear();
+
+    // No search blocks the panel, not even for a second turn right after the first.
+    for (const angle of [30, 45]) {
+      await act(async () => joints.set(angle));
+      expect(jointViews).not.toHaveBeenCalled();
+      expect(joints.angle).toBe(angle);
+      expect(joints.view?.key).toBe(key);
+      expect(joints.range).not.toBeNull();
+      expect(joints.marker).not.toBeNull();
+    }
+    await background();
+    const [searched] = jointViews(current, selectedId);
+    expect(joints.view).toEqual(searched);
+    expect(joints.angle).toBe(45);
+    expect(joints.view!.point.distanceTo(point)).toBeLessThan(1e-6);
+    expect(detectJointLimits).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
     vi.mocked(detectJointLimits).mockReset();
   }
 });

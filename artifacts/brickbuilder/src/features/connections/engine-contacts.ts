@@ -34,6 +34,23 @@ function alignment(a: Connector, b: Connector) {
   return { tolerance, radial: pin ? Math.max(tolerance, PIN_CENTERING) : tolerance, minDot: clip ? Math.cos(0.018) : stud ? Math.cos(0.016) : 1 - EPS };
 }
 
+const extent = (c: Connector) => {
+  let sections = 0, sequence = 0;
+  for (const section of c.sections) sections += section.length;
+  for (const length of c.sequence) sequence += length;
+  return Math.max(c.length, sections, sequence);
+};
+
+/**
+ * Connectors reach no further along their axis than their length, and sideways
+ * only by a tolerance below one LDU. Most pairs nearby fail this cheap check.
+ */
+function outOfReach(a: Connector, b: Connector): boolean {
+  const x = a.frame[3] - b.frame[3], y = a.frame[7] - b.frame[7], z = a.frame[11] - b.frame[11];
+  const reach = extent(a) + extent(b) + 1;
+  return x * x + y * y + z * z > reach * reach;
+}
+
 type Rejection = "family-or-group" | "position" | "axis" | "profile-or-depth" | "roll";
 
 export function contact(
@@ -44,6 +61,7 @@ export function contact(
   state: Contact["state"],
   explain?: (reason: Rejection) => void,
 ): Contact | null {
+  if (!explain && outOfReach(a, b)) return null;
   const reject = (reason: Rejection) => { explain?.(reason); return null; };
   if (!potentialPair(a, b)) return reject("family-or-group");
   const { tolerance, radial, minDot } = alignment(a, b);
@@ -109,7 +127,7 @@ export function occupied(
   const query = new Box3().setFromPoints([axes(target).position])
     .expandByScalar(target.length + CAPTURE_REACH_LDU);
   for (const entry of neighbours(index, query, targetId)) {
-    if (entry.id === movingId) continue;
+    if (entry.id === movingId || !entry.box.intersectsBox(query)) continue;
     for (const connector of entry.connectors) {
       if (!contact(connector, target, entry.id, targetId, "verified")) continue;
       if (!proposed || target.family === "generic" || target.family === "fingers") return true;
@@ -256,11 +274,14 @@ export function activeConnections(model: ImportedModel, id: string): Contact[] {
   if (old) cache.delete(id);
   const entry = index.entries.get(id);
   if (!entry || !entry.connectors.length) return [];
-  const near = neighbours(index, entry.box.clone().expandByScalar(CAPTURE_REACH_LDU), id);
+  const box = entry.box.clone().expandByScalar(CAPTURE_REACH_LDU);
   const result: Contact[] = [];
-  for (const other of near) for (const source of entry.connectors) for (const target of other.connectors) {
-    const matched = contact(source, target, id, other.id, "verified");
-    if (matched && !occupied(index, target, other.id, id, source, NEIGHBOR_OVERLAP)) result.push(matched);
+  for (const other of neighbours(index, box, id)) {
+    if (!other.box.intersectsBox(box)) continue;
+    for (const source of entry.connectors) for (const target of other.connectors) {
+      const matched = contact(source, target, id, other.id, "verified");
+      if (matched && !occupied(index, target, other.id, id, source, NEIGHBOR_OVERLAP)) result.push(matched);
+    }
   }
   // A committed joint is local evidence. Whole-body obstructions belong to
   // placement and collision diagnostics, not selection of an existing part.
