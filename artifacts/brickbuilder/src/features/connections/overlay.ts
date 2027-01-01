@@ -1,8 +1,7 @@
 import { Box3, PerspectiveCamera, Vector3 } from "three";
 import type { Contact } from "./types";
 import { PartOutlines, type OutlinePart } from "../engine/part-outlines";
-import { RectangleOutlines } from "../engine/rectangle-outlines";
-import { WarningOutlines, type WarningMark } from "../engine/warning-outlines";
+import { MarkedOutlines, type OutlineMark } from "../engine/marked-outlines";
 
 /** Draw at most 32 suggested and 32 committed markers per frame (64 total). */
 export const MARKER_LIMIT = 32;
@@ -25,17 +24,17 @@ export class ConnectionOverlay {
   selectionColors: ReadonlyMap<string, string> = new Map();
   selectionAccents: ReadonlyMap<string, { color: string; strokeWidth: number }> = new Map();
   private readonly outlines = new PartOutlines();
-  private readonly rectangles: RectangleOutlines;
-  private readonly warnings: WarningOutlines;
+  private readonly warnings: MarkedOutlines;
+  private readonly neighbors: MarkedOutlines;
   private selectionOutlineOffset = 0;
   visible = true;
   constructor(host: HTMLElement) {
     this.canvas.dataset.testid = "connection-overlay";
     this.canvas.setAttribute("aria-hidden", "true");
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: "2" });
-    this.warnings = new WarningOutlines(host);
+    this.warnings = new MarkedOutlines(host, "warning-outlines");
+    this.neighbors = new MarkedOutlines(host, "neighbor-outlines");
     host.appendChild(this.canvas);
-    this.rectangles = new RectangleOutlines(host);
   }
   draw(camera: PerspectiveCamera, offset: number, bounds: (id: string) => Box3 | null,
     partGeometry?: (id: string, boundsOnly?: boolean) => OutlinePart | null): void {
@@ -50,22 +49,21 @@ export class ConnectionOverlay {
       if (context?.isContextLost?.()) context = null;
       context?.clearRect(0, 0, width, height);
     } catch {
-      // SVG rectangles remain available when even the overlay canvas is lost.
+      // The marked parts keep their SVG shapes when even this canvas is lost.
       context = null;
     }
     this.canvas.style.visibility = context ? "visible" : "hidden";
     this.outlines.beginFrame();
-    this.rectangles.beginFrame(camera, width, height);
     camera.updateMatrixWorld();
     const project = (point: Vector3) => {
       const p = point.project(camera);
       return { x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, visible: p.z >= -1 && p.z <= 1 };
     };
     const contacts = (this.visible ? this.contacts : []).slice(0, MARKER_LIMIT);
-    const committedPositions = contacts.flatMap(contact => {
+    const committed = contacts.flatMap(contact => {
       const point = new Vector3(...contact.position); point.y += offset;
       const p = project(point);
-      return p.visible ? [p] : [];
+      return p.visible ? [{ contact, p, color: contact.state === "verified" ? "#087b61" : "#d17b12" }] : [];
     });
     const previews: { contact: Contact; anchor: { x: number; y: number }; marker: { x: number; y: number } }[] = [];
     for (const contact of (this.visible ? this.previews : []).slice(0, MARKER_LIMIT)) {
@@ -73,7 +71,7 @@ export class ConnectionOverlay {
       const anchor = project(point);
       if (!anchor.visible) continue;
       const occupied = (candidate: { x: number; y: number }) =>
-        [...committedPositions, ...previews.map(preview => preview.marker)].some(position =>
+        [...committed.map(({ p }) => p), ...previews.map(preview => preview.marker)].some(position =>
           Math.hypot(candidate.x - position.x, candidate.y - position.y) < SUGGESTION_MARKER_CLEARANCE);
       let marker = { x: anchor.x, y: anchor.y };
       if (occupied(marker)) {
@@ -113,19 +111,13 @@ export class ConnectionOverlay {
       this.selectionOutlineOffset = (start + 1) % selectedIds.length;
       selectedIds.push(...selectedIds.splice(0, start));
     }
-    const drawPart = (id: string, color: string, strokeWidth = 2, selection = false) => {
-      let part: OutlinePart | null = null;
+    const drawSelected = (id: string, color: string, strokeWidth = 2) => {
       try {
-        const canDraw = context && this.outlines.canDraw(true, selection);
-        part = partGeometry?.(id, selection ? false : !canDraw) ?? null;
-        if (canDraw && part && this.outlines.draw(context!, camera, part, width, height, color, true, strokeWidth, selection)) return;
+        const part = partGeometry?.(id, false);
+        if (part && context && this.outlines.canDraw(true, true)) this.outlines.draw(context, camera, part, width, height, color, true, strokeWidth, true);
       } catch {
         // A failed mask/geometry read must not suppress the remaining markers.
       }
-      if (selection) return;
-      let box = part?.bounds;
-      if (!box || box.isEmpty()) box = extent(id) ?? undefined;
-      if (box) this.rectangles.add(box, width, height, color, strokeWidth);
     };
     const extent = (id: string): Box3 | null => {
       let box = this.collisions.get(id) ?? this.floating.get(id);
@@ -134,18 +126,28 @@ export class ConnectionOverlay {
     };
     for (const id of selectedIds) {
       const accent = this.selectionAccents.get(id);
-      if (accent) drawPart(id, accent.color, accent.strokeWidth, true);
-      drawPart(id, marked.get(id)!, 2, true);
+      if (accent) drawSelected(id, accent.color, accent.strokeWidth);
+      drawSelected(id, marked.get(id)!);
     }
     const focused = new Set(focusedCollisionIds);
-    const warnings = [...marked].filter(([id]) => !this.selection.has(id)).map(([id, color]): WarningMark => {
+    const mark = (id: string, color: string, priority = false): OutlineMark => {
       let part: OutlinePart | null = null;
       try { part = partGeometry?.(id) ?? null; } catch { /* Its extent still marks the part. */ }
-      return { id, color, part, priority: focused.has(id), box: part ? null : extent(id) };
-    }).sort((a, b) => Number(b.priority) - Number(a.priority));
+      return { id, color, part, priority, box: part ? null : extent(id) };
+    };
+    const warnings = [...marked].filter(([id]) => !this.selection.has(id))
+      .map(([id, color]) => mark(id, color, focused.has(id)))
+      .sort((a, b) => Number(b.priority) - Number(a.priority));
     this.warnings.draw(camera, width, height, warnings);
-    const outlined = new Set(marked.keys());
-    if (!context) { this.rectangles.finishFrame(); return; }
+    // Suggested neighbors first; a part with several contacts is outlined once.
+    const neighbors = new Map<string, string>();
+    const addNeighbor = (id: string, color: string) => {
+      if (!marked.has(id) && !neighbors.has(id)) neighbors.set(id, color);
+    };
+    for (const { contact } of previews) addNeighbor(contact.targetId, "#2878c7");
+    for (const { contact, color } of committed) addNeighbor(contact.targetId, color);
+    this.neighbors.draw(camera, width, height, [...neighbors].map(([id, color]) => mark(id, color)));
+    if (!context) return;
     for (const { contact, anchor, marker } of previews) {
       context.save();
       context.strokeStyle = "#2878c7"; context.fillStyle = "#fff";
@@ -160,47 +162,19 @@ export class ConnectionOverlay {
       context.beginPath(); context.moveTo(marker.x - 3, marker.y); context.lineTo(marker.x + 3, marker.y);
       context.moveTo(marker.x, marker.y - 3); context.lineTo(marker.x, marker.y + 3); context.stroke();
       context.restore();
-      if (outlined.has(contact.targetId)) continue;
-      outlined.add(contact.targetId);
-      if (partGeometry) { drawPart(contact.targetId, "#2878c7"); continue; }
-      const box = bounds(contact.targetId); if (!box) continue;
-      const points = [];
-      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z])
-        points.push(project(new Vector3(x, y + offset, z)));
-      if (points.some(v => !v.visible)) continue;
-      const xs = points.map(v => v.x), ys = points.map(v => v.y);
-      context.save(); context.strokeStyle = "#2878c7"; context.globalAlpha = 0.8;
-      context.setLineDash([2, 3]);
-      context.strokeRect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      context.restore();
     }
-    for (const contact of (this.visible ? this.contacts : []).slice(0, MARKER_LIMIT)) {
-      const point = new Vector3(...contact.position); point.y += offset;
-      const p = project(point); if (!p.visible) continue;
-      const color = contact.state === "verified" ? "#087b61" : "#d17b12";
+    for (const { contact, p, color } of committed) {
       context.strokeStyle = color; context.lineWidth = 2;
       context.fillStyle = contact.state === "verified" ? "#e4fff4" : "#fff3cf";
       context.beginPath(); context.arc(p.x, p.y, 5, 0, Math.PI * 2); context.fill(); context.stroke();
       context.beginPath(); context.moveTo(p.x - 8, p.y); context.lineTo(p.x + 8, p.y);
       context.moveTo(p.x, p.y - 8); context.lineTo(p.x, p.y + 8); context.stroke();
-      if (outlined.has(contact.targetId)) continue;
-      outlined.add(contact.targetId);
-      if (partGeometry) { drawPart(contact.targetId, color); continue; }
-      const box = bounds(contact.targetId); if (!box) continue;
-      const points = [];
-      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) points.push(project(new Vector3(x, y + offset, z)));
-      if (points.some(v => !v.visible)) continue;
-      const xs = points.map(v => v.x), ys = points.map(v => v.y);
-      context.save(); context.globalAlpha = 0.65; context.setLineDash([3, 4]); context.lineWidth = 1;
-      context.strokeRect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      context.restore();
     }
-    this.rectangles.finishFrame();
   }
   dispose(): void {
     this.contacts = []; this.previews = []; this.floating.clear(); this.collisions.clear();
     this.focusedCollisions = new Set(); this.selection = new Set();
     this.selectionColors = new Map(); this.selectionAccents = new Map();
-    this.outlines.dispose(); this.rectangles.dispose(); this.warnings.dispose(); this.canvas.remove();
+    this.outlines.dispose(); this.warnings.dispose(); this.neighbors.dispose(); this.canvas.remove();
   }
 }

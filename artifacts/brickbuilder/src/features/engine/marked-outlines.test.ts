@@ -2,12 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Box3, BoxGeometry, Matrix4, PerspectiveCamera, Vector3 } from "three";
 import { PartOutlines } from "./part-outlines";
-import { extremePoints, LIVE_TRIANGLES, screenHull, SETTLE_MS, WarningOutlines, type WarningMark } from "./warning-outlines";
+import { extremePoints, LIVE_TRIANGLES, screenHull, SETTLE_MS, MarkedOutlines, type OutlineMark } from "./marked-outlines";
 
 const cube = new BoxGeometry(1, 1, 1).toNonIndexed().getAttribute("position").array;
 /** A cube whose triangle count exceeds what one moving frame may trace. */
 const heavy = Float32Array.from({ length: cube.length * 200 }, (_, i) => cube[i % cube.length]);
-const mark = (id: string, x = 0, positions: ArrayLike<number> = heavy, more: Partial<WarningMark> = {}): WarningMark => ({
+const mark = (id: string, x = 0, positions: ArrayLike<number> = heavy, more: Partial<OutlineMark> = {}): OutlineMark => ({
   id, color: "#e87918", part: {
     bounds: new Box3(new Vector3(x - .5, -.5, -.5), new Vector3(x + .5, .5, .5)),
     geometry: [{ positions, matrix: new Matrix4().makeTranslation(x, 0, 0) }],
@@ -18,7 +18,7 @@ const camera = (z = 8) => {
   view.position.set(3, 3, z); view.lookAt(0, 0, 0); view.updateMatrixWorld(true);
   return view;
 };
-let host: HTMLElement, warnings: WarningOutlines;
+let host: HTMLElement, marked: MarkedOutlines;
 let draw: ReturnType<typeof vi.spyOn<PartOutlines, "draw">>;
 const shapes = () => [...host.querySelectorAll("path")].map(path => path.getAttribute("d")).join("");
 const count = () => shapes().match(/M/g)?.length ?? 0;
@@ -28,13 +28,13 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ clearRect: vi.fn() } as unknown as CanvasRenderingContext2D);
   vi.spyOn(PartOutlines.prototype, "canDraw").mockReturnValue(true);
   draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
-  host = document.createElement("div"); warnings = new WarningOutlines(host);
+  host = document.createElement("div"); marked = new MarkedOutlines(host, "marks");
 });
-afterEach(() => { warnings.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { marked.dispose(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-describe("contours of parts with warnings", () => {
+describe("contours of marked parts", () => {
   it("traces a small set at once, without any substitute shape", () => {
-    warnings.draw(camera(), 300, 300, [mark("a", 0, cube), mark("b", 2, cube)]);
+    marked.draw(camera(), 300, 300, [mark("a", 0, cube), mark("b", 2, cube)]);
     expect(draw).toHaveBeenCalledTimes(2);
     expect(shapes()).toBe("");
   });
@@ -42,7 +42,7 @@ describe("contours of parts with warnings", () => {
     const marks = Array.from({ length: 30 }, (_, i) => mark(`part-${i}`, i % 5));
     expect(heavy.length / 9 * marks.length).toBeGreaterThan(LIVE_TRIANGLES);
     for (let step = 0; step < 5; step++) {
-      warnings.draw(camera(8 + step), 300, 300, marks);
+      marked.draw(camera(8 + step), 300, 300, marks);
       vi.advanceTimersByTime(SETTLE_MS / 2);
     }
     expect(draw).not.toHaveBeenCalled();
@@ -53,7 +53,7 @@ describe("contours of parts with warnings", () => {
     expect(draw).toHaveBeenCalledTimes(30);
     expect(shapes()).toBe("");
     // Further frames of the same view keep the finished contours.
-    warnings.draw(camera(12), 300, 300, marks);
+    marked.draw(camera(12), 300, 300, marks);
     vi.advanceTimersByTime(SETTLE_MS * 2);
     expect(draw).toHaveBeenCalledTimes(30);
   });
@@ -64,7 +64,7 @@ describe("contours of parts with warnings", () => {
     const limits: unknown[] = [];
     vi.spyOn(PartOutlines.prototype, "beginFrame").mockImplementation(limit => { limits.push(limit); });
     draw.mockImplementation(() => { time += 40; return limits.at(-1) === Infinity; });
-    warnings.draw(camera(), 300, 300, Array.from({ length: 4 }, (_, i) => mark(`part-${i}`, i % 3)));
+    marked.draw(camera(), 300, 300, Array.from({ length: 4 }, (_, i) => mark(`part-${i}`, i % 3)));
     vi.advanceTimersByTime(SETTLE_MS);
     for (const left of [3, 2, 1, 0]) {
       vi.advanceTimersToNextFrame();
@@ -73,25 +73,25 @@ describe("contours of parts with warnings", () => {
     expect(draw).toHaveBeenCalledTimes(4);
   });
   it("starts over when a part moves or the marks change, but not otherwise", () => {
-    warnings.draw(camera(), 300, 300, [mark("a", 0, cube)]);
-    warnings.draw(camera(), 300, 300, [mark("a", 0, cube)]);
+    marked.draw(camera(), 300, 300, [mark("a", 0, cube)]);
+    marked.draw(camera(), 300, 300, [mark("a", 0, cube)]);
     expect(draw).toHaveBeenCalledTimes(1);
-    warnings.draw(camera(), 300, 300, [mark("a", 1, cube)]);
+    marked.draw(camera(), 300, 300, [mark("a", 1, cube)]);
     expect(draw).toHaveBeenCalledTimes(2);
-    warnings.draw(camera(), 300, 300, [mark("a", 1, cube, { color: "#00b8d9" })]);
+    marked.draw(camera(), 300, 300, [mark("a", 1, cube, { color: "#00b8d9" })]);
     expect(draw).toHaveBeenCalledTimes(3);
-    warnings.draw(camera(), 300, 300, []);
+    marked.draw(camera(), 300, 300, []);
     expect(shapes()).toBe("");
   });
   it("traces the inspected pair even while the view moves", () => {
-    warnings.draw(camera(), 300, 300, [mark("pair", 0, heavy, { priority: true, color: "#00b8d9" }),
+    marked.draw(camera(), 300, 300, [mark("pair", 0, heavy, { priority: true, color: "#00b8d9" }),
       ...Array.from({ length: 9 }, (_, i) => mark(`part-${i}`, i % 3))]);
     expect(draw.mock.calls.map(call => call[5])).toEqual(["#00b8d9"]);
     expect(count()).toBe(9);
   });
   it("stops retrying a contour that can never be traced and keeps its hull", () => {
     draw.mockReturnValue(false);
-    warnings.draw(camera(), 300, 300, [mark("a"), mark("b", 2)]);
+    marked.draw(camera(), 300, 300, [mark("a"), mark("b", 2)]);
     vi.advanceTimersByTime(5_000);
     const attempts = draw.mock.calls.length;
     vi.advanceTimersByTime(5_000);
@@ -101,13 +101,13 @@ describe("contours of parts with warnings", () => {
   });
   it("uses the known extent only for parts without geometry", () => {
     const box = new Box3(new Vector3(-.5, -.5, -.5), new Vector3(.5, .5, .5));
-    warnings.draw(camera(), 300, 300, [{ id: "missing", color: "#e87918", part: null, box }]);
+    marked.draw(camera(), 300, 300, [{ id: "missing", color: "#e87918", part: null, box }]);
     expect(shapes()).toMatch(/H.*V/);
     expect(draw).not.toHaveBeenCalled();
   });
   it("cancels pending work and removes its elements", () => {
-    warnings.draw(camera(), 300, 300, [mark("a"), mark("b", 2)]);
-    warnings.dispose();
+    marked.draw(camera(), 300, 300, [mark("a"), mark("b", 2)]);
+    marked.dispose();
     vi.advanceTimersByTime(5_000);
     expect(draw).not.toHaveBeenCalled();
     expect(host.children).toHaveLength(0);

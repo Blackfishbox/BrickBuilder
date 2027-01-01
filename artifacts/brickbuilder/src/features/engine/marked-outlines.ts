@@ -2,10 +2,10 @@ import { Matrix4, PerspectiveCamera, Vector4, type Box3, type Camera } from "thr
 import { PartOutlines, type OutlineGeometry, type OutlinePart } from "./part-outlines";
 import { RectangleOutlines } from "./rectangle-outlines";
 
-export interface WarningMark {
+export interface OutlineMark {
   id: string;
   color: string;
-  /** Traced before other warnings, even while the view is moving. */
+  /** Traced before other marks, even while the view is moving. */
   priority?: boolean;
   part: OutlinePart | null;
   /** Last known extent, for parts without any geometry on screen. */
@@ -65,36 +65,36 @@ export function screenHull(points: Point[]): Point[] {
 const triangleCount = (geometry: OutlineGeometry[]) =>
   geometry.reduce((sum, draw) => sum + (draw.indices?.length ?? draw.positions.length / 3) / 3, 0);
 
-/** Contours of all parts with a warning.
+/** Contours of all marked parts, such as warnings or connected neighbors.
  *
  * Tracing a real silhouette costs milliseconds per part, too much to repeat for
  * dozens of parts in every frame. They are therefore traced over several frames
  * while the view rests, and kept until something moves. Until a part's turn
  * comes, and during movement, a tight hull of its own geometry marks it.
  */
-export class WarningOutlines {
+export class MarkedOutlines {
   readonly canvas = document.createElement("canvas");
   private readonly outlines = new PartOutlines();
   private readonly shapes: RectangleOutlines;
   private readonly camera = new PerspectiveCamera();
   private state: unknown[] = [];
-  private queue: WarningMark[] = [];
+  private queue: OutlineMark[] = [];
   /** Marks whose contour cannot be traced; their hull stays. */
-  private untraceable: WarningMark[] = [];
+  private untraceable: OutlineMark[] = [];
   private width = 0;
   private height = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private frame: number | undefined;
 
-  constructor(host: HTMLElement) {
-    this.canvas.dataset.testid = "warning-outlines";
+  constructor(host: HTMLElement, name: string) {
+    this.canvas.dataset.testid = name;
     this.canvas.setAttribute("aria-hidden", "true");
     Object.assign(this.canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: "2" });
     host.appendChild(this.canvas);
     this.shapes = new RectangleOutlines(host);
   }
 
-  draw(camera: Camera, width: number, height: number, marks: WarningMark[]): void {
+  draw(camera: Camera, width: number, height: number, marks: OutlineMark[]): void {
     camera.updateMatrixWorld(true);
     const state: unknown[] = [width, height, ...camera.projectionMatrix.elements, ...camera.matrixWorldInverse.elements];
     for (const { id, color, part, box } of marks) {
@@ -114,7 +114,7 @@ export class WarningOutlines {
     this.camera.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     this.camera.matrixWorld.copy(camera.matrixWorld);
     this.camera.matrixWorldInverse.copy(camera.matrixWorldInverse);
-    const traceable = ({ part }: WarningMark) => !!part?.geometry.length && triangleCount(part.geometry) <= TRACEABLE_TRIANGLES;
+    const traceable = ({ part }: OutlineMark) => !!part?.geometry.length && triangleCount(part.geometry) <= TRACEABLE_TRIANGLES;
     this.untraceable = marks.filter(mark => !traceable(mark));
     this.queue = marks.filter(traceable);
     const context = this.context(true);
@@ -141,7 +141,7 @@ export class WarningOutlines {
     return context;
   }
 
-  private trace(context: CanvasRenderingContext2D, mark: WarningMark): boolean {
+  private trace(context: CanvasRenderingContext2D, mark: OutlineMark): boolean {
     try {
       return this.outlines.canDraw(true, true) &&
         this.outlines.draw(context, this.camera, mark.part!, this.width, this.height, mark.color, true, 2, true);

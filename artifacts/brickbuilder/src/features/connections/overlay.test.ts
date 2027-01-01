@@ -191,6 +191,45 @@ it("fans out overlapping suggestions and keeps them distinct from snapped and ve
   overlay.dispose();
 });
 
+it("traces every connected neighbor once the view rests, below the contact markers", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  const context = { clearRect: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const draw = vi.spyOn(PartOutlines.prototype, "draw").mockReturnValue(true);
+  const host = document.createElement("div"), overlay = new ConnectionOverlay(host);
+  vi.spyOn(overlay.canvas, "getBoundingClientRect").mockReturnValue({ width: 400, height: 400 } as DOMRect);
+  const camera = new PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, 0, 10); camera.lookAt(0, 0, 0);
+  // Bricks with many studs: together far more than one frame can trace.
+  const box = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  const part = { bounds: box, geometry: [{ positions: new Float32Array(9 * 5_000).map((_, i) => Math.sin(i)), matrix: new Matrix4() }] };
+  overlay.contacts = Array.from({ length: 12 }, (_, i) => ({
+    id: String(i), movingId: "selected", targetId: `neighbor-${i % 6}`, movingConnectorId: "a", targetConnectorId: "b",
+    family: "cylinder", position: [0, 0, 0], state: "verified",
+    orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], evidence: [],
+  } satisfies Contact));
+  const shapes = () => [...host.querySelectorAll("path")].map(path => path.getAttribute("d")).join("");
+  overlay.draw(camera, 0, () => box, () => part);
+  expect(draw).not.toHaveBeenCalled();
+  expect(shapes().match(/M/g)).toHaveLength(6);
+  expect(shapes()).not.toMatch(/[HV]/);
+
+  // No further frame is requested while nothing moves.
+  vi.advanceTimersByTime(1_000);
+  expect(draw.mock.calls.map(call => call[5])).toEqual(Array(6).fill("#087b61"));
+  expect(shapes()).toBe("");
+  const order = [...host.children].map(element => (element as HTMLElement).dataset.testid);
+  expect(order.indexOf("neighbor-outlines")).toBeLessThan(order.indexOf("connection-overlay"));
+
+  overlay.visible = false;
+  overlay.draw(camera, 0, () => box, () => part);
+  vi.advanceTimersByTime(1_000);
+  expect(draw).toHaveBeenCalledTimes(6);
+  overlay.dispose();
+  expect(host.children).toHaveLength(0);
+  vi.useRealTimers();
+});
+
 it("marks floating parts even with connection markers disabled and clears them after support returns", () => {
   const context = { clearRect: vi.fn(), strokeRect: vi.fn(), fillRect: vi.fn(), fillText: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
