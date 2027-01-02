@@ -15,7 +15,8 @@ No model or instruction image is uploaded to a PDF service.
   step bar pages through the steps; dragging the model itself turns the view.
 - The list next to or below the viewer assigns parts: select some and move them
   to the step before or after, to a new step, or go to any other step and assign
-  them there.
+  them there. Tapping a part in the viewer selects or deselects it as well, and
+  the list moves to its row.
 - **PDF** opens the export with everything that only concerns the PDF:
   highlighting new parts, fading earlier parts and the footer branding. Imported
   files with a readable Studio page layout let you choose between the

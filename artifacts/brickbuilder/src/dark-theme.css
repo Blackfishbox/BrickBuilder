@@ -11,7 +11,7 @@
   .rename-label, .popover-action, .context-label, .brick-count, .icon-button,
   .section-heading h2, .tool-option, .active-piece, .color-name, .selection-detail strong,
   .selection-action, .selection-empty, .save-status, .toast-note, .more-controls,
-  .dock-color, .dock-tool, .dock-history, .drawer-heading h2, .search-field,
+  .dock-color, .dock-tool, .drawer-heading h2, .search-field,
   .search-field input, .drawer-piece, .drawer-empty, .confirm-card h2, .confirm-card p,
   .cancel-button, .canvas-hint, .mobile-selection-label) {
   color: hsl(var(--foreground));
@@ -132,8 +132,8 @@
   background: rgba(10, 18, 16, .25);
   box-shadow: inset 0 1px 12px rgba(0, 0, 0, .18);
 }
-.dark .thick-edges-toggle { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--muted-foreground)); }
-.dark .thick-edges-toggle[aria-pressed="true"] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.dark .topline-toggle { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--muted-foreground)); }
+.dark .topline-toggle[aria-pressed="true"] { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
 .dark .canvas-host > .absolute {
   background-color: hsl(var(--card));
   color: hsl(var(--card-foreground));

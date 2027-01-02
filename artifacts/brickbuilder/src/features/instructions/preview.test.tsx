@@ -134,7 +134,7 @@ it("does not show joint pose controls in the instruction view", () => {
   expect(host.querySelector('[data-testid="button-instructions-clear-joint-poses"]')).toBeNull();
 });
 
-it("renders the instruction 3D preview without part selection or connector overlays", () => {
+it("renders the instruction 3D preview without the tap switch or connector overlays", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const source = createEmptyDocument("Non-interactive instruction preview");
   source.bricks = [{ id: "preview-part", type: "brick-2x2", color: "#d75b3f", x: 0, y: 0, z: 0, rotation: 0 }];
@@ -147,7 +147,7 @@ it("renders the instruction 3D preview without part selection or connector overl
     onClose={() => {}} onExportPDF={async () => {}} />));
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({
     toolMode: "view",
-    viewPartSelectionEnabled: false,
+    showViewTapToggle: false,
     hideConnections: true,
     showConstructionControls: false,
   }));
@@ -184,14 +184,14 @@ it("highlights checked native and imported parts without changing their steps", 
   const props = () => preview.mock.lastCall![0] as {
     instructionSelectionIds?: ReadonlySet<string>;
     selectedIds?: readonly string[];
-    viewPartSelectionEnabled?: boolean;
+    showViewTapToggle?: boolean;
     hideConnections?: boolean;
     bricks: { id: string }[];
     imported?: { instances: { id: string }[] };
   };
   expect(props().instructionSelectionIds).toEqual(new Set(["native-next", importedIds[1]!]));
   expect(props().selectedIds).toBeUndefined();
-  expect(props().viewPartSelectionEnabled).toBe(false);
+  expect(props().showViewTapToggle).toBe(false);
   expect(props().hideConnections).toBe(true);
   expect(props().bricks.map(part => part.id).sort()).toEqual(["native-next", "native-part"]);
   expect(props().imported?.instances.map(instance => instance.id).sort()).toEqual([...importedIds].sort());
@@ -210,6 +210,55 @@ it("highlights checked native and imported parts without changing their steps", 
 
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-clear-selection"]')!.click());
   expect(props().instructionSelectionIds).toEqual(new Set());
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("selects parts tapped in the 3D view and brings their rows into sight", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const source = createEmptyDocument("Tap to select");
+  source.bricks = Array.from({ length: 200 }, (_, index) => ({
+    id: `part-${index}`, type: "brick-1x2" as const, color: "#ff0000", x: index * 2, y: 0, z: 0, rotation: 0 }));
+  const ids = source.bricks.map(part => part.id);
+  source.instructions = { version: 1, source: "manual", edited: true, warnings: [], steps: [
+    { id: "step-one", title: "Step 1", notes: "", partIds: ids.slice(0, 190) },
+    { id: "step-two", title: "Step 2", notes: "", partIds: ids.slice(190) },
+  ] };
+  const onChange = vi.fn();
+  host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+  act(() => root!.render(<InstructionsPanel document={source} onChange={onChange} onClose={() => {}} onExportPDF={async () => {}} />));
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-next"]')!.click());
+  const props = () => preview.mock.lastCall![0] as {
+    onViewPartTap(id: string): void; instructionSelectionIds: ReadonlySet<string>; automaticStepIds?: string[]; bricks: unknown[];
+  };
+  const row = (id: string) => host.querySelector(`[data-part-row="${id}"]`);
+  const scope = () => host.querySelector('[role="tab"][aria-selected="true"]')!.getAttribute("data-testid");
+  const bricks = props().bricks;
+
+  act(() => props().onViewPartTap("part-195"));
+  expect(props().instructionSelectionIds).toEqual(new Set(["part-195"]));
+  expect(scope()).toBe("tab-instructions-step-parts");
+  // The model on screen and the camera stay as they are.
+  expect(props().bricks).toBe(bricks);
+  expect(props().automaticStepIds).toBeUndefined();
+
+  // A part of an earlier step is only in the full list; rows before its page are not drawn.
+  const list = host.querySelector<HTMLElement>(".ins-side")!;
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return (this === list ? { top: 100, height: 300 }
+      : this.className === "ins-selbar" ? { top: 300, height: 100 } : { top: 700, height: 40 }) as DOMRect;
+  });
+  act(() => props().onViewPartTap("part-130"));
+  rect.mockRestore();
+  expect(list.scrollTop).toBe(520);
+  expect(scope()).toBe("tab-instructions-all-parts");
+  expect(row("part-130")!.classList.contains("is-selected")).toBe(true);
+  expect(row("part-119")).toBeNull();
+  expect(host.querySelectorAll("[data-part-row]")).toHaveLength(60);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="button-instructions-earlier-parts"]')!.click());
+  expect(row("part-119")).not.toBeNull();
+
+  act(() => props().onViewPartTap("part-130"));
+  expect(props().instructionSelectionIds).toEqual(new Set(["part-195"]));
   expect(onChange).not.toHaveBeenCalled();
 });
 

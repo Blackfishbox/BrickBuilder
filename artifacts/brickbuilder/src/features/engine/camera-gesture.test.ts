@@ -55,8 +55,8 @@ describe("camera fitting help", () => {
   it("lists workspace controls in their visual interface order", () => {
     const workspace = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.workspace")!;
     expect(workspace.buttons.map(button => button.title)).toEqual([
-      "help.button.partCount", "canvas.thickEdges", "submodels.title", "flex.panelTitle", "history.undo", "history.redo",
-      "canvas.display", "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
+      "help.button.partCount", "submodels.title", "flex.panelTitle", "history.undo", "history.redo",
+      "canvas.display", "canvas.thickEdges", "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
       "canvas.showRotationHandles",
       "canvas.fitModel", "editor.colorMode", "editor.partsTool", "help.button.partsLibrary",
     ]);

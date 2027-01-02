@@ -18,7 +18,7 @@ export default function FlexToggle({ premiumAccess, panels }: FlexToggleProps) {
     !flexAccess ? (
       <button
         type="button"
-        className="thick-edges-toggle flex-topline-toggle"
+        className="topline-toggle flex-topline-toggle"
         data-testid="button-flex-tool"
         data-premium-locked="true"
         aria-label={t("flex.premiumRequired")}
@@ -26,13 +26,13 @@ export default function FlexToggle({ premiumAccess, panels }: FlexToggleProps) {
         onClick={() => requestPremium("flex")}
       >
         <CONTROL_SYMBOLS.flexTool size={16} aria-hidden="true" />
-        <span className="thick-edges-label">{t("flex.panelTitle")}</span>
+        <span className="topline-toggle-label">{t("flex.panelTitle")}</span>
         <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
       </button>
     ) : (
       <button
         type="button"
-        className="thick-edges-toggle flex-topline-toggle"
+        className="topline-toggle flex-topline-toggle"
         data-testid="button-flex-tool"
         aria-label={t("flex.panelTitle")}
         title={t("flex.panelTitle")}
@@ -41,7 +41,7 @@ export default function FlexToggle({ premiumAccess, panels }: FlexToggleProps) {
         onClick={() => setFlexOpen(open => !open)}
       >
         <CONTROL_SYMBOLS.flexTool size={16} aria-hidden="true" />
-        <span className="thick-edges-label">{t("flex.panelTitle")}</span>
+        <span className="topline-toggle-label">{t("flex.panelTitle")}</span>
       </button>
     )
   );

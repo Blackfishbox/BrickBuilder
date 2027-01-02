@@ -52,6 +52,7 @@ interface Props {
 interface PartInfo { id: string; label: string; colorName?: string; picture: () => InstructionPart; searchText?: string }
 
 const PAGE = 60;
+const FIRST_PAGE = { start: 0, end: PAGE };
 /** Shorter step lists are quicker to read than to search. */
 const SEARCH_FROM = 12;
 const noop = () => undefined;
@@ -103,14 +104,30 @@ export default function InstructionsPanel({
   );
   const [scope, setScope] = useState<"step" | "all">("step");
   const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(PAGE);
-  const [selection, setSelection] = useState(() => ({ documentId: document.id, ids: new Set<string>() }));
+  // The rows shown of a long list. Tapping a part far down must not draw all rows before it.
+  const [chosenRange, setRange] = useState(FIRST_PAGE);
+  const [selection, setSelection] = useState<{ documentId: string; ids: ReadonlySet<string>; tapped?: ReadonlySet<string> }>(
+    () => ({ documentId: document.id, ids: new Set() }));
   const selected = selection.documentId === document.id ? selection.ids : EMPTY_SELECTION;
+  // Parts picked in the model are in view already, so the camera stays where it is.
+  const tapped = selection.documentId === document.id && selection.tapped || EMPTY_SELECTION;
+  const sideRef = useRef<HTMLElement>(null);
+  const [revealed, setRevealed] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    const side = sideRef.current;
+    const row = revealed && [...side?.querySelectorAll<HTMLElement>("[data-part-row]") ?? []].find(item => item.dataset.partRow === revealed.id);
+    if (!side || !row) return;
+    // Only the list moves; scrollIntoView could also shift the page around it.
+    const list = side.getBoundingClientRect(), target = row.getBoundingClientRect();
+    // The actions for the selection cover the lower end of the list.
+    const covered = side.querySelector(".ins-selbar")?.getBoundingClientRect().height ?? 0;
+    side.scrollTop += target.top + target.height / 2 - (list.top + (list.height - covered) / 2);
+  }, [revealed]);
   useEffect(() => {
     setIndex(0);
     setScope("step");
     setQuery("");
-    setLimit(PAGE);
+    setRange(FIRST_PAGE);
     setSelection({ documentId: document.id, ids: new Set() });
   }, [document.id]);
   const [stepMenu, setStepMenu] = useState(false);
@@ -197,11 +214,13 @@ export default function InstructionsPanel({
     plan.steps.forEach((s, i) => s.partIds.forEach(id => map.set(id, i)));
     return map;
   }, [plan]);
+  const visible = useMemo(() => instructionView(document, plan, current), [document, plan, current]);
   const view = useMemo(() => {
-    const visible = instructionView(document, plan, current);
-    if (!selected.size) return visible;
-    const posed = applyInstructionJointPoses(document, plan.steps[current]?.jointPoses);
     const visibleBrickIds = new Set(visible.bricks.map(part => part.id));
+    const shown = new Set([...visibleBrickIds, ...(visible.imported?.instances.map(part => part.id) ?? [])]);
+    // Selecting a part that is shown already leaves the model as it is.
+    if ([...selected].every(id => shown.has(id))) return visible;
+    const posed = applyInstructionJointPoses(document, plan.steps[current]?.jointPoses);
     const bricks = [
       ...visible.bricks,
       ...posed.bricks.filter(part => selected.has(part.id) && !visibleBrickIds.has(part.id)),
@@ -216,7 +235,7 @@ export default function InstructionsPanel({
       }
     }
     return { ...visible, bricks, imported };
-  }, [document, plan, current, selected]);
+  }, [document, plan, current, selected, visible]);
   const hasStudioSteps = useMemo(
     () => hasStudioPdfLayout(document, plan),
     [document.imported?.format, plan.studioLayout, plan.steps],
@@ -235,6 +254,8 @@ export default function InstructionsPanel({
       })
       : source;
   }, [scope, step, parts, query]);
+  // Moving parts to another step can leave fewer rows than the chosen range starts at.
+  const range = chosenRange.start < listed.length ? chosenRange : FIRST_PAGE;
 
   const commit = (steps: InstructionStep[]) => onChange({ ...plan, edited: true, steps });
   const patchStep = (patch: Partial<InstructionStep>) => commit(plan.steps.map((s, i) => (i === current ? { ...s, ...patch } : s)));
@@ -257,7 +278,7 @@ export default function InstructionsPanel({
     setIndex(Math.max(0, Math.min(count - 1, i)));
     setStepMenu(false);
     setConfirmDelete(false);
-    setLimit(PAGE);
+    setRange(FIRST_PAGE);
   };
 
   const swipe = useStepSwipe(direction => go(current + direction));
@@ -269,7 +290,7 @@ export default function InstructionsPanel({
     setIndex(current + 1);
     setStepMenu(false);
     setConfirmDelete(false);
-    setLimit(PAGE);
+    setRange(FIRST_PAGE);
   };
   const deleteStep = () => {
     if (plan.steps.length < 2) return;
@@ -298,7 +319,7 @@ export default function InstructionsPanel({
     setIndex(0);
     setSelection({ documentId: document.id, ids: new Set() });
     setScope("all");
-    setLimit(PAGE);
+    setRange(FIRST_PAGE);
     setConfirmDelete(false);
     setConfirmDeleteAll(false);
     setShowAutoConfirm(false);
@@ -407,7 +428,7 @@ export default function InstructionsPanel({
       setIndex(0);
       setSelection({ documentId: document.id, ids: new Set() });
       setScope("step");
-      setLimit(PAGE);
+      setRange(FIRST_PAGE);
       onTourAutoGenerateComplete?.();
       showSuccessToast("autoGenerate");
     } catch (error) {
@@ -421,11 +442,37 @@ export default function InstructionsPanel({
       }
     }
   };
-  const toggle = (id: string) => setSelection(prev => {
-    const n = new Set(prev.documentId === document.id ? prev.ids : []);
-    if (n.has(id)) n.delete(id); else n.add(id);
-    return { documentId: document.id, ids: n };
+  const toggle = (id: string, inModel = false) => setSelection(prev => {
+    const same = prev.documentId === document.id;
+    const ids = new Set(same ? prev.ids : []);
+    const inView = new Set(same ? prev.tapped : []);
+    inView.delete(id);
+    if (ids.has(id)) ids.delete(id);
+    else {
+      ids.add(id);
+      if (inModel) inView.add(id);
+    }
+    return { documentId: document.id, ids, tapped: inView };
   });
+  /** A tap on a part in the 3D view selects it like its row does, and brings that row into sight. */
+  const tapPart = (id: string) => {
+    if (!parts.has(id)) return;
+    toggle(id, true);
+    if (selected.has(id)) return;
+    let source = listed;
+    if (!source.includes(id)) {
+      const inStep = scope === "step" && step.partIds.includes(id);
+      if (!inStep) setScope("all");
+      setQuery("");
+      source = inStep ? step.partIds : [...parts.keys()];
+    }
+    const position = source.indexOf(id);
+    if (source !== listed || position < range.start || position >= range.end) {
+      const start = Math.floor(position / PAGE) * PAGE;
+      setRange({ start, end: start + PAGE });
+    }
+    setRevealed({ id });
+  };
 
   const rotation = useMemo(() => instructionRotationFromCameraPose(
     step.camera?.theta ?? DEFAULT_INSTRUCTION_THETA,
@@ -487,6 +534,7 @@ export default function InstructionsPanel({
   };
 
   const total = parts.size;
+  const listSelection = [...selected].filter(id => !tapped.has(id));
   const selectionIsHere = selected.size > 0 && [...selected].every(id => stepOf.get(id) === current);
   const resumeUnreadable = resumeStatus?.id === document.id && resumeStatus.unreadable === true;
   return (
@@ -593,7 +641,7 @@ export default function InstructionsPanel({
             <BuilderCanvas
               showConstructionControls={false}
               hideConnections
-              viewPartSelectionEnabled={false}
+              showViewTapToggle={false}
               muteModelLoadSound
               suppressModelLoadAnimation
               darkMode={darkMode}
@@ -604,8 +652,8 @@ export default function InstructionsPanel({
               viewStudioCameraTarget={step.camera ? undefined : step.studioCameraTarget}
               hideConstructionGround
               automaticStepIds={!step.camera && !step.rotation && !step.studioViewRotation &&
-                (step.id.startsWith("auto-step-") || selected.size > 0)
-                ? [...new Set([...step.partIds, ...(step.mountPartIds ?? []), ...selected])] : undefined}
+                (step.id.startsWith("auto-step-") || listSelection.length > 0)
+                ? [...new Set([...step.partIds, ...(step.mountPartIds ?? []), ...listSelection])] : undefined}
               onViewCameraChange={(camera, rotation) => patchStep({
                 camera,
                 // Pan and zoom keep the step's rotation; only a new one replaces it.
@@ -624,6 +672,7 @@ export default function InstructionsPanel({
               toolMode="view"
               onPlace={noop}
               onSelect={noop}
+              onViewPartTap={tapPart}
               onMove={noop}
             />
           )}
@@ -657,7 +706,7 @@ export default function InstructionsPanel({
           </nav>
         </section>
 
-        <section className="ins-side">
+        <section className="ins-side" ref={sideRef}>
           {showAutoConfirm && (
             <div ref={scrollToQuestion} className="ins-auto-confirm" role="alertdialog" aria-label={t("instruction.autoGenerate")} data-testid="dialog-instructions-auto-generate">
               <p>{t(hasStudioSteps ? "instruction.autoGenerateConfirmStudio" : "instruction.autoGenerateConfirm")}</p>
@@ -718,10 +767,10 @@ export default function InstructionsPanel({
           </div>
           <div className="ins-card ins-parts">
             <div className="ins-tabs" role="tablist">
-              <button role="tab" aria-selected={scope === "step"} onClick={() => { setScope("step"); setLimit(PAGE); }} data-testid="tab-instructions-step-parts">{t("instruction.inThisStep", { count: step.partIds.length })}</button>
-              <button role="tab" aria-selected={scope === "all"} onClick={() => { setScope("all"); setLimit(PAGE); }} data-testid="tab-instructions-all-parts">{t("instruction.allParts", { count: total })}</button>
+              <button role="tab" aria-selected={scope === "step"} onClick={() => { setScope("step"); setRange(FIRST_PAGE); }} data-testid="tab-instructions-step-parts">{t("instruction.inThisStep", { count: step.partIds.length })}</button>
+              <button role="tab" aria-selected={scope === "all"} onClick={() => { setScope("all"); setRange(FIRST_PAGE); }} data-testid="tab-instructions-all-parts">{t("instruction.allParts", { count: total })}</button>
             </div>
-            {(scope === "all" || query || step.partIds.length > SEARCH_FROM) && <input className="ins-search" type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(PAGE); }} placeholder={t("instruction.searchPart")} aria-label={t("instruction.filterParts")} data-testid="input-instructions-part-search" />}
+            {(scope === "all" || query || step.partIds.length > SEARCH_FROM) && <input className="ins-search" type="search" value={query} onChange={e => { setQuery(e.target.value); setRange(FIRST_PAGE); }} placeholder={t("instruction.searchPart")} aria-label={t("instruction.filterParts")} data-testid="input-instructions-part-search" />}
             {listed.length > 0 && (
               <p className="ins-hint" data-testid="text-instructions-assign-hint">{
                 plan.steps.length === 1 && scope === "step" ? t("instruction.assignHintSingle")
@@ -731,12 +780,16 @@ export default function InstructionsPanel({
             {listed.length === 0 ? (
               <p className="ins-hint" data-testid="text-instructions-no-parts">{query ? t("instruction.noResults") : scope === "step" ? t("instruction.emptyStep") : t("instruction.noPartsAvailable")}</p>
             ) : (
+              <>
+              {range.start > 0 && (
+                <button className="ins-ghost ins-more" onClick={() => setRange({ ...range, start: Math.max(0, range.start - PAGE) })} data-testid="button-instructions-earlier-parts">{t("instruction.showEarlier", { shown: Math.min(PAGE, range.start), total: range.start })}</button>
+              )}
               <ul className="ins-list">
-                {listed.slice(0, limit).map(id => {
+                {listed.slice(range.start, range.end).map(id => {
                   const p = parts.get(id); const owner = stepOf.get(id) ?? 0;
                   const picture = p?.picture();
                   return (
-                    <li key={id} className={selected.has(id) ? "is-selected" : ""}>
+                    <li key={id} data-part-row={id} className={selected.has(id) ? "is-selected" : ""}>
                       <label>
                          <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} aria-label={t("instruction.chooseName", { name: p?.label ?? id })} data-testid={`checkbox-instructions-part-${id}`} />
                         {picture && <PartPicture document={document} entry={picture} number={picture.number}
@@ -752,12 +805,13 @@ export default function InstructionsPanel({
                   );
                 })}
               </ul>
+              </>
             )}
-            {listed.length > limit && (
-              <button className="ins-ghost ins-more" onClick={() => setLimit(l => l + PAGE)} data-testid="button-instructions-more-parts">{t("instruction.showMore", { shown: Math.min(PAGE, listed.length - limit), total: listed.length - limit })}</button>
+            {listed.length > range.end && (
+              <button className="ins-ghost ins-more" onClick={() => setRange({ ...range, end: range.end + PAGE })} data-testid="button-instructions-more-parts">{t("instruction.showMore", { shown: Math.min(PAGE, listed.length - range.end), total: listed.length - range.end })}</button>
             )}
             {listed.length > 0 && (
-              <button className="ins-ghost ins-more" onClick={() => setSelection({ documentId: document.id, ids: new Set(listed.slice(0, limit)) })} data-testid="button-instructions-select-visible">{t("instruction.selectVisible")}</button>
+              <button className="ins-ghost ins-more" onClick={() => setSelection({ documentId: document.id, ids: new Set(listed.slice(range.start, range.end)) })} data-testid="button-instructions-select-visible">{t("instruction.selectVisible")}</button>
             )}
             {selected.size > 0 && (
               <div className="ins-selbar" data-testid="status-instructions-selection">

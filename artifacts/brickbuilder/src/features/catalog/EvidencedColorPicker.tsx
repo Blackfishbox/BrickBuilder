@@ -1,6 +1,6 @@
 import { errorText } from "@/i18n/error-text";
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Check, Pipette, Search } from "lucide-react";
+import { Fragment, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { Check, Pipette, Search, SlidersHorizontal } from "lucide-react";
 import { ensureCatalog, ensureColorEvidence, useCatalog, useColorEvidence } from "./client";
 import {
   COLOR_FAMILIES, displayColorName, evidencePalette, filterColorPalette, groupColorsByUse,
@@ -31,6 +31,8 @@ export default function EvidencedColorPicker({
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ColorFamily>("all");
   const [sort, setSort] = useState<ColorSort>("common");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterId = useId();
   const [showAllColors, setShowAllColors] = useState(false);
   const evidence = useColorEvidence();
   const catalog = useCatalog();
@@ -50,16 +52,32 @@ export default function EvidencedColorPicker({
   const selected = (code: string) => current.some(c => c.ldrawCode === code);
   const firstAlternativeCode = groups.flatMap(group => group.colors).find(color => !selected(color.ldrawCode))?.ldrawCode;
   const familyLabel = (value: ColorFamily) => t(`color.family.${value}`);
+  const sortChoice = <label className="color-picker-sort">
+    <span className={mobile ? "sr-only" : undefined}>{t("color.sortLabel")}</span>
+    <select value={sort} onChange={event => setSort(event.target.value as ColorSort)} data-testid="color-sort">
+      <option value="common">{t("color.sort.common")}</option>
+      <option value="name-asc">{t("color.sort.nameAsc")}</option>
+      <option value="name-desc">{t("color.sort.nameDesc")}</option>
+      <option value="code-asc">{t("color.sort.codeAsc")}</option>
+    </select>
+  </label>;
+  const familyChoice = <div className={`color-family-filters ${mobile ? "mobile" : ""}`} role="group" aria-label={t("color.filterLabel")}>
+    {COLOR_FAMILIES.map(value => <button key={value} type="button"
+      className={family === value ? "active" : ""}
+      aria-pressed={family === value} onClick={() => setFamily(value)}
+      data-testid={`color-family-${value}`}>{familyLabel(value)}</button>)}
+  </div>;
   return <>
-    <p className="color-evidence-status" role="status" data-testid="color-evidence-status">
+    {/* Without a part there is nothing to say about its colors. */}
+    {(locked || references.length > 0 || evidence.status !== "ready") && <p className="color-evidence-status" role="status" data-testid="color-evidence-status">
       {locked ? t("color.locked") : result.known
         ? t(result.known > 1 ? "color.observedMany" : "color.observed")
-        : t("color.unknown")}
+        : references.length > 0 && t("color.unknown")}
       {!locked && result.known > 0 && result.codes?.length === 0 && t("color.noMatches")}
       {result.unknown > 0 && result.known > 0 && ` ${t(result.unknown === 1 ? "color.unknownParts" : "color.unknownPartsMany", { count: result.unknown })}`}
       {evidence.status === "loading" && t("color.loadingEvidence")}
       {evidence.status === "error" && <> {errorText(evidence.error, locale)} <button type="button" onClick={() => void ensureColorEvidence().catch(() => undefined)}>{t("color.retryEvidence")}</button></>}
-    </p>
+    </p>}
     <div className="color-picker-actions">
     {!locked && result.known > 0 && <div className="color-availability-override">
       <button type="button" aria-label={t("color.overrideLabel")} aria-pressed={showAllColors}
@@ -74,7 +92,7 @@ export default function EvidencedColorPicker({
         title={t(colorToolMode === "paint" ? "color.toolResample" : "color.toolStart")}
         data-testid="button-color-pipette" onClick={onStartColorSampling}>
         <Pipette size={15} aria-hidden="true" />
-        {t(colorToolMode === "paint" ? "color.toolResample" : "color.toolShort")}
+        {t(colorToolMode === "paint" ? "color.toolResample" : mobile ? "color.toolShort" : "color.toolShortest")}
       </button>
       {colorToolMode && <span role="status">
         {t(colorToolMode === "sample" ? "color.toolPickPrompt" : "color.toolPaintPrompt")}
@@ -88,24 +106,17 @@ export default function EvidencedColorPicker({
         <input type="search" value={query} onChange={event => setQuery(event.target.value)}
           placeholder={t("color.searchPlaceholder")} data-testid="color-search" />
       </label>
-      <label className="color-picker-sort">
-        <span className="sr-only">{t("color.sortLabel")}</span>
-        <select value={sort} onChange={event => setSort(event.target.value as ColorSort)} data-testid="color-sort">
-          <option value="common">{t("color.sort.common")}</option>
-          <option value="name-asc">{t("color.sort.nameAsc")}</option>
-          <option value="name-desc">{t("color.sort.nameDesc")}</option>
-          <option value="code-asc">{t("color.sort.codeAsc")}</option>
-        </select>
-      </label>
+      {mobile ? sortChoice : <button type="button" className={`color-filter-toggle${family !== "all" || sort !== "common" ? " is-active" : ""}`}
+        aria-expanded={filterOpen} aria-controls={filterId} title={t("color.filterOpen")}
+        aria-label={family === "all" ? t("color.filterOpen") : `${t("color.filterOpen")}: ${familyLabel(family)}`}
+        data-testid="button-color-filter" onClick={() => setFilterOpen(value => !value)}>
+        <SlidersHorizontal size={15} aria-hidden="true" />
+        <span>{family === "all" ? t("color.filter") : familyLabel(family)}</span>
+      </button>}
     </div>
-    <div className={`color-family-filters ${mobile ? "mobile" : ""}`} role="group" aria-label={t("color.filterLabel")}>
-      {COLOR_FAMILIES.map(value => <button key={value} type="button"
-        className={family === value ? "active" : ""}
-        aria-pressed={family === value} onClick={() => setFamily(value)}
-        data-testid={`color-family-${value}`}>{familyLabel(value)}</button>)}
-    </div>
+    {mobile ? familyChoice : <div id={filterId} className="color-filter-options" hidden={!filterOpen}>{sortChoice}{familyChoice}</div>}
     <div className={mobile ? "mobile-color-grid" : "color-grid"} role="group" aria-label={t("color.swatches")}
-      style={{ maxHeight: mobile ? "45vh" : 180, overflowY: "auto" }}>
+      style={mobile ? { maxHeight: "45vh", overflowY: "auto" } : undefined}>
       {groups.map(group => <Fragment key={group.name ?? "all"}>
       {group.name && groups.length > 1 && <p className="color-group-title" data-testid={`color-group-${group.name}`}>
         {t(`color.group.${group.name}`)}</p>}

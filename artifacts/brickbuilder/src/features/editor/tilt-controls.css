@@ -96,8 +96,7 @@
 @media (max-width: 900px) {
   .mobile-selection-actions .tilt-controls { position: relative; flex: 0 0 auto; }
   .mobile-selection-actions .tilt-controls-toggle {
-    width: 40px; min-width: 40px; min-height: 40px; padding: 0;
-    border: 0; border-radius: 8px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); font-size: 12px;
+    border: 0; border-radius: 8px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground));
   }
   .mobile-selection-actions .tilt-panel {
     position: fixed; z-index: 100; left: 50%; right: auto; bottom: calc(125px + env(safe-area-inset-bottom));

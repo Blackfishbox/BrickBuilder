@@ -311,7 +311,7 @@ function axisDirection(axis: JointView["axis"], locale: string) {
 }
 
 export default function JointControls({
-  joints, open, onOpenChange, locked, onLocked, darkMode = false, portalOnMobile = false,
+  joints, open, onOpenChange, locked, onLocked, darkMode = false, portalOnMobile = false, label,
 }: {
   joints: Joints;
   open: boolean;
@@ -320,6 +320,8 @@ export default function JointControls({
   onLocked(): void;
   darkMode?: boolean;
   portalOnMobile?: boolean;
+  /** Short word below the symbol, where there is no other text for it. */
+  label?: string;
 }) {
   const { t, locale } = useI18n();
   const id = useId().replace(/:/g, "");
@@ -331,6 +333,7 @@ export default function JointControls({
       aria-label={t("joint.premiumRequired")} title={t("joint.premiumRequired")}
       data-testid="button-joint-controls" onClick={onLocked}>
       <CONTROL_SYMBOLS.joint size={17} aria-hidden="true" />
+      {label && <span className="mobile-action-label">{label}</span>}
       <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
     </button>
   </div>;
@@ -344,6 +347,7 @@ export default function JointControls({
       aria-label={t("joint.open")} title={t("joint.title")} aria-expanded={open} aria-controls={`joint-panel-${id}`}
       data-testid="button-joint-controls" onClick={() => onOpenChange(!open)}>
       <CONTROL_SYMBOLS.joint size={17} aria-hidden="true" />
+      {label && <span className="mobile-action-label">{label}</span>}
     </button>
     <DraggablePanel className={`tilt-panel joint-panel${darkMode ? " is-dark" : ""}`} panelId={`joint-panel-${id}`}
       title={t("joint.title")} headingClassName="tilt-panel-heading" handleTestId="button-move-joint-panel"

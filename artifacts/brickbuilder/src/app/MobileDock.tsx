@@ -23,7 +23,6 @@ export default function MobileDock({ editor, drawers, tour, colors, onSetMode }:
   const { t } = useI18n();
   return (
     <nav className="mobile-dock" aria-label={t("editor.workspace")}>
-      <button type="button" className="dock-history" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="mobile-button-undo"><CONTROL_SYMBOLS.undo size={19} /></button>
       <button type="button" className={`dock-tool ${editor.toolMode === 'view' ? 'active' : ''}`} onClick={() => onSetMode('view')} aria-pressed={editor.toolMode === 'view'} data-testid="mobile-button-view"><CONTROL_SYMBOLS.viewMode size={18} /><span>{t("editor.viewMode")}</span></button>
       <button type="button" className={`dock-tool ${editor.toolMode === 'build' ? 'active' : ''}`} onClick={() => onSetMode('build')} aria-pressed={editor.toolMode === 'build'} data-testid="mobile-button-build"><CONTROL_SYMBOLS.buildMode size={18} /><span>{t("editor.buildMode")}</span></button>
       <button type="button" className={`dock-tool ${editor.toolMode === 'select' ? 'active' : ''}`} onClick={() => onSetMode('select')} aria-pressed={editor.toolMode === 'select'} data-testid="mobile-button-select" data-tour-target={tourStep === 3 && !tourSelectionModeChosen && mobileTourLayout ? "true" : undefined}><CONTROL_SYMBOLS.selectMode size={18} /><span>{t("editor.selectMode")}</span></button>
@@ -39,7 +38,6 @@ export default function MobileDock({ editor, drawers, tour, colors, onSetMode }:
         <span>{t("editor.colorMode")}</span>
       </button>
       <button type="button" className="dock-parts" onClick={(event) => openPartsDrawer(event.currentTarget)} data-testid="mobile-button-parts" data-tour-target={tourStep === 0 && !partsOpen && mobileTourLayout ? "true" : undefined}><CONTROL_SYMBOLS.partsTool size={19} /><span>{t("editor.partsTool")}</span></button>
-      <button type="button" className="dock-history" onClick={editor.redo} disabled={!editor.canRedo || editor.toolMode === 'view'} aria-label={t("history.redo")} data-testid="mobile-button-redo"><CONTROL_SYMBOLS.redo size={19} /></button>
     </nav>
   );
 }

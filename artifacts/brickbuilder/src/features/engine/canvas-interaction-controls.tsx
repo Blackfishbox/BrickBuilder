@@ -1,6 +1,7 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { CONTROL_SYMBOLS, SelectionOperationIcon, SelectionRegionIcon } from "./control-symbols";
 import { CanvasDisplayMenu } from "./canvas-display-menu";
+import type { EdgeMode } from "./edge-mode";
 import type { SelectionOperation } from "./selection-state";
 import type { ToolMode } from "../editor/model";
 import type { MessageId } from "@/i18n/messages";
@@ -25,6 +26,8 @@ interface CanvasInteractionControlsProps {
   submodelActions?: ReactNode;
   toolMode: ToolMode;
   darkMode: boolean;
+  edgeMode: EdgeMode;
+  onEdgeModeChange?: (mode: EdgeMode) => void;
   showConnections: boolean;
   setShowConnections(value: boolean): void;
   showCollisions: boolean;
@@ -58,6 +61,8 @@ export function CanvasInteractionControls({
   submodelActions,
   toolMode,
   darkMode,
+  edgeMode,
+  onEdgeModeChange,
   showConnections,
   setShowConnections,
   showCollisions,
@@ -85,23 +90,27 @@ export function CanvasInteractionControls({
   setToggleToast,
   t,
 }: CanvasInteractionControlsProps) {
+  const editing = toolMode === "build" || toolMode === "select";
+  const displayMenu = showConstructionControls && <CanvasDisplayMenu t={t} setToggleToast={setToggleToast}
+    edgeMode={edgeMode} onEdgeModeChange={onEdgeModeChange} options={[
+      // Connections are marked at the part being built or selected.
+      ...(editing ? [{ icon: CONTROL_SYMBOLS.connections, label: "canvas.display.connections", ariaLabel: "canvas.showConnections",
+        on: "canvas.connectionsOn", off: "canvas.connectionsOff", active: showConnections, onChange: setShowConnections } as const] : []),
+      { icon: CONTROL_SYMBOLS.collisions, label: "canvas.display.collisions", ariaLabel: "canvas.showCollisionWarning",
+        on: "canvas.collisionOn", off: "canvas.collisionOff", active: showCollisions, onChange: setShowCollisions },
+      { icon: CONTROL_SYMBOLS.floatingParts, label: "canvas.display.floating", ariaLabel: "canvas.showFloatingWarning",
+        on: "canvas.floatingOn", off: "canvas.floatingOff", active: showFloating, onChange: setShowFloating },
+      // The handles belong to selected parts.
+      ...(toolMode === "select" && setShowRotationHandles ? [{
+        icon: CONTROL_SYMBOLS.rotationHandles, label: "canvas.display.rotationHandles", ariaLabel: "canvas.showRotationHandles",
+        on: "canvas.rotationHandlesOn", off: "canvas.rotationHandlesOff", active: showRotationHandles, onChange: setShowRotationHandles,
+      } as const] : []),
+    ]} />;
   return <>
     {/* The space on the right belongs to the button that fits the model. */}
     {(showConstructionControls || submodelActions || toolMode === "select") && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-[62px] z-10 flex flex-wrap items-center gap-2 pointer-events-none">
       {showConstructionControls && <>
-        {toolMode !== "delete" && <CanvasDisplayMenu t={t} setToggleToast={setToggleToast} options={[
-          { icon: CONTROL_SYMBOLS.connections, label: "canvas.display.connections", ariaLabel: "canvas.showConnections",
-            on: "canvas.connectionsOn", off: "canvas.connectionsOff", active: showConnections, onChange: setShowConnections },
-          { icon: CONTROL_SYMBOLS.collisions, label: "canvas.display.collisions", ariaLabel: "canvas.showCollisionWarning",
-            on: "canvas.collisionOn", off: "canvas.collisionOff", active: showCollisions, onChange: setShowCollisions },
-          { icon: CONTROL_SYMBOLS.floatingParts, label: "canvas.display.floating", ariaLabel: "canvas.showFloatingWarning",
-            on: "canvas.floatingOn", off: "canvas.floatingOff", active: showFloating, onChange: setShowFloating },
-          // The handles belong to selected parts.
-          ...(toolMode === "select" && setShowRotationHandles ? [{
-            icon: CONTROL_SYMBOLS.rotationHandles, label: "canvas.display.rotationHandles", ariaLabel: "canvas.showRotationHandles",
-            on: "canvas.rotationHandlesOn", off: "canvas.rotationHandlesOff", active: showRotationHandles, onChange: setShowRotationHandles,
-          } as const] : []),
-        ]} />}
+        {displayMenu}
         {toolMode === "build" && <button type="button" data-testid="button-auto-select-after-placement"
           className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectAfterPlacement
             ? "border-primary bg-card/95 text-primary"
@@ -177,9 +186,10 @@ export function CanvasInteractionControls({
         </span>}
       {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}
-    {toolMode === "view" && viewPartSelectionEnabled && <div className="absolute bottom-2 left-2 z-10 flex items-center gap-2">
+    {toolMode === "view" && viewPartSelectionEnabled && <div className="absolute bottom-2 left-2 right-[62px] z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+      {displayMenu}
       <button type="button" data-testid="button-view-tap-select-toggle"
-        className={`canvas-control-toggle view-tap-select-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectOnTap
+        className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectOnTap
           ? "border-primary bg-card/95 text-primary"
           : "border-border bg-card/95 text-foreground"}`}
         aria-label={t(autoSelectOnTap ? "canvas.autoSelectOn" : "canvas.autoSelectOff")}
@@ -192,7 +202,7 @@ export function CanvasInteractionControls({
         }}>
         <CONTROL_SYMBOLS.tapSelect size={20} aria-hidden="true" />
       </button>
-      {submodelActions && <div className="canvas-submodel-actions" data-canvas-overlay>{submodelActions}</div>}
+      {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}
   </>;
 }

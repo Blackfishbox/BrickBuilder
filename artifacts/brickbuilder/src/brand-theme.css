@@ -67,12 +67,12 @@
   color: hsl(var(--secondary-foreground));
   border-color: hsl(var(--border));
 }
-.thick-edges-toggle {
+.topline-toggle {
   background: hsl(var(--card));
   border-color: hsl(var(--border));
   color: hsl(var(--muted-foreground));
 }
-.thick-edges-toggle[aria-pressed="true"] {
+.topline-toggle[aria-pressed="true"] {
   background: hsl(var(--accent));
   border-color: hsl(var(--primary));
   color: hsl(var(--accent-foreground));

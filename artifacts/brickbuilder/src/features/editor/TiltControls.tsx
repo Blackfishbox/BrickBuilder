@@ -42,6 +42,7 @@ export default function TiltControls({
   open,
   darkMode = false,
   portalOnMobile = false,
+  label,
   anchors = [],
   rotationPivot,
   onPivotChange,
@@ -57,6 +58,8 @@ export default function TiltControls({
   open?: boolean;
   darkMode?: boolean;
   portalOnMobile?: boolean;
+  /** Short word below the symbol, where there is no other text for it. */
+  label?: string;
   anchors?: RotationAnchor[];
   rotationPivot?: [number, number, number] | null;
   onPivotChange?(pivot: [number, number, number] | null): void;
@@ -223,6 +226,7 @@ export default function TiltControls({
         aria-expanded={isOpen} aria-controls={`tilt-panel-${controlId}`} data-testid="button-tilt-controls"
         onClick={() => setMenuOpen(!isOpen)}>
         <CONTROL_SYMBOLS.tilt size={17} aria-hidden="true" />
+        {label && <span className="mobile-action-label">{label}</span>}
       </button>
       <DraggablePanel className={`tilt-panel${darkMode ? " is-dark" : ""}`} panelId={`tilt-panel-${controlId}`}
         title={t("tilt.title")} headingClassName="tilt-panel-heading"

@@ -98,7 +98,8 @@ it("starts the sampled-color tool from the color picker", async () => {
     locked={false} current={[]} onChange={() => {}} onStartColorSampling={onStartColorSampling} />));
 
   const button = container.querySelector<HTMLButtonElement>('[data-testid="button-color-pipette"]')!;
-  expect(button.textContent).toContain("Farbe aufnehmen");
+  expect(button.textContent).toBe("Aufnehmen");
+  expect(button.getAttribute("aria-label")).toContain("Farbe");
   await act(async () => button.click());
   expect(onStartColorSampling).toHaveBeenCalledOnce();
 });
@@ -271,4 +272,25 @@ it("searches, filters, and sorts the currently evidence-approved palette", async
   });
   expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
     .toEqual(["Blue", "Dark Green", "Bright Red", "Trans Clear", "Light Gray", "Dark Blue"]);
+});
+
+it("keeps the filters of the side column behind a button that names the chosen family", async () => {
+  await act(async () => root.render(<EvidencedColorPicker palette={[...palette, { name: "Dark_Blue", value: "#000055", ldrawCode: "272" }]}
+    references={[]} locked={false} current={[]} onChange={() => {}} />));
+  // Without a part there is no note about its colors.
+  expect(container.querySelector('[data-testid="color-evidence-status"]')).toBeNull();
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-color-filter"]')!;
+  const options = container.querySelector<HTMLElement>(".color-filter-options")!;
+  expect(toggle.textContent).toBe("Filter");
+  expect(toggle.getAttribute("aria-controls")).toBe(options.id);
+  expect(options.hidden).toBe(true);
+  await act(async () => toggle.click());
+  expect(options.hidden).toBe(false);
+  await act(async () => options.querySelector<HTMLButtonElement>('[data-testid="color-family-dark"]')!.click());
+  expect(container.querySelectorAll(".swatch")).toHaveLength(1);
+  await act(async () => toggle.click());
+  // The closed filter stays visible as long as it is in effect.
+  expect(toggle.textContent).toBe(options.querySelector('[data-testid="color-family-dark"]')!.textContent);
+  expect(toggle.classList.contains("is-active")).toBe(true);
+  expect(container.querySelectorAll(".swatch")).toHaveLength(1);
 });

@@ -64,6 +64,7 @@ export function BuilderCanvas({
   hideConstructionGround = false,
   hideConnections = false,
   viewPartSelectionEnabled = true,
+  showViewTapToggle = true,
   viewStepId, automaticStepIds,
   onViewCameraChange,
   finePositionBasisRef,
@@ -89,6 +90,7 @@ export function BuilderCanvas({
   onColorToolTap,
   placementPreview,
   edgeMode = "off",
+  onEdgeModeChange,
   toolMode,
   onPlace,
   onSelect,
@@ -635,6 +637,8 @@ export function BuilderCanvas({
       submodelActions={submodelActions}
       toolMode={toolMode}
       darkMode={darkMode}
+      edgeMode={edgeMode}
+      onEdgeModeChange={onEdgeModeChange}
       showConnections={showConnections}
       setShowConnections={setShowConnections}
       showCollisions={showCollisions}
@@ -654,7 +658,7 @@ export function BuilderCanvas({
       groupSelectionOpen={groupSelectionOpen}
       onToggleGroupSelection={onToggleGroupSelection}
       multiSelectOnTap={multiSelectOnTap}
-      viewPartSelectionEnabled={viewPartSelectionEnabled}
+      viewPartSelectionEnabled={viewPartSelectionEnabled && showViewTapToggle}
       setMultiSelectOnTap={setMultiSelectOnTap}
       connectionStatus={connectionStatus}
       autoSelectOnTap={autoSelectOnTap}

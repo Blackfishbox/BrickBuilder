@@ -1,7 +1,21 @@
+# Display menu
+
+**Display** (**Anzeige**) at the lower left of the 3D view holds the settings
+for what the view shows:
+
+- **Edges** (**Kanten**): off, thin black or thin white edges on the parts. The
+  choice is remembered on the device.
+- **Collisions** (**Kollisionen**) and **Floating parts** (**Schwebende Teile**):
+  the two warnings, see below and [collision checks](collision-diagnostics.md).
+- Connections, only in Build and Select mode.
+- Rotation handles, only in Select mode and off by default.
+
+Undo and redo are next to each other above the 3D view on every screen size.
+
 # Floating-part warnings
 
 Floating-part diagnostics are off by default. Enable them using
-**Show floating-part warnings** (**Schwebewarnung anzeigen**) in the 3D view. While
+**Floating parts** (**Schwebende Teile**) in the **Display** menu. While
 enabled, the view outlines possibly floating parts in red and shows their total
 count. Switching them off clears warnings and markers and skips the contact
 analysis. The toggle is off again after the app is restarted. Markers remain

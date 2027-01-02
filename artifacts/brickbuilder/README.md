@@ -28,7 +28,9 @@ with offline worker processing, directional evidence and explicit unknowns.
 - Joint controls for hinges, clips, pins and ball joints, and a tool for flexible
   hoses, ropes and axles.
 - Magnetic snapping to evidenced connections, a collision check and an optional
-  floating-part warning that outline the affected parts.
+  floating-part warning that outline the affected parts. Both are in the
+  **Display** menu of the 3D view, together with the part edges (off, black or
+  white); see [editing](docs/editing.md).
 - Submodel previews, visibility and isolation for imported models.
 - Building instructions with editable or generated steps and PDF export.
 - PNG, photographic PNG and SVG exports of the current view.

@@ -41,6 +41,7 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
               <h3>{t("instruction.help.partsTitle")}</h3>
               <ul className="gesture-guide-buttons">
                 {action(null, "instruction.help.filterPartsTitle", "instruction.help.filterParts")}
+                {action(null, "instruction.help.tapPartTitle", "instruction.help.tapPart")}
                 {action(null, "instruction.help.assignPartsTitle", "instruction.help.assignParts")}
               </ul>
             </section>

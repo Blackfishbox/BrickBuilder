@@ -2694,6 +2694,31 @@ describe("frame-coalesced drag transactions", () => {
     expect(reached).not.toHaveBeenCalled();
     element.removeEventListener("pointerdown", reached);
   });
+  it("offers the display menu with the edges in every mode", () => {
+    const onEdgeModeChange = vi.fn();
+    const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
+      edgeMode: "off" as const, onEdgeModeChange, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    const edge = (mode: string) => element.querySelector<HTMLButtonElement>(`[data-testid='button-edges-${mode}']`)!;
+    const switches = () => [...element.querySelectorAll("#canvas-display-options > button")].map(button => button.textContent);
+    for (const [toolMode, expected] of [
+      ["view", ["Kollisionen", "Schwebende Teile"]],
+      ["build", ["Verbindungen", "Kollisionen", "Schwebende Teile"]],
+      ["delete", ["Kollisionen", "Schwebende Teile"]],
+    ] as const) {
+      act(() => root.render(<BuilderCanvas {...props} toolMode={toolMode} />));
+      expect(element.querySelectorAll("[data-testid='button-canvas-display']")).toHaveLength(1);
+      expect(switches()).toEqual(expected);
+      expect([edge("off"), edge("thin"), edge("thin-white")].map(button => button.textContent)).toEqual(["Aus", "Schwarz", "Weiß"]);
+    }
+    expect(edge("off").getAttribute("aria-pressed")).toBe("true");
+    act(() => edge("thin-white").click());
+    expect(onEdgeModeChange).toHaveBeenCalledWith("thin-white");
+    act(() => root.render(<BuilderCanvas {...props} toolMode="view" edgeMode="thin-white" />));
+    expect(edge("thin-white").getAttribute("aria-pressed")).toBe("true");
+    // The instruction preview has no switches of its own.
+    act(() => root.render(<BuilderCanvas {...props} toolMode="view" showConstructionControls={false} showViewTapToggle={false} />));
+    expect(element.querySelector("[data-testid='button-canvas-display']")).toBeNull();
+  });
   it("keeps the multi-selection control in the canvas row for every selection-mode state", () => {
     const onToggleGroupSelection = vi.fn();
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
@@ -3323,16 +3348,19 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[aria-label='Kollisionswarnung anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Schwebewarnung anzeigen']")).toBeNull();
   });
-  it("hides diagnostic buttons only while deleting and restores them afterwards", () => {
+  it("leaves out the connections while deleting and restores them afterwards", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
       toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
-    const labels = ["Verbindungen anzeigen", "Kollisionswarnung anzeigen", "Schwebewarnung anzeigen"];
+    const labels = ["Kollisionswarnung anzeigen", "Schwebewarnung anzeigen"];
+    const connections = () => element.querySelector("[aria-label='Verbindungen anzeigen']");
     act(() => root.render(<BuilderCanvas {...props} />));
     for (const label of labels) expect(element.querySelector(`[aria-label='${label}']`)).not.toBeNull();
+    expect(connections()).not.toBeNull();
     act(() => root.render(<BuilderCanvas {...props} toolMode="delete" />));
-    for (const label of labels) expect(element.querySelector(`[aria-label='${label}']`)).toBeNull();
-    act(() => root.render(<BuilderCanvas {...props} />));
+    expect(connections()).toBeNull();
     for (const label of labels) expect(element.querySelector(`[aria-label='${label}']`)).not.toBeNull();
+    act(() => root.render(<BuilderCanvas {...props} />));
+    expect(connections()).not.toBeNull();
   });
   it("hides construction controls in view-only mode", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
@@ -3341,8 +3369,7 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='construction-controls']")).toBeNull();
     expect(element.querySelector("[aria-label='Verbindungen anzeigen']")).toBeNull();
     expect(element.querySelector("[aria-label='Verbindungsvorschau anzeigen']")).toBeNull();
-    expect(element.querySelector("[aria-label='Kollisionswarnung anzeigen']")).toBeNull();
-    expect(element.querySelector("[aria-label='Schwebewarnung anzeigen']")).toBeNull();
+    expect(element.querySelector("[aria-label='Drehgriffe anzeigen']")).toBeNull();
   });
   it("places the submodel menu in the warning row and keeps it mounted while open", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
@@ -4244,9 +4271,13 @@ describe("frame-coalesced drag transactions", () => {
         onViewPartTap, onOpenRotationControls, onLongPressSelected, onToggleSelection, onSelectParts, onPlace };
     act(() => { root.render(<BuilderCanvas {...props} />); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    // A busy machine needs longer than that to load the scene.
+    await act(async () => { await vi.waitFor(() => {
+      flushFrame();
+      expect(observed.scene).toBeDefined();
+    }, { timeout: 5_000 }); });
     host = element.querySelector("[data-testid='canvas-3d']")!;
     flushFrame();
-    expect(observed.scene).toBeDefined();
     return { model, onMove, props, point: pickPoint() };
   }
   it.each([

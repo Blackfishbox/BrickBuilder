@@ -5,9 +5,9 @@ import { CanvasInteractionControls } from "./canvas-interaction-controls";
 
 const render = (id: "canvas.connectionCount" | "canvas.magnetSnapped", count: number, locale: "de" | "en" = "de") => {
   const noop = vi.fn();
-  return renderToStaticMarkup(<CanvasInteractionControls showConstructionControls toolMode="select" darkMode={false}
+  return renderToStaticMarkup(<CanvasInteractionControls showConstructionControls toolMode="select" darkMode={false} edgeMode="off"
     showConnections setShowConnections={noop} showCollisions={false} setShowCollisions={noop}
-    showFloating={false} setShowFloating={noop} autoSelectAfterPlacement={false} setAutoSelectAfterPlacement={noop}
+    showFloating={false} setShowFloating={noop} showRotationHandles={false} autoSelectAfterPlacement={false} setAutoSelectAfterPlacement={noop}
     selectionGestureMode="off" selectionRegionLabel="" cycleSelectionGestureMode={noop}
     selectionOperation="replace" selectionOperationLabel="" cycleSelectionOperation={noop} groupSelectionOpen={false}
     multiSelectOnTap={false} viewPartSelectionEnabled setMultiSelectOnTap={noop}

@@ -84,10 +84,10 @@ export default function MobileSelectionActions({
           <small data-testid="mobile-selection-number">{selectedPartNumber ?? t("editor.stone")} · {selectedDisplayColorName}</small>
         </span>
       </button>
-      <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /></button>
-      <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /></button>
+      <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /><span className="mobile-action-label">{t("editor.higher")}</span></button>
+      <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /><span className="mobile-action-label">{t("editor.lower")}</span></button>
       <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={onNudge}
-        onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile />
+        onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile label={t("editor.short.fine")} />
       <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
         tiltZ={tiltZControlValue}
         rotationY={rotationControlValue}
@@ -95,12 +95,12 @@ export default function MobileSelectionActions({
         onRotate={applyRotationControl} onTilt={applyTiltControl}
         onRotateStart={beginRotationMenuEdit} onRotateEnd={finishRotationMenuEdit}
         open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
-         portalOnMobile
+        portalOnMobile label={t("editor.short.rotate")}
         anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
       <JointMenu
         appearance={appearance} premiumAccess={premiumAccess} submodels={submodels} selection={selection}
-        panels={panels} portalOnMobile />
-      <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /></button>
+        panels={panels} portalOnMobile label={t("editor.short.joint")} />
+      <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /><span className="mobile-action-label">{t("editor.deleteMode")}</span></button>
     </div>
   );
 }

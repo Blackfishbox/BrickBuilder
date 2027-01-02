@@ -21,7 +21,7 @@ import type { ThemePreference } from './use-theme-preference';
 import { ensureCatalog, useCatalog } from '@/features/catalog/client';
 import type { CameraGroundBasis } from '@/features/engine/camera-views';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
-import { type EdgeMode, nextEdgeMode, readEdgeModePreference } from '@/features/engine/edge-mode';
+import { type EdgeMode, readEdgeModePreference } from '@/features/engine/edge-mode';
 import type { ModelPreviewer } from '@/features/engine/model-preview';
 import type { ViewExporter } from '@/features/engine/view-export';
 import { moveFlexAnchor } from '@/features/flex/operations';
@@ -119,20 +119,6 @@ export default function CanvasStage({
             : <span className="brick-count" data-testid="text-brick-count">{partCount}</span>}
         </div>
         <div className="canvas-topline-actions">
-          <button type="button" className="thick-edges-toggle"
-            aria-pressed={edgeMode !== "off"}
-            aria-label={t(`canvas.edges.${edgeMode}`)}
-            title={t(`canvas.edges.${edgeMode}`)}
-            data-edge-mode={edgeMode}
-            data-testid="button-thick-edges"
-            onClick={() => {
-              const next = nextEdgeMode(edgeMode);
-              setEdgeMode(next);
-              try { window.localStorage.setItem(THICK_EDGES_STORAGE_KEY, next); } catch { /* Keep the session preference if storage is unavailable. */ }
-            }}>
-            <CONTROL_SYMBOLS.edges />
-            <span className="thick-edges-label">{t("canvas.thickEdges")}</span>
-          </button>
           <FlexToggle premiumAccess={premiumAccess} panels={panels} />
         </div>
         <div className="history-controls">
@@ -170,6 +156,10 @@ export default function CanvasStage({
             hiddenIds={hiddenPartIds}
             darkMode={theme === 'dark'}
             edgeMode={edgeMode}
+            onEdgeModeChange={mode => {
+              setEdgeMode(mode);
+              try { window.localStorage.setItem(THICK_EDGES_STORAGE_KEY, mode); } catch { /* Keep the session preference if storage is unavailable. */ }
+            }}
             bricks={editor.bricks}
             imported={editor.imported}
             selectedId={editor.selectedId}

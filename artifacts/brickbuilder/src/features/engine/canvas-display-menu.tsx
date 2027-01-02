@@ -4,6 +4,7 @@ import { useAndroidBackLayer } from "@/platform/android-back";
 import type { MessageId } from "@/i18n/messages";
 import type { useI18n } from "@/i18n/I18nProvider";
 import { CONTROL_SYMBOLS, type ControlSymbol } from "./control-symbols";
+import { EDGE_MODES, type EdgeMode } from "./edge-mode";
 
 type Translate = ReturnType<typeof useI18n>["t"];
 
@@ -18,7 +19,9 @@ export interface DisplayOption {
 }
 
 /** What the 3D view marks besides the parts, as one menu with readable entries. */
-export function CanvasDisplayMenu({ options, setToggleToast, t }: {
+export function CanvasDisplayMenu({ edgeMode, onEdgeModeChange, options, setToggleToast, t }: {
+  edgeMode: EdgeMode;
+  onEdgeModeChange?: (mode: EdgeMode) => void;
   options: readonly DisplayOption[];
   setToggleToast(value: string): void;
   t: Translate;
@@ -56,6 +59,14 @@ export function CanvasDisplayMenu({ options, setToggleToast, t }: {
     </button>
     <div id="canvas-display-options" className="canvas-display-options" role="group"
       aria-label={t("canvas.display.title")} hidden={!open}>
+      {onEdgeModeChange && <div className="canvas-display-edges" role="group" aria-label={t("canvas.thickEdges")}>
+        <span className="canvas-display-edges-icon"><CONTROL_SYMBOLS.edges /></span>
+        <span>{t("canvas.thickEdges")}</span>
+        <div>{EDGE_MODES.map(mode => <button key={mode} type="button" aria-pressed={edgeMode === mode}
+          aria-label={t(`canvas.edges.${mode}`)} title={t(`canvas.edges.${mode}`)} data-testid={`button-edges-${mode}`}
+          onClick={() => onEdgeModeChange(mode)}>
+          {t(`canvas.edges.${mode}.short`)}</button>)}</div>
+      </div>}
       {options.map(({ icon: Icon, label, ariaLabel, on, off, active, onChange }) => <button key={label} type="button"
         aria-pressed={active} aria-label={t(ariaLabel)} title={t(active ? on : off)}
         onClick={() => { onChange(!active); setToggleToast(t(active ? off : on)); }}>

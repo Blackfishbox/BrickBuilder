@@ -23,10 +23,12 @@ const directions: { label: MessageId; axis: keyof Position3; sign: number; Icon:
   { label: "fine.up", axis: "y", sign: 1, Icon: ArrowUpFromLine },
   { label: "fine.down", axis: "y", sign: -1, Icon: ArrowDownFromLine },
 ];
-export default function FinePositionControls({ onNudge, onOpenChange, portalOnMobile = false, open }: {
+export default function FinePositionControls({ onNudge, onOpenChange, portalOnMobile = false, label, open }: {
   onNudge(delta: Position3): void;
   onOpenChange?(open: boolean): void;
   portalOnMobile?: boolean;
+  /** Short word below the symbol, where there is no other text for it. */
+  label?: string;
   open?: boolean;
 }) {
   const { t } = useI18n();
@@ -43,6 +45,7 @@ export default function FinePositionControls({ onNudge, onOpenChange, portalOnMo
       aria-controls={panelId} aria-label={t("fine.open")} title={t("fine.title")}
       data-testid="button-fine-adjustment" onClick={toggle}>
       <CONTROL_SYMBOLS.finePosition size={18} aria-hidden="true" />
+      {label && <span className="mobile-action-label">{label}</span>}
     </button>
     <DraggablePanel className="fine-position-panel" panelId={panelId} title={t("fine.axes")}
       headingClassName="fine-position-heading" handleTestId="button-move-fine-panel"

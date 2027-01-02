@@ -873,10 +873,10 @@ it.each(["light", "dark"] as const)("also verifies help examples in %s mode", as
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   const edgeExample = dialog.querySelector(".thick-edges-sample")!;
-  expect(edgeExample.outerHTML).toBe(container.querySelector('[data-testid="button-thick-edges"] .thick-edges-sample')!.outerHTML);
+  expect(edgeExample.closest("li")!.textContent).toContain("Kanten");
   const heightButtons = container.querySelectorAll<HTMLElement>(".mobile-selection-actions > button:not(.mobile-selection-label)");
   expect(dialog.querySelector(".height-arrows")?.textContent).toBe(
-    `${heightButtons[0]?.textContent} ${heightButtons[1]?.textContent}`,
+    `${heightButtons[0]?.firstElementChild?.textContent} ${heightButtons[1]?.firstElementChild?.textContent}`,
   );
   expect(dialog.querySelector(".lucide-box, .lucide-panel-top, .lucide-folder-open")).toBeNull();
   const projects = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-text-only")]
@@ -909,7 +909,7 @@ it.each(["light", "dark"] as const)("uses real arrow and edge symbols in %s help
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   const edgeExample = dialog.querySelector(".thick-edges-sample")!;
-  expect(edgeExample.outerHTML).toBe(container.querySelector('[data-testid="button-thick-edges"] .thick-edges-sample')!.outerHTML);
+  expect(edgeExample.closest("li")!.textContent).toContain("Kanten");
   expect(dialog.querySelector(".height-arrows")?.textContent).toBe("↑ ↓");
   expect(dialog.querySelector(".lucide-box, .lucide-panel-top, .lucide-folder-open")).toBeNull();
   const projects = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-text-only")]
@@ -2088,16 +2088,13 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     ["button-gesture-help", "gesture.help", language === "en" ? "Open this guide" : "Öffnet diese Übersicht"],
     ["button-undo", "history.undo", language === "en" ? "Undo the most recent model change" : "Macht die letzte Modelländerung rückgängig"],
     ["button-redo", "history.redo", language === "en" ? "Redo a change that was undone" : "Stellt eine rückgängig gemachte Änderung wieder her"],
-    ["button-thick-edges", "canvas.thickEdges", language === "en" ? "Cycle through no edges" : "Wechselt zwischen keinen Kanten"],
     ["mobile-button-colors", "editor.colorMode", language === "en" ? "Open the color picker" : "Öffnet die Farbauswahl"],
     ["mobile-button-parts", "editor.partsTool", language === "en" ? "Open the part chooser" : "Öffnet die Teileauswahl"],
   ] as const;
   for (const [testId, titleKey, actionPhrase] of directControls) {
     const control = container.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
-    const label = testId === "button-thick-edges"
-      ? control.querySelector(".thick-edges-label")?.textContent?.trim()
-      : testId === "mobile-button-colors"
-        ? control.querySelector("span:last-child")?.textContent?.trim()
+    const label = testId === "mobile-button-colors"
+      ? control.querySelector("span:last-child")?.textContent?.trim()
       : control.getAttribute("aria-label") ?? control.querySelector("span")?.textContent?.trim() ?? control.textContent!.trim();
     const guideItem = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).find(item => item.title === titleKey)!;
     expect(guideItem).toBeDefined();
@@ -2259,47 +2256,44 @@ it("shows every mode's gesture help in German", async () => {
   expect(editorCss).toContain(".dark .app-dialog-surface");
 });
 
-it("cycles the edge control through off, thin black, and thin white, then persists off", async () => {
+it("remembers the chosen edges and hands them to the 3D view", async () => {
   localStorage.removeItem("brickbuilder-thick-edges");
-  const container = await mount("light");
-  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-thick-edges"]')!;
-  expect(toggle).not.toBeNull();
-  expect(toggle.hidden).toBe(false);
-  expect(toggle.textContent).toContain("Kanten");
-  expect(toggle.dataset.edgeMode).toBe("off");
-  expect(toggle.getAttribute("aria-pressed")).toBe("false");
-  expect(toggle.getAttribute("aria-label")).toBe("Kanten aus");
+  await mount("light");
   expect(canvasProps.current.edgeMode).toBe("off");
-
-  act(() => toggle.click());
-  expect(toggle.dataset.edgeMode).toBe("thin");
-  expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(toggle.textContent).toContain("Kanten");
-  expect(toggle.getAttribute("aria-label")).toBe("Dünne Kanten");
-  expect(canvasProps.current.edgeMode).toBe("thin");
-  expect(localStorage.getItem("brickbuilder-thick-edges")).toBe("thin");
-
-  act(() => toggle.click());
-  expect(toggle.dataset.edgeMode).toBe("thin-white");
-  expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(toggle.getAttribute("aria-label")).toBe("Dünne weiße Kanten");
-  expect(canvasProps.current.edgeMode).toBe("thin-white");
-  expect(localStorage.getItem("brickbuilder-thick-edges")).toBe("thin-white");
-
-  act(() => toggle.click());
-  expect(toggle.dataset.edgeMode).toBe("off");
-  expect(toggle.getAttribute("aria-pressed")).toBe("false");
-  expect(canvasProps.current.edgeMode).toBe("off");
-  expect(localStorage.getItem("brickbuilder-thick-edges")).toBe("off");
-
+  for (const mode of ["thin", "thin-white", "off", "thin-white"] as const) {
+    act(() => canvasProps.current.onEdgeModeChange(mode));
+    expect(canvasProps.current.edgeMode).toBe(mode);
+    expect(localStorage.getItem("brickbuilder-thick-edges")).toBe(mode);
+  }
   act(() => root!.unmount());
   root = undefined;
   host?.remove();
   host = undefined;
-  const reopened = await mount("dark");
-  expect(reopened.querySelector<HTMLButtonElement>('[data-testid="button-thick-edges"]')?.hidden).toBe(false);
-  expect(canvasProps.current.edgeMode).toBe("off");
+  await mount("dark");
+  expect(canvasProps.current.edgeMode).toBe("thin-white");
+  localStorage.removeItem("brickbuilder-thick-edges");
 });
+
+it("offers undo and redo once, as full-size buttons above the model on touch screens", async () => {
+  const container = await mount("light");
+  for (const [name, label] of [["undo", "Rückgängig"], ["redo", "Wiederholen"]]) {
+    const buttons = container.querySelectorAll(`[aria-label="${label}"]`);
+    expect([...buttons].map(button => button.getAttribute("data-testid"))).toEqual([`button-${name}`]);
+    expect(buttons[0].closest(".canvas-topline")).not.toBeNull();
+  }
+  expect(container.querySelectorAll(".mobile-dock button")).toHaveLength(6);
+  const touch = editorCss.match(/@media \(max-width: 760px\), \(pointer: coarse\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+  expect(touch).toMatch(/\.history-controls \.icon-button\.compact \{\s*width: 46px; height: 38px/);
+  expect(editorCss).not.toMatch(/\.history-controls \{ display: none; \}/);
+});
+
+it.each([["de", "Höher Tiefer Fein Drehen Löschen"], ["en", "Higher Lower Fine Rotate Delete"]] as const)(
+  "names the actions for the selected part below their symbols in %s", async (language, labels) => {
+    const container = await mount("light", true, language);
+    const actions = container.querySelector(".mobile-selection-actions")!;
+    expect([...actions.querySelectorAll(".mobile-action-label")].map(label => label.textContent).join(" ")).toBe(labels);
+    expect(container.querySelector(".tool-rail .mobile-action-label")).toBeNull();
+  });
 
 it("cleans the selected color name and fits color controls in short landscape views", async () => {
   const container = await mount("light", false, "de", { viewport: { width: 1000, height: 380 } });
@@ -2311,7 +2305,6 @@ it("cleans the selected color name and fits color controls in short landscape vi
     /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/,
   )?.[1] ?? "";
   expect(landscape).toContain("grid-template-rows: 44px minmax(0,1fr)");
-  expect(landscape).toContain(".thick-edges-toggle { position: relative; top: -4px; align-self: center; margin: 0; }");
   expect(landscape).toContain("max-width: 100vw");
   expect(landscape).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
   expect(landscape).toContain(".color-family-filters {");

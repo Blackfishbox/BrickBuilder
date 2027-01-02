@@ -40,6 +40,7 @@ export interface BuilderCanvasProps {
   darkMode?: boolean;
   /** Cycled edge treatment in the interactive 3D viewport. */
   edgeMode?: EdgeMode;
+  onEdgeModeChange?: (mode: EdgeMode) => void;
   /** Presentation only: never changes project part transforms. */
   viewRotation?: readonly [number, number, number];
   /** Mirrors native Studio instruction views to match their Studio PDF pages. */
@@ -58,6 +59,8 @@ export interface BuilderCanvasProps {
   hideConnections?: boolean;
   /** Disable tap-to-select picking in view-only canvases. */
   viewPartSelectionEnabled?: boolean;
+  /** Offers the switch for selecting on tap in the view; without it every tap selects. */
+  showViewTapToggle?: boolean;
   viewStepId?: string;
   /** Automatic framing is independent of optional part highlighting. */
   automaticStepIds?: readonly string[];
