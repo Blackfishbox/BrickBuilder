@@ -15,7 +15,7 @@ appear:
 Two GitHub workflows run `pnpm run audit:dependencies` and fail on any reported
 advisory: `dependency-advisories.yml` for pushes and pull requests, and the Android
 release workflow. The latter also scans the native dependencies with OWASP
-Dependency-Check. The supported toolchain is now Node.js 24 with pnpm 12.30.1.
+Dependency-Check. The supported toolchain is now Node.js 24 with pnpm 12.31.0.
 
 The remainder of this document is the original dated review. Its versions, counts
 and remaining findings describe that date.

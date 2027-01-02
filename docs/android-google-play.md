@@ -138,7 +138,7 @@ by the activity's content container, verified by one-time emulator checks. See
 - Minimum Android: API 26 (Android 8). Target/compile: API 37.
   Actual 3D functionality also requires a working current Android System WebView
   and suitable WebGL/GPU support; the minSdk is not a performance guarantee.
-- Node 24, pnpm 12.30.1, JDK 21, Android SDK platform 37.0 and build tools
+- Node 24, pnpm 12.31.0, JDK 21, Android SDK platform 37.0 and build tools
   37.0.0. Use an Android Studio version that supports Android Gradle Plugin 9.5.
 - The checked-in Gradle wrapper uses Gradle 9.9.4 and Android Gradle Plugin 9.5.3.
 - No NDK or bundled native `.so` library is introduced by this wrapper and its

@@ -41,7 +41,7 @@ jobs:
       ANDROID_CATALOG_PATH: ${{ github.workspace }}/generated-artifacts/android-inputs/catalog.bin
     steps:
       # The changelog is built from the commits of all releases since its last entry.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -84,10 +84,10 @@ jobs:
           if not valid:
               raise SystemExit("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must contain the complete service-account JSON, not base64 or a filename.")
           PY
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.30.1
-      - uses: actions/setup-node@v6
+          version: 12.31.0
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: pnpm
@@ -116,7 +116,7 @@ jobs:
           PLAY_RELEASE_NOTES_DE: ${{ inputs.release_notes_de }}
           PLAY_RELEASE_NOTES_EN: ${{ inputs.release_notes_en }}
         run: node scripts/android/changelog.mjs
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -124,7 +124,10 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # The default since v6 is a commercial cache; this one uses actions/cache.
+          cache-provider: basic
       - name: Install reviewed lockfile dependencies
         run: pnpm install --frozen-lockfile
       - name: Check all resolved dependencies for security advisories
@@ -153,7 +156,7 @@ jobs:
         run: echo "key=owasp-${RUNNER_OS}-v13-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - name: Restore OWASP vulnerability database
         id: dependency-check-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ~/.gradle/dependency-check-data
           key: ${{ steps.dependency-check-cache-key.outputs.key }}
@@ -190,13 +193,13 @@ jobs:
           done
       - name: Save updated OWASP vulnerability database
         if: success() && steps.dependency-check-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ~/.gradle/dependency-check-data
           key: ${{ steps.dependency-check-cache-key.outputs.key }}
       - name: Upload Android dependency security reports
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: brickbuilder-android-dependency-security-${{ github.run_attempt }}
           retention-days: 14
@@ -271,14 +274,14 @@ jobs:
           print("Signed AAB, R8 mapping and completed bundled privacy policy verified.")
           PY
       - name: Upload the Google Play release bundle
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: brickbuilder-play-aab-${{ env.BRICKBUILDER_VERSION_CODE }}-${{ github.run_attempt }}
           retention-days: 14
           if-no-files-found: error
           path: artifacts/brickbuilder/android/app/build/outputs/bundle/release/app-release.aab
       - name: Upload the matching ProGuard mapping
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: brickbuilder-proguard-${{ env.BRICKBUILDER_VERSION_CODE }}-${{ github.run_attempt }}
           retention-days: 14
@@ -302,13 +305,13 @@ jobs:
       matrix:
         part: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.30.1
-      - uses: actions/setup-node@v6
+          version: 12.31.0
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: pnpm
@@ -324,13 +327,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.30.1
-      - uses: actions/setup-node@v6
+          version: 12.31.0
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: pnpm
@@ -358,20 +361,20 @@ jobs:
       group: brickbuilder-google-play-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Download this run's verified signed AAB
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: brickbuilder-play-aab-${{ needs.android.outputs.version_code }}-${{ needs.android.outputs.build_attempt }}
           path: generated-artifacts/google-play/aab
       - name: Download this run's matching ProGuard mapping
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: brickbuilder-proguard-${{ needs.android.outputs.version_code }}-${{ needs.android.outputs.build_attempt }}
           path: generated-artifacts/google-play/mapping
@@ -394,7 +397,7 @@ jobs:
           releaseName: ${{ needs.android.outputs.version_name }}
           whatsNewDirectory: generated-artifacts/google-play/whatsnew
       - name: Preserve this successful production release bundle and notes
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: brickbuilder-play-release-${{ needs.android.outputs.version_code }}-${{ github.run_attempt }}
           retention-days: 14

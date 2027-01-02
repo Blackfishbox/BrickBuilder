@@ -119,7 +119,7 @@ today is not proof that a custom renewal configuration will keep working.
 
 1. OS build tools via `apt-get` (no blanket OS upgrade and no Nginx install).
 2. Official Node 24 binaries checked against the HTTPS-delivered SHA-256 list,
-   and pnpm 12.30.1, under `/opt/brickbuilder-tools/`. This is checksum/TLS
+   and pnpm 12.31.0, under `/opt/brickbuilder-tools/`. This is checksum/TLS
    verification, not independent GPG release-signature verification. Pin an
    exact patch with `--node-version 24.X.Y` if required.
 3. Dedicated `brickbuilder-build` and `brickbuilder` system accounts.

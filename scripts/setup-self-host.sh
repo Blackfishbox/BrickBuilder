@@ -76,7 +76,7 @@ ENABLED_SITE="/etc/nginx/sites-enabled/$(basename "$NGINX_SITE")"
 if (( PLAN )); then
   usage
   printf '\nPlan for https://%s:\n' "$DOMAIN"
-  printf '  Install tools: Node 24, pnpm 12.30.1, Python/curl/git/xz/openssl.\n'
+  printf '  Install tools: Node 24, pnpm 12.31.0, Python/curl/git/xz/openssl.\n'
   printf '  Build a fresh release in %s/releases (no private uploads or Git history).\n' "$INSTALL_ROOT"
   printf '  Verify catalog against the source manifest; prepare/copy approved local LDraw.\n'
   printf '  Existing TLS: %s; private key path: %s\n' "$CERT" "$KEY"
@@ -210,11 +210,11 @@ if [[ ! -x "$NODE_DIR/bin/node" ]]; then
   [[ ! -e "$NODE_DIR" ]] || die "Incomplete tool directory exists; inspect it before retrying: $NODE_DIR"
   tar -xJf "$TEMP/$NAME" -C /opt/brickbuilder-tools
 fi
-if [[ ! -x "$NODE_DIR/bin/pnpm" ]] || [[ "$(PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/pnpm" --version)" != 12.30.1 ]]; then
-  PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npm" install --global --prefix "$NODE_DIR" --ignore-scripts pnpm@12.30.1
+if [[ ! -x "$NODE_DIR/bin/pnpm" ]] || [[ "$(PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/pnpm" --version)" != 12.31.0 ]]; then
+  PATH="$NODE_DIR/bin:$PATH" "$NODE_DIR/bin/npm" install --global --prefix "$NODE_DIR" --ignore-scripts pnpm@12.31.0
 fi
 export PATH="$NODE_DIR/bin:$PATH"
-[[ "$(node --version)" == "v$NODE_VERSION" && "$(pnpm --version)" == 12.30.1 ]] || die "Unexpected toolchain version"
+[[ "$(node --version)" == "v$NODE_VERSION" && "$(pnpm --version)" == 12.31.0 ]] || die "Unexpected toolchain version"
 if [[ -n "$CATALOG_URL" ]]; then
   python3 - "$CATALOG_URL" <<'PY'
 import sys

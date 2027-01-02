@@ -110,9 +110,9 @@ The port stays private behind Apache. A same-origin web app does not need an
 origin, configure that exact HTTPS origin in the existing API service
 environment and restart the service; never use a wildcard.
 
-The supported toolchain is Linux x86-64 with **Node.js 24** and **pnpm 12.30.1**,
+The supported toolchain is Linux x86-64 with **Node.js 24** and **pnpm 12.31.0**,
 the version pinned by `packageManager` in the root `package.json`. Use `node --version` and `pnpm --version` to check your tools.
-Install pnpm with `npm install --global pnpm@12.30.1` if necessary.
+Install pnpm with `npm install --global pnpm@12.31.0` if necessary.
 Use pnpm, not npm or Yarn, for this workspace's dependencies.
 
 The workspace overrides deliberately exclude non-Linux-x64 native package

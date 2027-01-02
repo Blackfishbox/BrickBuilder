@@ -53,11 +53,11 @@ documents all published source rows, directional mappings, coverage and offline 
 
 ## Quick start
 
-Supported environment: **Linux x86-64, Node.js 24, pnpm 12.30.1** (the version
+Supported environment: **Linux x86-64, Node.js 24, pnpm 12.31.0** (the version
 pinned by `packageManager` in `package.json`).
 The current lockfile and native-package overrides target Linux x86-64;
 other operating systems and CPU architectures have not been validated.
-Install that pnpm version, for example with `npm install --global pnpm@12.30.1`,
+Install that pnpm version, for example with `npm install --global pnpm@12.31.0`,
 then run:
 
 ```sh
@@ -286,12 +286,12 @@ use [nvm](https://github.com/nvm-sh/nvm#installing-and-updating), for example:
 ```sh
 nvm install 24
 nvm use 24
-npm install --global pnpm@12.30.1
+npm install --global pnpm@12.31.0
 node --version
 pnpm --version
 ```
 
-CI builds use Node.js 24 and pnpm 12.30.1. The OS repository's
+CI builds use Node.js 24 and pnpm 12.31.0. The OS repository's
 default Node version may be older. `npm` is used only to install pnpm, not to
 install workspace dependencies.
 
