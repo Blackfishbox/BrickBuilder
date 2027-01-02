@@ -49,11 +49,12 @@ export async function importModelFile(file: File, options: ResolveOptions = {}):
     default: return importLDraw(bytes, file.name, "ldr", bytes, options);
   }
 }
-export async function exportModel(document: BuilderDocument, format: "json" | "ldr" | "mpd" | "io" | "bricklink") {
+export async function exportModel(document: BuilderDocument, format: "json" | "ldr" | "mpd" | "io" | "bricklink",
+  { skipUnknownParts = false }: { skipUnknownParts?: boolean } = {}) {
   if (format === "bricklink") {
     // Saved verified evidence still works offline if the optional catalog is unavailable.
     try { await ensureCatalog(); } catch { /* The exporter explicitly blocks unresolved IDs. */ }
-    return { bytes: exportBrickLink(document),
+    return { bytes: exportBrickLink(document, skipUnknownParts),
       filename: `${document.name.replace(/[^a-z0-9äöüß_-]/gi, "_") || "Modell"}-bricklink.xml`,
       mime: "application/xml;charset=utf-8" };
   }

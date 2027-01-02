@@ -10,8 +10,9 @@ missing or invalid geometry are shown in a short in-app notice. A tap opens the 
 - Also with the BrickLink part number if explicitly mapped.
 
 Repeated parts are grouped by reference. The list scrolls on small screens.
-The notice does not cover the model and does not disappear automatically; it can be dismissed in the
-editor. Reopening or reloading shows it again while the project still contains
+**Show** (**Zeigen**) selects the first affected part and brings it into view; with
+several, arrows step through them. The notice does not disappear automatically; it
+can be dismissed in the editor. Reopening or reloading shows it again while the project still contains
 missing geometry.
 
 A missing BrickLink mapping or unknown color does not mean a part failed to

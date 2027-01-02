@@ -108,9 +108,8 @@ async function browserEstimate(locale: Locale): Promise<StorageOverview["browser
 async function pdfResumeDataEstimate(locale: Locale): Promise<StorageOverview["pdfResumeData"]> {
   try {
     const bytes = await estimatePdfResumeCacheBytes();
-    return bytes === null
-      ? { error: translate(locale, "storage.pdfResumeUnsupported") }
-      : { bytes };
+    // Only the Android app keeps progress files; elsewhere there is nothing to report.
+    return bytes === null ? {} : { bytes };
   } catch {
     return { error: translate(locale, "storage.pdfResumeSizeUnavailable") };
   }

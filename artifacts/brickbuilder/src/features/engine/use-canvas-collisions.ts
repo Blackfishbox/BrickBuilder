@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BuilderCanvasProps } from "./builder-canvas-types";
 import type { CanvasRefs } from "./canvas-refs";
 import { createCollisionChecker } from "./collision-checker";
@@ -32,8 +32,15 @@ export function useCanvasCollisions({
   };
   showCollisionsRef.current = showCollisions;
   const [collisionNoticeDismissed, setCollisionNoticeDismissed] = useState(false);
+  const keepClosedRef = useRef(false);
+  /** The panel stays out of the way while another notice leads to its parts in select mode. */
+  const closeCollisionPanel = () => {
+    keepClosedRef.current = toolMode !== "select";
+    setCollisionNoticeDismissed(true);
+  };
   useEffect(() => {
-    setCollisionNoticeDismissed(false);
+    setCollisionNoticeDismissed(keepClosedRef.current);
+    keepClosedRef.current = false;
   }, [showCollisions, bricks, imported, projectId, toolMode]);
   useEffect(() => {
     if (!showCollisions) return;
@@ -73,7 +80,8 @@ export function useCanvasCollisions({
     if (!showCollisions) setActiveCollisionPairKey(null);
   }, [showCollisions]);
   return {
-    showCollisions, setShowCollisions, collisionNoticeDismissed, collisionChecker, collisionState, setCollisionState,
+    showCollisions, setShowCollisions, collisionNoticeDismissed, closeCollisionPanel,
+    openCollisionPanel: () => setCollisionNoticeDismissed(false), collisionChecker, collisionState, setCollisionState,
     activeCollisionPairKey, setActiveCollisionPairKey, activeCollisionPair,
   };
 }

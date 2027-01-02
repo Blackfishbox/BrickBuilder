@@ -1,4 +1,5 @@
 import type { Translate } from "@/i18n/I18nProvider";
+import { PartStepper } from "./part-stepper";
 
 interface NoticeProps {
   t: Translate;
@@ -38,11 +39,30 @@ export function ModelSoundPrompt({ onDismiss, t }: NoticeProps & { onDismiss(): 
   </div>;
 }
 
-export function FloatingNotice({ count, belowStatus, t }: NoticeProps & { count: number; belowStatus: boolean }) {
-  return <div role="status" aria-live="polite" data-testid="floating-warning"
-    className="absolute left-2 right-2 top-2 z-10 rounded-lg border border-red-300 bg-red-50/95 p-3 text-xs text-red-900 shadow"
-    style={{ pointerEvents: "none", top: belowStatus ? 100 : 8 }}>
-    <strong>{t(count === 1 ? "canvas.floatingOne" : "canvas.floatingMany", { count })}</strong>
-    <p>{t("canvas.floatingInfo")}</p>
+interface PartsNoticeProps extends NoticeProps {
+  count: number;
+  active: number;
+  onStep(delta: -1 | 1): void;
+}
+
+/** One line about parts that are marked in the view. */
+function PartsNotice({ tone, text, testId, ...step }: Omit<PartsNoticeProps, "t"> & {
+  tone: "floating" | "colliding"; text: string; testId: string;
+}) {
+  return <div role="status" aria-live="polite" data-testid={testId} data-canvas-overlay
+    className={`canvas-parts-notice is-${tone}`}>
+    <strong>{text}</strong>
+    <PartStepper {...step} testId={testId} />
   </div>;
+}
+
+export function FloatingNotice({ t, ...step }: PartsNoticeProps) {
+  return <PartsNotice {...step} tone="floating" testId="floating-warning"
+    text={t(step.count === 1 ? "canvas.floatingOne" : "canvas.floatingMany", { count: step.count })} />;
+}
+
+/** What the orange outlines mean while the panel with the colliding pairs is not shown. */
+export function CollidingNotice({ count, onShow, t }: NoticeProps & { count: number; onShow(): void }) {
+  return <PartsNotice count={1} active={-1} onStep={onShow} tone="colliding" testId="colliding-notice"
+    text={t("canvas.colliding", { count })} />;
 }

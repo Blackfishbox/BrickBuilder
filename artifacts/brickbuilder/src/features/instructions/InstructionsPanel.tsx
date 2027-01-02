@@ -22,6 +22,7 @@ import { instructionHighlightIds } from "./callouts";
 import { hasStudioPdfLayout } from "./studio-pdf";
 import { attachInsertionWarnings, type AutoInstructionProgress } from "./auto-generate";
 import { generateSteps as generateInstructionSteps } from "./step-generation";
+import StepTarget from "./StepTarget";
 import "./instructions.css";
 import { withStepGeneration, yieldInstructionExecution } from "../../platform/pdf-background";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -352,6 +353,11 @@ export default function InstructionsPanel({
     if (to < 0 || to >= plan.steps.length) return;
     const steps = [...plan.steps];
     [steps[current], steps[to]] = [steps[to], steps[current]];
+    commit(steps); setIndex(to);
+  };
+  const moveStepTo = (to: number) => {
+    const steps = [...plan.steps];
+    steps.splice(to, 0, ...steps.splice(current, 1));
     commit(steps); setIndex(to);
   };
   const assign = (ids: string[], target: number) => {
@@ -778,6 +784,11 @@ export default function InstructionsPanel({
               <button className="ins-ghost" onClick={() => moveStep(1)} data-testid="button-instructions-move-later">
                 <ArrowLeftRight size={16} aria-hidden="true" /> {t("instruction.swapStep", { number: current + 2 })}</button>
             )}
+            {plan.steps.length > 2 && (
+              <StepTarget key={`${step.id}-${current}`} testId="move-to" label={t("instruction.toPosition")} action={t("instruction.move")}
+                actionLabel={number => t("instruction.moveStepTo", { from: current + 1, number })}
+                steps={plan.steps.length} here={current + 1} onChoose={moveStepTo} />
+            )}
             {!confirmDelete ? (
               <button className="ins-ghost is-danger" onClick={() => setConfirmDelete(true)} data-testid="button-instructions-delete-step">
                 <Trash2 size={16} aria-hidden="true" /> {t("instruction.deleteStepNumber", { number: current + 1 })}</button>
@@ -839,29 +850,22 @@ export default function InstructionsPanel({
             )}
             {selected.size > 0 && (
               <div className="ins-selbar" data-testid="status-instructions-selection">
-                <span>{t("instruction.selected", { count: selected.size })}</span>
-                <button className="ins-ghost" onClick={() => assignToNewStep([...selected])} data-testid="button-instructions-assign-new">
-                  <Plus size={15} aria-hidden="true" /> {t("instruction.assignToNew")}</button>
                 <button className="ins-ghost" onClick={() => setSelection({ documentId: document.id, ids: new Set() })}
-                  aria-label={t("instruction.clearSelection")} title={t("instruction.clearSelection")} data-testid="button-instructions-clear-selection">
-                  <X size={16} aria-hidden="true" /></button>
-                {!selectionIsHere ? (
-                  <div>
-                    <button className="ins-primary" onClick={() => assign([...selected], current)} data-testid="button-instructions-assign-selected">{t("instruction.assignTo", { number: current + 1 })}</button>
-                  </div>
-                ) : plan.steps.length > 1 && <>
-                  <div>
-                    {current > 0 && (
-                      <button className="ins-primary" onClick={() => assign([...selected], current - 1)} data-testid="button-instructions-assign-previous">
-                        <ChevronLeft size={15} aria-hidden="true" /> {t("instruction.assignTo", { number: current })}</button>
-                    )}
-                    {current < plan.steps.length - 1 && (
-                      <button className="ins-primary" onClick={() => assign([...selected], current + 1)} data-testid="button-instructions-assign-next">
-                        {t("instruction.assignTo", { number: current + 2 })} <ChevronRight size={15} aria-hidden="true" /></button>
-                    )}
-                  </div>
-                  <small>{t("instruction.assignElsewhere")}</small>
-                </>}
+                  aria-label={`${t("instruction.selected", { count: selected.size })}, ${t("instruction.clearSelection")}`}
+                  title={t("instruction.clearSelection")} data-testid="button-instructions-clear-selection">
+                  <X size={16} aria-hidden="true" /> {plan.steps.length > 1 ? selected.size : t("instruction.selected", { count: selected.size })}</button>
+                {plan.steps.length > 1 && (
+                  <StepTarget key={`${current}-${selectionIsHere}-${plan.steps.length}`} testId="assign-selected"
+                    label={t("instruction.step")} action={t("instruction.move")}
+                    actionLabel={number => t("instruction.assignTo", { number })} steps={plan.steps.length}
+                    here={selectionIsHere ? current + 1 : undefined}
+                    suggested={!selectionIsHere ? current + 1 : current < plan.steps.length - 1 ? current + 2 : current}
+                    onChoose={target => assign([...selected], target)} />
+                )}
+                <button className="ins-ghost" onClick={() => assignToNewStep([...selected])} aria-label={t("instruction.assignToNew")}
+                  title={t("instruction.assignToNew")} data-testid="button-instructions-assign-new">
+                  <Plus size={15} aria-hidden="true" /> {plan.steps.length > 1
+                    ? <span className="ins-new">{t("instruction.new")}</span> : t("instruction.assignToNew")}</button>
               </div>
             )}
           </div>

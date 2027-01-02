@@ -1,5 +1,5 @@
 import { errorText } from "@/i18n/error-text";
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useAndroidBackLayer } from "@/platform/android-back";
 import { ViewExportError, type ViewExporter, type ViewFormat, type ViewExportProgress } from '../engine/view-export';
 import { AlertTriangle, ChevronDown, Download, FileUp, LoaderCircle, Star } from 'lucide-react';
@@ -16,6 +16,7 @@ import './format-dialog.css';
 import { exportFile } from '@/platform/export-file';
 import { importFileAccept } from '@/platform/import-file';
 import { isAndroidBuild, storedGeometryConsent } from '@/features/privacy/geometry-consent';
+import { displayColorName } from '@/features/catalog/color-evidence';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { MessageId } from '@/i18n/messages';
 import { localizedImportError, localizedImportIssue } from './issue-message';
@@ -63,6 +64,10 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   const [viewCancelled, setViewCancelled] = useState(false);
   const viewController = useRef<AbortController | null>(null);
   const [exportError, setExportError] = useState('');
+  /** The format whose progress, result or problem is shown below its button. */
+  const [feedbackFor, setFeedbackFor] = useState<ExportFormat | ViewFormat | null>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  const [exportableParts, setExportableParts] = useState(0);
   const [partsListIssues, setPartsListIssues] = useState<PartsListIssue[]>([]);
   const [partsListExported, setPartsListExported] = useState(false);
   const token = useRef(0);
@@ -185,17 +190,23 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     void pick(initialFile);
   }, [initialFile]);
 
-  const doExport = async (format: ExportFormat) => {
+  const doExport = async (format: ExportFormat, skipUnknownParts = false) => {
+    setFeedbackFor(format);
     setRendered(false);
     setViewCancelled(false);
-    setExporting(format); setExportError(''); setPartsListIssues([]); setPartsListExported(false);
+    setExporting(format); setExportError(''); setPartsListExported(false);
+    // The list without some parts keeps naming them, so that they can be ordered by hand.
+    if (!skipUnknownParts) setPartsListIssues([]);
     try {
-      const { bytes, filename, mime } = await exportModel(document, format);
+      const { bytes, filename, mime } = await (skipUnknownParts
+        ? exportModel(document, format, { skipUnknownParts }) : exportModel(document, format));
       await exportFile(bytes, filename, mime);
       setPartsListExported(format === 'bricklink');
     } catch (e) {
-      setExportError(errorText(e, locale, t('format.exportError')));
-      if (e instanceof BrickLinkExportError) setPartsListIssues(e.issues);
+      if (e instanceof BrickLinkExportError) {
+        setPartsListIssues(e.issues);
+        setExportableParts(e.exportable);
+      } else setExportError(errorText(e, locale, t('format.exportError')));
     }
     finally { setExporting(null); }
   };
@@ -203,12 +214,14 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   const doRender = async (format: ViewFormat) => {
     if (viewController.current) return;
     if (format === 'photo' && !canExportPhoto()) {
+      setFeedbackFor(format);
       if (onUnlockPremium) onUnlockPremium();
       else setExportError(t('render.premium'));
       return;
     }
     const operation = new AbortController();
     viewController.current = operation;
+    setFeedbackFor(format);
     setExporting(format); setExportError(''); setRendered(false);
     setViewCancelled(false);
     setViewProgress(format === 'svg' ? { phase: 'project', completed: 0 } : null);
@@ -249,6 +262,40 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
       }
     }
   };
+
+  const unknownParts = partsListIssues.reduce((sum, issue) => sum + issue.quantity, 0);
+  const hasFeedback = Boolean(viewProgress || viewCancelled || rendered || exportError || partsListIssues.length || partsListExported);
+  // Progress, results and problems appear right below the format that was tapped, never out of sight.
+  const feedback = hasFeedback && <div className="fmt-feedback" ref={feedbackRef} data-testid="export-feedback">
+      {viewProgress && <div className="fmt-loading" role="status" style={{ flexWrap: 'wrap' }} data-testid="status-svg-progress">
+        <LoaderCircle className="spin" size={15} />
+        <span>{t(`render.progress.${viewProgress.phase}`, { count: viewProgress.completed })}
+          <progress aria-label={t(exporting === 'photo' ? 'render.photo' : 'render.svg')} max={viewProgress.total || 1}
+            value={viewProgress.total ? viewProgress.completed : undefined} style={{ display: 'block', width: '100%' }} />
+        </span>
+        <button type="button" onClick={() => viewController.current?.abort()} data-testid="button-cancel-view-export">{t('render.cancel')}</button>
+      </div>}
+      {viewCancelled && <p className="fmt-muted" role="status">{t('render.cancelled')}</p>}
+      {rendered && <p className="fmt-muted" role="status">{t('render.ready')}</p>}
+      {exportError && <div className="fmt-error" role="alert" data-testid="status-export-error">{exportError}</div>}
+      {partsListIssues.length > 0 && <div className="fmt-warn" role="alert" data-testid="bricklink-export-issues">
+        <b>{t(partsListExported ? (unknownParts === 1 ? 'format.leftOut.one' : 'format.leftOut')
+          : unknownParts === 1 ? 'format.unmappedCount.one' : 'format.unmappedCount', { count: unknownParts })}</b>
+        <ul>{partsListIssues.slice(0, 50).map((issue, index) => <li key={index}>
+          {issue.quantity}× {issue.name ?? issue.reference.replace(/\.dat$/i, '')} · {displayColorName(issue.color)}
+          {' '}({issue.name && `${issue.reference.replace(/\.dat$/i, '')}, `}{t(issue.missing === 'part' ? 'format.unmappedPart' : 'format.unmappedColor')})
+        </li>)}</ul>
+        {partsListIssues.length > 50 && <p>{t('format.moreRows', { count: partsListIssues.length - 50 })}</p>}
+        {!partsListExported && exportableParts > 0 && <button type="button" className="confirm-button" disabled={exporting !== null}
+          onClick={() => void doExport('bricklink', true)} data-testid="button-export-bricklink-partial">
+          {t(unknownParts === 1 ? 'format.exportWithout.one' : 'format.exportWithout', { count: unknownParts })}
+        </button>}
+      </div>}
+      {partsListExported && <p role="status" className="fmt-muted">{t('format.bricklinkReady')}</p>}
+  </div>;
+  useEffect(() => {
+    if (hasFeedback && !viewProgress) feedbackRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [hasFeedback, Boolean(viewProgress), feedbackFor]);
 
   return (
     <div className="drawer-scrim fmt-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !creating) close(); }}>
@@ -346,10 +393,13 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         {mode === 'export' && <div className="fmt-section">
           <div className="fmt-exports">
             {EXPORTS.map((x) => (
-              <button key={x.format} type="button" className="fmt-export" onClick={() => void doExport(x.format)} disabled={exporting !== null} data-testid={`button-export-${x.format}`}>
-                {exporting === x.format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
-                <span><b>{t(x.label)}</b><small>{t(x.note)}</small></span>
-              </button>
+              <Fragment key={x.format}>
+                <button type="button" className="fmt-export" onClick={() => void doExport(x.format)} disabled={exporting !== null} data-testid={`button-export-${x.format}`}>
+                  {exporting === x.format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+                  <span><b>{t(x.label)}</b><small>{t(x.note)}</small></span>
+                </button>
+                {feedbackFor === x.format && feedback}
+              </Fragment>
             ))}
           </div>
           <details className="fmt-details fmt-formats" data-testid="export-format-details">
@@ -360,39 +410,20 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
           <h3>{t('render.title')}</h3>
           <p className="fmt-muted">{t('render.note')}</p>
           <div className="fmt-exports">
-            {(['png', 'photo', 'svg'] as const).map(format => <button key={format} type="button"
+            {(['png', 'photo', 'svg'] as const).map(format => <Fragment key={format}><button type="button"
               className="fmt-export" disabled={exporting !== null}
               onClick={() => void doRender(format)} data-testid={`button-export-${format}`}>
               {exporting === format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
               {format === 'photo' && photoLocked && <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />}
               <span><b>{t(`render.${format}`)}</b>
                 <small>{t(format === 'photo' && photoLocked ? 'render.photoLocked' : `render.${format}Note`)}</small></span>
-            </button>)}
+            </button>{feedbackFor === format && feedback}</Fragment>)}
           </div>
           <details className="fmt-details fmt-formats" data-testid="export-image-details">
             <summary>{t('render.detailsTitle')} <ChevronDown size={14} /></summary>
             <ul>{(['detailsSize', 'detailsPhoto', 'detailsSvg'] as const).map(line =>
               <li key={line}>{t(`render.${line}`)}</li>)}</ul>
           </details>
-          {viewProgress && <div className="fmt-loading" role="status" style={{ flexWrap: 'wrap' }} data-testid="status-svg-progress">
-            <LoaderCircle className="spin" size={15} />
-            <span>{t(`render.progress.${viewProgress.phase}`, { count: viewProgress.completed })}
-              <progress aria-label={t(exporting === 'photo' ? 'render.photo' : 'render.svg')} max={viewProgress.total || 1}
-                value={viewProgress.total ? viewProgress.completed : undefined} style={{ display: 'block', width: '100%' }} />
-            </span>
-            <button type="button" onClick={() => viewController.current?.abort()} data-testid="button-cancel-view-export">{t('render.cancel')}</button>
-          </div>}
-          {viewCancelled && <p className="fmt-muted" role="status">{t('render.cancelled')}</p>}
-          {rendered && <p className="fmt-muted" role="status">{t('render.ready')}</p>}
-          {exportError && <div className="fmt-error" role="alert" data-testid="status-export-error">{exportError}</div>}
-          {partsListIssues.length > 0 && <div className="fmt-error" data-testid="bricklink-export-issues">
-            <b>{t('format.unmappedCount', { count: partsListIssues.reduce((sum, issue) => sum + issue.quantity, 0) })}</b>
-            <ul>{partsListIssues.slice(0, 50).map((issue, index) => <li key={index}>
-              {issue.quantity}× {issue.reference} · {issue.color}: {issue.reason}
-            </li>)}</ul>
-            {partsListIssues.length > 50 && <p>{t('format.moreRows', { count: partsListIssues.length - 50 })}</p>}
-          </div>}
-          {partsListExported && <p role="status" className="fmt-muted">{t('format.bricklinkReady')}</p>}
           <p className="fmt-muted">{t('format.bricklinkCoverage')}</p>
           <p className="fmt-muted" data-testid="text-inventory-backup-notice">{t('format.inventoryBackup')}</p>
         </div>}

@@ -34,8 +34,17 @@ The multi-selection list follows the 3D view: opening it, tapping a part or
 selecting an area scrolls to the first newly selected part. Ticking a row does not
 move the list. A tap beside the model closes it and keeps the selection.
 
-Notes about placeholders stand inside the 3D view at the upper left and leave the
-upper right corner to the button for the viewing direction.
+Notes about placeholders, floating and colliding parts stand below each other at the
+upper left of the 3D view and leave the upper right corner to the button for the
+viewing direction. **Show** (**Zeigen**) selects an affected part and moves the view to
+it; with several, arrows lead to the next one.
+
+Each project opens with the viewing direction, zoom and mode it was left with. This
+is kept in the local storage of the device for the 20 projects opened last and is
+not part of the project or its exports.
+
+On screens up to 560 px wide, appearance, sound and language are behind the gear in
+the top bar, which leaves the room to the project name.
 
 Touch and pen taps that miss every part take the closest one within about 16 px
 in Select, Delete, color and tap-to-select mode and in the instructions. Exact

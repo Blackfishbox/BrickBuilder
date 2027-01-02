@@ -233,26 +233,9 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             </div>
           </div>
           {ratio !== null && <div className="sm-bar" role="progressbar" aria-label={t('storage.usedAria')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio * 100)}><i style={{ transform: `scaleX(${Math.max(ratio, 0.01)})` }} /></div>}
-          <p>{t('storage.browserInfo')}</p>
         </div>
 
-        <div className="sm-warning" role="note">
-          <AlertTriangle size={16} />
-          <p>{t('storage.backupWarning')}</p>
-        </div>
-
-        {overview && removableCount > 0 && (
-          <div className="sm-clear-all">
-            <div>
-              <strong>{t('storage.clearAllTitle')}</strong>
-              <span>{t('storage.clearAllInfo', { count: removableCount, size: formatBytes(removableBytes, locale) })}</span>
-            </div>
-            <button type="button" className="sm-btn sm-danger" onClick={() => { setConfirmError(''); setPending({ kind: 'all' }); }} disabled={busy} data-testid="button-clear-removable-storage">
-              <Trash2 size={14} /> {t('storage.clearAll')}
-            </button>
-          </div>
-        )}
-
+        <div className="sm-messages">
         {notice && <div className="sm-notice" role="status" data-testid="status-storage-notice">
           {notice}
         </div>}
@@ -270,6 +253,8 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             </div>
           );
         })}
+
+        </div>
 
         {loadError && !loading ? (
           <div className="sm-state" role="alert" data-testid="status-storage-load-error">
@@ -311,38 +296,36 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
                 );
               }}
             </Group>
-            <Group index="02" icon={<Package size={15} />} title={t('storage.packages')} entries={overview.packages} empty={t('storage.noPackages')} locale={locale}>
+            {overview.packages.length > 0 && <Group index="02" icon={<Package size={15} />} title={t('storage.packages')} entries={overview.packages} locale={locale}>
               {(entry) => (
                 <button type="button" className="sm-btn sm-danger" onClick={() => { setConfirmError(''); setPending({ kind: 'package', entry }); }} disabled={busy} data-testid={`button-remove-package-${entry.id}`}>
                   <Trash2 size={14} /> {t('storage.remove')}
                 </button>
               )}
-            </Group>
-            <Group index="03" icon={<Shapes size={15} />} title={t('storage.snapshots')} entries={overview.snapshots} empty={t('storage.noSnapshots')} note={t('storage.snapshotInfo')} locale={locale}>
+            </Group>}
+            {overview.snapshots.length > 0 && <Group index="03" icon={<Shapes size={15} />} title={t('storage.snapshots')} entries={overview.snapshots} note={t('storage.snapshotInfo')} locale={locale}>
               {(entry) => (
                 <button type="button" className="sm-btn sm-ghost" onClick={() => removeSnapshot(entry)} disabled={busy} data-testid={`button-remove-snapshot-${entry.id}`}>
                   {busyId === entry.id ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} {t('storage.remove')}
                 </button>
               )}
-            </Group>
-            <Group index="04" icon={<Archive size={15} />} title={t('storage.catalogSnapshots')} entries={overview.catalogSnapshots} empty={t('storage.noCatalogSnapshots')} note={t('storage.catalogCacheInfo')} locale={locale}>
-              {() => <span className="sm-cached-note">{t('storage.clearAllOnly')}</span>}
-            </Group>
-            <section className="sm-group" aria-labelledby="sm-group-05" data-testid="status-part-image-storage">
+            </Group>}
+            {overview.catalogSnapshots.length > 0 && <Group index="04" icon={<Archive size={15} />} title={t('storage.catalogSnapshots')} entries={overview.catalogSnapshots} note={t('storage.catalogCacheInfo')} locale={locale} />}
+            {overview.partImages.count > 0 && <section className="sm-group" aria-labelledby="sm-group-05" data-testid="status-part-image-storage">
               <h3 id="sm-group-05">
-                <span>05</span><Image size={15} />{t('storage.partImagesTitle')}
+                <Image size={15} />{t('storage.partImagesTitle')}
                 <em>{t('storage.approx', { size: formatBytes(overview.partImages.bytes, locale) })}</em>
               </h3>
               <p className="sm-note">{t('storage.partImagesInfo', { size: formatBytes(MAX_PART_IMAGE_BYTES, locale) })}</p>
-              {overview.partImages.count > 0 && <button type="button" className="sm-btn sm-ghost" disabled={busy}
+              <button type="button" className="sm-btn sm-ghost" disabled={busy}
                 onClick={() => void run('part-images', clearPartImages, t('storage.partImagesRemoved'), false)}
                 data-testid="button-remove-part-images">
                 {busyId === 'part-images' ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} {t('storage.remove')}
-              </button>}
-            </section>
-            <section className="sm-group" aria-labelledby="sm-group-06" data-testid="status-pdf-resume-storage">
+              </button>
+            </section>}
+            {(overview.pdfResumeData.error || Boolean(overview.pdfResumeData.bytes)) && <section className="sm-group" aria-labelledby="sm-group-06" data-testid="status-pdf-resume-storage">
               <h3 id="sm-group-06">
-                <span>06</span><Database size={15} />{t('storage.pdfResumeDataTitle')}
+                <Database size={15} />{t('storage.pdfResumeDataTitle')}
                 <em data-testid="text-pdf-resume-storage-total">
                   {overview.pdfResumeData.bytes !== undefined
                     ? t('storage.approx', { size: formatBytes(overview.pdfResumeData.bytes, locale) })
@@ -352,8 +335,20 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
               <p className="sm-note">
                 {overview.pdfResumeData.error ?? t('storage.pdfResumeDataInfo')}
               </p>
-            </section>
+            </section>}
           </>
+        )}
+
+        {overview && removableCount > 0 && (
+          <div className="sm-clear-all">
+            <div>
+              <strong>{t('storage.clearAllTitle')}</strong>
+              <span>{t('storage.clearAllInfo', { count: removableCount, size: formatBytes(removableBytes, locale) })}</span>
+            </div>
+            <button type="button" className="sm-btn sm-danger" onClick={() => { setConfirmError(''); setPending({ kind: 'all' }); }} disabled={busy} data-testid="button-clear-removable-storage">
+              <Trash2 size={14} /> {t('storage.clearAll')}
+            </button>
+          </div>
         )}
         </div>
       </section>
@@ -424,15 +419,15 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
 }
 
 function Group({ index, icon, title, entries, empty, note, children, locale }: {
-  index: string; icon: React.ReactNode; title: string; entries: StorageEntry[]; empty: string; note?: string;
+  index: string; icon: React.ReactNode; title: string; entries: StorageEntry[]; empty?: string; note?: string;
   locale: 'en' | 'de';
-  children: (entry: StorageEntry) => React.ReactNode;
+  children?: (entry: StorageEntry) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const displayEntryName = (name: string) => isGeneratedProjectName(name) ? t('project.new') : name;
   return (
     <section className="sm-group" aria-labelledby={`sm-group-${index}`}>
-      <h3 id={`sm-group-${index}`}><span>{index}</span>{icon}{title}<em data-testid={`text-storage-total-${index}`}>{t('storage.approx', { size: formatBytes(sum(entries), locale) })}</em></h3>
+      <h3 id={`sm-group-${index}`}>{icon}{title}<em data-testid={`text-storage-total-${index}`}>{t('storage.approx', { size: formatBytes(sum(entries), locale) })}</em></h3>
       {note && <p className="sm-note">{note}</p>}
       {entries.length ? (
         <ul>
@@ -440,7 +435,7 @@ function Group({ index, icon, title, entries, empty, note, children, locale }: {
             <li key={entry.id} className="sm-row" data-testid={`row-storage-${entry.id}`}>
               <div className="sm-row-copy"><strong>{displayEntryName(entry.name) || t('storage.noName')}</strong><small>{entry.detail}</small></div>
               <span className="sm-size">{t('storage.approx', { size: formatBytes(entry.bytes, locale) })}</span>
-              <div className="sm-row-actions">{children(entry)}</div>
+              {children && <div className="sm-row-actions">{children(entry)}</div>}
             </li>
           ))}
         </ul>

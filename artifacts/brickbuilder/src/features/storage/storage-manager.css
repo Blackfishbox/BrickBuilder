@@ -1,25 +1,24 @@
 .sm-scrim { z-index: 74; }
 .parts-drawer.sm-drawer { width: min(100%, 620px); max-height: min(90dvh, 820px); }
 .sm-head-actions { display: flex; gap: 6px; }
-.sm-gauge { padding: 14px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); }
-.sm-gauge-top { display: flex; gap: 10px; align-items: flex-start; color: hsl(var(--foreground)); }
-.sm-gauge-top svg { margin-top: 2px; color: hsl(var(--primary)); flex: none; }
-.sm-gauge-top div { display: flex; flex-direction: column; gap: 3px; }
+.sm-gauge { padding: 10px 12px; border: 1px solid hsl(var(--border)); border-radius: 14px; background: hsl(var(--card)); }
+.sm-gauge-top { display: flex; gap: 10px; align-items: center; color: hsl(var(--foreground)); }
+.sm-gauge-top svg { color: hsl(var(--primary)); flex: none; }
+.sm-gauge-top div { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
 .sm-gauge-top strong { font-size: 12px; }
 .sm-gauge-top span { font: 500 12px var(--app-font-mono); color: hsl(var(--foreground)); }
 .sm-bar { height: 6px; margin: 11px 0 0; border-radius: 6px; background: hsl(var(--muted)); overflow: hidden; }
 .sm-bar i { display: block; height: 100%; background: hsl(var(--primary)); transform-origin: left; transition: transform .5s ease-out; }
-.sm-gauge p, .sm-note { margin: 10px 0 0; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.55; }
-.sm-warning { display: flex; gap: 10px; margin-top: 12px; padding: 12px 14px; border: 1px solid #ecc9b6; border-radius: 13px; background: #f8ebe1; color: #8a3f2c; }
-.sm-warning svg { flex: none; margin-top: 2px; }
-.sm-warning p { margin: 0; font-size: 12px; line-height: 1.55; }
-.sm-clear-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid #e8cdbf; border-radius: 13px; background: hsl(var(--card)); }
+.sm-note { margin: 10px 0 0; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.55; }
+.sm-clear-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 20px; padding: 12px; border: 1px solid #e8cdbf; border-radius: 13px; background: hsl(var(--card)); }
 .sm-clear-all > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sm-clear-all strong { color: #684839; font-size: 12px; }
 .sm-clear-all span { color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.45; }
 .dark .sm-clear-all { border-color: #745146; background: hsl(var(--muted)); }
 .dark .sm-clear-all strong { color: #f0c6b4; }
 .dark .sm-clear-all span { color: hsl(var(--muted-foreground)); }
+/* What an action did stays in view, however far down its button is. */
+.sm-messages { position: sticky; top: 0; z-index: 2; }
 .sm-notice { margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: hsl(var(--muted)); color: hsl(var(--foreground)); font-size: 12px; }
 .sm-cleanup-retry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #f8ebe1; color: #8a3f2c; }
 .sm-error { margin-top: 12px; }
@@ -27,7 +26,7 @@
 .sm-group h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: hsl(var(--foreground)); font-size: 13px; font-weight: 800; }
 .sm-group h3 > span { color: hsl(var(--brand-highlight)); font: 500 12px var(--app-font-mono); }
 .sm-group h3 svg { color: hsl(var(--muted-foreground)); }
-.sm-group h3 em { margin-left: auto; font: 500 12px var(--app-font-mono); font-style: normal; color: hsl(var(--muted-foreground)); }
+.sm-group h3 em { margin-left: auto; white-space: nowrap; font: 500 12px var(--app-font-mono); font-style: normal; color: hsl(var(--muted-foreground)); }
 .sm-group .sm-note { margin: -2px 0 8px; }
 .sm-group ul { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .sm-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 12px; align-items: center; padding: 11px 12px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--card)); }
@@ -66,4 +65,8 @@
 @media (min-width: 761px) {
   .sm-scrim { align-items: center; padding: 24px; }
   .sm-drawer { border-radius: 22px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .sm-confirm.sm-confirm { padding-block: 16px; }
+  .sm-confirm > .confirm-icon { display: none; }
 }

@@ -21,6 +21,8 @@ import { playSoundEffect } from "@/platform/sound-effects";
 interface ModelBuildOptions {
   refs: CanvasRefs;
   camera: Pick<CameraController, "cameraStateRef" | "cameraReferenceRef" | "restoreStepCamera">;
+  /** Runs the given framing, then restores the view in which the project was left. */
+  showWithSavedView(fit: () => void): void;
   imported: ImportedModel | undefined;
   projectId: string | undefined;
   buildAttempt: number;
@@ -46,7 +48,7 @@ function modelBottom(model: ImportedModel, bounds: Box3, partBounds: (id: string
 
 /** Updates the imported model in place or builds a new scene for it; returns the cancel function. */
 export function buildCanvasModel({
-  refs, camera: { cameraStateRef, cameraReferenceRef, restoreStepCamera }, imported, projectId, buildAttempt,
+  refs, camera: { cameraStateRef, cameraReferenceRef, restoreStepCamera }, showWithSavedView, imported, projectId, buildAttempt,
   graphicsProfile, setGraphicsProfile, setRenderWarning, setSceneStatus, refreshInstructionFocus, refreshConnections,
   updateImportedSelection,
 }: ModelBuildOptions) {
@@ -142,6 +144,7 @@ export function buildCanvasModel({
       importedBoundsRef.current = null; importedOffsetRef.current = 0; sceneModelRef.current = undefined;
       sceneProjectRef.current = projectId;
       if (brickRootRef.current) brickRootRef.current.visible = true;
+      showWithSavedView(() => undefined);
       updateImportedSelection();
       refreshConnections();
       refreshConstructionAreaRef.current?.();
@@ -207,9 +210,11 @@ export function buildCanvasModel({
         refreshProjection(camera);
       }
       if (!sameModel) {
-        fitBoundsToView(camera, bounds, cameraStateRef.current);
-        const state = cameraStateRef.current;
-        cameraReferenceRef.current = { distance: state.distance, target: state.target.clone(), theta: state.theta, phi: state.phi };
+        showWithSavedView(() => {
+          fitBoundsToView(camera, bounds, cameraStateRef.current);
+          const state = cameraStateRef.current;
+          cameraReferenceRef.current = { distance: state.distance, target: state.target.clone(), theta: state.theta, phi: state.phi };
+        });
         if (propsRef.current.viewCamera) restoreStepCamera();
       }
     }

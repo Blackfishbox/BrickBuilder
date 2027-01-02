@@ -3,6 +3,7 @@ import type { BuilderDocument } from "./model";
 import { createEmptyDocument, documentPartCount } from "./model";
 import type { BuilderCore } from "./useBuilderCore";
 import type { HistoryState } from "./history";
+import { readProjectView, saveProjectView } from "./project-view";
 import {
   createImportedProject,
   listProjectSummaries,
@@ -29,8 +30,12 @@ async function alignedProject(
   return [document, { past: steps.slice(0, past.length), future: steps.slice(past.length) }];
 }
 
+/** The mode the project was left in, otherwise looking at the model or starting to build. */
+const openingMode = (project: BuilderDocument) =>
+  readProjectView(project.id).mode ?? (documentPartCount(project) ? "view" : "build");
+
 export function useBuilderProjects(core: BuilderCore) {
-  const { history, historyRef, isReady, setIsReady, replaceDocument, setToolMode, setSelectedId, t } = core;
+  const { history, historyRef, isReady, setIsReady, replaceDocument, toolMode, setToolMode, setSelectedId, t } = core;
   const [hasSavedProjectsAtStartup, setHasSavedProjectsAtStartup] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -44,6 +49,11 @@ export function useBuilderProjects(core: BuilderCore) {
   const activePersistCountRef = useRef(0);
   const projectOpenRequestRef = useRef(0);
   const latestLoadedProjectOpenRef = useRef(0);
+
+  const openProjectId = history.document.id;
+  useEffect(() => {
+    if (isReady) saveProjectView(openProjectId, { mode: toolMode });
+  }, [isReady, openProjectId, toolMode]);
 
   const refreshProjects = useCallback(async () => {
     const savedProjects = await listProjectSummaries();
@@ -93,7 +103,7 @@ export function useBuilderProjects(core: BuilderCore) {
         // Newly compared part origins are kept by the next automatic save.
         if (aligned === stored) markSaved(replaced.opened, replaced.past);
         else markSaved(null, null);
-        setToolMode(stored.imported || stored.bricks.length ? "view" : "build");
+        setToolMode(openingMode(opened));
         setSavedAt(stored.updatedAt);
         restored = true;
       } else {
@@ -180,7 +190,7 @@ export function useBuilderProjects(core: BuilderCore) {
     setSaveError(null);
     setSaveRetryAvailable(false);
     setSelectedId(null);
-    setToolMode("view");
+    setToolMode(openingMode(refreshed));
     await dropUntouched(left, refreshed.id);
     await refreshProjects();
     return true;

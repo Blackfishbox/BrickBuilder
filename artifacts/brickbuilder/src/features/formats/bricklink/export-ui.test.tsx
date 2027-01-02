@@ -40,17 +40,29 @@ it("exports the current document through the existing file download action", asy
   expect(host.textContent).toContain("BrickLink-XML erstellt");
   act(() => vi.runAllTimers()); expect(revoke).toHaveBeenCalledWith("blob:parts-list");
 });
-it("shows blocked part numbers, colors and quantities without downloading a partial file", async () => {
-  exporter.mockRejectedValue(new BrickLinkExportError([
-    { reference: "unknown.dat", color: "LDraw 4", quantity: 3, reason: "Teilenummer fehlt oder ist mehrdeutig" },
-  ]));
+it("names parts without a BrickLink number below the button and lists the others only on request", async () => {
+  exporter.mockReset();
+  exporter.mockRejectedValueOnce(new BrickLinkExportError([
+    { reference: "unknown.dat", color: "LDraw 4", quantity: 3, missing: "part" },
+  ], 12)).mockResolvedValue({ bytes: new Uint8Array([1]), filename: "rest.xml", mime: "application/xml" });
+  vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(false);
+  vi.stubGlobal("URL", class extends URL { static createObjectURL = () => "blob:rest"; static revokeObjectURL = () => {}; });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  open('export');
-  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-export-bricklink"]')!.click());
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Keine Datei erstellt");
-  expect(host.querySelector('[data-testid="bricklink-export-issues"]')?.textContent).toContain("3× unknown.dat");
-  expect(host.textContent).toContain("LDraw 4");
+  const document = open('export');
+  const button = host.querySelector<HTMLButtonElement>('[data-testid="button-export-bricklink"]')!;
+  await act(async () => button.click());
+  const issues = host.querySelector('[data-testid="bricklink-export-issues"]')!;
+  expect(button.nextElementSibling?.contains(issues)).toBe(true);
+  expect(issues.getAttribute("role")).toBe("alert");
+  expect(issues.textContent).toContain("Noch keine Liste: 3 Teile");
+  expect(issues.textContent).toContain("3× unknown · LDraw 4 (keine Nummer)");
   expect(click).not.toHaveBeenCalled();
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="button-export-bricklink-partial"]')!.click());
+  expect(exporter).toHaveBeenLastCalledWith(document, "bricklink", { skipUnknownParts: true });
+  expect(click).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("Diese 3 Teile fehlen in der Liste:");
+  expect(host.textContent).toContain("BrickLink-XML erstellt");
+  expect(host.querySelector('[data-testid="button-export-bricklink-partial"]')).toBeNull();
 });
 
 it("opens directly on the requested import or export action without redundant tabs", () => {

@@ -8,7 +8,10 @@ import { CanvasCollisionPanel } from "./canvas-collision-panel";
 import { CanvasInteractionControls } from "./canvas-interaction-controls";
 import { showJointMarker } from "./canvas-joint-marker";
 import { buildCanvasModel } from "./canvas-model-build";
-import { FloatingNotice, ModelSoundPrompt, WebglRestartNotice } from "./canvas-notices";
+import { createPortal } from "react-dom";
+import { steppedIndex } from "./part-stepper";
+import { useSavedView } from "./use-saved-view";
+import { CollidingNotice, FloatingNotice, ModelSoundPrompt, WebglRestartNotice } from "./canvas-notices";
 import { rebuildPlacementRoot } from "./canvas-placement-root";
 import { attachCanvasPointerController } from "./canvas-pointer-controller";
 import { resetCanvasForProject } from "./canvas-project-reset";
@@ -51,7 +54,9 @@ export function BuilderCanvas({
   onShowRotationHandlesChange,
   warningRefreshRevision = 0,
   submodelActions,
-  cameraControlsOffset,
+  noticeHost,
+  showPartRef,
+  rememberView = false,
   panelOpen = false,
   emptyDoubleTapZoomEnabled = true,
   darkMode = false,
@@ -312,7 +317,7 @@ export function BuilderCanvas({
     showCollisionWarnings, onShowCollisionWarningsChange,
   });
   const {
-    showCollisions, setShowCollisions, collisionNoticeDismissed, collisionState,
+    showCollisions, setShowCollisions, collisionNoticeDismissed, closeCollisionPanel, openCollisionPanel, collisionState,
     activeCollisionPairKey, setActiveCollisionPairKey, activeCollisionPair,
   } = collisions;
   const [showConnections, setShowConnections] = useState(true);
@@ -394,6 +399,7 @@ export function BuilderCanvas({
     cameraStateRef, cameraReferenceRef, alignCameraToView, restoreStepCamera, fitCurrentModel, focusPartIds,
     keepSelectionAbove,
   } = camera;
+  const showWithSavedView = useSavedView({ enabled: rememberView, projectId, cameraRef, camera });
   useUncoveredSelection(panelOpen, selectedId, keepSelectionAbove);
   const selectionRotationPreview = useSelectionRotationPreview({
     getSelection: () => propsRef.current,
@@ -471,7 +477,7 @@ export function BuilderCanvas({
   ]);
 
   useEffect(() => buildCanvasModel({
-    refs, camera, imported, projectId, buildAttempt, graphicsProfile, setGraphicsProfile, setRenderWarning, setSceneStatus,
+    refs, camera, showWithSavedView, imported, projectId, buildAttempt, graphicsProfile, setGraphicsProfile, setRenderWarning, setSceneStatus,
     refreshInstructionFocus, refreshConnections, updateImportedSelection,
   }), [imported, buildAttempt, graphicsProfile, projectId]);
 
@@ -567,6 +573,42 @@ export function BuilderCanvas({
       : (activePairIndex + delta + confirmedPairs.length) % confirmedPairs.length;
     inspectCollisionPair(confirmedPairs[nextIndex]);
   };
+  const floatingIds = [...overlayRef.current?.floating.keys() ?? []];
+  const activeFloating = selectedId ? floatingIds.indexOf(selectedId) : -1;
+  const showPart = (id: string) => {
+    closeCollisionPanel();
+    (onInspectPart ?? onSelect)(id);
+    focusPartIds([id], noticeHost?.parentElement?.clientHeight);
+  };
+  if (showPartRef) showPartRef.current = showPart;
+  const notices = <>
+    {rendererProfileRef.current !== "software" && <CanvasStatus
+      sceneStatus={sceneStatus}
+      renderWarning={renderWarning}
+      compatibilityHint={compatibilityHint}
+      t={t}
+      onCancelBuild={() => {
+        buildControllerRef.current?.abort();
+        setSceneStatus(null);
+        setRenderWarning(t("canvas.cancelled"));
+      }}
+      onRetryRender={() => {
+        setGraphicsProfile("standard");
+        setBuildAttempt(value => value + 1);
+      }}
+    />}
+    {isAndroidBuild() && !muteModelLoadSound && showStartupSoundPrompt &&
+      <ModelSoundPrompt onDismiss={() => setShowStartupSoundPrompt(false)} t={t} />}
+    {showCollisions && showConstructionControls && (toolMode !== "select" || collisionNoticeDismissed) &&
+      !collisionState.pending && confirmedPairs.length > 0 && <CollidingNotice count={collisionState.count}
+        onShow={() => {
+          openCollisionPanel();
+          inspectCollisionPair(confirmedPairs[Math.max(0, activePairIndex)]);
+        }} t={t} />}
+    {showFloating && floatingCount > 0 && <FloatingNotice count={floatingCount} active={activeFloating}
+      onStep={delta => showPart(floatingIds[steppedIndex(floatingIds.length, activeFloating, delta)])} t={t} />}
+    {toggleToast && <div role="status" className="canvas-toggle-toast" data-testid="construction-toggle-toast">{toggleToast}</div>}
+  </>;
   return <div ref={hostRef} className="builder-canvas" data-testid="canvas-3d" style={{ position: "relative" }}>
     <svg ref={selectionMarqueeSvgRef} className={`selection-marquee${darkMode ? " is-dark" : ""}`}
       aria-hidden="true" data-testid="selection-marquee">
@@ -575,8 +617,7 @@ export function BuilderCanvas({
     {showConstructionControls && toolMode === "view" && <CanvasCameraControls
       darkMode={darkMode}
       toolMode={toolMode}
-      cameraControlsOffset={cameraControlsOffset}
-      statusVisible={Boolean(sceneStatus || renderWarning || compatibilityHint || showStartupSoundPrompt)}
+      statusVisible={noticeHost === undefined && Boolean(sceneStatus || renderWarning || compatibilityHint || showStartupSoundPrompt)}
       panelId={cameraViewsPanelId}
       open={cameraViewsOpen}
       setOpen={setCameraViewsOpen}
@@ -608,10 +649,8 @@ export function BuilderCanvas({
       }}>
       <span style={{ width: 4, height: 4, borderRadius: "50%", background: "white" }} />
     </div>
-    {toggleToast && <div role="status" className="canvas-toggle-toast" data-testid="construction-toggle-toast">{toggleToast}</div>}
     {colorToolControls}
-    {isAndroidBuild() && !muteModelLoadSound && showStartupSoundPrompt &&
-      <ModelSoundPrompt onDismiss={() => setShowStartupSoundPrompt(false)} t={t} />}
+    {noticeHost ? createPortal(notices, noticeHost) : noticeHost === undefined && notices}
     {showCollisions && !collisionNoticeDismissed && showConstructionControls && !panelOpen && toolMode === "select" &&
       <CanvasCollisionPanel
         state={collisionState}
@@ -629,8 +668,6 @@ export function BuilderCanvas({
           (onInspectPart ?? onSelect)(id);
         }}
       />}
-    {showFloating && floatingCount > 0 && <FloatingNotice count={floatingCount}
-      belowStatus={Boolean(sceneStatus || renderWarning || compatibilityHint)} t={t} />}
     <CanvasInteractionControls
       showConstructionControls={showConstructionControls}
       submodelActions={submodelActions}
@@ -665,21 +702,6 @@ export function BuilderCanvas({
       setToggleToast={setToggleToast}
       t={t}
     />
-    {rendererProfileRef.current !== "software" && <CanvasStatus
-      sceneStatus={sceneStatus}
-      renderWarning={renderWarning}
-      compatibilityHint={compatibilityHint}
-      t={t}
-      onCancelBuild={() => {
-        buildControllerRef.current?.abort();
-        setSceneStatus(null);
-        setRenderWarning(t("canvas.cancelled"));
-      }}
-      onRetryRender={() => {
-        setGraphicsProfile("standard");
-        setBuildAttempt(value => value + 1);
-      }}
-    />}
   </div>;
 }
 

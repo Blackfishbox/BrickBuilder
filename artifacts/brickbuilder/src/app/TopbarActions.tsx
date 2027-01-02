@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Monitor, Moon, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Monitor, Moon, Settings, Volume2, VolumeX } from 'lucide-react';
 import type { GettingStartedTourState } from './use-getting-started-tour';
 import type { LanguageMenu } from './use-language-menu';
 import type { ProjectActions } from './use-project-actions';
 import type { ThemePreference } from './use-theme-preference';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
 import { useI18n } from '@/i18n/I18nProvider';
+import { useAndroidBackLayer } from '@/platform/android-back';
 import { nextColorThemePreference } from '@/platform/color-theme';
 import { areSoundEffectsEnabled, setSoundEffectsEnabled } from '@/platform/sound-effects';
 
@@ -27,8 +28,54 @@ export default function TopbarActions({ appearance, language, projects, tour }: 
   const { tourStep, setGestureHelpOpen, pauseTour } = tour;
   const { locale, t } = useI18n();
   const [soundEnabled, setSoundEnabled] = useState(areSoundEffectsEnabled);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeSettings = () => {
+    setSettingsOpen(false);
+    setLanguageMenuOpen(false);
+  };
+  useAndroidBackLayer(settingsOpen, closeSettings);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !settingsRef.current?.contains(event.target)) closeSettings();
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      // The list of languages inside closes first.
+      if (event.key !== "Escape" || languageMenuOpen) return;
+      closeSettings();
+      settingsTriggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside, true);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [settingsOpen, languageMenuOpen]);
   return (
     <div className="topbar-end">
+      {/* One button with labelled entries on phones, where the project name needs the room; separate buttons elsewhere. */}
+      <div className="topbar-settings" ref={settingsRef}>
+      <button
+        type="button"
+        className="theme-toggle topbar-settings-trigger"
+        ref={settingsTriggerRef}
+        onClick={() => {
+          setProjectMenu(false);
+          if (settingsOpen) closeSettings();
+          else setSettingsOpen(true);
+        }}
+        aria-label={t("topbar.settings")}
+        title={t("topbar.settings")}
+        aria-expanded={settingsOpen}
+        aria-controls="topbar-settings"
+        data-testid="button-topbar-settings"
+      >
+        <Settings size={18} />
+      </button>
+      <div className="topbar-settings-items" id="topbar-settings" data-open={settingsOpen}>
       <button
         type="button"
         className="theme-toggle"
@@ -42,6 +89,7 @@ export default function TopbarActions({ appearance, language, projects, tour }: 
       >
         {themePreference === "system" ? <Monitor size={17} /> :
           themePreference === "dark" ? <Moon size={17} /> : <CONTROL_SYMBOLS.theme size={17} />}
+        <span className="topbar-setting-label">{t("theme.setting", { value: t(`theme.value.${themePreference}`) })}</span>
       </button>
       <button
         type="button"
@@ -57,6 +105,7 @@ export default function TopbarActions({ appearance, language, projects, tour }: 
         data-testid="button-toggle-sound"
       >
         {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+        <span className="topbar-setting-label">{t(soundEnabled ? "sound.on" : "sound.off")}</span>
       </button>
       <div className="language-menu">
         <button
@@ -75,6 +124,8 @@ export default function TopbarActions({ appearance, language, projects, tour }: 
           data-testid="button-language-menu"
       >
           <CONTROL_SYMBOLS.language size={18} />
+          <span className="topbar-setting-label">{t("language.setting", { value: t(locale === "de" ? "german" : "english") })}
+            <ChevronDown size={16} aria-hidden="true" /></span>
         </button>
         {languageMenuOpen && (
           <div
@@ -106,6 +157,8 @@ export default function TopbarActions({ appearance, language, projects, tour }: 
             </button>
           </div>
         )}
+      </div>
+      </div>
       </div>
       <button
         type="button"

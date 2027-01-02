@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Star } from 'lucide-react';
 import SavedProjects from './SavedProjects';
 import type { Editor } from './editor-types';
@@ -29,8 +29,10 @@ function MoreActions({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState<string>();
+  const entries = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    entries.current?.scrollIntoView?.({ block: "nearest" });
     let current = true;
     void import('@/features/changelog/releases').then(({ RELEASES }) => { if (current) setVersion(RELEASES[0]?.version); })
       .catch(() => undefined);
@@ -41,7 +43,7 @@ function MoreActions({ children }: { children: ReactNode }) {
       onClick={() => setOpen(value => !value)} data-testid="button-project-more">
       <CONTROL_SYMBOLS.moreActions size={20} aria-hidden="true" /> {t("project.more")} <ChevronDown size={20} aria-hidden="true" />
     </button>
-    {open && <div id="project-menu-more" className="popover-more-actions">
+    {open && <div ref={entries} id="project-menu-more" className="popover-more-actions">
       {children}
       {version && <small data-testid="text-app-version">{t("project.version", { version })}</small>}
     </div>}
@@ -99,6 +101,7 @@ export default function ProjectMenu({
           }
         }}
       >
+          <div className="project-popover-actions">
           <label className="rename-label" htmlFor="project-name">{t("project.name")}</label>
           <input
             id="project-name"
@@ -181,6 +184,7 @@ export default function ProjectMenu({
               <CONTROL_SYMBOLS.changelog size={20} aria-hidden="true" /> {t("project.changelog")}
             </button>
           </MoreActions>
+          </div>
           <SavedProjects editor={editor} projects={projects} previews={projectPreviews} />
         </div>
       )}

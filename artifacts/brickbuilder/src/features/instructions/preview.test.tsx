@@ -1615,7 +1615,7 @@ it("names what changing a step does, and keeps its parts together", () => {
   click("step-menu");
   expect(menu().hidden).toBe(false);
   expect([...menu().querySelectorAll("button")].map(button => button.textContent?.trim()))
-    .toEqual(["Mit Schritt 1 tauschen", "Mit Schritt 3 tauschen", "Schritt 2 löschen"]);
+    .toEqual(["Mit Schritt 1 tauschen", "Mit Schritt 3 tauschen", "VerschiebenOK", "Schritt 2 löschen"]);
   click("move-earlier");
   expect(steps).toEqual([["b"], ["a"], ["c"]]);
   expect(find("step-menu")!.textContent).toContain("Schritt 1 ändern"); // Follows the moved step.
@@ -1650,9 +1650,19 @@ it("moves selected parts to the neighboring, the displayed or a new step", () =>
 
   expect(find("text-instructions-assign-hint")).not.toBeNull();
   click("checkbox-instructions-part-a");
-  expect(find("button-instructions-assign-selected")).toBeNull(); // It is already here.
-  expect(find("button-instructions-assign-previous")).toBeNull(); // There is no earlier step.
-  click("button-instructions-assign-next");
+  const target = () => find<HTMLInputElement>("input-instructions-assign-selected")!;
+  const move = () => find<HTMLButtonElement>("button-instructions-assign-selected")!;
+  const enter = (id: string, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(find(id), value);
+    find(id)!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(target().value).toBe("2"); // The next step is suggested.
+  for (const invalid of ["1", "0", "4", "", "1.5"]) {
+    enter("input-instructions-assign-selected", invalid);
+    expect(move().disabled).toBe(true); // Already here or no such step.
+  }
+  enter("input-instructions-assign-selected", "2");
+  click("button-instructions-assign-selected");
   expect(steps).toEqual([["b"], ["c", "a"], ["d"]]);
   expect(find("status-instructions-selection")).toBeNull();
 
@@ -1665,13 +1675,24 @@ it("moves selected parts to the neighboring, the displayed or a new step", () =>
   click("button-instructions-next");
   click("button-instructions-next");
   expect(number()).toBe("4");
-  expect(find("button-instructions-assign-next")).toBeNull();
+  expect(target().value).toBe("4"); // From elsewhere into the step shown.
   click("button-instructions-assign-selected");
   expect(steps).toEqual([[], [], ["c", "a"], ["d", "b"]]);
 
   click("checkbox-instructions-part-d");
-  click("button-instructions-assign-previous");
+  expect(target().value).toBe("3"); // After the last step only earlier ones are left.
+  click("button-instructions-assign-selected");
   expect(steps).toEqual([[], [], ["c", "a", "d"], ["b"]]);
+  click("checkbox-instructions-part-b");
+  enter("input-instructions-assign-selected", "1");
+  click("button-instructions-assign-selected");
+  expect(steps).toEqual([["b"], [], ["c", "a", "d"], []]);
+
+  click("button-instructions-prev"); // A whole step to any position.
+  enter("input-instructions-move-to", "1");
+  click("button-instructions-move-to");
+  expect(steps).toEqual([["c", "a", "d"], ["b"], [], []]);
+  expect(number()).toBe("1");
   expect(new Set(steps.flat()).size).toBe(4);
 });
 

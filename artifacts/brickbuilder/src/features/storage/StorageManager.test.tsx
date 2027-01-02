@@ -64,14 +64,20 @@ it("keeps a PDF cleanup retry available after reopening storage", async () => {
   ));
   await until(() => !!document.querySelector(`[data-testid="button-delete-project-${project.id}"]`));
   expect(document.querySelector(`[data-testid="button-delete-project-${project.id}"]`)).not.toBeNull();
-  expect(document.querySelector('[data-testid="status-pdf-resume-storage"]')?.textContent)
-    .toContain("nur in der Android-App");
-  expect(document.querySelector('[data-testid="text-pdf-resume-storage-total"]')?.textContent)
-    .toContain("nicht verfügbar");
+  // Nothing is listed that this device does not have, and the warning waits for the question before deleting.
+  expect(document.querySelector('[data-testid="status-pdf-resume-storage"]')).toBeNull();
+  expect(document.querySelector('[data-testid="status-part-image-storage"]')).toBeNull();
+  const headings = () => [...document.querySelectorAll(".sm-group h3")].map(heading => heading.textContent);
+  expect(headings()).toHaveLength(1);
+  expect(headings()[0]).toContain("Projekte");
+  expect(document.querySelector('[data-testid="status-browser-storage"]')?.textContent).toContain("Belegter Speicher");
+  expect(document.querySelector('[data-testid="storage-scroll-content"]')?.textContent).not.toContain("JSON) sichern");
+  expect(document.querySelector('[data-testid="storage-scroll-content"]')?.lastElementChild?.classList.contains("sm-clear-all")).toBe(true);
 
   await act(async () => {
     document.querySelector<HTMLButtonElement>(`[data-testid="button-delete-project-${project.id}"]`)!.click();
   });
+  expect(document.querySelector('[data-testid="dialog-confirm-storage"]')?.textContent).toContain("vorher als Datei (JSON) sichern");
   await act(async () => {
     document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-storage-action"]')!.click();
   });
@@ -178,7 +184,7 @@ it("shows the PDF resume estimate separately from project storage", async () => 
   expect(document.querySelector('[data-testid="text-pdf-resume-storage-total"]')?.textContent)
     .toContain("2 KiB");
   expect(document.querySelector('[data-testid="status-pdf-resume-storage"]')?.textContent)
-    .toContain("getrennt von Projektdaten");
+    .toContain("Nicht in den Projektgrößen enthalten");
   expect(document.querySelector('[data-testid="text-storage-total-01"]')?.textContent)
     .not.toContain("2 KiB");
 });

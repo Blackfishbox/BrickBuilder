@@ -19,9 +19,11 @@ part/color combination must be checked there; no live upload was verified.
 
 The exporter refreshes mappings from the available reviewed catalog and saved
 evidence without mutating the project. A failed optional catalog load does not
-prevent use of already confirmed evidence. Missing or conflicting mappings block
-the whole export and show affected references, color codes and quantities.
-No incomplete list is silently downloaded. LDraw filenames are not assumed to
+prevent use of already confirmed evidence. Missing or conflicting mappings stop
+the export. Directly below the pressed button the dialog lists the affected parts
+and colors with their quantities and offers the list without them; the message
+afterwards says how many parts were left out. No incomplete list is silently
+downloaded. LDraw filenames are not assumed to
 be BrickLink IDs, and RGB colors are not rounded to purchasable colors.
 
 Official LDraw `~Moved to` aliases are supported through a pinned, reviewed

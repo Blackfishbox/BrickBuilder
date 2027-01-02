@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getImportPartFailures } from './import-failures';
 import ImportPartNotification from './ImportPartNotification';
 import type { ImportedInstance, ImportedModel } from './types';
@@ -43,9 +43,10 @@ describe('failed-part notifications', () => {
       { code: 'missing-part', reference: '3001.dat', message: 'Primitive stud.dat fehlt.' },
       { code: 'missing-part', reference: '3001.DAT', message: 'Primitive stud.dat fehlt.' },
     ];
+    const ids = doc.instances.map(part => part.id);
     expect(getImportPartFailures(doc)).toEqual([
-      { reference: '3001.dat', ldrawId: '3001', brickLinkIds: ['3001a'], count: 2, reasons: ['Primitive stud.dat fehlt.'], reasonCodes: ['missing-part'] },
-      { reference: 'missing.dat', ldrawId: 'missing', brickLinkIds: [], count: 1, reasons: ['Keine nutzbare Teilegeometrie verfügbar.'], reasonCodes: ['missing-part'] },
+      { reference: '3001.dat', ldrawId: '3001', brickLinkIds: ['3001a'], count: 2, instanceIds: [ids[0], ids[1]], reasons: ['Primitive stud.dat fehlt.'], reasonCodes: ['missing-part'] },
+      { reference: 'missing.dat', ldrawId: 'missing', brickLinkIds: [], count: 1, instanceIds: [ids[3]], reasons: ['Keine nutzbare Teilegeometrie verfügbar.'], reasonCodes: ['missing-part'] },
     ]);
   });
 
@@ -71,7 +72,7 @@ describe('failed-part notifications', () => {
     doc.issues = [{ code: 'geometry-invalid', reference: '99999.dat', message: 'Ungültige Geometrie.' }];
     await act(async () => root.render(<ImportPartNotification model={doc} floating />));
     expect(container.querySelector('[role="status"]')).not.toBeNull();
-    expect(text()).toBe('3 Teile sind Platzhalter');
+    expect(text()).toBe('3 Platzhalter');
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await act(async () => toggle().click());
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
@@ -86,7 +87,27 @@ describe('failed-part notifications', () => {
     await act(async () => root.render(<ImportPartNotification model={doc} floating />));
     expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification model={model([instance('54321.dat')])} floating />));
-    expect(text()).toContain('1 Teil ist ein Platzhalter');
+    expect(text()).toContain('1 Platzhalter');
+  });
+
+  it('leads from the notice to each placeholder', async () => {
+    const doc = model([instance('3001.dat', 'resolved'), instance('1.dat'), instance('2.dat')]);
+    const [, first, second] = doc.instances.map(part => part.id);
+    const show = vi.fn();
+    const render = (selectedId: string | null) => act(async () => root.render(
+      <ImportPartNotification model={doc} floating selectedId={selectedId} onShowPart={show} />));
+    const click = (name: string) => act(async () =>
+      container.querySelector<HTMLButtonElement>(`[data-testid="button-placeholder-${name}"]`)!.click());
+    await render(null);
+    await click('show');
+    expect(show).toHaveBeenLastCalledWith(first);
+    await render(first);
+    expect(container.querySelector('[data-testid="text-placeholder-position"]')?.textContent).toBe('1 / 2');
+    await click('next');
+    expect(show).toHaveBeenLastCalledWith(second);
+    await render(second);
+    await click('next');
+    expect(show).toHaveBeenLastCalledWith(first);
   });
 
   it('says a reason once if it is the same for all parts', async () => {
@@ -126,7 +147,7 @@ describe('failed-part notifications', () => {
     await act(async () => dismiss()!.click());
     expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification key="second" model={doc} />));
-    expect(text()).toContain('1 Teil ist ein Platzhalter');
+    expect(text()).toContain('1 Platzhalter');
   });
 
   it('renders imported references as text, never as markup', async () => {

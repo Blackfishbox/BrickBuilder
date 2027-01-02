@@ -62,9 +62,14 @@ it("blocks the entire export and aggregates unknown parts instead of guessing fr
   catch (error) {
     expect(error).toBeInstanceOf(BrickLinkExportError);
     expect((error as BrickLinkExportError).issues).toEqual([
-      { reference: "5844.dat", color: "LDraw 4", quantity: 2, reason: "Teilenummer fehlt oder ist mehrdeutig" },
+      { reference: "5844.dat", color: "Red", quantity: 2, missing: "part" },
     ]);
+    expect((error as BrickLinkExportError).exportable).toBe(1);
   }
+  // Seen and accepted by the user, the rest becomes a list with unchanged quantities.
+  const rows = parseInventory(new TextDecoder().decode(exportBrickLink(document, true)), "rest.xml").rows;
+  expect(rows.map(row => [row.partId, row.colorId, row.quantity])).toEqual([["3023", "5", 1]]);
+  expect(() => exportBrickLink(fixture(["5844.dat", "4"]), true)).toThrow(BrickLinkExportError);
 });
 
 it("rejects ambiguous parts and unconfirmed direct RGB colors", () => {

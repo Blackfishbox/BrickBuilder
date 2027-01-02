@@ -137,12 +137,27 @@
 .ins-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: hsl(var(--muted)); }
 .ins-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 600; }
 .ins-tabs button[aria-selected="true"] { background: hsl(var(--accent)); color: hsl(var(--foreground)); box-shadow: 0 1px 3px rgba(34,53,47,.12); }
-/* Stays at the lower edge, so that the list does not move while selecting. */
-.ins-selbar { position: sticky; bottom: 8px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid hsl(var(--border)); border-radius: 12px; background: hsl(var(--muted)); box-shadow: 0 4px 16px rgba(34,53,47,.18); font-size: 13px; font-weight: 600; }
-.ins-selbar span { flex: 1; }
-.ins-selbar > div { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.ins-selbar > div > button { flex: 1 1 auto; justify-content: center; }
-.ins-selbar small { flex: 1 0 100%; color: hsl(var(--foreground)); font-size: 12px; font-weight: 400; line-height: 1.4; }
+/* One slim row at the lower edge, so that the list stays free and does not move while selecting. */
+.ins-selbar {
+  container-type: inline-size; position: sticky; bottom: -24px; z-index: 1; margin: 0 -4px; border: 1px solid hsl(var(--border));
+  border-radius: 12px; background: hsl(var(--muted)); box-shadow: 0 4px 16px rgba(34,53,47,.18); font-size: 13px; font-weight: 600;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px;
+}
+.ins-shell .ins-selbar button { min-height: 44px; padding: 0 9px; white-space: nowrap; }
+.ins-selbar > .ins-target { flex: 1 1 auto; }
+.ins-selbar > .ins-target:not(:last-child) { justify-content: flex-end; }
+.ins-target { display: flex; align-items: center; gap: 6px; }
+.ins-target label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.ins-target input { width: 52px; height: 44px; box-sizing: border-box; padding: 0 4px; border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--card)); color: hsl(var(--foreground)); font: 700 16px var(--app-font-sans); text-align: center; appearance: textfield; }
+.ins-target input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.ins-narrow { display: none; }
+@container (max-width: 344px) {
+  .ins-selbar .ins-wide { display: none; }
+  .ins-selbar .ins-narrow { display: inline; }
+}
+@container (max-width: 284px) { .ins-selbar .ins-new { display: none; } }
+.ins-step-menu .ins-target { padding-left: 10px; }
+.ins-step-menu .ins-target label { flex: 1; }
 .ins-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ins-list li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid hsl(var(--border)); }
 .ins-list li.is-selected { background: hsl(var(--accent)); }

@@ -6,6 +6,8 @@ export interface ImportPartFailure {
   name?: string;
   brickLinkIds: string[];
   count: number;
+  /** The placeholders in the model. */
+  instanceIds: string[];
   reasons: string[];
   reasonCodes: string[];
 }
@@ -35,6 +37,7 @@ export function getImportPartFailures(model?: ImportedModel): ImportPartFailure[
         ...(instance.part.name && { name: instance.part.name.replace(/\s+/g, ' ') }),
         brickLinkIds: [],
         count: 0,
+        instanceIds: [],
         reasons: [...new Set(reasons)],
         reasonCodes: reasonCodes.length ? reasonCodes : ['missing-part'],
       };
@@ -42,6 +45,7 @@ export function getImportPartFailures(model?: ImportedModel): ImportPartFailure[
       groups.set(key, group);
     }
     group.count++;
+    group.instanceIds.push(instance.id);
     if (instance.part.brickLinkId && !group.brickLinkIds.includes(instance.part.brickLinkId)) {
       group.brickLinkIds.push(instance.part.brickLinkId);
     }

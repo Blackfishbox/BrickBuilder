@@ -204,7 +204,8 @@ export function useCanvasCameraController({
     });
   };
 
-  const focusPartIds = (ids: readonly string[]) => {
+  /** `covered` is the height of the notices above the view; the parts are shown below them. */
+  const focusPartIds = (ids: readonly string[], covered = 0) => {
     const camera = cameraRef.current;
     if (!camera || !ids.length) return;
     const idSet = new Set(ids);
@@ -223,6 +224,13 @@ export function useCanvasCameraController({
     }
     fitBoundsToView(camera, bounds, cameraStateRef.current);
     const state = cameraStateRef.current;
+    if (covered && rectangle?.height) {
+      const hidden = Math.min(covered / rectangle.height, 0.5);
+      state.distance /= 1 - hidden;
+      const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      state.target.addScaledVector(up, hidden * state.distance * Math.tan(camera.fov * Math.PI / 360));
+      makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
+    }
     cameraReferenceRef.current = {
       distance: state.distance, target: state.target.clone(), theta: state.theta, phi: state.phi,
     };

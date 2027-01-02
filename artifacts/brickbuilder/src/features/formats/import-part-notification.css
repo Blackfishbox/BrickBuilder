@@ -11,16 +11,7 @@
   overflow-wrap: anywhere;
 }
 .import-part-notification-floating {
-  /* Inside the 3D view; the button for the viewing direction keeps the right corner. */
-  position: absolute;
-  z-index: 11;
   box-sizing: border-box;
-  top: 8px;
-  left: 8px;
-  width: max-content;
-  max-width: min(520px, calc(100% - 72px));
-  max-height: calc(100% - 78px);
-  overflow-y: auto;
   margin: 0;
   box-shadow: 0 8px 28px #20332826;
 }
@@ -44,7 +35,7 @@
 .import-part-notification-toggle > svg { flex: none; }
 .import-part-notification-toggle > svg:last-child { margin-left: auto; }
 .import-part-notification-toggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
-.import-part-notification-heading button {
+.import-part-notification-heading > button {
   flex: 0 0 44px;
   min-height: 44px;
   display: grid;

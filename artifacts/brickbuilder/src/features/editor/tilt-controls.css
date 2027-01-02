@@ -261,6 +261,14 @@ body:has(.panel-docked:is(.rotation-selection-panel, .submodel-panel, .flex-pane
 .panel-docked .fine-position-grid button { min-width: 0; }
 .panel-docked .rotation-selection-quick-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .panel-docked .rotation-selection-quick-actions button { padding: 2px; font-size: 11px; letter-spacing: -.01em; }
+@media (max-width: 340px) { .panel-docked .rotation-selection-search input { padding-inline: 5px; font-size: 11px; } }
+/* Held sideways, the line is too short for both. */
+@media (orientation: landscape) {
+  .draggable-panel-portal.panel-docked.rotation-selection-panel:is(.is-positioned, :not(.is-positioned)) { width: min(360px, 48vw); gap: 4px; }
+  .panel-docked.rotation-selection-panel:not([hidden]) { grid-template-rows: repeat(4, auto) minmax(0, 1fr); }
+  .panel-docked.rotation-selection-panel > :is(.rotation-selection-search, .rotation-selection-summary) { grid-column: 1 / -1; max-width: none; }
+  .panel-docked.rotation-selection-panel .rotation-selection-summary button { min-height: 30px; }
+}
 .panel-flat :is(.tilt-range, .tilt-anchor-source) { display: none; }
 .panel-flat .tilt-anchor-control { grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
 .panel-flat .tilt-axis-tabs { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

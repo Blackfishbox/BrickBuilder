@@ -124,7 +124,7 @@ describe("user-controlled offline storage", () => {
 
   it("still lists records when browser storage estimates are unsupported or rejected", async () => {
     await seed();
-    expect((await getStorageOverview()).pdfResumeData.error).toContain("Android");
+    expect((await getStorageOverview()).pdfResumeData).toEqual({});
     vi.mocked(estimatePdfResumeCacheBytes).mockRejectedValueOnce(new Error("metadata missing"));
     const unavailablePdfEstimate = await getStorageOverview();
     expect(unavailablePdfEstimate.pdfResumeData).toEqual({ error: expect.stringContaining("saved PDF progress") });

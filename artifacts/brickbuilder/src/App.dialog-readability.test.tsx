@@ -500,13 +500,14 @@ it.each(["de", "en"] as const)("shows the sound and language icons beside the th
   const sound = container.querySelector<HTMLButtonElement>('[data-testid="button-toggle-sound"]')!;
   const languageButton = container.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!;
   const languageControl = container.querySelector<HTMLElement>(".language-menu")!;
-  const headerControls = [...container.querySelector<HTMLElement>(".topbar-end")!.children];
+  const headerControls = [...container.querySelectorAll<HTMLElement>(".topbar-end .theme-toggle:not(.topbar-settings-trigger)")];
   expect(languageButton.getAttribute("aria-label")).toBe(language === "de" ? "Sprache" : "Language");
   expect(languageButton.getAttribute("aria-haspopup")).toBe("menu");
-  expect(languageButton.textContent?.trim()).toBe("");
+  expect(languageButton.textContent).toBe(language === "de" ? "Sprache: Deutsch" : "Language: English");
   expect(languageButton.querySelector("svg")).not.toBeNull();
   expect(headerControls.indexOf(sound)).toBe(headerControls.indexOf(theme) + 1);
-  expect(headerControls.indexOf(languageControl)).toBe(headerControls.indexOf(sound) + 1);
+  expect(languageControl.contains(languageButton)).toBe(true);
+  expect(headerControls.indexOf(languageButton)).toBe(headerControls.indexOf(sound) + 1);
   expect(sound.getAttribute("aria-pressed")).toBe("true");
   expect(sound.getAttribute("aria-label")).toBe(language === "de" ? "Töne ausschalten" : "Turn sound effects off");
   await act(async () => sound.click());
@@ -1145,13 +1146,43 @@ it("promotes the first remaining part and syncs controls after subtracting multi
   expect(documentRef.body.querySelector(".rotation-selection-panel")?.textContent).toContain("2 parts selected");
 });
 
+it("gathers appearance, sound and language behind one button for narrow screens", async () => {
+  const container = await mount("light", false, "de");
+  const trigger = container.querySelector<HTMLButtonElement>('[data-testid="button-topbar-settings"]')!;
+  const items = container.querySelector<HTMLElement>("#topbar-settings")!;
+  const open = () => items.dataset.open === "true";
+  expect(open()).toBe(false);
+  await act(async () => trigger.click());
+  expect(open()).toBe(true);
+  expect(items.textContent).toContain("Darstellung: Hell");
+  expect(items.textContent).toContain("Sprache: Deutsch");
+  await act(async () => items.querySelector<HTMLButtonElement>('[data-testid="button-toggle-sound"]')!.click());
+  expect(items.textContent).toContain("Töne: Aus");
+  expect(open()).toBe(true);
+  await act(async () => items.querySelector<HTMLButtonElement>('[data-testid="button-language-menu"]')!.click());
+  const escape = () => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  await escape();
+  expect(container.querySelector('[role="menu"]')).toBeNull();
+  expect(open()).toBe(true);
+  await escape();
+  expect(open()).toBe(false);
+  await act(async () => trigger.click());
+  await act(async () => { documentRef.body.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+  expect(open()).toBe(false);
+  const css = editorCss;
+  // More specific than the dark rule for the buttons in the bar.
+  expect(css).toContain(".topbar-settings .topbar-settings-items .theme-toggle {");
+  expect(css).toMatch(/\.topbar-settings, \.topbar-settings-items \{ display: contents; \}/);
+  expect(css).toMatch(/@media \(max-width: 560px\) \{\s*\.topbar-settings \{ position: relative; display: block; \}/);
+});
+
 it("opens the English gesture guide from the header after theme and language", async () => {
   const container = await mount("light", false, "en");
-  const headerControls = [...container.querySelector<HTMLElement>(".topbar-end")!.children];
+  const headerControls = [...container.querySelectorAll<HTMLElement>(".topbar-end .theme-toggle:not(.topbar-settings-trigger)")];
   const helpButton = container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!;
-  const languageControl = container.querySelector<HTMLElement>(".language-menu")!;
+  const languageButton = container.querySelector<HTMLElement>('[data-testid="button-language-menu"]')!;
   expect(helpButton.getAttribute("aria-label")).toBe("Gesture help");
-  expect(headerControls.indexOf(helpButton)).toBe(headerControls.indexOf(languageControl) + 1);
+  expect(headerControls.indexOf(helpButton)).toBe(headerControls.indexOf(languageButton) + 1);
   expect(container.querySelector('[data-testid="button-save"]')).toBeNull();
 
   await act(async () => helpButton.click());
@@ -1822,7 +1853,9 @@ it("folds rarely used entries away above the saved projects, with the version at
   const more = container.querySelector<HTMLButtonElement>('[data-testid="button-project-more"]')!;
   expect(more.textContent?.trim()).toBe("Mehr");
   expect(more.getAttribute("aria-expanded")).toBe("false");
-  expect(more.nextElementSibling?.classList.contains("saved-projects")).toBe(true);
+  const actionList = more.closest(".project-popover-actions")!;
+  expect(actionList.lastElementChild).toBe(more);
+  expect(actionList.nextElementSibling?.classList.contains("saved-projects")).toBe(true);
   expect(container.querySelector('[data-testid="button-open-privacy"]')).toBeNull();
   await act(async () => more.click());
   const actions = more.nextElementSibling!;
@@ -1830,7 +1863,7 @@ it("folds rarely used entries away above the saved projects, with the version at
     await act(async () => { await Promise.resolve(); });
     expect(actions.lastElementChild?.textContent).toMatch(/^Version \d+\.\d+\.\d+$/);
   });
-  expect(actions.nextElementSibling?.classList.contains("saved-projects")).toBe(true);
+  expect(actionList.lastElementChild).toBe(actions);
   for (const id of ["button-open-storage", "button-open-privacy", "button-open-changelog"]) {
     expect(actions.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
   }
@@ -2014,7 +2047,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     ["project.import", "button-open-import", "Import a model or parts list", "Importiert ein Modell oder eine Teileliste"],
     ["project.export", "button-open-export", "Export the model, its parts list or the current view", "Exportiert das Modell, dessen Teileliste oder die aktuelle Ansicht"],
     ["project.instructions", "button-open-instructions", "View or edit building steps", "Bauanleitungsschritte ansehen oder bearbeiten"],
-    ["project.storage", "button-open-storage", "Review or remove projects, parts, and offline data", "Auf diesem Gerät gespeicherte Projekte"],
+    ["project.storage", "button-open-storage", "see how much space projects", "zeigt, wie viel platz projekte"],
     ["project.privacy", "button-open-privacy", "Manage privacy options", "Datenschutzoptionen verwalten"],
   ] as const;
   const menuLabels = menuControls.map(([title, testId, ...phrases]) => {
@@ -3422,7 +3455,7 @@ it.each(["light", "dark"] as const)(
     act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-storage"]')!.click());
     await act(async () => { await Promise.resolve(); });
     dialog = document.body.querySelector<HTMLElement>('[data-testid="dialog-storage"]')!;
-    expect(dialog.textContent).toContain("Browser-Speicher dieser Website");
+    expect(dialog.textContent).toContain("Belegter Speicher");
     expect(dialog.textContent).toContain("Früheres Modell");
     expect(dialog.querySelector('[data-testid="button-delete-project-older-project"]')).not.toBeNull();
     expect(dialog.querySelector('[data-testid="button-remove-package-parts-package"]')).not.toBeNull();
@@ -3459,7 +3492,7 @@ it.each(["light", "dark"] as const)(
 it("keeps dark inventory errors and storage details on readable theme tokens", () => {
   expect(darkThemeCss).toMatch(/\.dark \.inv-panel :is\(\.inv-error, \.inv-issue, \.inv-problems\)[\s\S]*?color:\s*hsl\(8 80% 82%\)/);
   expect(darkThemeCss).toMatch(/\.dark \.inv-panel :is\(\.inv-note, \.inv-template code\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
-  expect(darkThemeCss).toMatch(/\.dark \.sm-drawer :is\(\.sm-gauge p, \.sm-note, \.sm-row-copy small/);
+  expect(darkThemeCss).toMatch(/\.dark \.sm-drawer :is\(\.sm-note, \.sm-row-copy small/);
   expect(darkThemeCss).toMatch(/\.dark \.sm-drawer \.sm-notice[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
   expect(darkThemeCss).toMatch(/\.dark \.fmt-drawer :is\(input, select, textarea\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
 });

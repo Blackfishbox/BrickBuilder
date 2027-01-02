@@ -285,6 +285,9 @@ projects also retain original upload bytes, source sections and resolved
 geometry for offline reopening. JSON export is the full local project backup;
 LDR/MPD/IO exports are not substitutes for that backup.
 
+The storage dialog lists only what the device holds, projects first. Before a
+project is deleted, the question offers the JSON backup.
+
 Data is browser/profile/origin-specific. Changing domain, scheme or port does
 not move existing data. Paths on the same origin are not separate IndexedDB
 storage boundaries. Browser cleanup, private browsing or storage eviction can

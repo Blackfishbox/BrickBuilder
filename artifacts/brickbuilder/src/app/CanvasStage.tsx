@@ -1,5 +1,5 @@
 import { errorText } from "@/i18n/error-text";
-import { type MutableRefObject, Suspense, lazy, useState } from 'react';
+import { type MutableRefObject, Suspense, lazy, useRef, useState } from 'react';
 import CanvasNotice from './CanvasNotice';
 import ColorToolStatus from './ColorToolStatus';
 import FlexToggle from './FlexToggle';
@@ -102,6 +102,8 @@ export default function CanvasStage({
   const [showRotationHandles, setShowRotationHandles] = useState(readRotationHandlesPreference);
   const activeInventoryRow = editor.selectedInventory && editor.document.inventory?.id === editor.selectedInventory.listId
     ? editor.document.inventory.rows.find(row => row.id === editor.selectedInventory!.rowId) : undefined;
+  const [viewNotices, setViewNotices] = useState<HTMLDivElement | null>(null);
+  const showPartRef = useRef<((id: string) => void) | null>(null);
   const partCount = t(editor.brickCount === 1 ? "canvas.partCount.one" : "canvas.partCount", { count: editor.brickCount });
   return (
     <div className={`canvas-stage${editor.selectedId && editor.toolMode !== 'view' ? ' has-selection' : ''}`}
@@ -150,7 +152,9 @@ export default function CanvasStage({
             warningRefreshRevision={warningRefreshRevision}
             submodelActions={submodelsAvailable && <SubmodelMenu
               editor={editor} premiumAccess={premiumAccess} submodels={submodels} selection={selection} />}
-            cameraControlsOffset={catalog.status === "error" ? 64 : undefined}
+            rememberView
+            noticeHost={viewNotices}
+            showPartRef={showPartRef}
             emptyDoubleTapZoomEnabled={!overlayOpen && panelsClosed}
             projectId={editor.document.id}
             finePositionBasisRef={finePositionBasisRef}
@@ -230,8 +234,12 @@ export default function CanvasStage({
             aria-hidden="true"
           />}
         </Suspense>
+        {/* One below the other, so that none covers another. */}
+        <div className="canvas-notices" data-testid="canvas-notices">
         <CanvasNotice editor={editor} projects={projects} />
-        {!formatsOpen && <ImportPartNotification key={editor.document.id} model={editor.imported} floating />}
+        <div className="canvas-notices-view" ref={setViewNotices} />
+        {!formatsOpen && <ImportPartNotification key={editor.document.id} model={editor.imported} floating
+          selectedId={editor.selectedId} onShowPart={id => showPartRef.current?.(id)} />}
         {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
           <p>{t("catalog.error")}</p>
           <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"
@@ -240,6 +248,7 @@ export default function CanvasStage({
         {joints.corrected && <p role="status" className="canvas-joint-notice" data-testid="status-joint-corrected">
           {t("joint.corrected", { from: Math.round(joints.corrected.from), to: Math.round(joints.corrected.to) })}</p>}
         {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{errorText(editor.partError, locale)}</p>}
+        </div>
         {activeInventoryRow && (
           <div className="inventory-mode-banner" role="status" data-testid="status-inventory-mode">
             <span>{t("inventory.banner", { partId: activeInventoryRow.partId, colorId: activeInventoryRow.colorId, ldrawId: editor.selectedInventory!.ldrawId })}</span>

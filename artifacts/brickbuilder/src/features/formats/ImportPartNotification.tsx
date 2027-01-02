@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import type { ImportedModel } from './types';
 import { getImportPartFailures } from './import-failures';
 import './import-part-notification.css';
+import { PartStepper, steppedIndex } from '@/features/engine/part-stepper';
 import { useI18n } from '@/i18n/I18nProvider';
 import { localizedImportFailureDetail, localizedImportIssue } from './issue-message';
 
@@ -10,9 +11,12 @@ interface Props {
   model?: ImportedModel;
   dismissible?: boolean;
   floating?: boolean;
+  selectedId?: string | null;
+  /** Selects one of the placeholders and moves the view to it. */
+  onShowPart?(id: string): void;
 }
 
-export default function ImportPartNotification({ model, dismissible = true, floating = false }: Props) {
+export default function ImportPartNotification({ model, dismissible = true, floating = false, selectedId, onShowPart }: Props) {
   const { t } = useI18n();
   const detailsId = useId();
   const failures = useMemo(() => getImportPartFailures(model), [model]);
@@ -21,6 +25,8 @@ export default function ImportPartNotification({ model, dismissible = true, floa
   const [open, setOpen] = useState(false);
   if (!failures.length || (dismissible && dismissed === signature)) return null;
   const count = failures.reduce((sum, part) => sum + part.count, 0);
+  const ids = failures.flatMap(part => part.instanceIds);
+  const active = selectedId ? ids.indexOf(selectedId) : -1;
   const rows = failures.map(part => ({
     part,
     reason: localizedImportFailureDetail(part.reasons, t)
@@ -42,6 +48,8 @@ export default function ImportPartNotification({ model, dismissible = true, floa
           <span>{t(count === 1 ? 'import.placeholders.one' : 'import.placeholders', { count })}</span>
           <ChevronDown size={16} aria-hidden="true" />
         </button>
+        {onShowPart && <PartStepper count={count} active={active} testId="placeholder"
+          onStep={delta => onShowPart(ids[steppedIndex(count, active, delta)])} />}
         {dismissible && (
           <button type="button" onClick={() => setDismissed(signature)} aria-label={t('common.close')} data-testid="button-dismiss-import-notification">
             <X size={18} aria-hidden="true" />
@@ -54,7 +62,9 @@ export default function ImportPartNotification({ model, dismissible = true, floa
           {rows.map(({ part, reason }) => (
             <li key={part.reference.toLowerCase()}>
               <strong>{part.count}× {part.name ?? `LDraw ${part.ldrawId}`}</strong>
-              <span>LDraw {part.ldrawId}{part.brickLinkIds.length > 0 && ` · BrickLink ${part.brickLinkIds.join(', ')}`}</span>
+              {(part.name || part.brickLinkIds.length > 0) && <span>{[
+                part.name && `LDraw ${part.ldrawId}`, part.brickLinkIds.length > 0 && `BrickLink ${part.brickLinkIds.join(', ')}`,
+              ].filter(Boolean).join(' · ')}</span>}
               {!sharedReason && <small data-testid={`import-part-diagnostic-${part.ldrawId}`}>{reason}</small>}
             </li>
           ))}

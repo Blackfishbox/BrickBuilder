@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readProjectView, saveProjectView } from "../editor/project-view";
 import { setInstructionCameraMirrorX } from "./instruction-camera";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -2658,6 +2659,41 @@ describe("frame-coalesced drag transactions", () => {
     act(() => root.render(<BuilderCanvas {...props} projectId="floating-second" bricks={hovering} />));
     expect(element.querySelector("[data-testid='floating-warning']")?.textContent).toContain("1 Teil");
   });
+  it("returns to the view in which the project was left", async () => {
+    localStorage.removeItem("brickbuilder-project-views");
+    const props = { bricks: [], imported: engineFixture(1, 3), selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
+      toolMode: "view" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(), rememberView: true };
+    const saved = (id: string) => readProjectView(id).camera;
+    await act(async () => root.render(<BuilderCanvas {...props} projectId="left" />));
+    await act(async () => root.render(<BuilderCanvas {...props} projectId="other" />));
+    // Untouched, only the direction is kept, so that the whole model fits on any screen.
+    expect(saved("left")).toEqual({ theta: expect.any(Number), phi: expect.any(Number) });
+    const camera = { theta: 1.5, phi: 0.6, distance: 44, target: [1, 2, 3] as [number, number, number] };
+    saveProjectView("left", { camera });
+    await act(async () => root.render(<BuilderCanvas {...props} projectId="left" />));
+    await act(async () => root.render(<BuilderCanvas {...props} projectId="other" />));
+    expect(saved("left")).toEqual(camera);
+    localStorage.removeItem("brickbuilder-project-views");
+  });
+  it("places notices in the given host and leads to the floating parts", async () => {
+    const brick = (id: string, x: number, y: number) =>
+      ({ id, type: "brick-1x2" as const, color: "#fff", x, y, z: 0, rotation: 0 });
+    const noticeHost = document.createElement("div");
+    const onInspectPart = vi.fn();
+    const props = { bricks: [brick("air-1", 0, 3), brick("air-2", 6, 5)], selectedType: "brick-1x2" as const,
+      selectedColor: "#fff", toolMode: "view" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
+      showFloatingWarnings: true, noticeHost, onInspectPart };
+    await act(async () => root.render(<BuilderCanvas {...props} selectedId={null} />));
+    expect(element.querySelector("[data-testid='floating-warning']")).toBeNull();
+    const click = (id: string) => act(async () =>
+      noticeHost.querySelector<HTMLButtonElement>(`[data-testid='${id}']`)!.click());
+    await click("button-floating-warning-show");
+    expect(onInspectPart).toHaveBeenLastCalledWith("air-1");
+    await act(async () => root.render(<BuilderCanvas {...props} selectedId="air-1" />));
+    expect(noticeHost.textContent).toContain("1 / 2");
+    await click("button-floating-warning-previous");
+    expect(onInspectPart).toHaveBeenLastCalledWith("air-2");
+  });
   it("collects what the view marks in a labelled menu and announces the current state", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
       toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
@@ -3069,6 +3105,7 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
     sendProgress(workers[1], 25);
     expect(element.querySelector("[data-testid='collision-warning']")).toBeNull();
+    expect(element.querySelector("[data-testid='colliding-notice']")).toBeNull();
     await act(async () => workers[1].onmessage?.({ data: {
       requestId: 1, boxes: bricks.map(part => [part.id, [-0.5, 0, -1], [0.5, 1.2, 1]]),
       pairs: [["new", "peer"]], uncertain: false, uncertainIds: [],
@@ -3077,8 +3114,13 @@ describe("frame-coalesced drag transactions", () => {
     flushFrame();
     const overlay = drawOverlay.mock.contexts.at(-1) as ConnectionOverlay;
     expect(overlay.collisions.has("new")).toBe(true);
+    // Outside the selection mode one line explains the outlines and leads to the first pair.
+    expect(element.querySelector("[data-testid='colliding-notice']")?.textContent).toContain("2 Teile kollidieren");
+    act(() => element.querySelector<HTMLButtonElement>("[data-testid='button-colliding-notice-show']")!.click());
+    expect(props.onSelect).toHaveBeenLastCalledWith("new");
     act(() => root.render(<BuilderCanvas {...props} bricks={bricks} projectId="second-project"
       warningRefreshRevision={1} toolMode="select" />));
+    expect(element.querySelector("[data-testid='colliding-notice']")).toBeNull();
     expect(element.querySelector("[data-testid='collision-warning']")).not.toBeNull();
     expect(element.querySelector("[data-testid='collision-pair']")).not.toBeNull();
     pointerOn(document.body, "pointerdown", 10, 10);

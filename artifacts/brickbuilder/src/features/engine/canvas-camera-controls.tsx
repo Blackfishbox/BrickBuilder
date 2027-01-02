@@ -9,7 +9,6 @@ type Translate = ReturnType<typeof useI18n>["t"];
 interface CanvasCameraControlsProps {
   darkMode: boolean;
   toolMode: string;
-  cameraControlsOffset?: number;
   statusVisible: boolean;
   panelId: string;
   open: boolean;
@@ -22,7 +21,6 @@ interface CanvasCameraControlsProps {
 export function CanvasCameraControls({
   darkMode,
   toolMode,
-  cameraControlsOffset,
   statusVisible,
   panelId,
   open,
@@ -33,7 +31,7 @@ export function CanvasCameraControls({
 }: CanvasCameraControlsProps) {
   if (toolMode !== "view") return null;
   return <div className={`camera-view-controls${darkMode ? " is-dark" : ""}`}
-    style={{ top: cameraControlsOffset ?? (statusVisible ? 72 : undefined) }}
+    style={{ top: statusVisible ? 72 : undefined }}
     data-testid="camera-view-controls">
     <button type="button" className={`camera-view-toggle${open ? " is-open" : ""}`}
       aria-expanded={open} aria-controls={panelId}

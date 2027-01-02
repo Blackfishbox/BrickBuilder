@@ -33,7 +33,12 @@ export interface BuilderCanvasProps {
   warningRefreshRevision?: number;
   /** App-owned submodel menu, placed alongside the construction warnings. */
   submodelActions?: ReactNode;
-  cameraControlsOffset?: number;
+  /** Opens the project in the view it was left in on this device. */
+  rememberView?: boolean;
+  /** Place above the view that collects all notices; without it they are drawn in the view. */
+  noticeHost?: HTMLElement | null;
+  /** Selects a part and moves the view to it. */
+  showPartRef?: MutableRefObject<((id: string) => void) | null>;
   /** A tool panel is open; on phones it lies over the lower part of the view. */
   panelOpen?: boolean;
   emptyDoubleTapZoomEnabled?: boolean;

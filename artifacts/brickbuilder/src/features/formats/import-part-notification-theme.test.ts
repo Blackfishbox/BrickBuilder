@@ -10,11 +10,12 @@ it("uses dark warning colors for both floating and embedded import warnings", ()
   expect(css).not.toMatch(/\.dark \.import-part-notification[^{]*\{[^}]*#[0-9a-f]{3,8}/i);
 });
 
-it("keeps the floating import warning below the main menu", () => {
-  const notificationCss = readFileSync("src/features/formats/import-part-notification.css", "utf8");
+it("keeps the notices above the model below the main menu and below open menus of the view", () => {
   const editorCss = readFileSync("src/components/mobile/editor.css", "utf8");
-  const notificationZ = Number(notificationCss.match(/\.import-part-notification-floating\s*\{[^}]*z-index:\s*(\d+)/s)?.[1]);
+  const notificationZ = Number(editorCss.match(/\.canvas-notices\s*\{[^}]*z-index:\s*(\d+)/s)?.[1]);
   const menuZ = Number(editorCss.match(/\.topbar\s*\{\s*z-index:\s*(\d+)/)?.[1]);
   expect(Number.isFinite(notificationZ) && Number.isFinite(menuZ)).toBe(true);
   expect(notificationZ).toBeLessThan(menuZ);
+  // The buttons with their menus are placed with Tailwind's z-10.
+  expect(notificationZ).toBeLessThan(10);
 });

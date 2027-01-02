@@ -13,16 +13,17 @@ No model or instruction image is uploaded to a PDF service.
 - The viewer shows the cumulative assembly up to the selected step. Parts that
   are new in the step are outlined, earlier ones are paler. Swiping over the
   step bar pages through the steps; dragging the model itself turns the view.
-- The list next to or below the viewer assigns parts: select some and move them
-  to the step before or after, to a new step, or go to any other step and assign
-  them there. Tapping a part in the viewer selects or deselects it as well, and
+- The list next to or below the viewer assigns parts: select some, type the
+  number of a step in the bar at the lower edge and move them there, or put them
+  into a new step. The bar appears with the selection and its cross clears it. Tapping a part in the viewer selects or deselects it as well, and
   the list moves to its row.
 - **PDF** opens the export with everything that only concerns the PDF:
   highlighting new parts, fading earlier parts and the footer branding. Imported
   files with a readable Studio page layout let you choose between the
   BrickBuilder and the Studio PDF there.
 - Add, delete and reorder steps; edit their titles and notes; move one or
-  multiple parts between steps. Deleting a step moves its parts to a neighbor.
+  multiple parts between steps. The menu of a step moves it one place or, with
+  more than two steps, directly to any position. Deleting a step moves its parts to a neighbor.
 - Changes participate in the editor's local history and autosave. Undo and
   Redo are in the header of the instruction view (also Ctrl/Cmd+Z and Ctrl+Y) and
   show the step that changed. They reach back to the last change of the model
