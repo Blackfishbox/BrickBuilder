@@ -70,3 +70,35 @@ it("keeps undo and redo across an app restart and a project switch", async () =>
   await act(async () => editor.redo());
   expect(editor.document.name).toBe("after");
 });
+
+it("keeps turning the view of one instruction step as a single change to undo", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("Worker", class { addEventListener() {} postMessage() {} terminate() {} });
+  await builderDatabase.open();
+  await saveProject(createEmptyDocument("steps"));
+  await open();
+  const plan = (theta: number, title = "Step") => ({
+    version: 1 as const, source: "manual" as const, edited: true, warnings: [],
+    steps: ["a", "b"].map(id => ({ id, title, notes: "", partIds: [], rotation: [0, id === "a" ? theta : 0, 0] as [number, number, number] })),
+  });
+  const turn = () => editor.document.instructions!.steps[0].rotation![1];
+  await act(async () => editor.setInstructionPlan(plan(0)));
+  await act(async () => editor.setInstructionPlan(plan(10), "a"));
+  await act(async () => editor.setInstructionPlan(plan(20), "a"));
+  await act(async () => editor.setInstructionPlan(plan(20, "Renamed")));
+  await act(async () => editor.setInstructionPlan(plan(30), "a"));
+  await act(async () => editor.undo());
+  expect([turn(), editor.document.instructions!.steps[0].title]).toEqual([20, "Renamed"]);
+  await act(async () => editor.undo());
+  expect(turn()).toBe(20);
+  await act(async () => editor.undo());
+  expect(turn()).toBe(0);
+  expect(editor.canUndoInstructions).toBe(true);
+  // A change after undoing starts anew.
+  await act(async () => editor.setInstructionPlan(plan(40), "a"));
+  await act(async () => editor.undo());
+  expect(turn()).toBe(0);
+  await act(async () => editor.undo());
+  await act(async () => editor.updateDocument(current => ({ ...current, name: "model change" })));
+  expect(editor.canRedoInstructions).toBe(false);
+});

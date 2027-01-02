@@ -112,7 +112,7 @@ export function CanvasInteractionControls({
       {showConstructionControls && <>
         {displayMenu}
         {toolMode === "build" && <button type="button" data-testid="button-auto-select-after-placement"
-          className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectAfterPlacement
+          className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto rounded-xl border shadow-sm ${autoSelectAfterPlacement
             ? "border-primary bg-card/95 text-primary"
             : "border-border bg-card/95 text-foreground"}`}
           aria-label={t(autoSelectAfterPlacement ? "canvas.autoSelectAfterPlacementOn" : "canvas.autoSelectAfterPlacementOff")}
@@ -123,11 +123,12 @@ export function CanvasInteractionControls({
             setAutoSelectAfterPlacement(!autoSelectAfterPlacement);
             setToggleToast(t(autoSelectAfterPlacement ? "canvas.autoSelectAfterPlacementOff" : "canvas.autoSelectAfterPlacementOn"));
           }}>
-          <CONTROL_SYMBOLS.buildSwitch size={20} aria-hidden="true" />
+          <CONTROL_SYMBOLS.buildSwitch size={18} aria-hidden="true" />
+          <span>{t("canvas.short.autoSelect")}</span>
         </button>}
         {toolMode === "select" && <>
           <button type="button" data-testid="button-selection-region-mode"
-            className={`canvas-control-toggle selection-region-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+            className={`canvas-control-toggle selection-region-toggle pointer-events-auto rounded-xl border shadow-sm ${
               selectionGestureMode !== "off"
                 ? "border-primary bg-card/95 text-primary"
                 : "border-border bg-card/95 text-foreground"
@@ -138,9 +139,10 @@ export function CanvasInteractionControls({
             onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
             onClick={cycleSelectionGestureMode}>
             <SelectionRegionIcon mode={selectionGestureMode} />
+            <span>{t(`canvas.short.region.${selectionGestureMode}`)}</span>
           </button>
           {selectionGestureMode !== "off" && <button type="button" data-testid="button-selection-operation"
-            className={`canvas-control-toggle selection-operation-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+            className={`canvas-control-toggle selection-operation-toggle pointer-events-auto rounded-xl border shadow-sm ${
               "border-border bg-card/95 text-foreground"
             }`}
             aria-label={t("selection.operation.current", { mode: selectionOperationLabel })}
@@ -148,11 +150,12 @@ export function CanvasInteractionControls({
             onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
             onClick={cycleSelectionOperation}>
             <SelectionOperationIcon operation={selectionOperation} />
+            <span>{t(`canvas.short.operation.${selectionOperation}`)}</span>
           </button>}
         </>}
       </>}
       {toolMode === "select" && <button type="button" data-testid="button-group-selection"
-        className={`canvas-control-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+        className={`canvas-control-toggle pointer-events-auto rounded-xl border shadow-sm ${
           groupSelectionOpen
             ? "border-primary bg-card/95 text-primary"
             : "border-border bg-card/95 text-foreground"
@@ -162,10 +165,11 @@ export function CanvasInteractionControls({
         title={t("group.title")}
         onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
         onClick={() => onToggleGroupSelection?.()}>
-        <CONTROL_SYMBOLS.group size={20} aria-hidden="true" />
+        <CONTROL_SYMBOLS.group size={18} aria-hidden="true" />
+        <span>{t("canvas.short.list")}</span>
       </button>}
       {showConstructionControls && toolMode === "select" && <button type="button" data-testid="button-multiselect-on-tap"
-        className={`canvas-control-toggle multi-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
+        className={`canvas-control-toggle multi-select-toggle pointer-events-auto rounded-xl border shadow-sm ${
           multiSelectOnTap
             ? "border-primary bg-card/95 text-primary"
             : "border-border bg-card/95 text-foreground"
@@ -178,7 +182,8 @@ export function CanvasInteractionControls({
           setMultiSelectOnTap(!multiSelectOnTap);
           setToggleToast(t(multiSelectOnTap ? "canvas.multiSelectOnTapOff" : "canvas.multiSelectOnTapOn"));
         }}>
-        <CONTROL_SYMBOLS.directMultiSelect size={20} aria-hidden="true" />
+        <CONTROL_SYMBOLS.directMultiSelect size={18} aria-hidden="true" />
+        <span>{t("canvas.short.several")}</span>
       </button>}
       {showConstructionControls && showConnections && connectionStatus &&
         <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">
@@ -189,7 +194,7 @@ export function CanvasInteractionControls({
     {toolMode === "view" && viewPartSelectionEnabled && <div className="absolute bottom-2 left-2 right-[62px] z-10 flex flex-wrap items-center gap-2 pointer-events-none">
       {displayMenu}
       <button type="button" data-testid="button-view-tap-select-toggle"
-        className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectOnTap
+        className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto rounded-xl border shadow-sm ${autoSelectOnTap
           ? "border-primary bg-card/95 text-primary"
           : "border-border bg-card/95 text-foreground"}`}
         aria-label={t(autoSelectOnTap ? "canvas.autoSelectOn" : "canvas.autoSelectOff")}
@@ -200,7 +205,8 @@ export function CanvasInteractionControls({
           setAutoSelectOnTap(!autoSelectOnTap);
           setToggleToast(t(autoSelectOnTap ? "canvas.tapToggleOff" : "canvas.tapToggleOn"));
         }}>
-        <CONTROL_SYMBOLS.tapSelect size={20} aria-hidden="true" />
+        <CONTROL_SYMBOLS.tapSelect size={18} aria-hidden="true" />
+        <span>{t("canvas.short.tapSelect")}</span>
       </button>
       {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}
     </div>}

@@ -29,6 +29,8 @@ import { openBatteryOptimizationSettings } from "@/platform/pdf-background";
 import { usePremium } from "../premium/usePremium";
 import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
 import { useStepSwipe } from "./use-step-swipe";
+import InstructionHistoryButtons from "./InstructionHistoryButtons";
+import { stepAfterHistoryChange } from "./history-step";
 import { matchesPartSearchText } from "@/features/parts/search-normalize";
 import PartPicture from "@/features/parts/PartPicture";
 import { displayColorName } from "@/features/catalog/color-evidence";
@@ -38,7 +40,11 @@ import { importedInstructionPart, legacyInstructionPart, type InstructionPart } 
 interface Props {
   document: BuilderDocument;
   darkMode?: boolean;
-  onChange: (plan: InstructionPlan) => void;
+  /** @param viewStepId set when only the view of this step changed */
+  onChange: (plan: InstructionPlan, viewStepId?: string) => void;
+  /** Missing while there is no change to the instructions to undo or redo. */
+  onUndo?: () => void;
+  onRedo?: () => void;
   onClose: () => void;
   onExportPDF: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean, onResumeCacheWriteFailure?: () => void) => Promise<void>;
   onExportStudioPDF?: (plan: InstructionPlan, onProgress: (done: number, total: number) => void, signal: AbortSignal, highlight: boolean, fadePreviousParts: boolean, omitBranding?: boolean, restart?: boolean, onResumeCacheWriteFailure?: () => void) => Promise<void>;
@@ -61,7 +67,7 @@ const scrollToQuestion = (element: HTMLElement | null) => element?.scrollIntoVie
 const EMPTY_SELECTION = new Set<string>();
 
 export default function InstructionsPanel({
-  document, darkMode = false, onChange, onClose, onExportPDF, onExportStudioPDF, onRetryExport,
+  document, darkMode = false, onChange, onUndo, onRedo, onClose, onExportPDF, onExportStudioPDF, onRetryExport,
   tourHighlight, onTourAutoGenerateComplete, onTourPdfExport, tourNode,
 }: Props) {
   const { t, locale } = useI18n();
@@ -258,7 +264,24 @@ export default function InstructionsPanel({
   const range = chosenRange.start < listed.length ? chosenRange : FIRST_PAGE;
 
   const commit = (steps: InstructionStep[]) => onChange({ ...plan, edited: true, steps });
-  const patchStep = (patch: Partial<InstructionStep>) => commit(plan.steps.map((s, i) => (i === current ? { ...s, ...patch } : s)));
+  const stepsBeforeHistory = useRef<InstructionStep[] | null>(null);
+  const changeHistory = (run?: () => void) => run && !autoProgress && !exporting ? () => {
+    stepsBeforeHistory.current = plan.steps;
+    setConfirmDelete(false);
+    setConfirmDeleteAll(false);
+    setShowAutoConfirm(false);
+    run();
+  } : undefined;
+  useEffect(() => {
+    const before = stepsBeforeHistory.current;
+    stepsBeforeHistory.current = null;
+    if (!before) return;
+    const next = stepAfterHistoryChange(before, plan.steps, current);
+    if (next !== current) { setIndex(next); setStepMenu(false); setRange(FIRST_PAGE); }
+  }, [plan]);
+  const patchStep = (patch: Partial<InstructionStep>, viewStepId?: string) => onChange({
+    ...plan, edited: true, steps: plan.steps.map((s, i) => (i === current ? { ...s, ...patch } : s)),
+  }, viewStepId);
   const clearSuccessToast = () => {
     if (successToastTimer.current !== null) window.clearTimeout(successToastTimer.current);
     successToastTimer.current = null;
@@ -550,6 +573,7 @@ export default function InstructionsPanel({
           })}</strong>
         </div>
         <div className="ins-head-right-actions">
+          <InstructionHistoryButtons onUndo={changeHistory(onUndo)} onRedo={changeHistory(onRedo)} />
           <button className="ins-icon" onClick={() => setShowHelp(value => !value)}
             aria-label={t("instruction.help")} aria-haspopup="dialog" aria-expanded={showHelp} aria-controls="instructions-help"
             data-testid="button-instructions-help"><CircleHelp size={18} /></button>
@@ -658,7 +682,7 @@ export default function InstructionsPanel({
                 camera,
                 // Pan and zoom keep the step's rotation; only a new one replaces it.
                 ...(rotation ? { rotation, studioViewRotation: undefined } : {}),
-              })}
+              }, step.id)}
               instructionFocusIds={focusIds}
               instructionSelectionIds={selected}
               instructionHighlightEnabled

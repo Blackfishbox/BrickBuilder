@@ -146,6 +146,10 @@
   color: hsl(var(--card-foreground));
   border-color: hsl(var(--border));
 }
+.dark .builder-canvas .absolute.bottom-2 :is(.canvas-control-toggle, .submodel-toggle) > span:not(.submodel-toggle-badge) {
+  background-color: transparent;
+  color: inherit;
+}
 .dark .builder-canvas .absolute.bottom-2 .view-tap-select-toggle[aria-pressed="true"] {
   background-color: hsl(var(--muted));
   color: hsl(var(--primary));

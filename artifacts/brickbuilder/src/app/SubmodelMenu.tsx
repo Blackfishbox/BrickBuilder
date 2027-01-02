@@ -33,6 +33,7 @@ export default function SubmodelMenu({ editor, premiumAccess, submodels, selecti
         aria-label={t("submodels.premiumRequired")} title={t("submodels.premiumRequired")}
         onClick={() => requestPremium("submodels")}>
         <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
+        <span>{t("canvas.short.groups")}</span>
         <Star className="submodel-toggle-badge" size={12} aria-hidden="true" />
       </button>
     </div> :

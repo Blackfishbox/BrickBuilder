@@ -24,6 +24,7 @@ export default function InstructionsView({ editor, appearance, tour, onClose }: 
   return (
     <Suspense fallback={<div role="status" className="canvas-loading">{t("editor.instructionsLoading")}</div>}>
       <InstructionsPanel key={editor.document.id} document={editor.document} darkMode={theme === 'dark'} onChange={editor.setInstructionPlan}
+        onUndo={editor.canUndoInstructions ? editor.undo : undefined} onRedo={editor.canRedoInstructions ? editor.redo : undefined}
         tourNode={tourStep !== null
           ? <GettingStartedTour placement="inline" step={tourStep} onPause={pauseTour} onSkip={skipTour} onFinish={skipTour} />
           : undefined}

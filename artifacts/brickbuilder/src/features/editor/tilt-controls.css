@@ -203,9 +203,31 @@
 .rotation-selection-mobile .panel-docked.rotation-selection-panel.is-positioned,
 .panel-docked.rotation-selection-panel.is-positioned { max-height: min(48dvh, 420px); }
 .panel-docked.rotation-selection-panel:not(.is-positioned) { bottom: calc(8px + env(safe-area-inset-bottom)); overflow: hidden; }
+/* Lists stay open while working on the model: they leave the bottom bar free, and beside a wide model they stand on the left. */
+.draggable-panel-portal.panel-docked:is(.rotation-selection-panel, .submodel-panel):is(.is-positioned, :not(.is-positioned)) {
+  width: min(360px, calc(100vw - 16px)); max-height: min(42dvh, 360px); gap: 6px; padding: 8px;
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .draggable-panel-portal.panel-docked:is(.rotation-selection-panel, .submodel-panel):not(.is-positioned) { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+@media (orientation: landscape) {
+  .draggable-panel-portal.panel-docked:is(.rotation-selection-panel, .submodel-panel):is(.is-positioned, :not(.is-positioned)) {
+    width: min(330px, 40vw); max-height: min(360px, calc(100dvh - 72px));
+  }
+  .draggable-panel-portal.panel-docked:is(.rotation-selection-panel, .submodel-panel):not(.is-positioned) {
+    left: calc(8px + env(safe-area-inset-left)); transform: none;
+  }
+}
+.panel-docked.rotation-selection-panel :is(.rotation-selection-quick-actions, .rotation-selection-summary) button,
+.panel-docked.rotation-selection-panel .rotation-selection-search input { min-height: 40px; }
+/* What needs a selection or hidden groups takes no room from the list without them. */
+.panel-docked .submodel-bulk { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.panel-docked .submodel-bulk button { flex-direction: row; padding: 2px; font-size: 11px; white-space: nowrap; }
+.panel-docked .submodel-bulk:not(:has(button:enabled)) { display: none; }
 .panel-docked .fine-position-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .panel-docked .fine-position-grid button { min-width: 0; }
-.panel-docked .rotation-selection-quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panel-docked .rotation-selection-quick-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.panel-docked .rotation-selection-quick-actions button { padding: 2px; font-size: 11px; letter-spacing: -.01em; }
 .panel-flat :is(.tilt-range, .tilt-anchor-source) { display: none; }
 .panel-flat .tilt-anchor-control { grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
 .panel-flat .tilt-axis-tabs { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }

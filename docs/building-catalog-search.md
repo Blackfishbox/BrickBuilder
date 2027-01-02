@@ -1,6 +1,7 @@
 # Building search beyond installed parts
 
-The building drawer shows the local packages as tiles. Common parts come first:
+The building drawer shows the local packages as tiles; on wide screens it is up to
+1040 px wide and fits about six tiles side by side. Common parts come first:
 [`part-order.ts`](../artifacts/brickbuilder/src/features/parts/part-order.ts) lists the
 parts with the most colors in the pinned color evidence, all others follow by name.
 An exact match always stays on top. The quantity field opens for the selected

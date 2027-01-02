@@ -23,8 +23,11 @@ No model or instruction image is uploaded to a PDF service.
   BrickBuilder and the Studio PDF there.
 - Add, delete and reorder steps; edit their titles and notes; move one or
   multiple parts between steps. Deleting a step moves its parts to a neighbor.
-- Changes participate in the editor's local history and autosave. Close the
-  instruction panel to use the ordinary Undo/Redo controls.
+- Changes participate in the editor's local history and autosave. Undo and
+  Redo are in the header of the instruction view (also Ctrl/Cmd+Z and Ctrl+Y) and
+  show the step that changed. They reach back to the last change of the model
+  itself; that one is undone in the editor. Several turns or zooms of the same
+  step in a row are one undo step.
 - Deleted model parts disappear from instruction assignments. Newly added parts
   are placed in the final step until explicitly reassigned.
 - Per-step XYZ rotations are shown immediately in the interactive 3D preview,

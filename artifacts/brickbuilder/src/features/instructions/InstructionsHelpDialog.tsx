@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeftRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Plus, RotateCcw, ScanSquare, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ChevronsLeft, ChevronsRight, EyeDashed, FileDown, ListOrdered, Plus, RotateCcw, ScanSquare, Trash2, Undo2 } from "lucide-react";
 import { AppLogo } from "@/features/engine/control-symbols";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -52,6 +52,7 @@ export default function InstructionsHelpDialog({ onClose }: { onClose(): void })
                 {action(<ListOrdered size={18} />, "instruction.autoGenerate", "instruction.help.generateSteps")}
                 {action(<ArrowLeftRight size={18} />, "instruction.help.reorderTitle", "instruction.help.reorderSteps")}
                 {action(<Trash2 size={18} />, "instruction.deleteStep", "instruction.help.deleteSteps")}
+                {action(<Undo2 size={18} />, "instruction.help.undoTitle", "instruction.help.undo")}
               </ul>
             </section>
             <section>

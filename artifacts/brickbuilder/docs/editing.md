@@ -12,6 +12,25 @@ for what the view shows:
 
 Undo and redo are next to each other above the 3D view on every screen size.
 
+# Buttons on the 3D view
+
+Every button carries its name below the symbol:
+
+- **Select** (**Auswählen**), Build mode: select a part right after placing it.
+- **Area** (**Bereich**), Select mode: rectangle or lasso; the button beside it
+  replaces, extends or reduces the selection.
+- **List** (**Liste**) opens the multi-selection, **Several** (**Mehrere**) adds
+  parts by tapping them.
+- **Groups** (**Gruppen**): see [submodels](submodel-visibility.md).
+- **Tap** (**Antippen**), View mode: a tap selects a part.
+- **Fit** (**Alles**) shows the selected parts or the whole model.
+
+On phones the lists for multi-selection and groups end above the bottom bar.
+
+Touch and pen taps that miss every part take the closest one within about 16 px
+in Select, Delete, color and tap-to-select mode and in the instructions. Exact
+hits always win, and the mouse stays exact.
+
 # Floating-part warnings
 
 Floating-part diagnostics are off by default. Enable them using

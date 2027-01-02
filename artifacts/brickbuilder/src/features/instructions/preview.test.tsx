@@ -1753,7 +1753,7 @@ it.each([
   expect(help.textContent).toContain(language === "de" ? "3D-Vorschau und Schritte" : "3D preview and steps");
   expect(help.textContent).toContain(language === "de" ? "Fußzeile" : "footer");
   expect(help.querySelectorAll(".gesture-guide-sections section")).toHaveLength(4);
-  expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(11);
+  expect(help.querySelectorAll(".gesture-guide-button-visual")).toHaveLength(12);
   expect(help.classList.contains("gesture-guide-dialog")).toBe(true);
   const helpIntro = help.querySelector<HTMLElement>(".gesture-guide-intro")!;
   expect(helpIntro.parentElement).toBe(help.querySelector(".gesture-guide-scroll-area"));

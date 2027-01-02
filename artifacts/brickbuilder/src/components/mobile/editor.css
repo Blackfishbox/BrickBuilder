@@ -580,16 +580,23 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
   border-width: 1px;
   border-style: solid;
 }
+/* On the model every button carries its name below the symbol. */
+.canvas-control-toggle, .canvas-submodel-actions .submodel-toggle {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: auto; min-width: 46px; height: 46px; padding: 0 6px; white-space: nowrap;
+  font-size: 12px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; cursor: pointer;
+}
+.canvas-control-toggle svg, .canvas-submodel-actions .submodel-toggle svg { flex: none; width: 18px; height: 18px; }
+@media (max-width: 420px) {
+  [data-testid="construction-controls"] { gap: 5px; }
+  .canvas-control-toggle, .canvas-submodel-actions .submodel-toggle { padding: 0 4px; font-size: 11px; letter-spacing: -.02em; }
+}
 .canvas-control-toggle[aria-pressed="true"] {
   border-color: hsl(var(--primary)); color: hsl(var(--primary));
   box-shadow: inset 0 0 0 1px hsl(var(--primary));
 }
 .canvas-display-menu { position: relative; }
-.canvas-display-toggle {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-width: 58px; height: 46px; padding: 0 6px; border-color: hsl(var(--border)); color: hsl(var(--foreground));
-  font-size: 12px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; cursor: pointer;
-}
+.canvas-display-toggle { border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
 .canvas-display-toggle.is-open { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
 .canvas-display-options {
   position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 0; display: grid; gap: 4px;
@@ -623,8 +630,6 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
 .canvas-display-menu button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .dark .canvas-display-toggle { border-color: hsl(var(--border)); background: hsl(var(--muted)); color: hsl(var(--foreground)); }
 .dark .canvas-display-toggle.is-open { border-color: hsl(var(--primary)); color: hsl(var(--primary)); }
-[data-testid="construction-controls"] > button,
-.canvas-submodel-actions .submodel-toggle { min-width: 46px; min-height: 46px; }
 .canvas-submodel-actions .submodel-toggle {
   box-sizing: border-box;
   border: 1px solid hsl(var(--border));
@@ -754,6 +759,13 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
   width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); min-height: 0; overflow: hidden;
 }
 .rotation-selection-panel p { margin: 0; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.5; }
+.rotation-selection-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rotation-selection-summary button {
+  flex: none; min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
+  color: hsl(var(--primary)); cursor: pointer; font-size: 12px; font-weight: 700;
+}
+.rotation-selection-summary button:disabled { visibility: hidden; }
+.rotation-selection-summary button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
 .rotation-selection-quick-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
 .rotation-selection-quick-actions button {
   min-width: 0; min-height: 30px; padding: 5px 6px; border: 1px solid hsl(var(--border)); border-radius: 7px;
@@ -881,6 +893,9 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
 .parts-drawer { display: flex; flex-direction: column; width: min(100%, 520px); max-height: min(86dvh, 720px); overflow: hidden; padding: 9px 22px max(20px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
 .parts-drawer :is(button, input, select, textarea, [tabindex]):focus,
 .color-drawer :is(button, input, select, textarea, [tabindex]):focus { scroll-margin-block: 12px; }
+@media (min-width: 1000px) and (min-height: 561px) {
+  .parts-drawer { width: min(100% - 48px, 1040px); max-height: min(90dvh, 900px); }
+}
 .drawer-dialog-scrim { z-index: 74; }
 .parts-drawer.drawer-dialog { width: min(100%, 620px); max-height: min(90dvh, 820px); }
 .drawer-handle { width: 37px; height: 4px; flex: none; border-radius: 8px; margin: 0 auto 21px; background: hsl(var(--muted)); }
@@ -1482,9 +1497,8 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   }
   .selection-control-row .fine-position-toggle,
   .selection-control-row .tilt-controls-toggle {
-    width: 40px;
-    min-width: 40px;
-    min-height: 36px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    width: 100%; min-width: 0; min-height: 38px; padding: 0 3px;
   }
   .canvas-stage {
     min-width: 0;
@@ -1609,8 +1623,10 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   }
   .editor-shell.pwa-editor .selection-control-row .fine-position-toggle,
   .editor-shell.pwa-editor .selection-control-row .tilt-controls-toggle {
-    width: 40px; min-width: 40px; min-height: 36px;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    width: 100%; min-width: 0; min-height: 36px; padding: 0 3px;
   }
+  .editor-shell.pwa-editor .selection-control-row .mobile-action-label { font-size: 12px; }
   .editor-shell.pwa-editor .canvas-stage {
     min-width: 0; padding: 0 12px; grid-template-rows: 44px minmax(0, 1fr);
   }

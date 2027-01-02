@@ -2292,7 +2292,8 @@ it.each([["de", "Höher Tiefer Fein Drehen Löschen"], ["en", "Higher Lower Fine
     const container = await mount("light", true, language);
     const actions = container.querySelector(".mobile-selection-actions")!;
     expect([...actions.querySelectorAll(".mobile-action-label")].map(label => label.textContent).join(" ")).toBe(labels);
-    expect(container.querySelector(".tool-rail .mobile-action-label")).toBeNull();
+    const rail = container.querySelectorAll(".tool-rail .mobile-action-label");
+    expect([...rail].map(label => label.textContent).sort()).toEqual(labels.split(" ").slice(2, 4).sort());
   });
 
 it("cleans the selected color name and fits color controls in short landscape views", async () => {

@@ -131,6 +131,7 @@ export default function SubmodelControls({
       data-hidden-count={hiddenCount || undefined}
       data-testid="button-submodels" onClick={() => onOpenChange(!open)}>
       <CONTROL_SYMBOLS.submodels size={18} aria-hidden="true" />
+      <span>{t("canvas.short.groups")}</span>
       {hiddenCount > 0 && <span className="submodel-toggle-badge" data-testid="text-submodels-hidden-count">{hiddenCount}</span>}
     </button>
     <DraggablePanel className="fine-position-panel submodel-panel" panelId={panelId} title={t("submodels.title")}
@@ -139,7 +140,9 @@ export default function SubmodelControls({
       onClose={() => onOpenChange(false)} closeLabel={t("submodels.close")} closeTestId="button-close-submodels">
       <div className="submodel-body">
         <div className="submodel-fixed-header" data-testid="submodel-fixed-header">
-          <small>{t("submodels.summary", { hidden: hiddenCount, total: groups.length })}</small>
+          <small>{t("submodels.summary", { hidden: hiddenCount, total: groups.length })}
+            {hiddenCount > 0 && ` ${t("submodels.hiddenHint")}`}
+            {groups.some(group => group.protected) && ` ${t("submodels.lockedGroupsHint")}`}</small>
           <div className="submodel-bulk" data-selection-enabled={selectionEnabled}>
             {selectionEnabled && <><button type="button" disabled={!checkedIds.length} data-testid="button-submodels-hide-selected"
               onClick={() => onSetHidden(checkedIds, true)}>
@@ -188,11 +191,13 @@ export default function SubmodelControls({
                     disabled={!explicitlyHidden && group.partIds.length > 0 && group.partIds.every(id => groupHiddenParts.has(id))}
                     onClick={() => onSetHidden([group.id], !hidden)} data-testid={`button-submodel-visibility-${group.id}`}>
                     {hidden ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                    <span>{t(hidden ? "submodels.short.show" : "submodels.short.hide")}</span>
                   </button>
                   <button type="button" className="submodel-eye" title={t("submodels.isolate", { name: label })}
                     aria-label={t("submodels.isolate", { name: label })} onClick={() => onIsolate?.(group.id)}
                     data-testid={`button-submodel-isolate-${group.id}`}>
                     <Focus size={17} aria-hidden="true" />
+                    <span>{t("submodels.short.isolate")}</span>
                   </button>
                   {management && <><button type="button" className="submodel-eye" aria-pressed={!!group.locked}
                     title={t(group.locked ? "submodels.unlock" : "submodels.lock", { name: label })}
@@ -200,12 +205,14 @@ export default function SubmodelControls({
                     onClick={() => management.setLocked(group.id, !group.locked)}
                     data-testid={`button-group-lock-${group.id}`}>
                     {group.protected ? <Lock size={17} aria-hidden="true" /> : <LockOpen size={17} aria-hidden="true" />}
+                    <span>{t(group.locked ? "submodels.short.unlock" : "submodels.short.lock")}</span>
                   </button>
                   <button type="button" className="submodel-eye" aria-expanded={editingId === group.id}
                     title={t("submodels.edit", { name: label })} aria-label={t("submodels.edit", { name: label })}
                     onClick={() => setEditingId(current => current === group.id ? null : group.id)}
                     data-testid={`button-group-edit-${group.id}`}>
                     <Pencil size={17} aria-hidden="true" />
+                    <span>{t("submodels.short.edit")}</span>
                   </button></>}
                 </span>
                 {management && editingId === group.id && <GroupEditor key={`${group.id}:${label}`} group={group as GroupView}

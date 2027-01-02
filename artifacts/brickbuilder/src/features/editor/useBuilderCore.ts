@@ -8,7 +8,7 @@ import {
   type ToolMode,
 } from "./model";
 import { keepsLockedParts, lockedPartIds } from "./groups";
-import { commit, createHistory, redo, undo, type HistoryState } from "./history";
+import { amend, commit, createHistory, redo, undo, type HistoryState } from "./history";
 import type { PreparedPart } from "./ldraw-editing";
 import type { ImportedModel } from "../formats/types";
 import type { InventoryChoice } from "../inventory/types";
@@ -170,9 +170,19 @@ export function useBuilderCore() {
     documentRef.current = next.document;
     setHistory(next);
   }, [rejectLocked]);
-  const setInstructionPlan = useCallback((plan: InstructionPlan) => {
+  const lastViewEditRef = useRef<{ document: BuilderDocument; stepId: string } | null>(null);
+  /** @param viewStepId set when only the view of this step was turned, moved or zoomed */
+  const setInstructionPlan = useCallback((plan: InstructionPlan, viewStepId?: string) => {
     const checked = instructionPlanSchema.parse(plan);
-    updateDocument(document => updateInstructions(document, checked));
+    const last = lastViewEditRef.current, current = historyRef.current;
+    if (viewStepId && last?.stepId === viewStepId && last.document === current.document) {
+      // Turning and zooming the same step for a while is one change to undo.
+      const next = amend(current, updateInstructions(current.document, checked));
+      historyRef.current = next;
+      documentRef.current = next.document;
+      setHistory(next);
+    } else updateDocument(document => updateInstructions(document, checked));
+    lastViewEditRef.current = viewStepId ? { document: historyRef.current.document, stepId: viewStepId } : null;
   }, [updateDocument]);
   const setColorDraft = useCallback((color: string, code?: string) => {
     setSelectedColorValue(color);

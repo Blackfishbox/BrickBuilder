@@ -131,7 +131,7 @@ function flushFrame(): void {
   const callbacks = [...frames.values()]; frames.clear();
   act(() => { callbacks.forEach(callback => callback(performance.now())); });
 }
-type PointerModifiers = Pick<MouseEventInit, "altKey" | "ctrlKey" | "metaKey" | "shiftKey">;
+type PointerModifiers = Pick<MouseEventInit, "altKey" | "ctrlKey" | "metaKey" | "shiftKey"> & { pointerType?: string };
 function pointer(type: string, x: number, y: number, id = 1, modifiers: PointerModifiers = {}): void {
   pointerOn(host, type, x, y, id, modifiers);
 }
@@ -148,6 +148,7 @@ function pointerOn(
       clientX: x, clientY: y, bubbles: true, cancelable: true, ...modifiers,
     });
     Object.defineProperty(event, "pointerId", { value: id });
+    if (modifiers.pointerType) Object.defineProperty(event, "pointerType", { value: modifiers.pointerType });
     target.dispatchEvent(event);
   });
 }
@@ -6645,6 +6646,29 @@ describe("frame-coalesced drag transactions", () => {
     expect(props.onOpenRotationControls).not.toHaveBeenCalled();
     expect(props.onSelect).toHaveBeenCalledOnce();
     expect(props.onSelect).toHaveBeenNthCalledWith(1, model.instances[0].id);
+  });
+  it.each(["select", "view", "delete"] as const)("takes the closest part for a finger just next to it in %s mode", async mode => {
+    const { props, point, model } = await mount(mode);
+    const tap = (x: number, pointerType: string) => {
+      pointer("pointerdown", x, point.y, 1, { pointerType });
+      pointer("pointerup", x, point.y, 1, { pointerType });
+    };
+    const chosen = mode === "view" ? props.onViewPartTap : props.onSelect;
+    const hits = (x: number, pointerType: string) => {
+      chosen.mockClear();
+      tap(x, pointerType);
+      // Two taps in the same place would count as a double tap.
+      tap(5, "mouse");
+      return chosen.mock.calls.some(([id]) => id !== null);
+    };
+    let edge = point.x;
+    while (hits(edge, "mouse")) edge += 4;
+    expect(edge).toBeGreaterThan(point.x);
+    chosen.mockClear();
+    tap(edge + 6, "touch");
+    expect(chosen).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(new RegExp(model.instances.map(part => part.id).join("|"))));
+    expect(hits(edge + 6, "mouse")).toBe(false);
+    expect(hits(edge + 40, "touch")).toBe(false);
   });
   it("keeps long presses in view mode while allowing camera orbit", async () => {
     const { props, point } = await mount("view");

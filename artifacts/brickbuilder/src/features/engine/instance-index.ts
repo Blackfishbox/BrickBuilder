@@ -297,13 +297,14 @@ export class InstanceIndex {
     this.model = next; this.counters.updates++;
     return true;
   }
-  pick(raycaster: Raycaster, excluded?: ReadonlySet<string>): { id: string; point: Vector3 } | null {
+  pick(raycaster: Raycaster, excluded?: ReadonlySet<string>, only?: ReadonlySet<string>): { id: string; point: Vector3 } | null {
     this.root.updateMatrixWorld();
     const localRay = raycaster.ray.clone().applyMatrix4(this.root.matrixWorld.clone().invert());
     const point = new Vector3();
     const candidates: { id: string; entry: RecordEntry; distance: number }[] = [];
-    for (const [id, entry] of this.records) {
-      if (this.hiddenIds.has(id) || excluded?.has(id)) continue;
+    for (const id of only ?? this.records.keys()) {
+      const entry = this.records.get(id);
+      if (!entry || this.hiddenIds.has(id) || excluded?.has(id)) continue;
       this.counters.boundsTests++;
       if (!entry.bounds.isEmpty() && localRay.intersectBox(entry.bounds, point)) candidates.push({ id, entry, distance: raycaster.ray.origin.distanceToSquared(point.applyMatrix4(this.root.matrixWorld)) });
     }

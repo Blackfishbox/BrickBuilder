@@ -25,6 +25,16 @@ interface CanvasPickingOptions {
   selectionMarqueePathRef: RefObject<SVGPathElement | null>;
 }
 
+/** How far next to a part a finger may land; about half the width of a fingertip. */
+export const TOUCH_TAP_RADIUS = 16;
+const TAP_RINGS = [5, 10, TOUCH_TAP_RADIUS];
+const TAP_DIRECTIONS = 12;
+const circle = (center: SelectionPoint, radius: number, count: number): SelectionPoint[] =>
+  Array.from({ length: count }, (_, index) => {
+    const angle = index / count * Math.PI * 2;
+    return { x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius };
+  });
+
 export function createCanvasPickingController({
   host,
   propsRef,
@@ -52,7 +62,9 @@ export function createCanvasPickingController({
     return raycaster;
   };
 
-  const findBrick = (point: PointerPoint, requestedExcluded?: ReadonlySet<string>): BrickHit | null => {
+  const findBrick = (
+    point: PointerPoint, requestedExcluded?: ReadonlySet<string>, only?: ReadonlySet<string>,
+  ): BrickHit | null => {
     const hiddenParts = propsRef.current.hiddenIds;
     const excluded = hiddenParts?.size
       ? new Set([...(requestedExcluded ?? []), ...hiddenParts]) : requestedExcluded;
@@ -69,16 +81,16 @@ export function createCanvasPickingController({
     const intersections = raycaster.intersectObjects(brickMeshes, false).filter(hit => {
       const id = hit.object.userData.brickId ?? (hit.instanceId !== undefined
         ? hit.object.userData.brickIds?.[hit.instanceId] : undefined);
-      return !excluded?.has(id);
+      return !excluded?.has(id) && (!only || only.has(id));
     });
     const hit = intersections[0];
     const sceneMatches = sceneModelRef.current === propsRef.current.imported &&
       sceneProjectRef.current === propsRef.current.projectId;
     const importedRoot = sceneMatches ? importedRootRef.current : null;
-    const importedHit = importedRoot ? instanceIndex(importedRoot)?.pick(raycaster, excluded) : null;
+    const importedHit = importedRoot ? instanceIndex(importedRoot)?.pick(raycaster, excluded, only) : null;
     const software = sceneMatches ? softwareSceneRef.current : undefined;
     const softwareHit = software
-      ? pickSoftwareInstance(raycaster.ray, software, importedOffsetRef.current, excluded)
+      ? pickSoftwareInstance(raycaster.ray, software, importedOffsetRef.current, excluded, only)
       : null;
     const sourceHit = importedHit ?? softwareHit;
     if (sourceHit && (!hit || sourceHit.point.distanceTo(raycaster.ray.origin) < hit.distance)) return sourceHit;
@@ -135,12 +147,6 @@ export function createCanvasPickingController({
   const selectionIdsInRegion = (gesture: ActiveSelectionGesture): string[] => {
     const rectangle = host.getBoundingClientRect();
     rebaseSelectionGesture(gesture, rectangle);
-    if (rectangle.width <= 0 || rectangle.height <= 0) return [];
-    importedRootRef.current?.updateMatrixWorld(true);
-    const current = propsRef.current;
-    const bricksById = new Map(current.bricks.map(part => [part.id, part]));
-    const importedById = new Map((current.imported?.instances ?? []).map(part => [part.id, part]));
-    const modelBounds = current.imported ? stackingBounds(current.imported) : undefined;
     let polygon: SelectionPoint[];
     if (gesture.mode === "rectangle") {
       const end = gesture.points.at(-1) ?? gesture.start;
@@ -153,9 +159,17 @@ export function createCanvasPickingController({
     } else {
       polygon = gesture.points;
     }
-    const intersectsRegion = createSelectionRegionTester(
-      gesture.camera, rectangle.width, rectangle.height, polygon,
-    );
+    return partsInPolygon(gesture.camera, rectangle, polygon);
+  };
+
+  const partsInPolygon = (camera: PerspectiveCamera, rectangle: DOMRect, polygon: SelectionPoint[]): string[] => {
+    if (rectangle.width <= 0 || rectangle.height <= 0) return [];
+    importedRootRef.current?.updateMatrixWorld(true);
+    const current = propsRef.current;
+    const bricksById = new Map(current.bricks.map(part => [part.id, part]));
+    const importedById = new Map((current.imported?.instances ?? []).map(part => [part.id, part]));
+    const modelBounds = current.imported ? stackingBounds(current.imported) : undefined;
+    const intersectsRegion = createSelectionRegionTester(camera, rectangle.width, rectangle.height, polygon);
     const ids = new Set<string>();
     for (const part of current.bricks) {
       const bounds = boundsForSelectionId(current, part.id, bricksById, importedById, modelBounds);
@@ -166,6 +180,31 @@ export function createCanvasPickingController({
       if (bounds && intersectsRegion(bounds)) ids.add(instance.id);
     }
     return [...ids];
+  };
+
+  /** The part a tap means: the one under it, or with a finger the closest one within its width. */
+  const findTappedBrick = (point: PointerPoint, touch: boolean): BrickHit | null => {
+    const exact = findBrick(point);
+    const camera = cameraRef.current;
+    if (exact || !touch || !camera) return exact;
+    const rectangle = host.getBoundingClientRect();
+    camera.updateWorldMatrix(true, false);
+    const center = { x: point.x - rectangle.left, y: point.y - rectangle.top };
+    // Few parts are this close, and most taps next to the model end here.
+    const near = new Set(partsInPolygon(camera, rectangle, circle(center, TOUCH_TAP_RADIUS, TAP_DIRECTIONS)));
+    if (!near.size) return null;
+    for (const radius of TAP_RINGS) {
+      const hits = new Map<string, { hit: BrickHit; count: number }>();
+      for (const sample of circle(point, radius, TAP_DIRECTIONS)) {
+        const hit = findBrick(sample, undefined, near);
+        if (!hit) continue;
+        const known = hits.get(hit.id);
+        if (known) known.count++;
+        else hits.set(hit.id, { hit, count: 1 });
+      }
+      if (hits.size) return [...hits.values()].reduce((best, item) => item.count > best.count ? item : best).hit;
+    }
+    return null;
   };
 
   const hideSelectionMarquee = () => {
@@ -204,6 +243,7 @@ export function createCanvasPickingController({
   return {
     makeRay,
     findBrick,
+    findTappedBrick,
     selectionIdsInRegion,
     rebaseSelectionGesture,
     hideSelectionMarquee,

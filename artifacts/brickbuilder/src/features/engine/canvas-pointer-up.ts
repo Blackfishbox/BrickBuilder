@@ -16,7 +16,7 @@ export function createPointerUpHandler(context: PointerContext) {
   } = context;
   const { cameraStateRef, cameraReferenceRef, updateCamera } = context.camera;
   const {
-    findBrick, selectionIdsInRegion, rebaseSelectionGesture, hideSelectionMarquee, projectToPlane,
+    findBrick, findTappedBrick, selectionIdsInRegion, rebaseSelectionGesture, hideSelectionMarquee, projectToPlane,
   } = context.picking;
   const { updatePlacementPreview, resetPlacementLatch } = context.placement;
   const { resolveDrag, updateNativeDragSelection } = context.drag;
@@ -69,7 +69,12 @@ export function createPointerUpHandler(context: PointerContext) {
     const stationaryTap = !isSelectionGesture && pointersRef.current.size === 1 && !cameraOnlyRef.current &&
       !longPressHandled && !!click && !click.moved &&
       performance.now() - click.startedAt < VIEW_TAP_MAX_DURATION_MS;
-    const physicalTapHit = stationaryTap ? findBrick(point) : null;
+    // Building goes by the exact place. In View mode only taps that select need help; others zoom.
+    const fingerTap = (event.pointerType === "touch" || event.pointerType === "pen") && current.toolMode !== "build" &&
+      (current.toolMode !== "view" || !!current.colorToolMode || autoSelectOnTapRef.current);
+    let tapped: ReturnType<typeof findTappedBrick> | undefined;
+    const tappedBrick = () => tapped === undefined ? tapped = findTappedBrick(point, fingerTap) : tapped;
+    const physicalTapHit = stationaryTap ? tappedBrick() : null;
     const tapHit = !current.colorToolMode && stationaryTap &&
       (current.toolMode !== "view" || autoSelectOnTapRef.current)
       ? physicalTapHit : null;
@@ -245,11 +250,11 @@ export function createPointerUpHandler(context: PointerContext) {
           resetPlacementLatch();
         }
       } else if (current.toolMode === "delete" && click && !click.moved) {
-        const hit = findBrick(point);
+        const hit = tappedBrick();
         if (hit) current.onSelect(hit.id);
       } else if (current.toolMode === "select" && click && !click.moved &&
         (!drag || (current.multiSelectOnTap && !drag.moved))) {
-        const hit = findBrick(point);
+        const hit = tappedBrick();
         if (current.multiSelectOnTap) current.onToggleSelection?.(hit?.id ?? null);
         else current.onSelect(hit?.id ?? null);
       } else if (
@@ -260,7 +265,7 @@ export function createPointerUpHandler(context: PointerContext) {
         !click.moved &&
         performance.now() - click.startedAt < VIEW_TAP_MAX_DURATION_MS
       ) {
-        const hit = findBrick(point);
+        const hit = tappedBrick();
         if (hit) current.onViewPartTap?.(hit.id);
       }
     }

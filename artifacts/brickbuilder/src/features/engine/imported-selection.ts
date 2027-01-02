@@ -19,12 +19,13 @@ export function importedSelectionBounds(root: Group, id: string): Box3 | null {
   return bounds.isEmpty() ? null : bounds;
 }
 
-export function pickSoftwareInstance(ray: Ray, scene: SoftwareScene, offset: number, excluded?: ReadonlySet<string>): { id: string; point: Vector3 } | null {
+export function pickSoftwareInstance(ray: Ray, scene: SoftwareScene, offset: number, excluded?: ReadonlySet<string>, only?: ReadonlySet<string>): { id: string; point: Vector3 } | null {
   const localRay = ray.clone(); localRay.origin.y -= offset;
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), point = new Vector3();
   let distance = Infinity, hit: { id: string; point: Vector3 } | null = null;
-  for (const [id, bounds] of scene.instanceBounds) {
-    if (excluded?.has(id)) continue;
+  for (const id of only ?? scene.instanceBounds.keys()) {
+    const bounds = scene.instanceBounds.get(id);
+    if (!bounds || excluded?.has(id)) continue;
     if (!localRay.intersectsBox(bounds)) continue;
     for (const triangle of scene.records.get(id)?.slots ?? []) {
       if (scene.alpha[triangle] === 0) continue;

@@ -34,7 +34,8 @@
   position: static; inset: auto; z-index: auto; width: 100%; max-width: none;
   max-height: none; margin: 0; padding: 10px 12px; box-shadow: none;
 }
-.ins-shell button { font: inherit; cursor: pointer; touch-action: manipulation; }
+.ins-shell button { cursor: pointer; touch-action: manipulation; }
+.ins-shell button:where(:not(.canvas-control-toggle)) { font: inherit; }
 .ins-shell button:disabled { opacity: .45; cursor: not-allowed; }
 .ins-primary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); font-weight: 800; font-size: 12px; box-shadow: 0 2px 0 #b84b33; }
 .ins-primary:active { transform: translateY(1px); box-shadow: none; }

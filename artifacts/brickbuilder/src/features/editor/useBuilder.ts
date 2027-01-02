@@ -1,5 +1,6 @@
 import { useBuilderCore } from "./useBuilderCore";
 import { documentPartCount } from "./model";
+import { sameModel } from "./history";
 import { useBuilderAnalysis } from "./useBuilderAnalysis";
 import { useBuilderProjects } from "./useBuilderProjects";
 import { useBuilderParts } from "./useBuilderParts";
@@ -59,6 +60,9 @@ export function useBuilder() {
     toolMode: core.toolMode,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
+    // While the instructions are open, the model itself must not change out of sight.
+    canUndoInstructions: sameModel(history.past.at(-1), document),
+    canRedoInstructions: sameModel(history.future[0], document),
     savedAt: projects.savedAt,
     isSaving: projects.isSaving,
     saveError: projects.saveError,

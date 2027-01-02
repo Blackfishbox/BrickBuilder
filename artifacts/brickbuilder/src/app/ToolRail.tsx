@@ -101,7 +101,7 @@ export default function ToolRail({
                 <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
               </button>
             </div>
-            <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
+            <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} label={t("editor.short.rotate")} tiltX={tiltXControlValue}
               tiltZ={tiltZControlValue}
               rotationY={rotationControlValue}
               darkMode={theme === 'dark'}
@@ -111,9 +111,9 @@ export default function ToolRail({
               anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
             <JointMenu
               appearance={appearance} premiumAccess={premiumAccess} submodels={submodels}
-              selection={selection} panels={panels} portalOnMobile={false} />
+              selection={selection} panels={panels} portalOnMobile={false} label={t("editor.short.joint")} />
             <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={onNudge}
-              onOpenChange={setFinePositionOpen} open={finePositionOpen} />
+              onOpenChange={setFinePositionOpen} open={finePositionOpen} label={t("editor.short.fine")} />
           </div>
         </>
       ) : (

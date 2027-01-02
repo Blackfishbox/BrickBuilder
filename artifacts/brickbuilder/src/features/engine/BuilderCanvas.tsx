@@ -587,16 +587,15 @@ export function BuilderCanvas({
     {rendererProfileRef.current === "software" && <WebglRestartNotice darkMode={darkMode} t={t} />}
     <div className="absolute bottom-2 right-2 z-10">
       <button type="button" data-testid="button-fit-model"
-        className={`canvas-control-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
-          "border-border bg-card/95 text-foreground"
-        }`}
+        className="canvas-control-toggle rounded-xl border border-border bg-card/95 text-foreground shadow-sm"
         aria-label={t("canvas.fitModel")}
         title={t("canvas.fitModel")}
         disabled={!bricks.length && !imported?.instances.length}
         onPointerDown={event => event.stopPropagation()}
         onPointerUp={event => event.stopPropagation()}
         onClick={fitCurrentModel}>
-        <CONTROL_SYMBOLS.fitModel size={20} aria-hidden="true" />
+        <CONTROL_SYMBOLS.fitModel size={18} aria-hidden="true" />
+        <span>{t("canvas.short.fit")}</span>
       </button>
     </div>
     <div ref={rotationAnchorMarkerRef} data-testid="rotation-anchor-marker" aria-hidden="true"

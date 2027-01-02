@@ -46,9 +46,13 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
           <input aria-label={t("group.search")} value={rotationTargetQuery}
             onChange={event => setRotationTargetQuery(event.target.value)} placeholder={t("editor.idOrName")} />
         </label>
-        <p>{rotationTargetIds.length > 1
-          ? t("group.selectedSummary", { count: rotationTargetIds.length })
-          : t(rotationTargetIds.length ? "group.selectedSummary.one" : "group.selectedSummary.none")}</p>
+        <div className="rotation-selection-summary">
+          <p>{rotationTargetIds.length > 1
+            ? t("group.selectedSummary", { count: rotationTargetIds.length })
+            : t(rotationTargetIds.length ? "group.selectedSummary.one" : "group.selectedSummary.none")}</p>
+          <button type="button" onClick={clearSelection} disabled={!rotationTargetIds.length}
+            data-testid="button-selection-clear">{t("selection.clear")}</button>
+        </div>
         <div className="rotation-selection-quick-actions" role="group" aria-label={t("selection.actions")}
           data-testid="selection-quick-actions">
           <button type="button" onClick={invertSelection} disabled={!availableRotationTargets.some(target => !hiddenPartIds.has(target.id))}
@@ -59,8 +63,6 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
             data-testid="button-selection-same-part">{t("selection.samePart")}</button>
           <button type="button" onClick={() => selectMatchingParts(true)} disabled={!editor.selectedId}
             data-testid="button-selection-same-part-color">{t("selection.samePartColor")}</button>
-          <button type="button" onClick={clearSelection} disabled={!rotationTargetIds.length}
-            data-testid="button-selection-clear">{t("selection.clear")}</button>
         </div>
         <GroupSelectionRows targets={listedTargets} document={editor.document}
           selectedIds={selectionIdSet} onChange={handleItemChange} />
