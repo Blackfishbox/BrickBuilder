@@ -74,7 +74,8 @@ export function summarizeCommitMessages(messages, language = "de", limit = playN
         "Do not substitute a generic summary based only on changed file paths.",
       );
     }
-    const note = validateNotes(trailers[0][1], language);
+    // The list adds its own bullet.
+    const note = validateNotes(trailers[0][1].replace(/^•\s*/u, ""), language);
     if (note.includes("\n")) {
       throw new Error(`Release note for "${subject}" must fit on one line.`);
     }

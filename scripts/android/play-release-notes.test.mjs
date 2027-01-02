@@ -71,6 +71,10 @@ test("skips only generated task-merge metadata without a release note", () => {
   ]), /No concrete German release notes/);
 });
 
+test("does not double a bullet written in the commit message", () => {
+  assert.equal(summarizeCommitMessages(["Change\n\nRelease-Notes-DE: • Neuer Knopf."]), "• Neuer Knopf.");
+});
+
 test("enforces the 500-character limit instead of truncating release notes", () => {
   assert.equal([...summarizeCommitMessages([`Change\n\nRelease-Notes-DE: ${"x".repeat(498)}`])].length, 500);
   assert.throws(() => summarizeCommitMessages([`Change\n\nRelease-Notes-DE: ${"x".repeat(499)}`]), /allows 500/);
