@@ -504,10 +504,11 @@ it("invalidates quick angles until collision stops are recalculated for changed 
     await act(async () => settleCheck());
     expect(preset(45)?.disabled).toBe(false);
 
-    await act(async () => root.render(<Harness current={updatedDocument} />));
+    // Without waiting: the joint search may finish at any moment and enable the angles again.
+    act(() => root.render(<Harness current={updatedDocument} />));
     // Old angles are disabled immediately, before the next collision search.
     expect(preset(45)?.disabled).toBe(true);
-    await act(async () => preset(45)?.click());
+    act(() => preset(45)?.click());
     expect(onBegin).not.toHaveBeenCalled();
     expect(onApply).not.toHaveBeenCalled();
 

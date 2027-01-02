@@ -392,7 +392,7 @@
 .webgl-restart-notice.is-dark .webgl-restart-notice-card p { color: #c2cbc6; }
 .context-label { font: 500 11px var(--app-font-mono); letter-spacing: .17em; color: hsl(var(--muted-foreground)); }
 .context-divider { width: 1px; height: 13px; background: hsl(var(--muted)); }
-.brick-count { color: hsl(var(--foreground)); font: 500 12px var(--app-font-mono); }
+.brick-count { color: hsl(var(--foreground)); font: 500 11px var(--app-font-mono); }
 button.brick-count { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 9px; background: none; cursor: pointer; }
 button.brick-count svg { flex: none; color: hsl(var(--primary)); }
 button.brick-count:hover { background: hsl(var(--accent)); }
@@ -951,7 +951,7 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   }
   .canvas-stage.has-selection { grid-template-rows: 38px minmax(0,1fr) auto; }
   .context-label { font-size: 11px; }
-  .brick-count { font-size: 12px; }
+  .brick-count { font-size: 10px; }
   .history-controls { display: none; }
   .canvas-hint { width: 200px; white-space: normal; font-size: 12px; transform: translate(-50%, 56px); }
   .tool-rail { display: none; }
@@ -1701,7 +1701,7 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   .editor-shell.pwa-editor .history-controls { display: none; }
   .editor-shell.pwa-editor .canvas-stage.has-selection { grid-template-rows: 38px minmax(0, 1fr) auto; }
   .editor-shell.pwa-editor .context-label { font-size: 11px; }
-  .editor-shell.pwa-editor .brick-count { font-size: 12px; }
+  .editor-shell.pwa-editor .brick-count { font-size: 10px; }
   .editor-shell.pwa-editor .canvas-hint {
     width: 200px; white-space: normal; font-size: 12px; transform: translate(-50%, 56px);
   }
