@@ -43,6 +43,7 @@ export { FallbackRenderer } from "./fallback-renderer";
 export { fitBoundsToView };
 
 export function BuilderCanvas({
+  onTurnPlacement,
   viewExporterRef,
   modelPreviewerRef,
   showConstructionControls = true,
@@ -443,7 +444,9 @@ export function BuilderCanvas({
       placementMatrixRef.current = null;
     } else if (previous.preview !== placementPreview) {
       stalePlacementPreviewRef.current = false;
-      placementTargetRef.current = null;
+      // Turning the part keeps it where it is.
+      if (!placementPreview || previous.preview?.part !== placementPreview.part ||
+        previous.preview.model.resources !== placementPreview.model.resources) placementTargetRef.current = null;
       placementMatrixRef.current = null;
     }
     placementContextRef.current = { projectId, preview: placementPreview };
@@ -700,6 +703,7 @@ export function BuilderCanvas({
       autoSelectOnTap={autoSelectOnTap}
       setAutoSelectOnTap={setAutoSelectOnTap}
       setToggleToast={setToggleToast}
+      onTurnPlacement={placementPreview ? onTurnPlacement : undefined}
       t={t}
     />
   </div>;

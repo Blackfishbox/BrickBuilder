@@ -99,6 +99,8 @@ export interface BuilderCanvasProps {
   colorToolControls?: ReactNode;
   onColorToolTap?: (id: string) => void;
   placementPreview?: PreparedPart | null;
+  /** Turns the part that is about to be placed by 90 degrees. */
+  onTurnPlacement?: () => void;
   toolMode: ToolMode;
   onPlace: (position: Position3, transform?: Affine, options?: { stayInBuildMode?: boolean; floorSnap?: boolean }) => void;
   onSelect: (id: string | null) => void;

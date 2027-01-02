@@ -39,3 +39,35 @@ it("opens and closes the fine-adjustment panel with its explicit toggle", async 
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });
+
+it("keeps the chosen step size and repeats while a button is held, as one change", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  window.localStorage.removeItem("brickbuilder:fine-step");
+  const container = document.createElement("div"), onNudge = vi.fn(), onHoldChange = vi.fn();
+  let root = createRoot(container);
+  const button = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+  const pointer = (type: string) => button("button-nudge-y-positive").dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  try {
+    await act(async () => root.render(<FinePositionControls onNudge={onNudge} onHoldChange={onHoldChange} />));
+    await act(async () => button("button-fine-step-half").click());
+    await act(async () => button("button-nudge-x-positive").click());
+    expect(onNudge).toHaveBeenLastCalledWith({ x: 0.5, y: 0, z: 0 }, true);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<FinePositionControls onNudge={onNudge} onHoldChange={onHoldChange} />));
+    expect(button("button-fine-step-half").getAttribute("aria-pressed")).toBe("true");
+    onNudge.mockClear();
+
+    await act(async () => { pointer("pointerdown"); vi.advanceTimersByTime(700); pointer("pointerup"); pointer("pointerout"); pointer("click"); });
+    expect(onNudge).toHaveBeenCalledTimes(3);
+    expect(onNudge).toHaveBeenLastCalledWith({ x: 0, y: 0.4, z: 0 }, true);
+    expect(onHoldChange.mock.calls).toEqual([[true], [false]]);
+    await act(async () => { vi.advanceTimersByTime(1000); pointer("pointerdown"); pointer("pointerup"); pointer("click"); });
+    expect(onNudge).toHaveBeenCalledTimes(4);
+  } finally {
+    await act(async () => root.unmount());
+    window.localStorage.removeItem("brickbuilder:fine-step");
+    vi.useRealTimers(); vi.unstubAllGlobals();
+  }
+});

@@ -162,7 +162,8 @@ export default function TiltControls({
     }
   };
 
-  const setRotationDetent = (angle: typeof ROTATION_DETENTS[number]) => {
+  const turn = (degrees: -90 | 90) => {
+    const angle = (Math.round(shownRotationY) + degrees + 360) % 360;
     beginEdit("y");
     setDraftAngle({ axis: "y", value: angle });
     onRotate?.(angle);
@@ -275,13 +276,11 @@ export default function TiltControls({
             {...sliderEvents("y")}
           />
           <output htmlFor={`${controlId}-slider-y`} data-testid="value-rotation-y">{Math.round(shownRotationY)}°</output>
-          <div className="tilt-rotation-detents" aria-label={t("tilt.rotationPresets")}>
-            {ROTATION_DETENTS.map(angle => (
-              <button key={angle} type="button" aria-label={t("tilt.setRotation", { degrees: angle })}
-                aria-pressed={Math.round(shownRotationY) === angle}
-                data-testid={`button-rotation-detent-${angle}`}
-                onClick={() => setRotationDetent(angle)}>{angle}°</button>
-            ))}
+          <div className="tilt-rotation-detents tilt-turn-buttons" role="group" aria-label={t("tilt.rotationPresets")}>
+            <button type="button" aria-label={t("tilt.turnLeft")} data-testid="button-rotate-left" onClick={() => turn(90)}>
+              <CONTROL_SYMBOLS.turnLeft size={16} aria-hidden="true" /> 90°</button>
+            <button type="button" aria-label={t("tilt.turnRight")} data-testid="button-rotate-right" onClick={() => turn(-90)}>
+              <CONTROL_SYMBOLS.turnRight size={16} aria-hidden="true" /> 90°</button>
           </div>
         </div>
         {(["x", "z"] as const).map(axis => {

@@ -22,11 +22,13 @@ export function affineRotationQuaternion(matrix: Affine): Quaternion {
 function affineAngles(matrix: Affine): [number, number, number] {
   const quaternion = affineRotationQuaternion(matrix);
   const euler = new Euler().setFromQuaternion(quaternion, "XYZ");
-  return [
-    normalizeTiltAngle(euler.x * 180 / Math.PI),
-    normalizeTiltAngle(euler.y * 180 / Math.PI),
-    normalizeTiltAngle(euler.z * 180 / Math.PI),
-  ];
+  const x = euler.x * 180 / Math.PI, y = euler.y * 180 / Math.PI, z = euler.z * 180 / Math.PI;
+  // Two sets of angles describe every rotation. An upright part turned by more than 90° would
+  // otherwise be reported as tilted by 180° around both axes.
+  const upright = Math.abs(Math.abs(x) - 180) < 1e-3 && Math.abs(Math.abs(z) - 180) < 1e-3;
+  return upright
+    ? [0, normalizeTiltAngle(180 - y), 0]
+    : [normalizeTiltAngle(x), normalizeTiltAngle(y), normalizeTiltAngle(z)];
 }
 
 /** Report effective slider angles, including orientation already present in the source matrix. */

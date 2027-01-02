@@ -85,6 +85,7 @@
 .tilt-rotation-detents button:focus-visible, .tilt-tilt-detents button:focus-visible {
   outline: 2px solid hsl(var(--primary)); outline-offset: 2px;
 }
+.tilt-turn-buttons button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-height: 40px; }
 .tilt-tilt-detents {
   display: grid; grid-column: 1 / -1; grid-template-columns: repeat(7, minmax(32px, 1fr));
   gap: 4px; margin-top: -5px;
@@ -188,9 +189,11 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .tool-rail .draggable-panel-heading { gap: 4px; }
   .tool-rail .draggable-panel-heading :is(.panel-drag-handle, .panel-close-button) { width: 36px; }
-  .tool-rail .selection-control-row .selection-action { gap: 2px; }
+  .tool-rail .selection-control-row .selection-action { flex-direction: column; gap: 2px; font-size: 11px; line-height: 1; }
   .tool-rail .fine-position-panel:not(.is-positioned) .fine-position-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tool-rail .fine-position-panel:not(.is-positioned) .fine-position-grid button { min-width: 0; }
+  /* The buttons matter more than the explanation here. */
+  .tool-rail .fine-position-panel:not(.is-positioned) > small { display: none; }
 }
 
 /* Phones: flat panels at the bottom edge, so that the model above them stays visible. They keep their

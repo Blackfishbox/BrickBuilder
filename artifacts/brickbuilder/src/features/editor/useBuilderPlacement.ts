@@ -9,6 +9,7 @@ import {
   editImported,
   moveImported,
   placePreparedPart,
+  turnedPart,
   placeInventoryPart,
 } from "./ldraw-editing";
 import { inheritStackingBounds, localPartBounds, stackingBounds } from "../engine/stacking";
@@ -32,7 +33,7 @@ export function useBuilderPlacement(core: BuilderCore) {
   const {
     t, history, historyRef, documentRef, selectedId, setSelectedId, selectedColor, selectedColorCode,
     setSelectedColorValue, setSelectedColorCode, partLoading, setPartError,
-    placementRef, lastPlacedPartRef, toolMode, setToolMode,
+    placementRef, placementTurns, lastPlacedPartRef, toolMode, setToolMode,
     constructionGround, updateDocument, isLocked,
   } = core;
 
@@ -42,12 +43,13 @@ export function useBuilderPlacement(core: BuilderCore) {
       const selection = placementRef.current;
       if (!selection) { setPartError(t("inventory.chooseFirst")); return; }
       try {
+        const prepared = turnedPart(selection.prepared, placementTurns);
         let playPlacementSound = false;
         let id: string | null = null;
         updateDocument(document => {
           let next = selection.inventory
-            ? placeInventoryPart(document, selection.prepared, position, selection.inventory, { hex: selectedColor, code: selectedColorCode })
-            : placePreparedPart(document, selection.prepared, position, selectedColor, selectedColorCode);
+            ? placeInventoryPart(document, prepared, position, selection.inventory, { hex: selectedColor, code: selectedColorCode })
+            : placePreparedPart(document, prepared, position, selectedColor, selectedColorCode);
           id = next.imported!.instances.at(-1)!.id;
           inheritStackingBounds(document.imported, next.imported!);
           const instance = next.imported!.instances.at(-1)!;
@@ -74,7 +76,7 @@ export function useBuilderPlacement(core: BuilderCore) {
         }
       } catch (error) { setPartError(error instanceof Error ? error.message : String(error)); }
     },
-    [selectedColor, selectedColorCode, partLoading, toolMode, updateDocument, setToolMode, constructionGround, t],
+    [selectedColor, selectedColorCode, placementTurns, partLoading, toolMode, updateDocument, setToolMode, constructionGround, t],
   );
 
   const move = useCallback(

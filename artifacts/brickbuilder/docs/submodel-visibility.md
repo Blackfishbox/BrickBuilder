@@ -1,6 +1,7 @@
-# Submodel visibility
+# Groups and submodels
 
-Large Studio/MPD models are built from placed submodels. The **Submodels** button
+Large Studio/MPD models are built from placed submodels. The app calls them
+**groups** (**Gruppen**) everywhere; this page uses the file format term. The **Groups** button
 (inside the 3D view in the same row as connection, collision and floating warnings, also available
 without a selection) lets you temporarily hide placed
 submodels to reach parts inside the model.

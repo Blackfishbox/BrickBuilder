@@ -76,12 +76,15 @@ it('leaves typing, buttons pressed with the keyboard, View mode and an empty sel
     press('Enter', {}, host.querySelector('button')!)]) expect(event.defaultPrevented).toBe(false);
   editor.toolMode = 'view';
   await render();
-  press('Delete'); press('z', { ctrlKey: true });
+  press('Delete');
+  expect(editor.deleteSelected).not.toHaveBeenCalled();
+  press('z', { ctrlKey: true });
+  expect(editor.undo).toHaveBeenCalledOnce();
   Object.assign(editor, { toolMode: 'select', selectedId: null });
   await render();
   expect(press('ArrowLeft').defaultPrevented).toBe(false);
   press('Delete'); press('Escape');
-  for (const action of [editor.undo, editor.deleteSelected, selection.clearSelection, onNudge]) expect(action).not.toHaveBeenCalled();
+  for (const action of [editor.deleteSelected, selection.clearSelection, onNudge]) expect(action).not.toHaveBeenCalled();
 });
 
 it('keeps the selection when Escape closes a menu or dialog first', async () => {

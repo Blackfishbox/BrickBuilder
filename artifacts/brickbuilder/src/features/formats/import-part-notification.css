@@ -72,3 +72,8 @@
 .dark .import-part-notification li { border-top-color: hsl(216 35% 30% / .65); }
 .dark .import-part-notification button:focus-visible,
 .dark .import-part-notification ul:focus-visible { outline-color: hsl(var(--primary)); }
+
+.unknown-color-notice svg { flex: none; }
+.unknown-color-actions { display: flex; flex-wrap: wrap; align-items: center; margin-left: 18px; }
+@media (max-width: 360px) { .unknown-color-actions { margin-left: 0; } }
+.unknown-color-text { flex: 1 1 auto; min-width: 0; font-weight: 700; }

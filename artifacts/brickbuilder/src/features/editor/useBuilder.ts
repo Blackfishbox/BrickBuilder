@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { useBuilderCore } from "./useBuilderCore";
+import { turnedPart } from "./ldraw-editing";
 import { documentPartCount } from "./model";
 import { sameModel } from "./history";
 import { useBuilderAnalysis } from "./useBuilderAnalysis";
@@ -29,6 +31,8 @@ export function useBuilder() {
   const flex = useBuilderFlex(core);
   const { history, selectedId, selectedType, selectedColor, selectedColorCode, preparedPart } = core;
   const document = history.document;
+  const placementPreview = useMemo(() => preparedPart && turnedPart(preparedPart, core.placementTurns),
+    [preparedPart, core.placementTurns]);
 
   return {
     document,
@@ -45,7 +49,8 @@ export function useBuilder() {
     setColorDraft: core.setColorDraft,
     getConstructionGround: core.constructionGround,
     selectedPart: preparedPart?.part ?? null,
-    placementPreview: preparedPart,
+    placementPreview,
+    turnPlacement: core.turnPlacement,
     selectedInstance: document.imported?.instances.find(instance => instance.id === selectedId) ?? null,
     selectLibraryPart: parts.selectLibraryPart,
     placeLibraryQuantity: parts.placeLibraryQuantity,

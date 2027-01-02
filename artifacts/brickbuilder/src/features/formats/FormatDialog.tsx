@@ -26,12 +26,15 @@ import { canExportPhoto, requirePhotoExportAccess } from '../premium/photo-expor
 type ExportFormat = 'json' | 'ldr' | 'mpd' | 'io' | 'bricklink';
 type WithImported = BuilderDocument & { imported?: ImportedModel };
 
-const EXPORTS: { format: ExportFormat; label: MessageId; note: MessageId }[] = [
-  { format: 'bricklink', label: 'format.bricklinkLabel', note: 'format.bricklinkNote' },
+interface FileExport { format: ExportFormat; label: MessageId; note: MessageId }
+const BACKUP_EXPORTS: FileExport[] = [
   { format: 'json', label: 'format.jsonLabel', note: 'format.jsonNote' },
-  { format: 'ldr', label: 'format.ldrLabel', note: 'format.ldrNote' },
-  { format: 'mpd', label: 'format.mpdLabel', note: 'format.mpdNote' },
+];
+const PROGRAM_EXPORTS: FileExport[] = [
   { format: 'io', label: 'format.ioLabel', note: 'format.ioNote' },
+  { format: 'bricklink', label: 'format.bricklinkLabel', note: 'format.bricklinkNote' },
+  { format: 'mpd', label: 'format.mpdLabel', note: 'format.mpdNote' },
+  { format: 'ldr', label: 'format.ldrLabel', note: 'format.ldrNote' },
 ];
 
 interface Props {
@@ -297,6 +300,13 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     if (hasFeedback && !viewProgress) feedbackRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [hasFeedback, Boolean(viewProgress), feedbackFor]);
 
+  const exportButton = ({ format, label, note }: FileExport) => <Fragment key={format}>
+    <button type="button" className="fmt-export" onClick={() => void doExport(format)} disabled={exporting !== null} data-testid={`button-export-${format}`}>
+      {exporting === format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
+      <span><b>{t(label)}</b><small>{t(note)}</small></span>
+    </button>
+    {feedbackFor === format && feedback}
+  </Fragment>;
   return (
     <div className="drawer-scrim fmt-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget && !creating) close(); }}>
       <section className="parts-drawer fmt-drawer app-dialog-surface rise-in" role="dialog" aria-modal="true" aria-labelledby="fmt-title" data-testid="dialog-formats">
@@ -391,22 +401,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         </div>}
 
         {mode === 'export' && <div className="fmt-section">
-          <div className="fmt-exports">
-            {EXPORTS.map((x) => (
-              <Fragment key={x.format}>
-                <button type="button" className="fmt-export" onClick={() => void doExport(x.format)} disabled={exporting !== null} data-testid={`button-export-${x.format}`}>
-                  {exporting === x.format ? <LoaderCircle className="spin" size={16} /> : <Download size={16} />}
-                  <span><b>{t(x.label)}</b><small>{t(x.note)}</small></span>
-                </button>
-                {feedbackFor === x.format && feedback}
-              </Fragment>
-            ))}
-          </div>
-          <details className="fmt-details fmt-formats" data-testid="export-format-details">
-            <summary>{t('format.formatsTitle')} <ChevronDown size={14} /></summary>
-            <ul>{(['formatsJson', 'formatsIo', 'formatsMpd', 'formatsLdr', 'formatsLimits'] as const).map(line =>
-              <li key={line}>{t(`format.${line}`)}</li>)}</ul>
-          </details>
           <h3>{t('render.title')}</h3>
           <p className="fmt-muted">{t('render.note')}</p>
           <div className="fmt-exports">
@@ -423,6 +417,15 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
             <summary>{t('render.detailsTitle')} <ChevronDown size={14} /></summary>
             <ul>{(['detailsSize', 'detailsPhoto', 'detailsSvg'] as const).map(line =>
               <li key={line}>{t(`render.${line}`)}</li>)}</ul>
+          </details>
+          <h3>{t('format.backupTitle')}</h3>
+          <div className="fmt-exports">{BACKUP_EXPORTS.map(exportButton)}</div>
+          <h3>{t('format.programsTitle')}</h3>
+          <div className="fmt-exports">{PROGRAM_EXPORTS.map(exportButton)}</div>
+          <details className="fmt-details fmt-formats" data-testid="export-format-details">
+            <summary>{t('format.formatsTitle')} <ChevronDown size={14} /></summary>
+            <ul>{(['formatsJson', 'formatsIo', 'formatsMpd', 'formatsLdr', 'formatsLimits'] as const).map(line =>
+              <li key={line}>{t(`format.${line}`)}</li>)}</ul>
           </details>
           <p className="fmt-muted">{t('format.bricklinkCoverage')}</p>
           <p className="fmt-muted" data-testid="text-inventory-backup-notice">{t('format.inventoryBackup')}</p>

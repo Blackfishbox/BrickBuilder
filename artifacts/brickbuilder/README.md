@@ -21,8 +21,8 @@ with offline worker processing, directional evidence and explicit unknowns.
   local search and color selection.
 - Interactive Three.js scene with baseplate, grid, half-unit snapping and
   licensed LDraw geometry. Previously saved procedural bricks remain editable.
-- Place, select (individually, by connected assembly or by part number), drag,
-  rotate, tilt, recolor, duplicate, delete, undo and redo.
+- Place (turned beforehand if needed), select (individually, by connected assembly
+  or by part number), drag, rotate, tilt, recolor, duplicate, delete, undo and redo.
 - Merge plain plates, bricks or tiles that form a complete block into one fitting
   part, or split a part into smaller ones (right-click or long-press menu).
 - Joint controls for hinges, clips, pins and ball joints, and a tool for flexible
@@ -31,7 +31,8 @@ with offline worker processing, directional evidence and explicit unknowns.
   floating-part warning that outline the affected parts. Both are in the
   **Display** menu of the 3D view, together with the part edges (off, black or
   white); see [editing](docs/editing.md).
-- Submodel previews, visibility and isolation for imported models.
+- Groups (the submodels of imported models or own ones) with previews, visibility
+  and isolation.
 - Building instructions with editable or generated steps and PDF export.
 - PNG, photographic PNG and SVG exports of the current view.
 - One-finger camera rotation; two-finger zoom, rotation and panning; movable

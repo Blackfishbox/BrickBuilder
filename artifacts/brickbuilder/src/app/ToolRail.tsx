@@ -38,7 +38,7 @@ interface ToolRailProps {
   rotation: RotationControls;
   colors: ColorTool;
   panels: EditorPanels;
-  onNudge: (delta: { x: number; y: number; z: number }) => void;
+  onNudge: (delta: { x: number; y: number; z: number }, onGrid?: boolean) => void;
   onSetMode: (mode: ToolMode) => void;
 }
 
@@ -98,6 +98,9 @@ export default function ToolRail({
             <div className="selection-actions">
               <button type="button" className="selection-action" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
               <button type="button" className="selection-action" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
+              <button type="button" className="selection-action" onClick={() => selection.duplicateParts(rotationTargetIds)}
+                aria-label={t("selection.duplicate", { count: rotationTargetIds.length })} data-testid="button-copy-selected">
+                <CONTROL_SYMBOLS.duplicate size={16} /> {t("editor.short.copy")}</button>
               <button type="button" className="selection-action danger-action" onClick={deleteSelection} data-testid="button-delete-selected">
                 <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
               </button>
@@ -114,7 +117,8 @@ export default function ToolRail({
               appearance={appearance} premiumAccess={premiumAccess} submodels={submodels}
               selection={selection} panels={panels} portalOnMobile={false} label={t("editor.short.joint")} />
             <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={onNudge}
-              onOpenChange={setFinePositionOpen} open={finePositionOpen} label={t("editor.short.fine")} />
+              onOpenChange={setFinePositionOpen} open={finePositionOpen} label={t("editor.short.fine")}
+              onHoldChange={holding => (holding ? editor.beginSelectedRotationEdit : editor.endSelectedRotationEdit)()} />
           </div>
         </>
       ) : (

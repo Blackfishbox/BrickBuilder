@@ -57,7 +57,7 @@ export default function ProjectMenu({
 }: ProjectMenuProps) {
   const {
     displayedProjectName, projectNameDraft, setProjectNameDraft, projectNameEditing, setProjectNameEditing,
-    projectMenu, setProjectMenu, projectMenuOpenerRef, projectMenuRef, closeProjectMenu, setConfirmNew,
+    projectMenu, setProjectMenu, projectMenuOpenerRef, projectMenuRef, closeProjectMenu, startProject,
   } = projects;
   const { setFormatsOpen, setFormatsMode, openMenuImportPicker } = formats;
   const { tourStep, advanceTour } = tour;
@@ -125,7 +125,7 @@ export default function ProjectMenu({
             maxLength={48}
             data-testid="input-project-name"
           />
-          <button type="button" className="popover-action" onClick={() => setConfirmNew(true)} data-testid="button-new-project">
+          <button type="button" className="popover-action" onClick={() => void startProject()} data-testid="button-new-project">
             <CONTROL_SYMBOLS.newProject size={20} aria-hidden="true" /> {t("project.newAction")}
           </button>
           <button type="button" className="popover-action" onClick={openMenuImportPicker} data-testid="button-open-import">

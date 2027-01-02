@@ -48,6 +48,11 @@ the same source palette. Shading and transparency still differ between rendering
 paths; this is not a claim of pixel-identical Studio rendering or realistic
 chrome, pearl, glitter, glow or translucent material simulation.
 
+Parts with a color code that is not in the palette are drawn in magenta. A notice
+above the model names the code and the number of parts. **Show** (**Zeigen**) leads to
+them one after the other, **Replace color** (**Farbe ersetzen**) selects all of them and
+opens the color picker. Nothing is replaced automatically.
+
 ## Source, attribution and redistribution
 
 - Author/attribution: **LDraw.org**.

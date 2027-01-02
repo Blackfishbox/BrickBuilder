@@ -97,6 +97,7 @@
 
 /* Set the rendering section apart from the model file exports. */
 :is(.fmt-exports, .fmt-formats) + h3 { margin-top: 22px; }
+.fmt-section > h3 + .fmt-exports { margin-top: 10px; }
 .fmt-formats { margin-top: 12px; }
 .fmt-formats li { display: block; line-height: 1.5; }
 .fmt-export { position: relative; }

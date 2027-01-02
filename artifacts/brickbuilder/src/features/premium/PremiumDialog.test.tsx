@@ -78,8 +78,8 @@ it.each(["en", "de"] as const)("uses the store price and offers restoration in %
   expect(dialog.textContent).not.toMatch(/10 content pages|10 Inhaltsseiten|Privacy & settings\\. Your models|Deine Modelle bleiben/i);
   expect(dialog.textContent).toContain(locale === "de" ? "Anleitungs-PDFs ohne Seitenlimit" : "Unlimited instruction PDFs");
   expect(dialog.textContent).toContain(locale === "de"
-    ? "Untermodelle erstellen, bearbeiten, organisieren und sperren."
-    : "Create, edit, organize and lock submodels.");
+    ? "Gruppen erstellen, bearbeiten, ordnen und sperren."
+    : "Create, edit, organize and lock groups.");
   expect(dialog.textContent).toContain(locale === "de"
     ? "Scharniere und Gelenke bewegen."
     : "Turn hinges and joints.");

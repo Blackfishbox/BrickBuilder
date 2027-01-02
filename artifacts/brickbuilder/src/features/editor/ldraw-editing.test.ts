@@ -3,7 +3,7 @@ import { Euler, Matrix4, Quaternion, Ray, Vector3 } from "three";
 import { createEmptyDocument } from "./model";
 import { brickBounds } from "./brick-transform";
 import { commit, createHistory, redo, undo } from "./history";
-import { editImported, enrichImportedGeometry, moveImported, placePreparedPart, placePreparedPartBatch, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, tiltImported, type PreparedPart } from "./ldraw-editing";
+import { editImported, enrichImportedGeometry, moveImported, placePreparedPart, placePreparedPartBatch, recolorImported, rotateImported, rotateSelection, rotateSelectionAroundAxis, setImportedControlAngle, setImportedRotation, tiltImported, turnedPart, type PreparedPart } from "./ldraw-editing";
 import { MAX_PART_BATCH_PLACEMENT_UNITS } from "../parts/placement-limits";
 import { importedControlAngles } from "./imported-control-angles";
 import { parseLDraw } from "../formats/ldraw/parser";
@@ -361,6 +361,36 @@ describe("editable imported LDraw instances", () => {
     expect(placed.imported!.instances[0]).toMatchObject({ reference: "test.dat", colorCode: "14" });
     expect(placed.imported!.instances[0].matrix[7]).toBeCloseTo(-28);
     expect(placed.imported!.resources["parts/test.dat"]).toBe(original.imported.resources["parts/test.dat"]);
+  });
+  it("places a part turned clockwise, as seen from above, without copying its geometry", () => {
+    const original = fixture();
+    const prepared: PreparedPart = {
+      part: { id: "test", packageId: "test", ldrawId: "test", name: "Test part", category: "Test", keywords: [], file: "parts/test.dat" },
+      model: { ...original.imported, instances: [{ ...original.imported.instances[0], matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] }] },
+      bottom: -1,
+    };
+    expect(turnedPart(prepared, 0)).toBe(prepared);
+    expect(turnedPart(prepared, 4)).toBe(prepared);
+    const placed = (turns: number) => {
+      const turned = turnedPart(prepared, turns);
+      expect(turned.model.resources).toBe(prepared.model.resources);
+      return placePreparedPart(createEmptyDocument(), turned, { x: 2, y: 0.4, z: 3 }, "#FAC80A", "14").imported!.instances[0];
+    };
+    const quarter = placed(1);
+    expect(quarter.matrix[3]).toBe(40);
+    expect(quarter.matrix[7]).toBeCloseTo(-28);
+    expect(quarter.matrix[11]).toBe(60);
+    // What pointed to the right now points towards the viewer.
+    const right = new Vector3(1, 0, 0).transformDirection(worldMatrix(quarter.matrix));
+    expect(right.x).toBeCloseTo(0);
+    expect(right.z).toBeCloseTo(1);
+    // The rotation panel shows a half turn as such, not as a part tilted upside down twice.
+    for (const [turns, rotationY] of [[1, 270], [2, 180], [3, 90]]) {
+      const angles = importedControlAngles(placed(turns));
+      expect(angles.rotationY).toBeCloseTo(rotationY);
+      expect(angles.tiltX).toBeCloseTo(0);
+      expect(angles.tiltZ).toBeCloseTo(0);
+    }
   });
   it("keeps project geometry and safely aliases a conflicting catalog dependency", () => {
     const originalModel = fixture().imported!;

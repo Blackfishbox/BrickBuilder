@@ -9,7 +9,7 @@ import { MAX_PART_BATCH_PLACEMENT_UNITS } from "../parts/placement-limits";
 import { COLORS, resolveColor } from "../formats/colors";
 import { importLDraw } from "../formats/ldraw/import";
 import { referenceLine } from "../formats/ldraw/parser";
-import { compilePart, worldMatrix } from "../engine/ldraw-geometry";
+import { compilePart, reuseGeometryCache, worldMatrix } from "../engine/ldraw-geometry";
 import { localPartBounds, stackingBounds } from "../engine/stacking";
 import { groundedTransform } from "./positioning";
 import type { InventoryChoice } from "../inventory/types";
@@ -766,15 +766,34 @@ export function addPreparedResources(original: ImportedModel | undefined, prepar
   };
 }
 
+/** The part turned clockwise, as seen from above, by quarter turns; its geometry stays shared. */
+export function turnedPart(prepared: PreparedPart, quarterTurns: number): PreparedPart {
+  const turns = ((quarterTurns % 4) + 4) % 4;
+  if (!turns) return prepared;
+  const cos = [1, 0, -1, 0][turns], sin = [0, 1, 0, -1][turns];
+  const [source, ...rest] = prepared.model.instances;
+  const m = source.matrix;
+  const row = (a: number, b: number) => [0, 1, 2].map(i => a * m[i] + b * m[8 + i] + 0);
+  const [xx, xy, xz] = row(cos, -sin), [zx, zy, zz] = row(sin, cos);
+  const model: ImportedModel = { ...prepared.model, instances: [
+    { ...source, matrix: [xx, xy, xz, m[3], m[4], m[5], m[6], m[7], zx, zy, zz, m[11]] }, ...rest] };
+  reuseGeometryCache(prepared.model, model);
+  return { ...prepared, model };
+}
+
 export function placePreparedPart(document: BuilderDocument, prepared: PreparedPart, position: Position3, hex: string, code?: string): BuilderDocument {
   if (![position.x, position.y, position.z].every(Number.isFinite)) throw new Error("Ungültige Platzierungsposition.");
   const { model, referenceFor } = addPreparedResources(document.imported, [prepared]);
   const colorCode = appearanceCode(hex, code);
+  const matrix = [...prepared.model.instances[0].matrix] as Affine;
+  matrix[3] = Math.round(position.x * 2) / 2 * 20;
+  matrix[7] = -(position.y - prepared.bottom) * 20;
+  matrix[11] = Math.round(position.z * 2) / 2 * 20;
   const instance: ImportedInstance = {
     ...prepared.model.instances[0],
     reference: referenceFor(prepared),
     id: `ldraw:${crypto.randomUUID()}`, colorCode, color: resolveColor(colorCode),
-    matrix: [1, 0, 0, Math.round(position.x * 2) / 2 * 20, 0, 1, 0, -(position.y - prepared.bottom) * 20, 0, 0, 1, Math.round(position.z * 2) / 2 * 20],
+    matrix,
     sourcePath: ["BrickBuilder"],
     sourceOccurrence: undefined,
   };

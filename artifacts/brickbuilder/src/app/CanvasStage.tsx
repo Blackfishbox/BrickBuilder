@@ -1,6 +1,7 @@
 import { errorText } from "@/i18n/error-text";
 import { type MutableRefObject, Suspense, lazy, useRef, useState } from 'react';
 import CanvasNotice from './CanvasNotice';
+import UnknownColorNotice from './UnknownColorNotice';
 import ColorToolStatus from './ColorToolStatus';
 import FlexToggle from './FlexToggle';
 import MobileSelectionActions from './MobileSelectionActions';
@@ -63,7 +64,7 @@ interface CanvasStageProps {
   viewExporterRef: MutableRefObject<ViewExporter | null>;
   modelPreviewerRef: MutableRefObject<ModelPreviewer | null>;
   finePositionBasisRef: MutableRefObject<CameraGroundBasis>;
-  onNudge: (delta: { x: number; y: number; z: number }) => void;
+  onNudge: (delta: { x: number; y: number; z: number }, onGrid?: boolean) => void;
   onOpenProjectInfo: () => void;
 }
 
@@ -74,7 +75,7 @@ export default function CanvasStage({
   onOpenProjectInfo,
 }: CanvasStageProps) {
   const { theme } = appearance;
-  const { partsOpen, setPartsTab, openPartsDrawer } = drawers;
+  const { partsOpen, setPartsTab, openPartsDrawer, openColorDrawer } = drawers;
   const { warningRefreshRevision } = projects;
   const { canvasSuspendedForImport, formatsOpen } = formats;
   const { tourStep, tourSelectionModeChosen, advanceTour, noteSelection } = tour;
@@ -126,10 +127,10 @@ export default function CanvasStage({
           <FlexToggle premiumAccess={premiumAccess} panels={panels} />
         </div>
         <div className="history-controls">
-          <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo || editor.toolMode === 'view'} aria-label={t("history.undo")} data-testid="button-undo">
+          <button type="button" className="icon-button compact" onClick={editor.undo} disabled={!editor.canUndo} aria-label={t("history.undo")} data-testid="button-undo">
             <CONTROL_SYMBOLS.undo size={17} />
           </button>
-          <button type="button" className="icon-button compact" onClick={editor.redo} disabled={!editor.canRedo || editor.toolMode === 'view'} aria-label={t("history.redo")} data-testid="button-redo">
+          <button type="button" className="icon-button compact" onClick={editor.redo} disabled={!editor.canRedo} aria-label={t("history.redo")} data-testid="button-redo">
             <CONTROL_SYMBOLS.redo size={17} />
           </button>
         </div>
@@ -184,7 +185,8 @@ export default function CanvasStage({
             colorToolMode={colorToolMode}
             colorToolControls={colorToolMode && <ColorToolStatus colors={colors} />}
             onColorToolTap={handleColorToolTap}
-             placementPreview={editor.placementPreview}
+            placementPreview={editor.placementPreview}
+            onTurnPlacement={editor.turnPlacement}
             toolMode={editor.toolMode}
             onPlace={editor.place}
             onSelect={id => {
@@ -240,6 +242,9 @@ export default function CanvasStage({
         <div className="canvas-notices-view" ref={setViewNotices} />
         {!formatsOpen && <ImportPartNotification key={editor.document.id} model={editor.imported} floating
           selectedId={editor.selectedId} onShowPart={id => showPartRef.current?.(id)} />}
+        {!formatsOpen && <UnknownColorNotice key={`color-${editor.document.id}`} model={editor.imported}
+          selectedId={editor.selectedId} onShowPart={id => showPartRef.current?.(id)}
+          onReplace={(ids, opener) => { inspectParts(ids); openColorDrawer(opener); }} />}
         {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
           <p>{t("catalog.error")}</p>
           <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"

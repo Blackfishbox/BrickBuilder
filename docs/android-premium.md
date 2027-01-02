@@ -47,11 +47,11 @@ an arbitrary subscription from the current offering.
   reflect a remote revocation until the device reconnects.
 - Additional geometry downloads require both Premium and the separate existing
   privacy opt-in. Buying Premium never switches that opt-in on.
-- Submodel controls require that same Premium entitlement on Android: preview
+- Group (submodel) controls require that same Premium entitlement on Android: preview
   lists, selecting whole placements, hiding/showing and isolating a placement.
-  For models with submodels, the locked button remains in the 3D warning row and
+  The locked **Groups** button remains in the row of buttons in the 3D view and
   opens the existing purchase/restore dialog. Closing it after confirmed access
-  opens the submodel menu. Pending, missing or failed entitlement checks do not
+  opens the groups menu. Pending, missing or failed entitlement checks do not
   grant access. Losing access closes the panel and restores all hidden parts.
   Model import, stored submodel structure and instruction content stay intact;
   ordinary individual-part editing is not gated. The PWA controls remain free.

@@ -323,6 +323,7 @@ async function mount(
 
 it("shows a failed blank-project save with a clear retry action", async () => {
   const container = await mount("light", false, "en");
+  editor.startNewProject.mockRejectedValueOnce(new Error("disk"));
   editor.newProjectError = "Could not save the empty project. Your current project is still open; retry to try again.";
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-workshop-menu"]')!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
@@ -2119,8 +2120,8 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
 
   const directControls = [
     ["button-gesture-help", "gesture.help", language === "en" ? "Open this guide" : "Öffnet diese Übersicht"],
-    ["button-undo", "history.undo", language === "en" ? "Undo the most recent model change" : "Macht die letzte Modelländerung rückgängig"],
-    ["button-redo", "history.redo", language === "en" ? "Redo a change that was undone" : "Stellt eine rückgängig gemachte Änderung wieder her"],
+    ["button-undo", "history.undo", language === "en" ? "Reverts the last change to the model" : "Macht die letzte Änderung am Modell rückgängig"],
+    ["button-redo", "history.redo", language === "en" ? "Brings back a change that was undone" : "Stellt eine rückgängig gemachte Änderung wieder her"],
     ["mobile-button-colors", "editor.colorMode", language === "en" ? "Open the color picker" : "Öffnet die Farbauswahl"],
     ["mobile-button-parts", "editor.partsTool", language === "en" ? "Open the part chooser" : "Öffnet die Teileauswahl"],
   ] as const;
@@ -2143,8 +2144,8 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   }
 
   const selectedControls = [
-    ["fine.title", "button-fine-adjustment", "title", language === "en" ? "Open fine positioning" : "Öffnet die Feinjustierung"],
-    ["tilt.title", "button-tilt-controls", "title", language === "en" ? "Open rotation and tilt controls" : "Öffnet die Dreh- und Neigungssteuerung"],
+    ["fine.title", "button-fine-adjustment", "title", language === "en" ? "Opens fine positioning" : "Öffnet die Feinjustierung"],
+    ["tilt.title", "button-tilt-controls", "title", language === "en" ? "Opens rotation and tilt" : "Öffnet Drehung und Neigung"],
     ["editor.remove", "button-delete-selected", "text", language === "en" ? "Delete the selected part or parts" : "Löscht das ausgewählte Teil"],
   ] as const;
   for (const [titleKey, testId, labelSource, actionPhrase] of selectedControls) {
@@ -2227,8 +2228,14 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   }
 });
 
-it("uses the shared close control for the new-project confirmation", async () => {
+it("starts a new project without asking, and only shows a dialog if that fails", async () => {
   const container = await mount("light");
+  openProjectMenu(container);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
+  expect(editor.startNewProject).toHaveBeenCalledOnce();
+  expect(documentRef.body.querySelector('[data-testid="dialog-new-project"]')).toBeNull();
+
+  editor.startNewProject.mockRejectedValue(new Error("disk"));
   openProjectMenu(container);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-new-project"]')!;
@@ -2237,6 +2244,12 @@ it("uses the shared close control for the new-project confirmation", async () =>
   expect(dialog.classList.contains("app-dialog-surface")).toBe(true);
   expect(close.classList.contains("dialog-close-button")).toBe(true);
   await act(async () => close.click());
+  expect(documentRef.body.querySelector('[data-testid="dialog-new-project"]')).toBeNull();
+
+  openProjectMenu(container);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-new-project"]')!.click());
+  expect(documentRef.body.querySelector('[data-testid="dialog-new-project"]')).not.toBeNull();
+  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
   expect(documentRef.body.querySelector('[data-testid="dialog-new-project"]')).toBeNull();
 });
 
@@ -2320,7 +2333,7 @@ it("offers undo and redo once, as full-size buttons above the model on touch scr
   expect(editorCss).not.toMatch(/\.history-controls \{ display: none; \}/);
 });
 
-it.each([["de", "Höher Tiefer Fein Drehen Löschen"], ["en", "Higher Lower Fine Rotate Delete"]] as const)(
+it.each([["de", "Höher Tiefer Fein Drehen Kopieren Löschen"], ["en", "Higher Lower Fine Rotate Copy Delete"]] as const)(
   "names the actions for the selected part below their symbols in %s", async (language, labels) => {
     const container = await mount("light", true, language);
     const actions = container.querySelector(".mobile-selection-actions")!;

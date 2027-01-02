@@ -256,6 +256,8 @@
 
 @media (orientation: landscape) and (max-height: 560px) {
   .flex-panel .flex-panel-body { gap: 6px; }
+  /* Wide enough to show the whole text without covering the tool rail. */
+  body .flex-panel.draggable-panel-portal.panel-docked:not(.is-positioned) { width: min(440px, 60vw); }
   .flex-panel :is(.flex-chip, .flex-primary-action) { min-height: 34px; padding-block: 2px; }
 }
 

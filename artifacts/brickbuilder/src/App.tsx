@@ -87,7 +87,7 @@ function App() {
   } = drawers;
   const {
     setProjectNameDraft, projectNameEditing, setProjectNameEditing, projectMenu, setProjectMenu,
-    projectMenuOpenerRef, confirmNew, setConfirmNew, deletingProject, setDeletingProject,
+    projectMenuOpenerRef, newProjectFailed, setNewProjectFailed, deletingProject, setDeletingProject,
   } = projects;
   const {
     menuImportInputRef, formatsOpen, setFormatsOpen, formatsMode, setFormatsMode, menuImportFile,
@@ -129,18 +129,18 @@ function App() {
   useAndroidBackLayer(submodelsOpen, () => setSubmodelsOpen(false));
   useAndroidBackLayer(jointOpen, () => setJointOpen(false));
   useAndroidBackLayer(!!selectionContextMenu, () => setSelectionContextMenu(null));
-  useAndroidBackLayer(confirmNew, () => setConfirmNew(false), 10);
+  useAndroidBackLayer(newProjectFailed, () => setNewProjectFailed(false), 10);
   // Also cover the lazy panel's loading state, before its own handler mounts.
   useAndroidBackLayer(instructionsOpen, () => setInstructionsOpen(false));
 
-  const nudgeSelection = (delta: { x: number; y: number; z: number }) =>
-    editor.nudgeSelected(cameraAlignedNudge(delta, finePositionBasisRef.current), rotationTargetIds);
+  const nudgeSelection = (delta: { x: number; y: number; z: number }, onGrid = false) =>
+    editor.nudgeSelected((onGrid ? gridAlignedNudge : cameraAlignedNudge)(delta, finePositionBasisRef.current), rotationTargetIds);
   const setMode = (mode: ToolMode) => {
     editor.setToolMode(mode);
     noteToolMode(mode);
   };
   const overlayOpen = gestureHelpOpen || projectMenu || languageMenuOpen || partsOpen || colorsOpen ||
-    formatsOpen || instructionsOpen || storageOpen || privacyOpen || changelogOpen || projectInfoOpen || premiumOpen || confirmNew || !!deletingProject;
+    formatsOpen || instructionsOpen || storageOpen || privacyOpen || changelogOpen || projectInfoOpen || premiumOpen || newProjectFailed || !!deletingProject;
   const projectPreviews = useProjectPreviews({
     editor, modelPreviewerRef, projectMenu, partsOpen, paused: overlayOpen && !projectMenu && !partsOpen,
   });
@@ -204,7 +204,7 @@ function App() {
       {colorsOpen && <ColorDrawer
         editor={editor} drawers={drawers} tour={tour} selection={selection} colors={colors} />}
       {partsOpen && <PartsDrawer editor={editor} drawers={drawers} tour={tour} />}
-      {confirmNew && <NewProjectDialog editor={editor} projects={projects} />}
+      {newProjectFailed && <NewProjectDialog editor={editor} projects={projects} />}
       {deletingProject && <DeleteProjectDialog project={deletingProject} currentProjectId={editor.document.id}
         onClose={() => setDeletingProject(null)} onDeleted={editor.refreshProjects} />}
       {formatsOpen && <FormatDialog document={editor.document} viewExporterRef={viewExporterRef}

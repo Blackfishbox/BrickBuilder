@@ -17,7 +17,8 @@ missing geometry.
 
 A missing BrickLink mapping or unknown color does not mean a part failed to
 import. Those issues remain in the detailed import report and are not reported
-as failed part geometry.
+as failed part geometry. Unknown colors have their own notice, see
+[imported colors](import-colors.md).
 
 Underlying references and source data are neither deleted nor replaced with
 other bricks. The 3D view shows a translucent box where a part is missing, so it

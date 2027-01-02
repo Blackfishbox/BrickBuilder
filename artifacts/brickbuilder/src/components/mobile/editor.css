@@ -1907,3 +1907,11 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+/* Two columns, so that all entries fit into the low 3D view of a phone held sideways. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .canvas-display-options {
+    grid-template-columns: repeat(2, minmax(0, max-content)); max-height: calc(100dvh - 130px); overflow-y: auto;
+  }
+  .canvas-display-edges { grid-column: 1 / -1; }
+}

@@ -33,7 +33,7 @@ interface MobileSelectionActionsProps {
   rotation: RotationControls;
   colors: ColorTool;
   panels: EditorPanels;
-  onNudge: (delta: { x: number; y: number; z: number }) => void;
+  onNudge: (delta: { x: number; y: number; z: number }, onGrid?: boolean) => void;
 }
 
 /** Actions for the selected parts below the 3D view on phones. */
@@ -87,7 +87,8 @@ export default function MobileSelectionActions({
       <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /><span className="mobile-action-label">{t("editor.higher")}</span></button>
       <button type="button" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")} title={t("editor.placeLower")}><CONTROL_SYMBOLS.heightDown /><span className="mobile-action-label">{t("editor.lower")}</span></button>
       <FinePositionControls key={`fine-${editor.selectedId}-${editor.toolMode}`} onNudge={onNudge}
-        onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile label={t("editor.short.fine")} />
+        onOpenChange={setFinePositionOpen} open={finePositionOpen} portalOnMobile label={t("editor.short.fine")}
+        onHoldChange={holding => (holding ? editor.beginSelectedRotationEdit : editor.endSelectedRotationEdit)()} />
       <TiltControls key={`tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
         tiltZ={tiltZControlValue}
         rotationY={rotationControlValue}
@@ -100,6 +101,9 @@ export default function MobileSelectionActions({
       <JointMenu
         appearance={appearance} premiumAccess={premiumAccess} submodels={submodels} selection={selection}
         panels={panels} portalOnMobile label={t("editor.short.joint")} />
+      <button type="button" onClick={() => selection.duplicateParts(rotationTargetIds)}
+        aria-label={t("selection.duplicate", { count: rotationTargetIds.length })} data-testid="mobile-button-copy-selected">
+        <CONTROL_SYMBOLS.duplicate size={17} /><span className="mobile-action-label">{t("editor.short.copy")}</span></button>
       <button type="button" onClick={deleteSelection} aria-label={t("editor.deleteSelected")} data-testid="mobile-button-delete-selected"><CONTROL_SYMBOLS.removePart size={17} /><span className="mobile-action-label">{t("editor.deleteMode")}</span></button>
     </div>
   );

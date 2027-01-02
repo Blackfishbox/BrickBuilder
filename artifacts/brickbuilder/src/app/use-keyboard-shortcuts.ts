@@ -44,7 +44,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions) {
         if (key === 'z' || key === 'y') {
           const redo = key === 'y' || event.shiftKey;
           // Always keep the browser from undoing text somewhere else.
-          run(() => { if (editing && (redo ? editor.canRedo : editor.canUndo)) (redo ? editor.redo : editor.undo)(); });
+          run(() => { if (redo ? editor.canRedo : editor.canUndo) (redo ? editor.redo : editor.undo)(); });
         } else if (key === 'd' && !event.shiftKey && selected) {
           run(() => { if (!event.repeat) selection.duplicateParts(ids); });
         }

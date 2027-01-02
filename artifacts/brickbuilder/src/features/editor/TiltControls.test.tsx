@@ -478,12 +478,14 @@ it("snaps the rotation slider to the 90 and 180 degree detents", () => {
   const onRotate = vi.fn();
   host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
   act(() => root!.render(<TiltControls onRotate={onRotate} tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
-  act(() => {
-    host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-90"]')!.click();
-    host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-180"]')!.click();
-    host!.querySelector<HTMLButtonElement>('[data-testid="button-rotation-detent-270"]')!.click();
-  });
-  expect(onRotate.mock.calls).toEqual([[90], [180], [270]]);
+  const render = (rotationY: number) => act(() => root!.render(
+    <TiltControls onRotate={onRotate} rotationY={rotationY} tiltX={0} tiltZ={0} onTilt={vi.fn()} />));
+  const click = (side: string) => act(() => host!.querySelector<HTMLButtonElement>(`[data-testid="button-rotate-${side}"]`)!.click());
+  // Each tap turns further, also across a full turn.
+  click("left"); click("right");
+  render(270); click("left"); click("right");
+  render(30); click("right");
+  expect(onRotate.mock.calls).toEqual([[90], [270], [0], [180], [300]]);
 });
 
 it("wraps a full-turn slider value to zero", () => {

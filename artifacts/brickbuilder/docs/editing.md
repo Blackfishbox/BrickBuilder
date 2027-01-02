@@ -10,18 +10,24 @@ for what the view shows:
 - Connections, only in Build and Select mode.
 - Rotation handles, only in Select mode and off by default.
 
-Undo and redo are next to each other above the 3D view on every screen size.
+On phones held sideways the entries are in two columns.
+
+Undo and redo are next to each other above the 3D view on every screen size and
+work in every mode, also in View mode.
 
 # Buttons on the 3D view
 
 Every button carries its name below the symbol:
 
 - **Select** (**Auswählen**), Build mode: select a part right after placing it.
+- **Rotate** (**Drehen**), Build mode: turns the part to be placed by 90°
+  clockwise. The rotation shows in the preview and stays for the next parts until
+  another project is opened.
 - **Area** (**Bereich**), Select mode: rectangle or lasso; the button beside it
   replaces, extends or reduces the selection.
 - **List** (**Liste**) opens the multi-selection, **Several** (**Mehrere**) adds
   parts by tapping them.
-- **Groups** (**Gruppen**): see [submodels](submodel-visibility.md).
+- **Groups** (**Gruppen**): see [groups](submodel-visibility.md).
 - **Tap** (**Antippen**), View mode: a tap selects a part.
 - **Fit** (**Alles**) shows the selected parts or the whole model.
 
@@ -99,15 +105,22 @@ once before working offline.
    surface to place the resolved LDraw geometry in the active color.
 
 Use **Fine positioning** (**Feinjustierung**) in the selection controls for six
-world-axis adjustments (X−/X+, Z−/Z+, Y−/Y+). Each tap moves the selected part by
-1 LDU (0.4 mm), without grid rounding or magnetic snapping. The existing height
-buttons move by one plate height. Manual movement is limited by the part's
+world-axis adjustments (X−/X+, Z−/Z+, Y−/Y+). The step is chosen above the arrows
+and remembered on the device: **Fine** (1 LDU, 0.4 mm, without grid rounding),
+**½ stud** (up and down by one plate) or **1 stud** (up and down by one brick).
+Holding an arrow keeps moving the part; the whole movement is one undo step. There
+is no magnetic snapping. The existing height buttons move by one plate height. Manual movement is limited by the part's
 transformed bottom surface at the visible construction ground, including rotated
 parts and models with negative original LDraw coordinates.
 
-## Submodel visibility
+**Rotate** (**Drehen**) opens rotation and tilt. The two 90° buttons turn the part
+further to the left or right from its current angle; the slider sets any angle.
 
-The row of warning toggles in the 3D view offers a Submodels panel as soon as the
+**Copy** (**Kopieren**) duplicates the selected parts and selects the copies.
+
+## Groups
+
+The row of buttons in the 3D view offers a **Groups** (**Gruppen**) panel as soon as the
 project has parts or groups. It hides or shows placements in the view only; see [submodel-visibility.md](submodel-visibility.md).
 
 ## Standard camera views

@@ -58,7 +58,7 @@ describe("camera fitting help", () => {
       "help.button.partCount", "submodels.title", "flex.panelTitle", "history.undo", "history.redo",
       "canvas.display", "canvas.thickEdges", "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
       "canvas.showRotationHandles",
-      "canvas.fitModel", "editor.colorMode", "editor.partsTool", "help.button.partsLibrary",
+      "canvas.fitModel", "editor.colorMode", "help.button.unknownColor", "editor.partsTool", "help.button.partsLibrary",
     ]);
   });
 });

@@ -168,6 +168,6 @@ it("creates a selected submodel with an automatic name and no name field", async
     const button = container.querySelector<HTMLButtonElement>('[data-testid="button-group-create"]')!;
     expect(button.disabled).toBe(false);
     await act(async () => button.click());
-    expect(create).toHaveBeenCalledWith(expect.stringMatching(/^(Submodel|Untermodell) 1$/), ["p1"]);
+    expect(create).toHaveBeenCalledWith(expect.stringMatching(/^(Group|Gruppe) 1$/), ["p1"]);
   } finally { await act(async () => root.unmount()); vi.unstubAllGlobals(); }
 });

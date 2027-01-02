@@ -21,7 +21,7 @@ export function useProjectActions({ editor }: UseProjectActionsOptions) {
   const projectMenuOpenerRef = useRef<HTMLButtonElement | null>(null);
   const projectMenuRef = useRef<HTMLDivElement | null>(null);
   const [deletingProject, setDeletingProject] = useState<ProjectSummary | null>(null);
-  const [confirmNew, setConfirmNew] = useState(false);
+  const [newProjectFailed, setNewProjectFailed] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState('');
   const [backupExporting, setBackupExporting] = useState(false);
   const [backupExportMessage, setBackupExportMessage] = useState<string | null>(null);
@@ -62,11 +62,12 @@ export function useProjectActions({ editor }: UseProjectActionsOptions) {
   };
 
   const startProject = async () => {
+    // The current model stays saved, so there is nothing to confirm.
+    setProjectMenu(false);
     try {
       await editor.startNewProject();
-      setConfirmNew(false);
-      setProjectMenu(false);
-    } catch { /* The project hook reports the failure and keeps this dialog open for retry. */ }
+      setNewProjectFailed(false);
+    } catch { setNewProjectFailed(true); }
   };
 
   const openProject = async (id: string) => {
@@ -83,7 +84,7 @@ export function useProjectActions({ editor }: UseProjectActionsOptions) {
   return {
     displayedProjectName, projectNameDraft, setProjectNameDraft, projectNameEditing, setProjectNameEditing,
     warningRefreshRevision, projectMenu, setProjectMenu, projectMenuOpenerRef, projectMenuRef,
-    closeProjectMenu, deletingProject, setDeletingProject, confirmNew, setConfirmNew, restoreMessage, setRestoreMessage, backupExporting,
+    closeProjectMenu, deletingProject, setDeletingProject, newProjectFailed, setNewProjectFailed, restoreMessage, setRestoreMessage, backupExporting,
     backupExportMessage, backupExportFailed, exportStorageFailureBackup, startProject, openProject,
   };
 }

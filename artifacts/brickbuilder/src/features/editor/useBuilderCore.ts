@@ -57,6 +57,9 @@ export function useBuilderCore() {
   const [selectedColor, setSelectedColorValue] = useState("#B40000");
   const [selectedColorCode, setSelectedColorCode] = useState<string | undefined>("4");
   const [preparedPart, setPreparedPart] = useState<PreparedPart | null>(null);
+  /** Quarter turns of the part to be placed; they stay for the next parts. */
+  const [placementTurns, setPlacementTurns] = useState(0);
+  const turnPlacement = useCallback(() => setPlacementTurns(turns => (turns + 1) % 4), []);
   const [selectedInventory, setSelectedInventory] = useState<InventoryChoice | null>(null);
   const placementRef = useRef<{ prepared: PreparedPart; inventory?: InventoryChoice } | null>(null);
   const defaultBuildPartRef = useRef<PreparedPart | null>(null);
@@ -131,6 +134,7 @@ export function useBuilderCore() {
     rotationEditRef.current = null;
     placementRef.current = null;
     setPreparedPart(null);
+    setPlacementTurns(0);
     setSelectedInventory(null);
     setPartLoading(false);
     setPartError(null);
@@ -241,7 +245,7 @@ export function useBuilderCore() {
     t, history, setHistory, historyRef, documentRef, constructionGround,
     selectedId, setSelectedId, selectedType, setSelectedType,
     selectedColor, setSelectedColorValue, selectedColorCode, setSelectedColorCode,
-    preparedPart, setPreparedPart, selectedInventory, setSelectedInventory,
+    preparedPart, setPreparedPart, placementTurns, turnPlacement, selectedInventory, setSelectedInventory,
     placementRef, defaultBuildPartRef, defaultBuildPartLoadRef, lastPlacedPartRef,
     resumeBuildRef, resumeBuildRequestRef, partLoading, setPartLoading, partError, setPartError,
     defaultBuildPartRequest, setDefaultBuildPartRequest, partControllerRef, spreadControllerRef,

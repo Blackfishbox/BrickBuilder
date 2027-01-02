@@ -53,6 +53,7 @@ interface CanvasInteractionControlsProps {
   autoSelectOnTap: boolean;
   setAutoSelectOnTap: Dispatch<SetStateAction<boolean>>;
   setToggleToast(value: string): void;
+  onTurnPlacement?: () => void;
   t: Translate;
 }
 
@@ -88,6 +89,7 @@ export function CanvasInteractionControls({
   autoSelectOnTap,
   setAutoSelectOnTap,
   setToggleToast,
+  onTurnPlacement,
   t,
 }: CanvasInteractionControlsProps) {
   const editing = toolMode === "build" || toolMode === "select";
@@ -111,6 +113,14 @@ export function CanvasInteractionControls({
     {(showConstructionControls || submodelActions || toolMode === "select") && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-[62px] z-10 flex flex-wrap items-center gap-2 pointer-events-none">
       {showConstructionControls && <>
         {displayMenu}
+        {toolMode === "build" && onTurnPlacement && <button type="button" data-testid="button-turn-placement"
+          className="canvas-control-toggle pointer-events-auto rounded-xl border border-border bg-card/95 text-foreground shadow-sm"
+          aria-label={t("canvas.turnPlacement")} title={t("canvas.turnPlacement")}
+          onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
+          onClick={onTurnPlacement}>
+          <CONTROL_SYMBOLS.turnRight size={18} aria-hidden="true" />
+          <span>{t("canvas.short.turn")}</span>
+        </button>}
         {toolMode === "build" && <button type="button" data-testid="button-auto-select-after-placement"
           className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto rounded-xl border shadow-sm ${autoSelectAfterPlacement
             ? "border-primary bg-card/95 text-primary"
