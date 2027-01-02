@@ -98,7 +98,7 @@ it("starts the sampled-color tool from the color picker", async () => {
     locked={false} current={[]} onChange={() => {}} onStartColorSampling={onStartColorSampling} />));
 
   const button = container.querySelector<HTMLButtonElement>('[data-testid="button-color-pipette"]')!;
-  expect(button.textContent).toContain("Farbe aufnehmen und Teile färben");
+  expect(button.textContent).toContain("Farbe aufnehmen");
   await act(async () => button.click());
   expect(onStartColorSampling).toHaveBeenCalledOnce();
 });
@@ -125,11 +125,22 @@ it("offers an intersection for mixed selections and locks all inventory recolori
   expect(container.textContent).toContain("Farbe ist für diese Auswahl festgelegt");
 });
 
+it("lists the colors of the model first, then common ones, then the rest by name", async () => {
+  const colors = [["Aqua", "11"], ["Black", "0"], ["Coral", "353"], ["Red", "4"], ["White", "15"], ["Zebra", "9"]]
+    .map(([name, ldrawCode]) => ({ name, value: "#123456", ldrawCode }));
+  await act(async () => root.render(<EvidencedColorPicker palette={colors} references={["unknown"]}
+    modelCodes={["353", "4", "16"]} locked={false} current={[]} mobile onChange={() => {}} />));
+  const grid = container.querySelector(".mobile-color-grid")!;
+  expect([...grid.children].map(element => element.textContent)).toEqual([
+    "In diesem Modell", "Red", "Coral", "Häufige Farben", "White", "Black", "Weitere Farben", "Aqua", "Zebra",
+  ]);
+});
+
 it("sorts palette colors by their display names and replaces underscores", async () => {
   const unordered = [
-    { name: "Warm_Tan", value: "#aa8866", ldrawCode: "3" },
-    { name: "Blue", value: "#0000ff", ldrawCode: "1" },
-    { name: "Dark_Green", value: "#00451a", ldrawCode: "2" },
+    { name: "Warm_Tan", value: "#aa8866", ldrawCode: "1003" },
+    { name: "Blue", value: "#0000ff", ldrawCode: "1001" },
+    { name: "Dark_Green", value: "#00451a", ldrawCode: "1002" },
   ];
   await act(async () => root.render(<EvidencedColorPicker palette={unordered} references={["unknown"]}
     locked={false} current={[]} mobile onChange={() => {}} />));
@@ -221,7 +232,7 @@ it("searches, filters, and sorts the currently evidence-approved palette", async
     search.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect([...container.querySelectorAll(".mobile-color-option span:nth-child(2)")].map(element => element.textContent))
-    .toEqual(["Dark Blue", "Dark Green"]);
+    .toEqual(["Dark Green", "Dark Blue"]);
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "dunkelblau");
     search.dispatchEvent(new Event("input", { bubbles: true }));

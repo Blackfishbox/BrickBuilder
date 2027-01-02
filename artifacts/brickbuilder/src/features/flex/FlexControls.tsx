@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Plus, X } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import DraggablePanel from "@/features/editor/DraggablePanel";
 import { measureFlexLength } from "./geometry";
@@ -128,17 +128,8 @@ export default function FlexControls({
       handleTestId="flex-panel-drag-handle"
       testId="flex-panel"
       portalToBody
-      headingActions={
-        <button
-          type="button"
-          className="flex-panel-close"
-          onClick={onClose}
-          aria-label={t("common.close")}
-          data-testid="button-close-flex-panel"
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      }
+      onClose={onClose}
+      closeTestId="button-close-flex-panel"
     >
       <div className="flex-panel-body">
         {selectedFlex && selectedFlexId ? (

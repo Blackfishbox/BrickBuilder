@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Grip } from "lucide-react";
+import { Grip, X } from "lucide-react";
 import { useDraggablePanel } from "./useDraggablePanel";
+import { useI18n } from "@/i18n/I18nProvider";
 
 const usesMobileLayout = () => {
   if (typeof window === "undefined") return false;
@@ -17,7 +18,9 @@ export default function DraggablePanel({
   title,
   panelId,
   headingClassName,
-  headingActions,
+  onClose,
+  closeLabel,
+  closeTestId,
   handleTestId,
   testId,
   hidden = false,
@@ -29,7 +32,9 @@ export default function DraggablePanel({
   title: string;
   panelId?: string;
   headingClassName: string;
-  headingActions?: ReactNode;
+  onClose?(): void;
+  closeLabel?: string;
+  closeTestId?: string;
   handleTestId: string;
   testId?: string;
   hidden?: boolean;
@@ -37,6 +42,7 @@ export default function DraggablePanel({
   portalToBody?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const [mobileViewport, setMobileViewport] = useState(usesMobileLayout);
   useEffect(() => {
     const updateViewport = () => setMobileViewport(usesMobileLayout());
@@ -72,16 +78,19 @@ export default function DraggablePanel({
   const panel = <div ref={panelRef} id={panelId} data-testid={testId}
     onPointerDownCapture={startAdjusting}
     onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-    className={`${className}${position ? " is-positioned" : ""}${usePortal ? " draggable-panel-portal" : ""}`}
+    className={`${className}${position ? " is-positioned" : ""}${usePortal ? " draggable-panel-portal" : ""}${usePortal && mobileViewport ? " panel-docked" : ""}`}
     style={position ? { left: position.left, top: position.top } : undefined}
     hidden={hidden} role="group" aria-label={title}>
     <div className={`draggable-panel-heading ${headingClassName}`}>
       <strong>{title}</strong>
-      {headingActions}
       <div className="panel-drag-handle" aria-hidden="true" onPointerDown={onPointerDown}
         data-testid={handleTestId}>
         <Grip size={17} />
       </div>
+      {onClose && <button type="button" className="panel-close-button" onClick={onClose}
+        aria-label={closeLabel ?? t("common.close")} title={closeLabel ?? t("common.close")} data-testid={closeTestId}>
+        <X size={18} aria-hidden="true" />
+      </button>}
     </div>
     {children}
   </div>;

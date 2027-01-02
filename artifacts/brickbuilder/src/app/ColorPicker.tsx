@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { Editor } from './editor-types';
 import type { ColorTool } from './use-color-tool';
 import type { EditorDrawers } from './use-editor-drawers';
@@ -23,7 +24,16 @@ export default function ColorPicker({ editor, drawers, tour, selection, colors, 
     COLORS, colorToolMode, setColorToolMode, setSampledColor, colorReferences, currentColors,
     pickerCurrentColors,
   } = colors;
-  return <EvidencedColorPicker palette={COLORS} current={pickerCurrentColors}
+  // Trying out colors on the same selection must not move them around in the list.
+  const modelCodes = useMemo(() => {
+    const codes = new Set(editor.imported?.instances.map(instance => instance.colorCode));
+    for (const brick of editor.document.bricks) {
+      const color = COLORS.find(entry => entry.value.toLowerCase() === brick.color.toLowerCase());
+      if (color) codes.add(color.ldrawCode);
+    }
+    return [...codes];
+  }, [editor.document.id, editor.selectedId]);
+  return <EvidencedColorPicker palette={COLORS} current={pickerCurrentColors} modelCodes={modelCodes}
     references={colorReferences} locked={false} mobile={mobile}
     colorToolMode={colorToolMode}
     onStartColorSampling={() => {

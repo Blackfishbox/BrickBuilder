@@ -56,7 +56,8 @@ describe("camera fitting help", () => {
     const workspace = HELP_BUTTON_SECTIONS.find(section => section.title === "help.section.workspace")!;
     expect(workspace.buttons.map(button => button.title)).toEqual([
       "help.button.partCount", "canvas.thickEdges", "submodels.title", "flex.panelTitle", "history.undo", "history.redo",
-      "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
+      "canvas.display", "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
+      "canvas.showRotationHandles",
       "canvas.fitModel", "editor.colorMode", "editor.partsTool",
     ]);
   });

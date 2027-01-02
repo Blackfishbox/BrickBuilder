@@ -279,7 +279,7 @@ export function createCanvasFrameLoop(options: CanvasFrameOptions) {
     rotationGizmo.update(
       camera,
       selectedBounds,
-      current.toolMode === "select" && selectionIds.length > 0 && !dragRef.current &&
+      !!current.showRotationHandles && current.toolMode === "select" && selectionIds.length > 0 && !dragRef.current &&
         !!current.onChangeSelectionRotation && !current.flexEditingActive,
       rotationHandleLabelsRef.current,
       rotationGizmoPivot,

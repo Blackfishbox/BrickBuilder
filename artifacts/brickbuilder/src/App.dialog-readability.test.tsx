@@ -957,7 +957,7 @@ it("exposes localized quick selection actions and applies marquee operations", a
       ["second-brick"], "subtract",
     );
   });
-  expect(panel.textContent).toContain("1 parts selected");
+  expect(panel.textContent).toContain("1 part selected.");
 });
 
 it("clears the editor selection and closes selection controls after subtracting its final part", async () => {
@@ -1761,12 +1761,30 @@ it.each([
   expect(dialog.textContent).toContain("Android: the export can continue in the background or with the screen off for up to two hours.");
 });
 
-it("opens the changelog below the saved projects and closes it on Android back", async () => {
+it("folds rarely used entries away above the saved projects, with the version at the very end", async () => {
   const container = await mount("light", false, "de", { projects: [{ id: "older", name: "Älteres Modell", brickCount: 3 }] });
   openProjectMenu(container);
+  const more = container.querySelector<HTMLButtonElement>('[data-testid="button-project-more"]')!;
+  expect(more.textContent?.trim()).toBe("Mehr");
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(more.nextElementSibling?.classList.contains("saved-projects")).toBe(true);
+  expect(container.querySelector('[data-testid="button-open-privacy"]')).toBeNull();
+  await act(async () => more.click());
+  const actions = more.nextElementSibling!;
+  await vi.waitFor(async () => {
+    await act(async () => { await Promise.resolve(); });
+    expect(actions.lastElementChild?.textContent).toMatch(/^Version \d+\.\d+\.\d+$/);
+  });
+  expect(actions.nextElementSibling?.classList.contains("saved-projects")).toBe(true);
+  for (const id of ["button-open-storage", "button-open-privacy", "button-open-changelog"]) {
+    expect(actions.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
+  }
+});
+
+it("opens the changelog from the further entries and closes it on Android back", async () => {
+  const container = await mount("light", false, "de");
+  openMoreActions(container);
   const entry = container.querySelector<HTMLButtonElement>('[data-testid="button-open-changelog"]')!;
-  expect(entry.parentElement!.lastElementChild).toBe(entry);
-  expect(entry.previousElementSibling?.classList.contains("saved-projects")).toBe(true);
   await act(async () => entry.click());
   await vi.waitFor(async () => {
     await act(async () => { await Promise.resolve(); });
@@ -1837,7 +1855,7 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   expect(formats.querySelector('[data-testid="button-export-json"]')).not.toBeNull();
   await act(async () => formatClose.click());
 
-  openProjectMenu(container);
+  openMoreActions(container);
   const longProjectName = "VeryLongProjectName".repeat(10);
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
@@ -1893,7 +1911,7 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   await act(async () => confirmation.querySelector<HTMLButtonElement>('[data-testid="button-cancel-storage-action"]')!.click());
   await act(async () => storageClose.click());
 
-  openProjectMenu(container);
+  openMoreActions(container);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-privacy"]')!.click());
   const privacy = documentRef.body.querySelector<HTMLElement>('[role="dialog"]')!;
   const privacyScrollArea = privacy.querySelector<HTMLElement>(".overflow-y-auto.overscroll-contain")!;
@@ -1934,7 +1952,7 @@ it("keeps the gesture guide close button reachable and keyboard-operable at 200%
 it.each(["de", "en"] as const)("keeps help labels and action descriptions aligned with controls in %s", async language => {
   const container = await mount("light", true, language);
   const projectMenu = container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
-  await act(async () => projectMenu.click());
+  openMoreActions(container);
   const menuControls = [
     ["project.newAction", "button-new-project", "Create a new empty project", "Erstellt ein neues leeres Projekt"],
     ["project.import", "button-open-import", "Import a model or parts list", "Importiert ein Modell oder eine Teileliste"],
@@ -2140,8 +2158,7 @@ it("uses the shared close control for the new-project confirmation", async () =>
 it.each(["pwa", "android"] as const)("shows the Android Play link only in the %s app", async platform => {
   const language = "de";
   const container = await mount("light", false, language, { platform });
-  const projectMenu = container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!;
-  await act(async () => projectMenu.click());
+  openMoreActions(container);
   expect(container.querySelector('[data-testid="button-open-premium"]') !== null).toBe(platform === "android");
   const link = container.querySelector<HTMLAnchorElement>('[data-testid="link-android-app"]');
   if (platform === "pwa") {
@@ -2153,7 +2170,7 @@ it.each(["pwa", "android"] as const)("shows the Android Play link only in the %s
     expect(link).toBeNull();
   }
 
-  await act(async () => projectMenu.click());
+  openProjectMenu(container);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const help = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   const linkHelp = [...help.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")]
@@ -3121,6 +3138,11 @@ function openProjectMenu(container: HTMLElement) {
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-project-menu"]')!.click());
 }
 
+function openMoreActions(container: HTMLElement) {
+  openProjectMenu(container);
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-project-more"]')!.click());
+}
+
 async function selectImportFileFromMenu(container: HTMLElement) {
   const picker = container.querySelector<HTMLInputElement>('[data-testid="input-import-file-menu"]')!;
   const pickerClick = vi.spyOn(picker, "click").mockImplementation(() => {});
@@ -3200,12 +3222,12 @@ it("keeps the 3D scene released through import and restores it when the dialog c
   expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).toBeNull();
 });
 
-it("keeps Premium directly below privacy and accessible after purchase on Android", async () => {
+it("offers Premium directly in the menu and keeps it among the further entries after purchase on Android", async () => {
   const container = await mount("light");
-  openProjectMenu(container);
+  openMoreActions(container);
   const privacy = container.querySelector('[data-testid="button-open-privacy"]')!;
   const purchase = container.querySelector('[data-testid="button-open-premium"]')!;
-  expect(privacy.nextElementSibling).toBe(purchase);
+  expect(purchase.nextElementSibling).toBe(container.querySelector('[data-testid="button-project-more"]'));
   expect(privacy.querySelector("svg")?.classList.contains("lucide-shield-check")).toBe(true);
   const privacyHelpItem = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons)
     .find(item => item.title === "project.privacy");
@@ -3215,6 +3237,7 @@ it("keeps Premium directly below privacy and accessible after purchase on Androi
   premium.active = true;
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
   const ownedPremium = container.querySelector<HTMLButtonElement>('[data-testid="button-open-premium"]')!;
+  expect(privacy.nextElementSibling).toBe(ownedPremium);
   expect(ownedPremium.textContent).toContain("Premium");
   expect(ownedPremium.textContent).not.toContain("Premium kaufen");
   await act(async () => ownedPremium.click());
@@ -3231,7 +3254,7 @@ it("keeps Premium directly below privacy and accessible after purchase on Androi
 
 it("opens the Android Premium preview from the Replit development PWA menu", async () => {
   const container = await mount("light", false, "de", { platform: "pwa" });
-  openProjectMenu(container);
+  openMoreActions(container);
 
   const preview = container.querySelector<HTMLButtonElement>('[data-testid="button-preview-android-premium"]');
   expect(preview?.textContent).toContain("Android-Premium-Vorschau");
@@ -3245,7 +3268,7 @@ it("opens the Android Premium preview from the Replit development PWA menu", asy
 
 it("opens Premium from the geometry setting and returns without changing consent", async () => {
   const container = await mount("light", false, "en");
-  openProjectMenu(container);
+  openMoreActions(container);
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-open-privacy"]')!.click());
   const privacy = documentRef.body.querySelector<HTMLElement>(".privacy-dialog")!;
   const checkbox = privacy.querySelector<HTMLInputElement>(".privacy-geometry-consent input")!;
@@ -3295,7 +3318,7 @@ it.each(["light", "dark"] as const)(
     expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')).toBeNull();
     act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!.click());
 
-    openProjectMenu(container);
+    openMoreActions(container);
     act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-storage"]')!.click());
     await act(async () => { await Promise.resolve(); });
     dialog = document.body.querySelector<HTMLElement>('[data-testid="dialog-storage"]')!;
@@ -3309,7 +3332,7 @@ it.each(["light", "dark"] as const)(
     act(() => document.body.querySelector<HTMLButtonElement>('[data-testid="button-cancel-storage-action"]')!.click());
     act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-storage"]')!.click());
 
-    openProjectMenu(container);
+    openMoreActions(container);
     act(() => container.querySelector<HTMLButtonElement>('[data-testid="button-open-privacy"]')!.click());
     const privacy = document.body.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(privacy.textContent).toContain("Datenschutzeinstellungen");

@@ -1,3 +1,4 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, Star } from 'lucide-react';
 import SavedProjects from './SavedProjects';
 import type { Editor } from './editor-types';
@@ -21,6 +22,30 @@ interface ProjectMenuProps {
   onOpenStorage: () => void;
   onOpenPrivacy: () => void;
   onOpenChangelog: () => void;
+}
+
+/** Entries that are rarely needed, folded away so that the saved projects come first. */
+function MoreActions({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState<string>();
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    void import('@/features/changelog/releases').then(({ RELEASES }) => { if (current) setVersion(RELEASES[0]?.version); })
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, [open]);
+  return <>
+    <button type="button" className="popover-action popover-more" aria-expanded={open} aria-controls="project-menu-more"
+      onClick={() => setOpen(value => !value)} data-testid="button-project-more">
+      <CONTROL_SYMBOLS.moreActions size={20} aria-hidden="true" /> {t("project.more")} <ChevronDown size={20} aria-hidden="true" />
+    </button>
+    {open && <div id="project-menu-more" className="popover-more-actions">
+      {children}
+      {version && <small data-testid="text-app-version">{t("project.version", { version })}</small>}
+    </div>}
+  </>;
 }
 
 /** Project title with the menu for projects, import, export and dialogs. */
@@ -114,43 +139,49 @@ export default function ProjectMenu({
           data-tour-target={tourStep === 7 || (tourStep === 8 || tourStep === 9) && !instructionsOpen ? "true" : undefined}>
             <CONTROL_SYMBOLS.instructions size={20} aria-hidden="true" /> {t("project.instructions")}
           </button>
-          <button type="button" className="popover-action" onClick={() => { onOpenStorage(); setProjectMenu(false); }} data-testid="button-open-storage">
-            <CONTROL_SYMBOLS.storage size={20} aria-hidden="true" /> {t("project.storage")}
-          </button>
-          <button type="button" className="popover-action" onClick={() => { onOpenPrivacy(); setProjectMenu(false); }} data-testid="button-open-privacy">
-            <CONTROL_SYMBOLS.privacy size={20} aria-hidden="true" /> {t(isAndroidBuild() ? "project.privacySettings" : "project.privacy")}
-          </button>
-          {!isAndroidBuild() && (
-            <a
-              className="popover-action"
-              href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="link-android-app"
-            >
-              <CONTROL_SYMBOLS.androidAppLink size={20} aria-hidden="true" /> {t("project.androidApp")}
-            </a>
-          )}
-          {isAndroidBuild() && (premium.active || premium.status === "ready" || premium.status === "error") && (
+          {isAndroidBuild() && !premium.active && (premium.status === "ready" || premium.status === "error") && (
             <button type="button" className="popover-action" onClick={() => { setPremiumOpen(true); setProjectMenu(false); }}
               data-testid="button-open-premium">
-              <Star size={20} aria-hidden="true" /> {t(premium.active
-                ? "premium.menu"
-                : premium.status === "error" ? "premium.retry" : "premium.buy")}
+              <Star size={20} aria-hidden="true" /> {t(premium.status === "error" ? "premium.retry" : "premium.buy")}
             </button>
           )}
-          {import.meta.env.DEV && !isAndroidBuild() && (
-            <button type="button" className="popover-action" onClick={() => {
-                previewPremium();
-              setProjectMenu(false);
-            }} data-testid="button-preview-android-premium">
-              <Star size={20} aria-hidden="true" /> {t("premium.previewOpen")}
+          <MoreActions>
+            <button type="button" className="popover-action" onClick={() => { onOpenStorage(); setProjectMenu(false); }} data-testid="button-open-storage">
+              <CONTROL_SYMBOLS.storage size={20} aria-hidden="true" /> {t("project.storage")}
             </button>
-          )}
+            <button type="button" className="popover-action" onClick={() => { onOpenPrivacy(); setProjectMenu(false); }} data-testid="button-open-privacy">
+              <CONTROL_SYMBOLS.privacy size={20} aria-hidden="true" /> {t(isAndroidBuild() ? "project.privacySettings" : "project.privacy")}
+            </button>
+            {!isAndroidBuild() && (
+              <a
+                className="popover-action"
+                href="https://play.google.com/store/apps/details?id=brickbuilder.blackfishbox.de"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="link-android-app"
+              >
+                <CONTROL_SYMBOLS.androidAppLink size={20} aria-hidden="true" /> {t("project.androidApp")}
+              </a>
+            )}
+            {isAndroidBuild() && premium.active && (
+              <button type="button" className="popover-action" onClick={() => { setPremiumOpen(true); setProjectMenu(false); }}
+                data-testid="button-open-premium">
+                <Star size={20} aria-hidden="true" /> {t("premium.menu")}
+              </button>
+            )}
+            {import.meta.env.DEV && !isAndroidBuild() && (
+              <button type="button" className="popover-action" onClick={() => {
+                  previewPremium();
+                setProjectMenu(false);
+              }} data-testid="button-preview-android-premium">
+                <Star size={20} aria-hidden="true" /> {t("premium.previewOpen")}
+              </button>
+            )}
+            <button type="button" className="popover-action" onClick={() => { onOpenChangelog(); setProjectMenu(false); }} data-testid="button-open-changelog">
+              <CONTROL_SYMBOLS.changelog size={20} aria-hidden="true" /> {t("project.changelog")}
+            </button>
+          </MoreActions>
           <SavedProjects editor={editor} projects={projects} previews={projectPreviews} />
-          <button type="button" className="popover-action" onClick={() => { onOpenChangelog(); setProjectMenu(false); }} data-testid="button-open-changelog">
-            <CONTROL_SYMBOLS.changelog size={20} aria-hidden="true" /> {t("project.changelog")}
-          </button>
         </div>
       )}
     </div>

@@ -4,7 +4,6 @@ import "./tilt-controls.css";
 import "./joint-controls.css";
 import { useI18n } from "@/i18n/I18nProvider";
 import { CONTROL_SYMBOLS } from "@/features/engine/control-symbols";
-import { DialogCloseButton } from "@/components/ui/dialog";
 import { jointViewSteps, jointViews, type JointView } from "@/features/connections/joints";
 import { splitAssembly } from "@/features/connections/joint-assembly";
 import { detectJointLimits } from "@/features/engine/joint-limits";
@@ -259,8 +258,7 @@ export default function JointControls({
     <DraggablePanel className={`tilt-panel joint-panel${darkMode ? " is-dark" : ""}`} panelId={`joint-panel-${id}`}
       title={t("joint.title")} headingClassName="tilt-panel-heading" handleTestId="button-move-joint-panel"
       testId="joint-panel" portalOnMobile={portalOnMobile} hidden={!open}
-      headingActions={<DialogCloseButton className="joint-close" data-testid="button-close-joints"
-        label={t("common.close")} onClick={() => onOpenChange(false)} />}>
+      onClose={() => onOpenChange(false)} closeTestId="button-close-joints">
       {open && <>
         {joints.views.length > 1 && <label className="tilt-anchor-control">
             <span>{t("joint.pivot")}</span>

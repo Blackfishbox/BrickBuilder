@@ -33,6 +33,25 @@ export function instructionStepNumber(number: number): string {
   return `${number}`;
 }
 
+export function importedInstructionPart(part: ImportedPart): InstructionPart {
+  const color = part.color ?? resolveColor(part.colorCode);
+  return {
+    kind: "imported", part, count: 1,
+    key: JSON.stringify(["imported", part.reference.replaceAll("\\", "/").toLowerCase(), part.colorCode, color?.hex, part.part.brickLinkId, part.part.status]),
+    number: part.part.brickLinkId ?? `LDraw ${part.part.ldrawId}`,
+    colorName: color?.name ?? `LDraw ${part.colorCode}`, colorHex: color?.hex ?? "#ff00ff",
+  };
+}
+
+export function legacyInstructionPart(part: LegacyPart): InstructionPart {
+  return {
+    kind: "legacy", part, count: 1,
+    key: JSON.stringify(["legacy", part.type, part.color.toLowerCase()]),
+    number: `LDraw ${BRICK_DEFINITIONS[part.type].ldrawId}`,
+    colorName: part.color, colorHex: part.color,
+  };
+}
+
 /** Count occurrences, but only combine identical geometry references and colors. */
 export function instructionPartGroups(document: BuilderDocument, ids: string[]): InstructionPart[] {
   const selected = new Set(ids), groups = new Map<string, InstructionPart>();
@@ -58,23 +77,10 @@ export function instructionPartGroups(document: BuilderDocument, ids: string[]):
     else groups.set(entry.key, entry);
   };
   for (const part of document.imported?.instances ?? []) {
-    if (!selected.has(part.id)) continue;
-    const color = part.color ?? resolveColor(part.colorCode);
-    add({
-      kind: "imported", part, count: 1,
-      key: JSON.stringify(["imported", part.reference.replaceAll("\\", "/").toLowerCase(), part.colorCode, color?.hex, part.part.brickLinkId, part.part.status]),
-      number: part.part.brickLinkId ?? `LDraw ${part.part.ldrawId}`,
-      colorName: color?.name ?? `LDraw ${part.colorCode}`, colorHex: color?.hex ?? "#ff00ff",
-    });
+    if (selected.has(part.id)) add(importedInstructionPart(part));
   }
   for (const part of document.bricks) {
-    if (!selected.has(part.id)) continue;
-    add({
-      kind: "legacy", part, count: 1,
-      key: JSON.stringify(["legacy", part.type, part.color.toLowerCase()]),
-      number: `LDraw ${BRICK_DEFINITIONS[part.type].ldrawId}`,
-      colorName: part.color, colorHex: part.color,
-    });
+    if (selected.has(part.id)) add(legacyInstructionPart(part));
   }
   return [...groups.values()];
 }

@@ -69,6 +69,7 @@ export default function TiltControls({
   const activeEditAxis = useRef<SliderAxis | null>(null);
   const keyboardEditAxis = useRef<SliderAxis | null>(null);
   const [draftAngle, setDraftAngle] = useState<{ axis: SliderAxis; value: number } | null>(null);
+  const [shownAxis, setShownAxis] = useState<SliderAxis>("y");
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = open ?? internalOpen;
   const currentRotationY = normalizeRotationY(rotationY);
@@ -225,8 +226,9 @@ export default function TiltControls({
       </button>
       <DraggablePanel className={`tilt-panel${darkMode ? " is-dark" : ""}`} panelId={`tilt-panel-${controlId}`}
         title={t("tilt.title")} headingClassName="tilt-panel-heading"
-        handleTestId="button-move-tilt-panel" portalOnMobile={portalOnMobile} hidden={!isOpen}>
-        <small>{t("tilt.range")}</small>
+        handleTestId="button-move-tilt-panel" portalOnMobile={portalOnMobile} hidden={!isOpen}
+        onClose={() => setMenuOpen(false)} closeTestId="button-close-tilt-panel">
+        <small className="tilt-range">{t("tilt.range")}</small>
         {anchors.length === 0 && <small className="tilt-anchor-only" data-testid="rotation-origin-only">
           {t("tilt.originOnly")}
         </small>}
@@ -246,7 +248,14 @@ export default function TiltControls({
           </select>
           <small className="tilt-anchor-source">{t("tilt.anchorSource")}</small>
         </label>}
-        <div className="tilt-axis-control">
+        {/* On phones the panel shows one axis at a time, so that it stays flat. */}
+        <div className="tilt-axis-tabs" role="group" aria-label={t("tilt.axes")}>
+          {([["y", "tilt.rotation"], ["x", "tilt.x"], ["z", "tilt.z"]] as const).map(([axis, label]) => (
+            <button key={axis} type="button" aria-pressed={shownAxis === axis} data-testid={`button-tilt-axis-${axis}`}
+              onClick={() => setShownAxis(axis)}>{t(label)}</button>
+          ))}
+        </div>
+        <div className="tilt-axis-control" data-axis="y" data-shown={shownAxis === "y" || undefined}>
           <label htmlFor={`${controlId}-slider-y`}>{t("tilt.rotation")}</label>
           <input
             id={`${controlId}-slider-y`}
@@ -275,7 +284,7 @@ export default function TiltControls({
           const angle = axis === "x" ? shownTiltX : shownTiltZ;
           const axisLabel = t(axis === "x" ? "tilt.x" : "tilt.z");
           return (
-            <div className="tilt-axis-control" key={axis}>
+            <div className="tilt-axis-control" key={axis} data-axis={axis} data-shown={shownAxis === axis || undefined}>
               <label htmlFor={`${controlId}-slider-${axis}`}>{axisLabel}</label>
               <input
                 id={`${controlId}-slider-${axis}`}

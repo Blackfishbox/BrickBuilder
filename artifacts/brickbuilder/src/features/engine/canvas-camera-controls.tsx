@@ -45,7 +45,8 @@ export function CanvasCameraControls({
     </button>
     <DraggablePanel className={`camera-view-panel${darkMode ? " is-dark" : ""}`} panelId={panelId}
       title={t("canvas.cameraViews")} headingClassName="camera-view-heading"
-      handleTestId="button-move-camera-view-panel" portalOnMobile hidden={!open}>
+      handleTestId="button-move-camera-view-panel" portalOnMobile hidden={!open}
+      onClose={() => setOpen(false)} closeTestId="button-close-camera-view-panel">
       <div className="camera-view-content">
         <svg ref={axisIndicatorRef} className="camera-axis-indicator" viewBox="0 0 80 80"
           role="img" aria-label={t("canvas.cameraViews")} data-testid="camera-axis-indicator">

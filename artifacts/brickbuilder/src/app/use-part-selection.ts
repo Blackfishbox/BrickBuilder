@@ -12,7 +12,7 @@ import {
   type SelectionOperation, applySelectionOperation, invertedSelectionIds, matchingPartIds,
 } from '@/features/engine/selection-state';
 import { catalogPalette, resolveColor } from '@/features/formats/colors';
-import type { InstructionPart } from '@/features/instructions/parts';
+import { importedInstructionPart, legacyInstructionPart } from '@/features/instructions/parts';
 import { useI18n } from '@/i18n/I18nProvider';
 
 interface UsePartSelectionOptions {
@@ -64,14 +64,9 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
         brick.type === "brick-2x2" ? "brick.square" : "brick.narrow");
       const color = palette.find(entry => entry.hex.toLowerCase() === brick.color.toLowerCase());
       const colorName = displayColorName(color?.name ?? t("color.custom"));
-      const imageEntry: InstructionPart = {
-        kind: "legacy", part: brick, count: 1, number: definition.ldrawId,
-        colorName, colorHex: brick.color,
-        key: JSON.stringify(["legacy", brick.type, brick.color.toLowerCase()]),
-      };
       return {
         id: brick.id, number: definition.ldrawId, name, colorName, colorHex: brick.color,
-        searchText: `${definition.ldrawId} ${name} ${colorName}`, imageEntry,
+        searchText: `${definition.ldrawId} ${name} ${colorName}`, imageEntry: legacyInstructionPart(brick),
       };
     });
     const importedTargets: GroupSelectionTarget[] = (editor.document.imported?.instances ?? []).map(instance => {
@@ -79,16 +74,10 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
       const colorName = displayColorName(resolvedColor?.name ?? instance.colorCode);
       const colorHex = resolvedColor?.hex ?? "#ff00ff";
       const name = instance.part.name?.trim() || t("editor.part");
-      const imageEntry: InstructionPart = {
-        kind: "imported", part: instance, count: 1, number: instance.part.ldrawId,
-        colorName, colorHex,
-        key: JSON.stringify(["imported", instance.reference.replaceAll("\\", "/").toLowerCase(),
-          instance.colorCode, resolvedColor?.hex, instance.part.brickLinkId, instance.part.status]),
-      };
       return {
         id: instance.id, number: instance.part.ldrawId, name, colorName, colorHex,
         searchText: `${instance.part.ldrawId} ${instance.part.brickLinkId ?? ""} ${name} ${colorName}`,
-        imageEntry,
+        imageEntry: importedInstructionPart(instance),
       };
     });
     return [...localTargets, ...importedTargets];

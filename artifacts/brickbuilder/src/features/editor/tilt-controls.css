@@ -29,6 +29,16 @@
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .panel-drag-handle:active { cursor: grabbing; }
+.draggable-panel-heading strong { flex: 1; }
+.panel-close-button {
+  display: grid; place-items: center; flex: none; box-sizing: border-box; width: 44px; height: 36px; padding: 0;
+  border: 1px solid var(--floating-panel-border); border-radius: 8px;
+  background: var(--floating-action-bg); color: var(--floating-panel-color); cursor: pointer; touch-action: manipulation;
+}
+.panel-close-button:hover { background: var(--floating-action-hover); }
+.panel-close-button:focus-visible { outline: 2px solid var(--floating-open-border); outline-offset: 2px; }
+:is(.submodel-heading, .flex-panel-header) .panel-close-button { height: 44px; }
+.tilt-axis-tabs { display: none; }
 .draggable-panel-portal {
   position: fixed !important; z-index: 2147483000 !important; left: 50%; right: auto;
   bottom: calc(125px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -176,3 +186,31 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .editor-shell.pwa-editor .tool-rail .selection-control-row :is(.tilt-panel, .fine-position-panel) { display: none; }
 }
+
+/* Phones: flat panels at the bottom edge, so that the model above them stays visible. They keep their
+   width while being moved, because a narrower panel would slip away from the finger. */
+.panel-docked:is(.fine-position-panel, .tilt-panel, .rotation-selection-panel):not(.flex-panel) {
+  box-sizing: border-box; width: min(312px, calc(100vw - 16px)); min-width: 0;
+}
+.panel-docked:not(.is-positioned) { max-height: min(48dvh, 420px); }
+/* The same height while being moved, or the longer list would push the panel away from the finger. */
+.rotation-selection-mobile .panel-docked.rotation-selection-panel.is-positioned,
+.panel-docked.rotation-selection-panel.is-positioned { max-height: min(48dvh, 420px); }
+.panel-docked.rotation-selection-panel:not(.is-positioned) { bottom: calc(8px + env(safe-area-inset-bottom)); overflow: hidden; }
+.panel-docked .fine-position-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.panel-docked .fine-position-grid button { min-width: 0; }
+.panel-docked .rotation-selection-quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.panel-docked :is(.tilt-range, .tilt-anchor-source) { display: none; }
+.panel-docked .tilt-anchor-control { grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
+.panel-docked .tilt-axis-tabs { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.tilt-axis-tabs button {
+  min-width: 0; min-height: 36px; padding: 0 2px; border: 1px solid var(--floating-panel-border); border-radius: 8px;
+  background: var(--floating-action-bg); color: var(--floating-panel-color); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.tilt-axis-tabs button[aria-pressed="true"] { border-color: var(--floating-open-border); color: var(--floating-open-color); }
+.tilt-axis-tabs button:focus-visible { outline: 2px solid var(--floating-open-border); outline-offset: 2px; }
+.panel-docked .tilt-axis-control[data-axis]:not([data-shown]) { display: none; }
+.panel-docked .tilt-axis-control[data-axis] { grid-template-columns: minmax(0, 1fr) 42px; gap: 4px 8px; }
+.panel-docked .tilt-axis-control[data-axis] > label { display: none; }
+.panel-docked .tilt-axis-control[data-axis] .tilt-rotation-detents { grid-column: 1 / -1; }
+.panel-docked .tilt-axis-control[data-axis] .tilt-rotation-detents button { flex: 1; }

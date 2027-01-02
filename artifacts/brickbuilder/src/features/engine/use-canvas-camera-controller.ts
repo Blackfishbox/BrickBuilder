@@ -7,7 +7,7 @@ import type { CameraGroundBasis, StandardCameraView } from "./camera-views";
 import { brickConstructionBounds } from "./construction-floor";
 import { cameraGroundBasis, initialViewTheta, standardCameraAngles, updateCameraAxisIndicator } from "./camera-views";
 import { importedSelectionBounds } from "./imported-selection";
-import { fitBoundsToView, makeCameraPosition } from "./builder-canvas-utils";
+import { fitBoundsToView, makeCameraPosition, shiftAbovePanel } from "./builder-canvas-utils";
 import { stackingBounds } from "./stacking";
 import type { SoftwareScene } from "./software-scene";
 import type { ConnectionOverlay } from "../connections/overlay";
@@ -151,35 +151,32 @@ export function useCanvasCameraController({
     invalidate();
   };
 
+  const partBounds = (ids: ReadonlySet<string>) => {
+    const current = propsRef.current, bounds = new Box3();
+    for (const brick of current.bricks) {
+      if (ids.has(brick.id)) bounds.union(brickConstructionBounds(brick));
+    }
+    if (!current.imported || sceneModelRef.current !== current.imported ||
+      sceneProjectRef.current !== current.projectId) return bounds;
+    for (const id of ids) {
+      if (!current.imported.instances.some(instance => instance.id === id)) continue;
+      const webglBounds = importedRootRef.current ? importedSelectionBounds(importedRootRef.current, id) : null;
+      const sourceBounds = webglBounds ? null
+        : (softwareSceneRef.current?.instanceBounds.get(id) ?? stackingBounds(current.imported).get(id))?.clone();
+      if (webglBounds) bounds.union(webglBounds);
+      else if (sourceBounds) bounds.union(sourceBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
+    }
+    return bounds;
+  };
+
   const fitCurrentModel = () => {
     const camera = cameraRef.current;
     if (!camera) return;
     const current = propsRef.current;
-    const bounds = new Box3();
     const selectedIds = new Set(current.selectedIds?.length
       ? current.selectedIds
       : current.selectedId ? [current.selectedId] : []);
-    if (selectedIds.size) {
-      for (const brick of current.bricks) {
-        if (selectedIds.has(brick.id)) bounds.union(brickConstructionBounds(brick));
-      }
-      const selectedImported = current.imported &&
-        sceneModelRef.current === current.imported &&
-        sceneProjectRef.current === current.projectId;
-      if (selectedImported && current.imported) {
-        for (const id of selectedIds) {
-          if (!current.imported.instances.some(instance => instance.id === id)) continue;
-          const webglBounds = importedRootRef.current ? importedSelectionBounds(importedRootRef.current, id) : null;
-          const softwareBounds = !webglBounds ? softwareSceneRef.current?.instanceBounds.get(id)?.clone() : null;
-          if (webglBounds) bounds.union(webglBounds);
-          else if (softwareBounds) bounds.union(softwareBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
-          else {
-            const sourceBounds = stackingBounds(current.imported).get(id)?.clone();
-            if (sourceBounds) bounds.union(sourceBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
-          }
-        }
-      }
-    }
+    const bounds = partBounds(selectedIds);
     if (bounds.isEmpty()) {
       for (const brick of current.bricks) bounds.union(brickConstructionBounds(brick));
     }
@@ -210,28 +207,8 @@ export function useCanvasCameraController({
   const focusPartIds = (ids: readonly string[]) => {
     const camera = cameraRef.current;
     if (!camera || !ids.length) return;
-    const current = propsRef.current;
     const idSet = new Set(ids);
-    const bounds = new Box3();
-    for (const brick of current.bricks) {
-      if (idSet.has(brick.id)) bounds.union(brickConstructionBounds(brick));
-    }
-    const selectedImported = current.imported &&
-      sceneModelRef.current === current.imported &&
-      sceneProjectRef.current === current.projectId;
-    if (selectedImported && current.imported) {
-      for (const id of idSet) {
-        if (!current.imported.instances.some(instance => instance.id === id)) continue;
-        const webglBounds = importedRootRef.current ? importedSelectionBounds(importedRootRef.current, id) : null;
-        const softwareBounds = !webglBounds ? softwareSceneRef.current?.instanceBounds.get(id)?.clone() : null;
-        if (webglBounds) bounds.union(webglBounds);
-        else if (softwareBounds) bounds.union(softwareBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
-        else {
-          const sourceBounds = stackingBounds(current.imported).get(id)?.clone();
-          if (sourceBounds) bounds.union(sourceBounds.translate(new Vector3(0, importedOffsetRef.current, 0)));
-        }
-      }
-    }
+    const bounds = partBounds(idSet);
     if (bounds.isEmpty() && overlayRef.current) {
       for (const id of idSet) {
         const collisionBox = overlayRef.current.collisions.get(id);
@@ -256,9 +233,27 @@ export function useCanvasCameraController({
     });
   };
 
+  /** Moves the view just far enough that the selection is not covered by a panel starting at `panelTop`. */
+  const keepSelectionAbove = (panelTop: number) => {
+    const camera = cameraRef.current, rectangle = hostRef.current?.getBoundingClientRect();
+    const { selectedIds, selectedId } = propsRef.current;
+    if (!camera || !rectangle?.height || panelTop >= rectangle.bottom) return;
+    const bounds = partBounds(new Set(selectedIds?.length ? selectedIds : selectedId ? [selectedId] : []));
+    if (bounds.isEmpty()) return;
+    const state = cameraStateRef.current;
+    makeCameraPosition(camera, state.target, state.theta, state.phi, state.distance);
+    camera.updateMatrixWorld(true);
+    const shift = shiftAbovePanel(camera, bounds, rectangle, panelTop);
+    if (!shift) return;
+    const depth = bounds.getCenter(new Vector3()).applyMatrix4(camera.matrixWorldInverse).z;
+    const unitsPerPixel = 2 * -depth * Math.tan(camera.fov * Math.PI / 360) / (camera.zoom * rectangle.height);
+    const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    updateCamera(state.theta, state.phi, state.distance, state.target.clone().addScaledVector(up, -shift * unitsPerPixel));
+  };
+
   return {
     cameraStateRef, cameraReferenceRef, alignCameraToView, restoreStepCamera,
-    fitCurrentModel, focusPartIds, updateCamera,
+    fitCurrentModel, focusPartIds, keepSelectionAbove, updateCamera,
   };
 }
 

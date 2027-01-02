@@ -1,9 +1,9 @@
 import { errorText } from "@/i18n/error-text";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Check, Pipette, Search } from "lucide-react";
 import { ensureCatalog, ensureColorEvidence, useCatalog, useColorEvidence } from "./client";
 import {
-  COLOR_FAMILIES, displayColorName, evidencePalette, filterColorPalette,
+  COLOR_FAMILIES, displayColorName, evidencePalette, filterColorPalette, groupColorsByUse,
   selectionColorEvidence, type ColorFamily, type ColorSort, type EvidenceSwatch,
 } from "./color-evidence";
 import { confirmedBrickLinkColorNames } from "./data";
@@ -13,6 +13,8 @@ import { useI18n } from "@/i18n/I18nProvider";
 interface Props {
   palette: EvidenceSwatch[];
   current: EvidenceSwatch[];
+  /** LDraw codes of the colors in the model; they are listed first. */
+  modelCodes?: readonly string[];
   references: string[];
   locked: boolean;
   mobile?: boolean;
@@ -22,13 +24,13 @@ interface Props {
   onChange(color: EvidenceSwatch, bypassEvidence: boolean): void;
 }
 export default function EvidencedColorPicker({
-  palette, current, references, locked, mobile, highlightFirstColor = false,
+  palette, current, modelCodes = [], references, locked, mobile, highlightFirstColor = false,
   colorToolMode = null, onStartColorSampling, onChange,
 }: Props) {
   const { locale, t } = useI18n();
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ColorFamily>("all");
-  const [sort, setSort] = useState<ColorSort>("name-asc");
+  const [sort, setSort] = useState<ColorSort>("common");
   const [showAllColors, setShowAllColors] = useState(false);
   const evidence = useColorEvidence();
   const catalog = useCatalog();
@@ -43,8 +45,10 @@ export default function EvidencedColorPicker({
       [code, confirmedBrickLinkColorNames(catalog.index, code)]),
   ), [catalog.index]);
   const filteredVisible = filterColorPalette(visible, query, family, sort, aliasesByCode);
+  const groups = sort === "common" ? groupColorsByUse(filteredVisible, modelCodes)
+    : [{ name: null, colors: filteredVisible }];
   const selected = (code: string) => current.some(c => c.ldrawCode === code);
-  const firstAlternativeCode = filteredVisible.find(color => !selected(color.ldrawCode))?.ldrawCode;
+  const firstAlternativeCode = groups.flatMap(group => group.colors).find(color => !selected(color.ldrawCode))?.ldrawCode;
   const familyLabel = (value: ColorFamily) => t(`color.family.${value}`);
   return <>
     <p className="color-evidence-status" role="status" data-testid="color-evidence-status">
@@ -56,6 +60,7 @@ export default function EvidencedColorPicker({
       {evidence.status === "loading" && t("color.loadingEvidence")}
       {evidence.status === "error" && <> {errorText(evidence.error, locale)} <button type="button" onClick={() => void ensureColorEvidence().catch(() => undefined)}>{t("color.retryEvidence")}</button></>}
     </p>
+    <div className="color-picker-actions">
     {!locked && result.known > 0 && <div className="color-availability-override">
       <button type="button" aria-label={t("color.overrideLabel")} aria-pressed={showAllColors}
         data-testid="color-show-all-toggle" onClick={() => setShowAllColors(value => !value)}>
@@ -65,14 +70,17 @@ export default function EvidencedColorPicker({
     </div>}
     {onStartColorSampling && <div className="color-tool-picker">
       <button type="button" aria-pressed={colorToolMode !== null}
+        aria-label={t(colorToolMode === "paint" ? "color.toolResample" : "color.toolStart")}
+        title={t(colorToolMode === "paint" ? "color.toolResample" : "color.toolStart")}
         data-testid="button-color-pipette" onClick={onStartColorSampling}>
         <Pipette size={15} aria-hidden="true" />
-        {t(colorToolMode === "paint" ? "color.toolResample" : "color.toolStart")}
+        {t(colorToolMode === "paint" ? "color.toolResample" : "color.toolShort")}
       </button>
       {colorToolMode && <span role="status">
         {t(colorToolMode === "sample" ? "color.toolPickPrompt" : "color.toolPaintPrompt")}
       </span>}
     </div>}
+    </div>
     <div className={`color-picker-controls ${mobile ? "mobile" : ""}`}>
       <label className="color-picker-search">
         <Search size={16} aria-hidden="true" />
@@ -81,8 +89,9 @@ export default function EvidencedColorPicker({
           placeholder={t("color.searchPlaceholder")} data-testid="color-search" />
       </label>
       <label className="color-picker-sort">
-        <span>{t("color.sortLabel")}</span>
+        <span className="sr-only">{t("color.sortLabel")}</span>
         <select value={sort} onChange={event => setSort(event.target.value as ColorSort)} data-testid="color-sort">
+          <option value="common">{t("color.sort.common")}</option>
           <option value="name-asc">{t("color.sort.nameAsc")}</option>
           <option value="name-desc">{t("color.sort.nameDesc")}</option>
           <option value="code-asc">{t("color.sort.codeAsc")}</option>
@@ -97,7 +106,10 @@ export default function EvidencedColorPicker({
     </div>
     <div className={mobile ? "mobile-color-grid" : "color-grid"} role="group" aria-label={t("color.swatches")}
       style={{ maxHeight: mobile ? "45vh" : 180, overflowY: "auto" }}>
-      {filteredVisible.map(color => <button key={color.ldrawCode} type="button"
+      {groups.map(group => <Fragment key={group.name ?? "all"}>
+      {group.name && groups.length > 1 && <p className="color-group-title" data-testid={`color-group-${group.name}`}>
+        {t(`color.group.${group.name}`)}</p>}
+      {group.colors.map(color => <button key={color.ldrawCode} type="button"
         className={`${mobile ? "mobile-color-option" : "swatch"} ${selected(color.ldrawCode) ? "selected" : ""}`}
         style={mobile ? undefined : { "--swatch-color": color.value } as CSSProperties}
         aria-label={t("color.selectName", { name: displayColorName(color.name) })} aria-pressed={selected(color.ldrawCode)}
@@ -109,6 +121,7 @@ export default function EvidencedColorPicker({
           : <span className="swatch-label">{displayColorName(color.name)}</span>}
         {selected(color.ldrawCode) && <Check size={mobile ? 16 : 13} />}
       </button>)}
+      </Fragment>)}
       {!filteredVisible.length && <p className="color-picker-empty">{t("color.noFilterMatches")}</p>}
     </div>
     {preserved.length > 0 && <div className="color-evidence-status" data-testid="preserved-colors">
@@ -119,6 +132,7 @@ export default function EvidencedColorPicker({
       </div>)}
     </div>}
     <details className="color-evidence-status"><summary>{t("color.evidenceTitle")}</summary>
+      <p>{t("color.additionalHelp")}</p>
       {!locked && result.ambiguous > 0 && <p>{t(result.ambiguous === 1 ? "color.ambiguousParts" : "color.ambiguousPartsMany", { count: result.ambiguous })}</p>}
       {!locked && result.unmappedColors > 0 && <p>{t(result.unmappedColors === 1 ? "color.unmapped" : "color.unmappedMany", { count: result.unmappedColors })}</p>}
       <p>{t("color.evidenceDescription", { date: manifest.snapshotDate })}</p>

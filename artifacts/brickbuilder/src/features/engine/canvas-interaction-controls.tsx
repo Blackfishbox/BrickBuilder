@@ -1,5 +1,6 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { CONTROL_SYMBOLS, SelectionOperationIcon, SelectionRegionIcon } from "./control-symbols";
+import { CanvasDisplayMenu } from "./canvas-display-menu";
 import type { SelectionOperation } from "./selection-state";
 import type { ToolMode } from "../editor/model";
 import type { MessageId } from "@/i18n/messages";
@@ -30,6 +31,8 @@ interface CanvasInteractionControlsProps {
   setShowCollisions(value: boolean): void;
   showFloating: boolean;
   setShowFloating(value: boolean): void;
+  showRotationHandles: boolean;
+  setShowRotationHandles?: (value: boolean) => void;
   autoSelectAfterPlacement: boolean;
   setAutoSelectAfterPlacement: Dispatch<SetStateAction<boolean>>;
   selectionGestureMode: SelectionGestureMode;
@@ -61,6 +64,8 @@ export function CanvasInteractionControls({
   setShowCollisions,
   showFloating,
   setShowFloating,
+  showRotationHandles,
+  setShowRotationHandles,
   autoSelectAfterPlacement,
   setAutoSelectAfterPlacement,
   selectionGestureMode,
@@ -84,29 +89,19 @@ export function CanvasInteractionControls({
     {/* The space on the right belongs to the button that fits the model. */}
     {(showConstructionControls || submodelActions || toolMode === "select") && toolMode !== "view" && <div data-testid="construction-controls" className="absolute bottom-2 left-2 right-[62px] z-10 flex flex-wrap items-center gap-2 pointer-events-none">
       {showConstructionControls && <>
-        {toolMode !== "delete" && <>
-          <button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
-            aria-pressed={showConnections} aria-label={t("canvas.showConnections")}
-            onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-            title={t(showConnections ? "canvas.connectionsOn" : "canvas.connectionsOff")}
-            onClick={() => { setShowConnections(!showConnections); setToggleToast(t(showConnections ? "canvas.connectionsOff" : "canvas.connectionsOn")); }}>
-            <CONTROL_SYMBOLS.connections size={20} aria-hidden="true" />
-          </button>
-          <button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
-            aria-pressed={showCollisions} aria-label={t("canvas.showCollisionWarning")}
-            onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-            title={t(showCollisions ? "canvas.collisionOn" : "canvas.collisionOff")}
-            onClick={() => { setShowCollisions(!showCollisions); setToggleToast(t(showCollisions ? "canvas.collisionOff" : "canvas.collisionOn")); }}>
-            <CONTROL_SYMBOLS.collisions size={20} aria-hidden="true" />
-          </button>
-          <button type="button" className="canvas-control-toggle pointer-events-auto rounded-xl border bg-white/95 px-3 py-3 text-xs font-semibold shadow-sm"
-            aria-pressed={showFloating} aria-label={t("canvas.showFloatingWarning")}
-            onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-            title={t(showFloating ? "canvas.floatingOn" : "canvas.floatingOff")}
-            onClick={() => { setShowFloating(!showFloating); setToggleToast(t(showFloating ? "canvas.floatingOff" : "canvas.floatingOn")); }}>
-            <CONTROL_SYMBOLS.floatingParts size={20} aria-hidden="true" />
-          </button>
-        </>}
+        {toolMode !== "delete" && <CanvasDisplayMenu t={t} setToggleToast={setToggleToast} options={[
+          { icon: CONTROL_SYMBOLS.connections, label: "canvas.display.connections", ariaLabel: "canvas.showConnections",
+            on: "canvas.connectionsOn", off: "canvas.connectionsOff", active: showConnections, onChange: setShowConnections },
+          { icon: CONTROL_SYMBOLS.collisions, label: "canvas.display.collisions", ariaLabel: "canvas.showCollisionWarning",
+            on: "canvas.collisionOn", off: "canvas.collisionOff", active: showCollisions, onChange: setShowCollisions },
+          { icon: CONTROL_SYMBOLS.floatingParts, label: "canvas.display.floating", ariaLabel: "canvas.showFloatingWarning",
+            on: "canvas.floatingOn", off: "canvas.floatingOff", active: showFloating, onChange: setShowFloating },
+          // The handles belong to selected parts.
+          ...(toolMode === "select" && setShowRotationHandles ? [{
+            icon: CONTROL_SYMBOLS.rotationHandles, label: "canvas.display.rotationHandles", ariaLabel: "canvas.showRotationHandles",
+            on: "canvas.rotationHandlesOn", off: "canvas.rotationHandlesOff", active: showRotationHandles, onChange: setShowRotationHandles,
+          } as const] : []),
+        ]} />}
         {toolMode === "build" && <button type="button" data-testid="button-auto-select-after-placement"
           className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectAfterPlacement
             ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"

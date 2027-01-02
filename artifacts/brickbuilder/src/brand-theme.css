@@ -21,6 +21,8 @@
   background: hsl(var(--card));
   border-color: hsl(var(--border));
   color: hsl(var(--foreground));
+  /* Headings that stay in place while scrolling use this color. */
+  --dialog-surface-bg: hsl(var(--card));
 }
 .project-title-button, .section-heading h2, .rename-label,
 .brick-count, .dock-tool, .dock-color, .more-controls {
@@ -46,6 +48,20 @@
   box-shadow: 0 2px 0 hsl(var(--primary) / .4);
 }
 .dock-parts:hover { background: hsl(var(--primary) / .9); }
+/* One look for the main action, whichever dialog it is in. The dialogs load their own styles later. */
+:root :is(.ins-primary, .confirm-button, .inv-file, .inv-spread-button, .inv-use, .plib-btn, .plib-placement-button,
+  .catalog-retry-button) {
+  border-color: transparent;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: none;
+}
+:root :is(.ins-primary, .confirm-button, .inv-file, .inv-spread-button, .inv-use, .plib-btn, .plib-placement-button,
+  .catalog-retry-button):hover:not(:disabled) { background: hsl(var(--primary) / .9); }
+:root :is(.ins-danger, .sm-confirm-go) { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
+:root .sm-confirm-go:hover:not(:disabled) { background: hsl(var(--destructive) / .9); }
+:root :is(.ins-bar i, .sm-bar i, .inv-meter span) { background: hsl(var(--primary)); }
+:root .ins-list input[type="checkbox"] { accent-color: hsl(var(--primary)); }
 .tool-option.active, .dock-tool.active, .dock-color.active {
   background: hsl(var(--secondary));
   color: hsl(var(--secondary-foreground));

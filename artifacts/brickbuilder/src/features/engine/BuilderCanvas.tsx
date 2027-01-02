@@ -23,6 +23,7 @@ import { useSelectionRotationPreview } from "./selection-rotation-preview";
 import type { SelectionOperation } from "./selection-state";
 import { type ModelPreviewer, renderModelPreview } from "./model-preview";
 import { applySoftwareInstructionFocus } from "./software-scene";
+import { useUncoveredSelection } from "./use-uncovered-selection";
 import { useCanvasCameraController } from "./use-canvas-camera-controller";
 import { useCanvasCollisions, useCollisionCheck } from "./use-canvas-collisions";
 import { useCanvasConnectionStatus } from "./use-canvas-connection-status";
@@ -46,9 +47,12 @@ export function BuilderCanvas({
   onShowCollisionWarningsChange,
   showFloatingWarnings,
   onShowFloatingWarningsChange,
+  showRotationHandles = false,
+  onShowRotationHandlesChange,
   warningRefreshRevision = 0,
   submodelActions,
   cameraControlsOffset,
+  panelOpen = false,
   emptyDoubleTapZoomEnabled = true,
   darkMode = false,
   muteModelLoadSound = false,
@@ -172,7 +176,7 @@ export function BuilderCanvas({
     onChangeSelectionRotation,
     onEndSelectionRotation,
     onSetSelectionRotation,
-    flexEditingActive,
+    flexEditingActive, showRotationHandles,
     selectedFlexAnchorIndex,
     onSelectFlexAnchor,
     onMoveFlexAnchor,
@@ -386,7 +390,9 @@ export function BuilderCanvas({
   });
   const {
     cameraStateRef, cameraReferenceRef, alignCameraToView, restoreStepCamera, fitCurrentModel, focusPartIds,
+    keepSelectionAbove,
   } = camera;
+  useUncoveredSelection(panelOpen, selectedId, keepSelectionAbove);
   const selectionRotationPreview = useSelectionRotationPreview({
     getSelection: () => propsRef.current,
     brickRootRef,
@@ -490,6 +496,7 @@ export function BuilderCanvas({
     }
     invalidatorRef.current?.();
   }, [showConnections, hideConnections]);
+  useEffect(() => { invalidatorRef.current?.(); }, [showRotationHandles]);
   useCollisionCheck({
     refs, bricks, imported, projectId, warningRefreshRevision, buildAttempt, collisions, setToggleToast,
   });
@@ -634,6 +641,8 @@ export function BuilderCanvas({
       setShowCollisions={setShowCollisions}
       showFloating={showFloating}
       setShowFloating={setShowFloating}
+      showRotationHandles={showRotationHandles}
+      setShowRotationHandles={onShowRotationHandlesChange}
       autoSelectAfterPlacement={autoSelectAfterPlacement}
       setAutoSelectAfterPlacement={setAutoSelectAfterPlacement}
       selectionGestureMode={selectionGestureMode}

@@ -295,7 +295,7 @@ when troubleshooting stale app assets.
 
 ### User-controlled space management
 
-Open the project menu → **Offline-Speicher verwalten** to inspect browser-reported
+Open the project menu → **Mehr** → **Offline-Speicher verwalten** to inspect browser-reported
 usage/quota and separate lists of saved projects, installed packages and reusable
 import-geometry snapshots. Category sizes estimate UTF-8 JSON payloads, not actual
 IndexedDB disk allocation or compressed download sizes. The browser's origin-wide

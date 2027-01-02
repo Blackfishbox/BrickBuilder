@@ -30,10 +30,16 @@ import { useI18n } from '@/i18n/I18nProvider';
 
 const BuilderCanvas = lazy(() => import('@/features/engine/BuilderCanvas'));
 const THICK_EDGES_STORAGE_KEY = "brickbuilder-thick-edges";
+const ROTATION_HANDLES_STORAGE_KEY = "brickbuilder-rotation-handles";
 
 function readEdgesPreference(): EdgeMode {
   try { return readEdgeModePreference(window.localStorage.getItem(THICK_EDGES_STORAGE_KEY)); }
   catch { return "off"; }
+}
+
+function readRotationHandlesPreference(): boolean {
+  try { return window.localStorage.getItem(ROTATION_HANDLES_STORAGE_KEY) === "on"; }
+  catch { return false; }
 }
 
 interface CanvasStageProps {
@@ -91,6 +97,7 @@ export default function CanvasStage({
   const [edgeMode, setEdgeMode] = useState(readEdgesPreference);
   const [showCollisionWarnings, setShowCollisionWarnings] = useState(false);
   const [showFloatingWarnings, setShowFloatingWarnings] = useState(false);
+  const [showRotationHandles, setShowRotationHandles] = useState(readRotationHandlesPreference);
   const activeInventoryRow = editor.selectedInventory && editor.document.inventory?.id === editor.selectedInventory.listId
     ? editor.document.inventory.rows.find(row => row.id === editor.selectedInventory!.rowId) : undefined;
   const partCount = t(editor.brickCount === 1 ? "canvas.partCount.one" : "canvas.partCount", { count: editor.brickCount });
@@ -143,10 +150,16 @@ export default function CanvasStage({
             viewExporterRef={viewExporterRef}
             modelPreviewerRef={modelPreviewerRef}
             showConstructionControls={panelsClosed}
+            panelOpen={!panelsClosed}
             showCollisionWarnings={showCollisionWarnings}
             onShowCollisionWarningsChange={setShowCollisionWarnings}
             showFloatingWarnings={showFloatingWarnings}
             onShowFloatingWarningsChange={setShowFloatingWarnings}
+            showRotationHandles={showRotationHandles}
+            onShowRotationHandlesChange={visible => {
+              setShowRotationHandles(visible);
+              try { window.localStorage.setItem(ROTATION_HANDLES_STORAGE_KEY, visible ? "on" : "off"); } catch { /* Keep the session preference if storage is unavailable. */ }
+            }}
             warningRefreshRevision={warningRefreshRevision}
             submodelActions={submodelsAvailable && <SubmodelMenu
               editor={editor} premiumAccess={premiumAccess} submodels={submodels} selection={selection} />}

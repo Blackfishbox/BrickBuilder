@@ -39,7 +39,6 @@ export default function ColorDrawer({ editor, drawers, tour, selection, colors }
         {rotationTargetIds.length > 1 && <p className="color-evidence-status" data-testid="text-color-selection-count">
           {t("color.multiSelectionHint", { count: rotationTargetIds.length })}
         </p>}
-        {editor.selectedInstance && <p className="color-evidence-status">{t("color.additionalHelp")}</p>}
         <ColorPicker editor={editor} drawers={drawers} tour={tour} selection={selection} colors={colors} mobile />
         </div>
       </section>

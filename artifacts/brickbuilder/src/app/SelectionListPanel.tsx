@@ -20,7 +20,7 @@ const NO_TARGETS: GroupSelectionTarget[] = [];
 export default function SelectionListPanel({ editor, submodels, selection }: SelectionListPanelProps) {
   const { hiddenPartIds } = submodels;
   const {
-    groupSelectionOpen, rotationTargetQuery, setRotationTargetQuery, availableRotationTargets,
+    groupSelectionOpen, setGroupSelectionOpen, rotationTargetQuery, setRotationTargetQuery, availableRotationTargets,
     rotationTargetIds, selectionIdSet, invertSelection, selectConnectedAssembly, selectMatchingParts,
     clearSelection, toggleSelectionTarget,
   } = selection;
@@ -39,14 +39,16 @@ export default function SelectionListPanel({ editor, submodels, selection }: Sel
         panelId="rotation-selection-panel-mobile"
         title={t("group.title")} headingClassName="rotation-selection-heading"
         handleTestId="button-move-group-panel-mobile"
-        portalOnMobile
+        portalOnMobile onClose={() => setGroupSelectionOpen(false)} closeTestId="button-close-group-panel"
         hidden={!groupSelectionOpen}>
         <label className="rotation-selection-search">
           <span className="sr-only">{t("group.search")}</span>
           <input aria-label={t("group.search")} value={rotationTargetQuery}
             onChange={event => setRotationTargetQuery(event.target.value)} placeholder={t("editor.idOrName")} />
         </label>
-        <p>{t("group.selectedSummary", { count: rotationTargetIds.length })}</p>
+        <p>{rotationTargetIds.length > 1
+          ? t("group.selectedSummary", { count: rotationTargetIds.length })
+          : t(rotationTargetIds.length ? "group.selectedSummary.one" : "group.selectedSummary.none")}</p>
         <div className="rotation-selection-quick-actions" role="group" aria-label={t("selection.actions")}
           data-testid="selection-quick-actions">
           <button type="button" onClick={invertSelection} disabled={!availableRotationTargets.some(target => !hiddenPartIds.has(target.id))}

@@ -46,6 +46,7 @@ export default function FinePositionControls({ onNudge, onOpenChange, portalOnMo
     </button>
     <DraggablePanel className="fine-position-panel" panelId={panelId} title={t("fine.axes")}
       headingClassName="fine-position-heading" handleTestId="button-move-fine-panel"
+      onClose={() => { if (isOpen) toggle(); }} closeTestId="button-close-fine-panel"
       portalOnMobile={portalOnMobile} hidden={!isOpen}>
       <small>{t("fine.step")}</small>
       <div className="fine-position-grid">

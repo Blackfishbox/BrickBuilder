@@ -123,7 +123,23 @@ export const COLOR_FAMILIES = [
   "all", "standard", "dark", "light", "medium", "transparent", "metallic", "special", "other",
 ] as const;
 export type ColorFamily = typeof COLOR_FAMILIES[number];
-export type ColorSort = "name-asc" | "name-desc" | "code-asc";
+export type ColorSort = "common" | "name-asc" | "name-desc" | "code-asc";
+/** LDraw codes of current colors, from the one most parts exist in downwards. */
+const COMMON_COLORS = [
+  "15", "0", "14", "4", "1", "71", "72", "19", "78", "2", "70", "25", "272", "320", "27", "84", "191", "297", "47",
+  "28", "85", "10", "322", "288", "484", "321", "179", "73", "29", "378", "308", "379", "5",
+];
+export type ColorGroup = "model" | "common" | "more";
+/** Colors of the model first, then those many parts exist in, then the rest by name. */
+export function groupColorsByUse<T extends EvidenceSwatch>(colors: readonly T[], modelCodes: readonly string[]) {
+  const used = new Set(modelCodes), rank = new Map(COMMON_COLORS.map((code, index) => [code, index]));
+  const byUse = colors.map((color, index) => ({ color, rank: rank.get(color.ldrawCode) ?? COMMON_COLORS.length + index }))
+    .sort((a, b) => a.rank - b.rank);
+  const group = (wanted: ColorGroup) => byUse.filter(({ color, rank }) => wanted === (used.has(color.ldrawCode) ? "model"
+    : rank < COMMON_COLORS.length ? "common" : "more")).map(({ color }) => color);
+  return (["model", "common", "more"] as const).map(name => ({ name, colors: group(name) }))
+    .filter(({ colors }) => colors.length);
+}
 const METALLIC_COLOR = /\b(?:pearl|chrome|metallic|metal)\b|^flat silver\b/i;
 const SPECIAL_COLOR = /\b(?:glitter|opal|speckle|glow|luminous|milky|rubber|modulex|canvas|fluorescent|conductive|magnet)\b/i;
 const OTHER_COLOR = /^fabuland\b/i;

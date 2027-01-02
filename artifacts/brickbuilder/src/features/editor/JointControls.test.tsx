@@ -236,7 +236,7 @@ it("uses the shared X close control and closes the joint panel", async () => {
     ));
 
     const close = container.querySelector<HTMLButtonElement>('[data-testid="button-close-joints"]');
-    expect(close?.classList.contains("dialog-close-button")).toBe(true);
+    expect(close?.classList.contains("panel-close-button")).toBe(true);
     expect(close?.getAttribute("aria-label")).toBe("Close");
     expect(close?.textContent?.trim()).toBe("");
     expect(close?.querySelector("svg")).not.toBeNull();

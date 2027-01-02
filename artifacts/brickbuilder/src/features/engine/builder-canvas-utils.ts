@@ -83,3 +83,23 @@ export function softwareWarning(
     total: scene.sourceTriangles.toLocaleString(locale),
   });
 }
+
+/** Pixels by which the content must move up so that `bounds` ends above a panel; 0 when nothing is covered. */
+export function shiftAbovePanel(
+  camera: PerspectiveCamera, bounds: Box3, view: { top: number; height: number }, panelTop: number, margin = 14,
+): number {
+  let top = Infinity, bottom = -Infinity;
+  for (let corner = 0; corner < 8; corner++) {
+    const point = new Vector3(
+      corner & 1 ? bounds.max.x : bounds.min.x, corner & 2 ? bounds.max.y : bounds.min.y,
+      corner & 4 ? bounds.max.z : bounds.min.z,
+    ).applyMatrix4(camera.matrixWorldInverse);
+    // A part that reaches behind the camera has no meaningful outline.
+    if (point.z >= -camera.near) return 0;
+    const y = view.top + (1 - point.applyMatrix4(camera.projectionMatrix).y) / 2 * view.height;
+    top = Math.min(top, y); bottom = Math.max(bottom, y);
+  }
+  const covered = bottom - (panelTop - margin);
+  // Something too tall for the free space keeps its upper end in sight.
+  return covered > 0 ? Math.max(0, Math.min(covered, top - view.top - margin)) : 0;
+}

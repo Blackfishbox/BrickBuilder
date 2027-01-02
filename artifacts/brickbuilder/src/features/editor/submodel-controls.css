@@ -7,7 +7,7 @@
 .submodel-panel > *, .submodel-row > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .submodel-panel small, .submodel-text span, .submodel-text em, .submodel-bulk button { overflow-wrap: anywhere; }
 .submodel-panel.is-positioned { width: min(330px, calc(100vw - 16px)); overflow-y: hidden; }
-.submodel-panel.draggable-panel-portal:not(.is-positioned) { position: fixed; top: auto; right: auto; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 120; max-height: calc(100dvh - 140px); }
+.submodel-panel.draggable-panel-portal:not(.is-positioned) { position: fixed; top: auto; right: auto; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 120; max-height: calc(100dvh - 140px); }
 .submodel-heading.draggable-panel-heading { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; flex: 0 0 auto; gap: 8px; padding: 0; }
 .submodel-heading strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .submodel-heading .panel-drag-handle { box-sizing: border-box; width: 44px; height: 44px; }

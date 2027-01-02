@@ -1547,7 +1547,7 @@ describe("selection rotation gizmo", () => {
         projectId: `selection-rotation-gizmo-${webgl}`,
         bricks: [], imported: model, selectedId: model.instances[0].id,
         selectedType: "brick-2x4" as const, selectedColor: "#B40000", toolMode: "select" as const,
-        onChangeSelectionRotation,
+        onChangeSelectionRotation, showRotationHandles: true,
         onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn(),
       };
       act(() => root.render(<BuilderCanvas {...props} />));
@@ -1575,7 +1575,7 @@ describe("selection rotation gizmo", () => {
     };
     act(() => root.render(<BuilderCanvas projectId="saved-rotation" bricks={[brick]}
       selectedId={brick.id} selectedType={brick.type} selectedColor={brick.color} toolMode="select"
-      onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+      showRotationHandles onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
     act(() => flushFrame());
 
     const button = element.querySelector<HTMLButtonElement>('[data-testid="rotation-handle-x-positive"]')!;
@@ -1600,7 +1600,7 @@ describe("selection rotation gizmo", () => {
     const imported = document.imported!;
     act(() => root.render(<BuilderCanvas projectId="saved-imported-rotation" bricks={[]} imported={imported}
       selectedId={id} selectedType="brick-2x4" selectedColor="#B40000" toolMode="select"
-      onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
+      showRotationHandles onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
     await act(async () => {
       await vi.waitFor(() => expect(observed.scene3d?.children.some(child => instanceIndex(child as Group))).toBe(true));
     });
@@ -1626,7 +1626,7 @@ describe("selection rotation gizmo", () => {
     act(() => root.render(<BuilderCanvas projectId="rotation-preview-only" bricks={[]} imported={model}
       selectedId={id} selectedType="brick-2x4" selectedColor="#B40000" toolMode="select"
       onStartSelectionRotation={onStartSelectionRotation}
-      onChangeSelectionRotation={onChangeSelectionRotation}
+      showRotationHandles onChangeSelectionRotation={onChangeSelectionRotation}
       onEndSelectionRotation={onEndSelectionRotation}
       onMove={vi.fn()} onSelect={vi.fn()} onPlace={vi.fn()} />));
     await act(async () => {
@@ -2657,28 +2657,42 @@ describe("frame-coalesced drag transactions", () => {
     act(() => root.render(<BuilderCanvas {...props} projectId="floating-second" bricks={hovering} />));
     expect(element.querySelector("[data-testid='floating-warning']")?.textContent).toContain("1 Teil");
   });
-  it("replaces suggestions with icon toggles and announces their current state", () => {
+  it("collects what the view marks in a labelled menu and announces the current state", () => {
     const props = { bricks: [], selectedId: null, selectedType: "brick-1x2" as const, selectedColor: "#fff",
       toolMode: "select" as const, onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
     act(() => root.render(<BuilderCanvas {...props} />));
     expect(element.querySelector("[aria-label='Verbindungsvorschau anzeigen']")).toBeNull();
     expect(element.querySelector("[data-testid='connection-preview-range']")).toBeNull();
-    for (const [label, name, initial] of [
-      ["Kollisionswarnung anzeigen", "Kollisionswarnung", false],
-      ["Schwebewarnung anzeigen", "Schwebewarnung", false],
-      ["Verbindungen anzeigen", "Verbindungen", true],
+    const menu = element.querySelector<HTMLButtonElement>("[data-testid='button-canvas-display']")!;
+    const options = element.querySelector<HTMLElement>("#canvas-display-options")!;
+    expect(menu.textContent).toBe("Anzeige");
+    expect(options.hidden).toBe(true);
+    act(() => menu.click());
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    for (const [label, name, initial, text] of [
+      ["Kollisionswarnung anzeigen", "Kollisionswarnung", false, "Kollisionen"],
+      ["Schwebewarnung anzeigen", "Schwebewarnung", false, "Schwebende Teile"],
+      ["Verbindungen anzeigen", "Verbindungen", true, "Verbindungen"],
     ] as const) {
       const toggle = element.querySelector<HTMLButtonElement>(`[aria-label='${label}']`)!;
-      expect(toggle.classList.contains("canvas-control-toggle")).toBe(true);
-      expect(toggle.textContent).toBe("");
+      expect(options.contains(toggle)).toBe(true);
+      expect(toggle.textContent).toBe(text);
       expect(toggle.querySelector("svg")).not.toBeNull();
       expect(toggle.getAttribute("aria-pressed")).toBe(String(initial));
       act(() => toggle.click());
+      expect(options.hidden).toBe(false);
       expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent).toBe(`${name} ${initial ? "inaktiv" : "aktiv"}`);
       act(() => toggle.click());
       expect(toggle.getAttribute("aria-pressed")).toBe(String(initial));
       expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent).toBe(`${name} ${initial ? "aktiv" : "inaktiv"}`);
     }
+    // A tap anywhere else only closes the menu.
+    const reached = vi.fn();
+    element.addEventListener("pointerdown", reached);
+    act(() => { element.querySelector("canvas, svg")!.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+    expect(options.hidden).toBe(true);
+    expect(reached).not.toHaveBeenCalled();
+    element.removeEventListener("pointerdown", reached);
   });
   it("keeps the multi-selection control in the canvas row for every selection-mode state", () => {
     const onToggleGroupSelection = vi.fn();
@@ -7197,13 +7211,37 @@ describe("frame-coalesced drag transactions", () => {
     expect(element.querySelector("[data-testid='connection-status']")).toBeNull();
     expect(active).toHaveBeenCalled();
   });
+  it("shows the rotation handles only after they are switched on in the display menu", () => {
+    const brick: Brick = { id: "handles", type: "brick-2x4", color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 };
+    const onShow = vi.fn();
+    const props = { projectId: "handles-off", bricks: [brick], selectedId: brick.id, selectedType: brick.type,
+      selectedColor: brick.color, toolMode: "select" as const, onShowRotationHandlesChange: onShow,
+      onChangeSelectionRotation: vi.fn(), onMove: vi.fn(), onSelect: vi.fn(), onPlace: vi.fn() };
+    act(() => root.render(<BuilderCanvas {...props} />));
+    act(() => flushFrame());
+    const gizmo = element.querySelector<HTMLElement>("[data-testid='selection-rotation-gizmo']")!;
+    expect(gizmo.style.display).toBe("none");
+    const toggle = () => element.querySelector<HTMLButtonElement>("[aria-label='Drehgriffe anzeigen']");
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("false");
+    act(() => toggle()!.click());
+    expect(onShow).toHaveBeenCalledWith(true);
+    act(() => root.render(<BuilderCanvas {...props} showRotationHandles />));
+    act(() => flushFrame());
+    expect(gizmo.style.display).toBe("block");
+    expect(toggle()!.getAttribute("aria-pressed")).toBe("true");
+    act(() => root.render(<BuilderCanvas {...props} showRotationHandles={false} />));
+    act(() => flushFrame());
+    expect(gizmo.style.display).toBe("none");
+    act(() => root.render(<BuilderCanvas {...props} toolMode="build" />));
+    expect(toggle()).toBeNull();
+  });
   it("shows the rotation handles again once a held part is released", async () => {
     const model = connectionFixture(partLine("3001", 0, -24));
     function StatefulCanvas() {
       const [selection, setSelection] = useState<string | null>(null);
       return <BuilderCanvas projectId="handles-after-release" viewStepId="reference-orbit" bricks={[]} imported={model}
         selectedId={selection} selectedType="brick-2x2" selectedColor="#B40000" toolMode="select"
-        onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onPlace={vi.fn()} onSelect={setSelection} />;
+        showRotationHandles onChangeSelectionRotation={vi.fn()} onMove={vi.fn()} onPlace={vi.fn()} onSelect={setSelection} />;
     }
     act(() => root.render(<StatefulCanvas />));
     await act(async () => {

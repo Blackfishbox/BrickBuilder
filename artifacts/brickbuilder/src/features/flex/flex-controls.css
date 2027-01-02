@@ -77,24 +77,6 @@
   color: var(--floating-panel-color);
 }
 
-.flex-panel-close {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--floating-action-bg);
-  color: var(--floating-panel-color);
-  touch-action: manipulation;
-  cursor: pointer;
-}
-
-.flex-panel-close:hover {
-  background: var(--floating-action-hover);
-}
-
 .flex-panel-body {
   display: flex;
   flex-direction: column;

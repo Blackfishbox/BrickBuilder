@@ -26,6 +26,7 @@ import {
   Palette,
   Plus,
   Rotate3d,
+  RotateCw,
   ScrollText,
   ShieldCheck,
   Spline,
@@ -36,6 +37,8 @@ import {
   Undo2,
   Redo2,
   Volume2,
+  SlidersHorizontal,
+  Ellipsis,
 } from "lucide-react";
 
 export type ControlSymbol = ComponentType<{ size?: number }>;
@@ -121,11 +124,14 @@ export const CONTROL_SYMBOLS = {
   redo: Redo2,
   colorMode: Palette,
   partsTool: Plus,
+  display: SlidersHorizontal,
+  moreActions: Ellipsis,
   connections: Link2,
   fitModel: LocateFixed,
   cameraViews: Compass,
   collisions: TriangleAlert,
   floatingParts: Cloud,
+  rotationHandles: RotateCw,
   height: HeightArrows,
   heightUp: HeightArrowUp,
   heightDown: HeightArrowDown,

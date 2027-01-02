@@ -30,6 +30,10 @@ import { usePremium } from "../premium/usePremium";
 import { hasPdfResumeCache, supportsPdfResume } from "@/platform/pdf-resume-cache";
 import { useStepSwipe } from "./use-step-swipe";
 import { matchesPartSearchText } from "@/features/parts/search-normalize";
+import PartPicture from "@/features/parts/PartPicture";
+import { displayColorName } from "@/features/catalog/color-evidence";
+import { COLORS } from "@/features/formats/colors";
+import { importedInstructionPart, legacyInstructionPart, type InstructionPart } from "./parts";
 
 interface Props {
   document: BuilderDocument;
@@ -45,7 +49,7 @@ interface Props {
   tourNode?: ReactNode;
 }
 
-interface PartInfo { id: string; label: string; color: string; searchText?: string }
+interface PartInfo { id: string; label: string; colorName?: string; picture: () => InstructionPart; searchText?: string }
 
 const PAGE = 60;
 /** Shorter step lists are quicker to read than to search. */
@@ -173,14 +177,16 @@ export default function InstructionsPanel({
     const map = new Map<string, PartInfo>();
     for (const b of document.bricks) {
       const builtin = b.type === "brick-2x4" ? "brick.classic" : b.type === "brick-2x2" ? "brick.square" : b.type === "brick-1x2" ? "brick.narrow" : undefined;
-      map.set(b.id, { id: b.id, label: builtin ? t(builtin) : BRICK_DEFINITIONS[b.type]?.label ?? b.type, color: b.color });
+      map.set(b.id, { id: b.id, label: builtin ? t(builtin) : BRICK_DEFINITIONS[b.type]?.label ?? b.type,
+        colorName: COLORS.find(color => color.hex.toLowerCase() === b.color.toLowerCase())?.name, picture: () => legacyInstructionPart(b) });
     }
     for (const p of document.imported?.instances ?? []) {
       const confirmedBrickLinkNames = p.part.mapping?.status === "confirmed"
         ? p.part.mapping.candidates.map(candidate => candidate.name).join(" ")
         : "";
       map.set(p.id, {
-        id: p.id, label: p.part.name ?? p.reference, color: p.color?.hex ?? "#c8c3b4",
+        id: p.id, label: p.part.name ?? p.reference,
+        colorName: p.color?.name, picture: () => importedInstructionPart(p),
         searchText: `${p.part.ldrawId} ${p.part.brickLinkId ?? ""} ${p.reference} ${confirmedBrickLinkNames}`,
       });
     }
@@ -728,12 +734,16 @@ export default function InstructionsPanel({
               <ul className="ins-list">
                 {listed.slice(0, limit).map(id => {
                   const p = parts.get(id); const owner = stepOf.get(id) ?? 0;
+                  const picture = p?.picture();
                   return (
                     <li key={id} className={selected.has(id) ? "is-selected" : ""}>
                       <label>
                          <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} aria-label={t("instruction.chooseName", { name: p?.label ?? id })} data-testid={`checkbox-instructions-part-${id}`} />
-                        <i style={{ background: p?.color }} />
-                         <span><b>{p?.label ?? id}</b><small>{t("instruction.ownedBy", { number: owner + 1 })}</small></span>
+                        {picture && <PartPicture document={document} entry={picture} number={picture.number}
+                          testId={`picture-instructions-part-${id}`} />}
+                        <span className="ins-list-copy"><b>{p?.label ?? id}</b>
+                          <small><i style={{ background: picture?.colorHex }} />
+                            <span>{p?.colorName && `${displayColorName(p.colorName)} · `}{t("instruction.ownedBy", { number: owner + 1 })}</span></small></span>
                       </label>
                       {owner !== current && (
                          <button className="ins-ghost" onClick={() => assign([id], current)} aria-label={t("instruction.movePartTo", { name: p?.label ?? id, number: current + 1 })} data-testid={`button-instructions-assign-${id}`}>{t("instruction.moveHere")}</button>

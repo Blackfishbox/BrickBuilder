@@ -27,10 +27,15 @@ export interface BuilderCanvasProps {
   onShowCollisionWarningsChange?: (visible: boolean) => void;
   showFloatingWarnings?: boolean;
   onShowFloatingWarningsChange?: (visible: boolean) => void;
+  /** Arrows around the selected parts for turning them by dragging. */
+  showRotationHandles?: boolean;
+  onShowRotationHandlesChange?: (visible: boolean) => void;
   warningRefreshRevision?: number;
   /** App-owned submodel menu, placed alongside the construction warnings. */
   submodelActions?: ReactNode;
   cameraControlsOffset?: number;
+  /** A tool panel is open; on phones it lies over the lower part of the view. */
+  panelOpen?: boolean;
   emptyDoubleTapZoomEnabled?: boolean;
   darkMode?: boolean;
   /** Cycled edge treatment in the interactive 3D viewport. */
