@@ -25,6 +25,7 @@ import { type EdgeMode, readEdgeModePreference } from '@/features/engine/edge-mo
 import type { ModelPreviewer } from '@/features/engine/model-preview';
 import type { ViewExporter } from '@/features/engine/view-export';
 import { moveFlexAnchor } from '@/features/flex/operations';
+import ImportPartNotification from '@/features/formats/ImportPartNotification';
 import { isImportedFromFile } from '@/features/formats/import-diagnostics';
 import { useI18n } from '@/i18n/I18nProvider';
 
@@ -74,13 +75,13 @@ export default function CanvasStage({
   const { theme } = appearance;
   const { partsOpen, setPartsTab, openPartsDrawer } = drawers;
   const { warningRefreshRevision } = projects;
-  const { canvasSuspendedForImport } = formats;
+  const { canvasSuspendedForImport, formatsOpen } = formats;
   const { tourStep, tourSelectionModeChosen, advanceTour, noteSelection } = tour;
   const { flexAccess } = premiumAccess;
   const { submodelsOpen, submodelsAvailable, hiddenPartIds } = submodels;
   const {
     groupSelectionOpen, setGroupSelectionOpen, setSelectionContextMenu, rotationTargetIds, applySelectionIds,
-    toggleCanvasSelection, inspectPart, inspectParts,
+    toggleCanvasSelection, selectInView, inspectPart, inspectParts,
   } = selection;
   const {
     rotationPivot, rotationPreviewControllerRef, startCanvasRotation, changeCanvasRotation, endCanvasRotation,
@@ -135,7 +136,6 @@ export default function CanvasStage({
           {!instructionsOpen && !canvasSuspendedForImport && <BuilderCanvas
             viewExporterRef={viewExporterRef}
             modelPreviewerRef={modelPreviewerRef}
-            showConstructionControls={panelsClosed}
             panelOpen={!panelsClosed}
             showCollisionWarnings={showCollisionWarnings}
             onShowCollisionWarningsChange={setShowCollisionWarnings}
@@ -183,7 +183,7 @@ export default function CanvasStage({
             toolMode={editor.toolMode}
             onPlace={editor.place}
             onSelect={id => {
-              editor.select(id);
+              selectInView(id);
               if (id) noteSelection();
             }}
             onInspectPart={id => {
@@ -202,6 +202,7 @@ export default function CanvasStage({
             }}
             onOpenRotationControls={(id) => {
               openRotationForRef.current = id;
+              setGroupSelectionOpen(false);
               editor.setToolMode('select');
               editor.select(id);
               setTiltControlsOpen(true);
@@ -228,6 +229,7 @@ export default function CanvasStage({
             aria-hidden="true"
           />}
         </Suspense>
+        {!formatsOpen && <ImportPartNotification key={editor.document.id} model={editor.imported} floating />}
         {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
           <p>{t("catalog.error")}</p>
           <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"
@@ -254,7 +256,7 @@ export default function CanvasStage({
         submodels={submodels} selection={selection} selectedPart={selectedPart} rotation={rotation}
         colors={colors} panels={panels} onNudge={onNudge} />}
       {!instructionsOpen && <SelectionListPanel
-        key={`rotation-selection-${editor.selectedId ?? "none"}-${editor.toolMode}`} editor={editor}
+        key={`rotation-selection-${editor.toolMode}`} editor={editor}
         submodels={submodels} selection={selection} />}
     </div>
   );

@@ -45,11 +45,12 @@ it("draws short lists completely", async () => {
 });
 
 it("draws only the rows in view of a long list at their positions", async () => {
-  await render(targets(3000), ["part-1500"]);
+  await render(targets(3000));
   expect(host.querySelector<HTMLElement>(".rotation-selection-rows")!.style.height).toBe(`${3000 * 48}px`);
   expect(numbers()[0]).toBe(0);
   expect(rows().length).toBeLessThan(30);
 
+  await render(targets(3000), ["part-1500"]);
   await scrollTo(1500 * 48);
   expect(rows().length).toBeLessThan(30);
   expect(numbers()).toEqual(numbers().map((_, i) => numbers()[0] + i));
@@ -64,6 +65,27 @@ it("draws only the rows in view of a long list at their positions", async () => 
   // A search shortens the list below the scroll position.
   await render(targets(100));
   expect(numbers().at(-1)).toBe(99);
+});
+
+it("brings parts selected in the 3D view into sight", async () => {
+  const list = () => host.querySelector<HTMLElement>(".rotation-selection-list")!;
+  const long = targets(3000);
+  await render(long, ["part-1500"]);
+  expect(numbers()).toContain(1500);
+  const opened = list().scrollTop;
+  await render(long, ["part-1500", "part-1501"]);
+  expect(list().scrollTop).toBe(opened);
+  await render(long, ["part-20"]);
+  expect(numbers()).toContain(20);
+  // Removing a part, or ticking one in the list itself, leaves the list where it is.
+  await scrollTo(2000 * 48);
+  await render(long, []);
+  expect(list().scrollTop).toBe(2000 * 48);
+  await act(async () => host.querySelector<HTMLElement>('[data-target-id="part-2004"] input')!.click());
+  await render(long, ["part-2004"]);
+  expect(list().scrollTop).toBe(2000 * 48);
+  await render(long, ["part-2004", "part-7"]);
+  expect(numbers()).toContain(7);
 });
 
 it("keeps the focused row while scrolling away", async () => {

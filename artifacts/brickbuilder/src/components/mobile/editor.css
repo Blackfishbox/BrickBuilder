@@ -587,13 +587,23 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
   font-size: 12px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; cursor: pointer;
 }
 .canvas-control-toggle svg, .canvas-submodel-actions .submodel-toggle svg { flex: none; width: 18px; height: 18px; }
-@media (max-width: 420px) {
-  [data-testid="construction-controls"] { gap: 5px; }
-  .canvas-control-toggle, .canvas-submodel-actions .submodel-toggle { padding: 0 4px; font-size: 11px; letter-spacing: -.02em; }
+@media (max-width: 420px), (orientation: landscape) and (max-width: 720px) {
+  [data-testid="construction-controls"] { right: 56px; gap: 4px; }
+  .canvas-control-toggle, .canvas-submodel-actions .submodel-toggle { padding: 0 2px; font-size: 11px; letter-spacing: -.02em; }
+}
+/* Selecting an area needs one button more in the same row. */
+@media (max-width: 420px), (orientation: landscape) and (max-height: 560px) {
+  [data-testid="construction-controls"]:has(.selection-operation-toggle) { right: 56px; gap: 3px; }
+  [data-testid="construction-controls"]:has(.selection-operation-toggle) :is(.canvas-control-toggle, .submodel-toggle) { min-width: 36px; padding: 0 1px; font-size: 11px; letter-spacing: -.02em; }
 }
 .canvas-control-toggle[aria-pressed="true"] {
   border-color: hsl(var(--primary)); color: hsl(var(--primary));
   box-shadow: inset 0 0 0 1px hsl(var(--primary));
+}
+/* Above the buttons, so that they stay in one row. */
+.canvas-connection-status {
+  position: absolute; bottom: calc(100% + 6px); left: 0; padding: 3px 7px; border-radius: 7px;
+  background: hsl(var(--card) / .85); color: hsl(var(--muted-foreground)); font-size: 11px; line-height: 1.3;
 }
 .canvas-display-menu { position: relative; }
 .canvas-display-toggle { border-color: hsl(var(--border)); color: hsl(var(--foreground)); }
@@ -1452,6 +1462,8 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
 }
 
 @media (orientation: landscape) and (max-height: 560px) {
+  /* The hint stands at the top instead of between the buttons. */
+  .canvas-hint { top: 10px; flex-direction: row; width: max-content; max-width: calc(100% - 120px); transform: translateX(-50%); }
   .editor-shell {
     box-sizing: border-box;
     width: 100%;

@@ -961,7 +961,7 @@ it("exposes localized quick selection actions and applies marquee operations", a
   expect(panel.textContent).toContain("1 part selected.");
 });
 
-it("clears the editor selection and closes selection controls after subtracting its final part", async () => {
+it("clears the editor selection and keeps the part list open after subtracting its final part", async () => {
   const container = await mount("light", true, "en");
   editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
@@ -979,7 +979,7 @@ it("clears the editor selection and closes selection controls after subtracting 
   expect(editor.selectedId).toBeNull();
   expect(canvasProps.current.selectedId).toBeNull();
   expect(canvasProps.current.selectedIds).toEqual([]);
-  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("false");
+  expect(container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')?.dataset.open).toBe("true");
   expect(container.querySelector(".canvas-stage")?.classList.contains("has-selection")).toBe(false);
 });
 
@@ -1241,7 +1241,7 @@ it("guides first-time users through searching, connecting bricks, and creating i
   const container = await mount("light", false, "en", { firstVisit: true });
   const welcome = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
   expect(welcome.textContent).toContain("Build your first model");
-  expect(welcome.textContent).toContain("connect two bricks");
+  expect(welcome.textContent).toContain("connect two parts");
   expect(container.querySelector('[data-testid="getting-started-tour"]')).toBeNull();
 
   editor.toolMode = "build";
@@ -1274,7 +1274,7 @@ it("guides first-time users through searching, connecting bricks, and creating i
   });
   expect(search.value).toBe("Brick 2 x 2");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Place the first part");
   expect(container.querySelector('[data-testid="mobile-button-build"]')?.getAttribute("data-tour-target")).toBeNull();
   expect(container.querySelector('[data-testid="mock-canvas"]')?.parentElement?.parentElement?.getAttribute("data-tour-target")).toBe("true");
 
@@ -1283,7 +1283,7 @@ it("guides first-time users through searching, connecting bricks, and creating i
   editor.imported = firstBrick;
   editor.brickCount = 1;
   await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second part");
   expect(editor.brickCount).toBe(1);
 
   const connectedPair = connectionFixture(`${partLine("3003", 0, -24)}\n${partLine("3003", 0, -48)}`);
@@ -1299,16 +1299,16 @@ it("guides first-time users through searching, connecting bricks, and creating i
   expect(container.querySelector('.canvas-stage')?.getAttribute("data-tour-target")).toBe("true");
   editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
   await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the selected brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Move the selected part");
   await act(async () => (canvasProps.current.onMove as (...args: any[]) => void)("part-1", { x: 1, y: 0, z: 0 }));
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
-  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).not.toContain("Select the other brick");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected part's color");
+  expect(container.querySelector('[data-testid="getting-started-tour"]')?.textContent).not.toContain("Select the other part");
   expect(editor.selectedId).toBe("part-1");
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="mobile-button-colors"]')!.click());
   const colorDrawer = container.querySelector<HTMLElement>('[data-testid="drawer-colors"]')!;
-  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
+  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected part's color");
   await act(async () => colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-current-color-option"]')!.click());
-  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected brick's color");
+  expect(colorDrawer.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Change the selected part's color");
   const colorChoice = colorDrawer.querySelector<HTMLButtonElement>('[data-testid="mobile-unverified-color-option"]')!;
   expect(colorChoice.getAttribute("data-tour-target")).toBe("true");
   await act(async () => colorChoice.click());
@@ -1458,8 +1458,8 @@ it("passes the browser-detected locale to both instruction PDF export paths", as
 });
 
 it.each([
-  ["en", "Change the selected brick's color", "Step 7 of 10"],
-  ["de", "Farbe des ausgewählten Steins ändern", "Schritt 7 von 10"],
+  ["en", "Change the selected part's color", "Step 7 of 10"],
+  ["de", "Farbe des ausgewählten Teils ändern", "Schritt 7 von 10"],
 ] as const)("restores and resumes the revised color step in %s", async (language, title, progress) => {
   const container = await mount("light", true, language, { savedTourStep: 6 });
   const tour = container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]')!;
@@ -1486,7 +1486,7 @@ it("restores and resumes the saved color step on desktop with its selected brick
   });
   const expectDesktopColorStep = () => {
     const tour = container.querySelector<HTMLElement>('[data-testid="getting-started-tour"]');
-    expect(tour?.textContent).toContain("Change the selected brick's color");
+    expect(tour?.textContent).toContain("Change the selected part's color");
     expect(tour?.textContent).toContain("Step 7 of 10");
     expect(container.querySelector('[data-testid="mock-color-picker"]')?.getAttribute("data-tour-target")).toBe("true");
     expect(container.querySelector('[data-testid="mobile-button-colors"]')?.getAttribute("data-tour-target")).toBeNull();
@@ -1583,7 +1583,7 @@ it("lets a first-time user dismiss the welcome and skip a restarted tour", async
 
 it("guides desktop users through all revised tour highlights", async () => {
   const restored = await mount("light", false, "en", { savedTourStep: 2 });
-  expect(restored.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second brick");
+  expect(restored.querySelector('[data-testid="getting-started-tour"]')?.textContent).toContain("Connect the second part");
   act(() => root!.unmount());
   root = undefined;
   host?.remove();
@@ -1606,7 +1606,7 @@ it("guides desktop users through all revised tour highlights", async () => {
   editor.selectLibraryPart = vi.fn().mockResolvedValue(true);
   await act(async () => desktop.querySelector<HTMLButtonElement>('[data-testid="button-selected-piece"]')!.click());
   await act(async () => desktop.querySelector<HTMLButtonElement>('[data-testid="mock-part-choice"]')!.click());
-  expectTourStep(2, "Place the first brick");
+  expectTourStep(2, "Place the first part");
   expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBe("true");
   expect(desktop.querySelector('[data-testid="button-tool-build"]')?.getAttribute("data-tour-target")).toBeNull();
   expect(desktop.querySelector('[data-testid="button-selected-piece"]')?.getAttribute("data-tour-target")).toBeNull();
@@ -1616,7 +1616,7 @@ it("guides desktop users through all revised tour highlights", async () => {
   editor.document.imported = firstBrick;
   editor.imported = firstBrick;
   await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
-  expectTourStep(3, "Connect the second brick");
+  expectTourStep(3, "Connect the second part");
   expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBe("true");
 
   const connectedPair = connectionFixture(`${partLine("3003", 0, -24)}\n${partLine("3003", 0, -48)}`);
@@ -1628,14 +1628,14 @@ it("guides desktop users through all revised tour highlights", async () => {
   const selectTool = desktop.querySelector<HTMLButtonElement>('[data-testid="button-tool-select"]')!;
   expect(selectTool.getAttribute("data-tour-target")).toBe("true");
   await act(async () => selectTool.click());
-  expectTourStep(5, "Select a brick");
+  expectTourStep(5, "Select a part");
   expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBe("true");
 
   editor.select.mockImplementation((id: string | null) => { editor.selectedId = id; });
   await act(async () => (canvasProps.current.onSelect as (id: string | null) => void)("part-1"));
-  expectTourStep(6, "Move the selected brick");
+  expectTourStep(6, "Move the selected part");
   await act(async () => (canvasProps.current.onMove as (...args: any[]) => void)("part-1", { x: 1, y: 0, z: 0 }));
-  expectTourStep(7, "Change the selected brick's color");
+  expectTourStep(7, "Change the selected part's color");
   expect(desktop.querySelector(".canvas-stage")?.getAttribute("data-tour-target")).toBeNull();
   const desktopColorChoice = desktop.querySelector<HTMLButtonElement>('[data-testid="mock-color-picker"]')!;
   expect(desktopColorChoice.getAttribute("data-tour-target")).toBe("true");
@@ -2457,7 +2457,7 @@ it("offers submodel visibility only in supported modes and keeps hidden parts in
   const panel = documentRef.body.querySelector<HTMLElement>(".submodel-panel")!;
   expect(panel.hidden).toBe(false);
   expect(panel.textContent).toContain("Cabin");
-  expect(canvasProps.current.showConstructionControls).toBe(false);
+  expect(canvasProps.current.panelOpen).toBe(true);
   await act(async () => panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   expect(editor.select).toHaveBeenLastCalledWith(imported.instances[0].id);
   // The mocked editor exposes selection changes on its next render.
@@ -2889,10 +2889,10 @@ it.each(["de", "en"] as const)("returns focus to the language trigger after Esca
   expect(document.activeElement).toBe(trigger);
 });
 
-it("hides the canvas status controls for every open mobile selection menu", async () => {
+it("keeps the canvas buttons and pauses double-tap zoom for every open mobile selection menu", async () => {
   const container = await mount("light", true);
   const canvas = container.querySelector<HTMLElement>('[data-testid="mock-canvas"]')!;
-  expect(canvas.dataset.constructionControls).toBe("true");
+  expect(canvasProps.current.panelOpen).toBe(false);
 
   for (const selector of [
     '[data-testid="group-selection-menu"]',
@@ -2905,10 +2905,11 @@ it("hides the canvas status controls for every open mobile selection menu", asyn
       : menu.querySelector<HTMLElement>(".fine-position-toggle, .tilt-controls-toggle")!;
     await act(async () => toggle!.click());
     expect(menu.dataset.open).toBe("true");
-    expect(canvas.dataset.constructionControls).toBe("false");
+    expect(canvas.dataset.constructionControls).not.toBe("false");
+    expect(canvasProps.current.panelOpen).toBe(true);
     expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(false);
     await act(async () => toggle!.click());
-    expect(canvas.dataset.constructionControls).toBe("true");
+    expect(canvasProps.current.panelOpen).toBe(false);
     expect(canvasProps.current.emptyDoubleTapZoomEnabled).toBe(true);
   }
 });
@@ -2990,6 +2991,40 @@ it("keeps multi-selection checkboxes in sync with viewport selection and applies
   const colorButton = documentRef.body.querySelector<HTMLButtonElement>('[data-testid="drawer-colors"] [data-testid="mobile-color-option"]')!;
   await act(async () => colorButton.click());
   expect(editor.setSelectedColor).toHaveBeenCalledWith("#112233", "1", ["selected-brick", "second-brick"]);
+});
+
+it("keeps the part list open while selecting in the 3D view and closes it on a tap beside the model", async () => {
+  const container = await mount("light", true);
+  const canvas = container.querySelector<HTMLElement>('[data-testid="mock-canvas"]')!;
+  const menu = container.querySelector<HTMLElement>('[data-testid="group-selection-menu"]')!;
+  const rerender = () => act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  const checked = (id: string) => documentRef.body.querySelector<HTMLInputElement>(`[data-testid="group-selection-item-${id}"] input`)!.checked;
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-group-selection"]')!.click());
+
+  await act(async () => canvasProps.current.onSelectParts(["selected-brick", "second-brick"], "replace"));
+  expect(menu.dataset.open).toBe("true");
+  expect(checked("second-brick")).toBe(true);
+
+  await act(async () => canvasProps.current.onSelect("second-brick"));
+  expect(editor.select).toHaveBeenLastCalledWith("second-brick");
+  editor.selectedId = "second-brick";
+  await rerender();
+  expect(menu.dataset.open).toBe("true");
+  expect(checked("selected-brick")).toBe(false);
+  expect(checked("second-brick")).toBe(true);
+
+  await act(async () => canvasProps.current.onSelectParts([], "replace"));
+  expect(editor.select).toHaveBeenLastCalledWith(null, false);
+  editor.selectedId = null;
+  await rerender();
+  expect(menu.dataset.open).toBe("true");
+  expect(checked("second-brick")).toBe(false);
+
+  // The selection stays; only the list goes.
+  vi.mocked(editor.select).mockClear();
+  await act(async () => canvas.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  expect(menu.dataset.open).toBe("false");
+  expect(editor.select).not.toHaveBeenCalled();
 });
 
 it("lists the parts for multi-selection only while the panel is open", async () => {

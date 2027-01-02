@@ -25,7 +25,17 @@ Every button carries its name below the symbol:
 - **Tap** (**Antippen**), View mode: a tap selects a part.
 - **Fit** (**Alles**) shows the selected parts or the whole model.
 
-On phones the lists for multi-selection and groups end above the bottom bar.
+The buttons stay where they are and keep working while a panel is open. On phones
+the multi-selection, the groups and the flex tool end above them; only upright
+screens lower than 700 px are too small for that, and there the panel covers them.
+The number of verified connections stands in small print above the buttons.
+
+The multi-selection list follows the 3D view: opening it, tapping a part or
+selecting an area scrolls to the first newly selected part. Ticking a row does not
+move the list. A tap beside the model closes it and keeps the selection.
+
+Notes about placeholders stand inside the 3D view at the upper left and leave the
+upper right corner to the button for the viewing direction.
 
 Touch and pen taps that miss every part take the closest one within about 16 px
 in Select, Delete, color and tap-to-select mode and in the instructions. Exact

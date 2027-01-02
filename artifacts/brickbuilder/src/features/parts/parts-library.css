@@ -156,6 +156,32 @@
   .parts-drawer .drawer-heading { margin-bottom: 10px; }
   .parts-drawer .drawer-heading .popover-eyebrow { display: none; }
 }
+/* A phone held sideways: tabs, search and categories take two lines, the rest belongs to the parts. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .parts-picker.parts-drawer {
+    position: relative; width: calc(100% - 16px); max-width: none; height: calc(100dvh - 8px); max-height: none;
+    padding: 8px max(12px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    border-radius: 18px 18px 0 0;
+  }
+  .parts-picker .drawer-handle { display: none; }
+  .parts-picker .drawer-heading { position: absolute; z-index: 2; top: 8px; right: max(12px, env(safe-area-inset-right)); margin: 0; }
+  .parts-picker .drawer-heading > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .parts-picker .inv-tabs { margin: 0 56px 6px 0; }
+  .parts-picker .getting-started-tour { margin-right: 56px; }
+  .parts-picker .plib { gap: 8px; }
+  .parts-picker .plib-search-row { flex-direction: row; align-items: center; padding-top: 0; border-top: 0; }
+  .parts-picker .plib-search-row .search-field { flex: 0 1 260px; min-width: 150px; box-sizing: border-box; height: 40px; }
+  .parts-picker .plib-part-actions .plib-thumbnail-host { min-height: 50px; }
+  .parts-picker .plib-part-actions :is(.plib-thumbnail, .plib-thumbnail img) { width: 66px; height: 48px; flex-basis: 48px; }
+  .parts-picker .plib-part-actions .plib-part { gap: 2px; padding: 5px 8px; }
+  .parts-picker .plib-part-actions .drawer-piece-copy { box-sizing: border-box; padding-right: 34px; }
+  .parts-picker .plib-placement-button { white-space: nowrap; }
+  .parts-picker .plib-part-actions .chosen-check { bottom: 5px; }
+  .parts-picker .plib-placement-control { align-items: center; }
+  .parts-picker .plib-placement-control label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .parts-picker .plib-placement-control :is(input, button) { min-height: 38px; }
+  .parts-picker .plib-filter { flex: 1 1 0; flex-wrap: nowrap; min-width: 0; margin: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
+}
 @media (max-width: 380px) {
   .plib-thumbnail { width: 64px; height: 52px; flex-basis: 64px; }
   .plib-thumbnail img { width: 64px; height: 48px; }

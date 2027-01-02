@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import GroupSelectionItem, { type GroupSelectionTarget } from "./GroupSelectionItem";
 import type { BuilderDocument } from "./model";
 
@@ -15,6 +15,8 @@ interface Props {
   /** Must stay the same function between renders. */
   onChange: (checked: boolean, id: string) => void;
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** The scrolling part list. A large model has thousands of rows, but only those in view are drawn. */
 export default function GroupSelectionRows({ targets, document, selectedIds, onChange }: Props) {
@@ -36,6 +38,28 @@ export default function GroupSelectionRows({ targets, document, selectedIds, onC
     setRange(previous => previous.start === start && previous.end === end ? previous : { start, end });
   };
   useLayoutEffect(update, [targets, complete, rowHeight]);
+  // Selecting in the 3D view, or opening the list, brings the first new part into sight.
+  const knownIds = useRef(NOTHING);
+  const tickedId = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const element = list.current, known = knownIds.current;
+    knownIds.current = targets.length ? selectedIds : NOTHING;
+    const ticked = tickedId.current;
+    tickedId.current = null;
+    if (!element || !targets.length || selectedIds === known || (ticked && selectedIds.has(ticked))) return;
+    const height = element.querySelector<HTMLElement>(".rotation-selection-item")?.offsetHeight || rowHeight;
+    const top = element.scrollTop, bottom = top + element.clientHeight;
+    let first = -1;
+    for (let index = 0; index < targets.length; index++) {
+      const { id } = targets[index];
+      if (!selectedIds.has(id) || known.has(id)) continue;
+      if (index * height >= top && (index + 1) * height <= bottom) return;
+      if (first < 0) first = index;
+    }
+    if (first < 0) return;
+    element.scrollTop = Math.max(0, first * height - Math.max(0, element.clientHeight - height) / 2);
+    update();
+  }, [targets, selectedIds]);
   const latestUpdate = useRef(update);
   latestUpdate.current = update;
   useLayoutEffect(() => {
@@ -45,9 +69,15 @@ export default function GroupSelectionRows({ targets, document, selectedIds, onC
     return () => observer.disconnect();
   }, []);
 
+  // A row ticked in the list itself is already where the user looks.
+  const tick = useCallback<Props["onChange"]>((checked, id) => {
+    tickedId.current = id;
+    onChange(checked, id);
+  }, [onChange]);
+
   const row = (target: GroupSelectionTarget, top?: number) => (
     <GroupSelectionItem key={target.id} target={target} document={document}
-      checked={selectedIds.has(target.id)} onChange={onChange} top={top} />
+      checked={selectedIds.has(target.id)} onChange={tick} top={top} />
   );
   const rows = () => {
     const shown = targets.slice(range.start, range.end)

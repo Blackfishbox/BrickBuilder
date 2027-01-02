@@ -13,7 +13,8 @@ Release-Notes-EN: A concise, concrete description of the same change.
 The release workflow starts on every push to `main` and, after approval, publishes
 these as `de-DE` and `en-US`. Each locale has Google's 500-character limit. Notes must describe what users can actually do or notice;
 do not infer a feature from filenames or use generic summaries such as
-“updated instructions.”
+“updated instructions.” They are for Android only: never mention the PC, the browser or
+the PWA, and leave out changes that only show there.
 
 For changes that should not produce an Android release, such as documentation, end
 the commit message with this line and omit the release-note trailers:

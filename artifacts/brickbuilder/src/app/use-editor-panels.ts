@@ -57,16 +57,22 @@ export function useEditorPanels({ editor, premiumAccess, submodels, selection, i
     const closeMenusOutside = (event: PointerEvent) => {
       if (!(event.target instanceof Element)) return;
       const target = event.target;
+      const inView = target.closest(".canvas-host") !== null;
+      // These work beside an open panel. Display and the other lists open something of their own.
+      const viewButton = target.closest(".canvas-control-toggle:not(.canvas-display-toggle)");
       let dismissedMenu = false;
       if (finePositionOpen && !target.closest(".fine-position-toggle, .fine-position-panel")) {
         setFinePositionOpen(false);
         dismissedMenu = true;
       }
-      if (groupSelectionOpen && !target.closest('[data-testid="button-group-selection"], .rotation-selection-panel')) {
+      // The list follows what is selected in the 3D view, which closes it on a tap beside the model.
+      const listStays = inView && !target.closest(".submodel-toggle, .canvas-display-menu");
+      if (groupSelectionOpen && !listStays && !target.closest(".rotation-selection-panel")) {
         setGroupSelectionOpen(false);
         dismissedMenu = true;
       }
-      if (submodelsOpen && !target.closest(".submodel-toggle, .submodel-panel")) {
+      const opensList = viewButton?.matches('[data-testid="button-group-selection"]');
+      if (submodelsOpen && (!viewButton || opensList) && !target.closest(".submodel-toggle, .submodel-panel")) {
         setSubmodelsOpen(false);
         dismissedMenu = true;
       }

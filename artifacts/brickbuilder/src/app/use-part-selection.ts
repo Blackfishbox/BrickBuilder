@@ -97,11 +97,9 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     const anchor = nextIds[0] ?? null;
     setAdditionalSelectionIds(nextIds.slice(1));
     if (anchor !== editor.selectedId) {
-      selectionMenuAnchorUpdateRef.current = Boolean(anchor);
-      if (!anchor) setGroupSelectionOpen(false);
+      // An open part list stays open, also when an area without parts clears the selection.
+      selectionMenuAnchorUpdateRef.current = true;
       editor.select(anchor, Boolean(anchor));
-    } else if (!anchor && editor.selectedId) {
-      editor.select(null);
     }
   };
   const invertSelection = () => {
@@ -161,7 +159,25 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     }
     setAdditionalSelectionIds(nextIds.filter(selectedId => selectedId !== editor.selectedId));
   };
+  /** A tap in the 3D view. The open part list follows it, and a tap beside the model only closes the list. */
+  const selectInView = (id: string | null) => {
+    if (!groupSelectionOpen) {
+      editor.select(id);
+      return;
+    }
+    if (id === null) {
+      setGroupSelectionOpen(false);
+      return;
+    }
+    if (id !== editor.selectedId) selectionMenuAnchorUpdateRef.current = true;
+    setAdditionalSelectionIds([]);
+    editor.select(id);
+  };
   const toggleCanvasSelection = (id: string | null) => {
+    if (id === null && groupSelectionOpen) {
+      setGroupSelectionOpen(false);
+      return;
+    }
     if (id === null) {
       setAdditionalSelectionIds([]);
       editor.select(null);
@@ -169,7 +185,7 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     }
     if (!selectionIdSet.has(id)) {
       if (!editor.selectedId) {
-        editor.select(id);
+        selectInView(id);
         return;
       }
       setAdditionalSelectionIds([...rotationTargetIds, id].filter(selectedId => selectedId !== editor.selectedId));
@@ -237,7 +253,7 @@ export function usePartSelection({ editor, premiumAccess, submodels }: UsePartSe
     groupSelectionOpen, setGroupSelectionOpen, selectionContextMenu, setSelectionContextMenu,
     rotationTargetQuery, setRotationTargetQuery, availableRotationTargets, rotationTargetIds, selectionIdSet,
     applySelectionIds, invertSelection, selectConnectedAssembly, selectMatchingParts, clearSelection,
-    selectSubmodelParts, toggleSelectionTarget, toggleCanvasSelection, duplicateParts, duplicateLongPressedSelection,
+    selectSubmodelParts, toggleSelectionTarget, toggleCanvasSelection, selectInView, duplicateParts, duplicateLongPressedSelection,
     selectionChanges, changingParts, changeLongPressedSelection,
     inspectPart, inspectParts,
   };

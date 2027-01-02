@@ -41,7 +41,6 @@ import type { ModelPreviewer } from '@/features/engine/model-preview';
 import type { ViewExporter } from '@/features/engine/view-export';
 import FlexControls from '@/features/flex/FlexControls';
 import FormatDialog from '@/features/formats/FormatDialog';
-import ImportPartNotification from '@/features/formats/ImportPartNotification';
 import ProjectInfoDialog from '@/features/formats/ProjectInfoDialog';
 import { isImportedFromFile } from '@/features/formats/import-diagnostics';
 import PremiumDialog from '@/features/premium/PremiumDialog';
@@ -256,9 +255,6 @@ function App() {
         changes={selectionChanges} busy={changingParts}
         onChange={change => { void changeLongPressedSelection(change); }}
         onDuplicate={duplicateLongPressedSelection} />}
-      {!formatsOpen && (
-        <ImportPartNotification key={editor.document.id} model={editor.imported} floating />
-      )}
     </main>
   );
 }

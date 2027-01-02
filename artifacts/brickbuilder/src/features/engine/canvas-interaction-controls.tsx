@@ -186,7 +186,7 @@ export function CanvasInteractionControls({
         <span>{t("canvas.short.several")}</span>
       </button>}
       {showConstructionControls && showConnections && connectionStatus &&
-        <span role="status" data-testid="connection-status" className="rounded-lg bg-white/95 px-2 py-2 text-xs shadow-sm">
+        <span role="status" data-testid="connection-status" className="canvas-connection-status">
           {t(connectionMessage(connectionStatus), connectionStatus.values)}
         </span>}
       {submodelActions && <div className="canvas-submodel-actions pointer-events-auto" data-canvas-overlay>{submodelActions}</div>}

@@ -11,14 +11,15 @@
   overflow-wrap: anywhere;
 }
 .import-part-notification-floating {
-  position: fixed;
-  z-index: 19;
-  top: calc(104px + env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  /* Inside the 3D view; the button for the viewing direction keeps the right corner. */
+  position: absolute;
+  z-index: 11;
+  box-sizing: border-box;
+  top: 8px;
+  left: 8px;
   width: max-content;
-  max-width: min(520px, calc(100% - 40px));
-  max-height: calc(100dvh - 210px);
+  max-width: min(520px, calc(100% - 72px));
+  max-height: calc(100% - 78px);
   overflow-y: auto;
   margin: 0;
   box-shadow: 0 8px 28px #20332826;

@@ -251,8 +251,8 @@ export function BuilderCanvas({
     }
   }, [toolMode]);
   useEffect(() => {
-    if (toolMode !== "view" || !showConstructionControls) setCameraViewsOpen(false);
-  }, [toolMode, showConstructionControls]);
+    if (toolMode !== "view" || !showConstructionControls || panelOpen) setCameraViewsOpen(false);
+  }, [toolMode, showConstructionControls, panelOpen]);
   useEffect(() => {
     if (!viewExporterRef) return;
     const exporter: ViewExporter = async (format, options) => {
@@ -612,7 +612,7 @@ export function BuilderCanvas({
     {colorToolControls}
     {isAndroidBuild() && !muteModelLoadSound && showStartupSoundPrompt &&
       <ModelSoundPrompt onDismiss={() => setShowStartupSoundPrompt(false)} t={t} />}
-    {showCollisions && !collisionNoticeDismissed && showConstructionControls && toolMode === "select" &&
+    {showCollisions && !collisionNoticeDismissed && showConstructionControls && !panelOpen && toolMode === "select" &&
       <CanvasCollisionPanel
         state={collisionState}
         confirmedPairs={confirmedPairs}

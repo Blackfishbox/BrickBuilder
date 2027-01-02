@@ -29,7 +29,7 @@ export default function PartsDrawer({ editor, drawers, tour }: PartsDrawerProps)
   const catalog = useCatalog();
   return (
     <div className="drawer-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) setPartsOpen(false); }}>
-      <section className="parts-drawer app-dialog-surface rise-in" ref={partsDrawerRef} tabIndex={-1} onFocusCapture={event => {
+      <section className="parts-drawer parts-picker app-dialog-surface rise-in" ref={partsDrawerRef} tabIndex={-1} onFocusCapture={event => {
         if (event.target instanceof HTMLElement) {
           event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         }

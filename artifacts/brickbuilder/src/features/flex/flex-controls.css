@@ -254,6 +254,11 @@
   outline-offset: 2px;
 }
 
+@media (orientation: landscape) and (max-height: 560px) {
+  .flex-panel .flex-panel-body { gap: 6px; }
+  .flex-panel :is(.flex-chip, .flex-primary-action) { min-height: 34px; padding-block: 2px; }
+}
+
 /* 3D canvas anchor gizmo */
 .flex-anchor-gizmo {
   position: absolute;

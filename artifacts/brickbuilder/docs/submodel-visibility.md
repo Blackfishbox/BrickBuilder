@@ -24,12 +24,13 @@ submodels to reach parts inside the model.
 
 ## Panel
 - Uses the fine-positioning panel style: draggable, touch-scrollable, closes with the
-  close button, a tap outside, or Android back.
+  close button, a tap outside, or Android back. The buttons for selecting an area,
+  tapping several parts and fitting the view keep it open.
 - Close and drag controls occupy separate 44-pixel columns in the fixed header.
   The summary and bulk actions, including **Show all**, also stay fixed; only the
   submodel list scrolls.
 - The panel is portaled outside the canvas at every screen width to avoid clipping
-  beneath the app toolbar. Its initial landscape height leaves toolbar clearance.
+  beneath the app toolbar. On phones it ends above the buttons of the 3D view.
 - Each row shows a real software-rendered preview of exactly that placement's parts
   (rendered lazily for visible rows only through the shared bounded thumbnail queue,
   cancelled on close/unmount; explicit "Rendering" and retryable failure states),
