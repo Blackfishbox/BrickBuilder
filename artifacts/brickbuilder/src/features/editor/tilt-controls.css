@@ -227,6 +227,21 @@ body:has(.panel-docked:is(.rotation-selection-panel, .submodel-panel, .flex-pane
     bottom: calc(63px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); transform: none;
   }
 }
+/* Turning, fine adjustment and joints leave the buttons and the name of the part free as well. */
+@media (orientation: portrait) {
+  .draggable-panel-portal.panel-docked:is(.tilt-panel, .fine-position-panel):not(.is-positioned, .submodel-panel, .flex-panel) { bottom: calc(214px + env(safe-area-inset-bottom)); }
+  body:has(.panel-docked:is(.tilt-panel, .fine-position-panel):not([hidden], .is-positioned)) .canvas-connection-status { display: none; }
+}
+@media (orientation: portrait) and (max-width: 384px) {
+  body:has(.selection-operation-toggle) .draggable-panel-portal.panel-docked:is(.tilt-panel, .fine-position-panel):not(.is-positioned, .submodel-panel, .flex-panel) { bottom: calc(264px + env(safe-area-inset-bottom)); }
+}
+/* Too low for both: only the name of the part and its buttons stay free. */
+@media (orientation: portrait) and (max-height: 699px) {
+  :is(body, body:has(.selection-operation-toggle)) .draggable-panel-portal.panel-docked.tilt-panel:not(.is-positioned) { bottom: calc(170px + env(safe-area-inset-bottom)); }
+}
+@media (orientation: portrait) and (max-height: 599px) {
+  :is(body, body:has(.selection-operation-toggle)) .draggable-panel-portal.panel-docked.fine-position-panel:not(.is-positioned, .submodel-panel, .flex-panel) { bottom: calc(170px + env(safe-area-inset-bottom)); }
+}
 .panel-docked.submodel-panel .panel-close-button, .panel-docked.submodel-panel .panel-drag-handle,
 .panel-docked.flex-panel .panel-close-button, .panel-docked.flex-panel .panel-drag-handle { min-height: 40px; height: 40px; }
 /* Search and number of selected parts share a line. */
@@ -238,6 +253,7 @@ body:has(.panel-docked:is(.rotation-selection-panel, .submodel-panel, .flex-pane
 .panel-docked.rotation-selection-panel :is(.rotation-selection-quick-actions, .rotation-selection-summary) button,
 .panel-docked.rotation-selection-panel .rotation-selection-search input { min-height: 40px; }
 /* What needs a selection or hidden groups takes no room from the list without them. */
+.panel-docked .submodel-fixed-header > small[data-idle], .panel-docked .submodel-fixed-header:not(:has(small:not([data-idle]), button:enabled)) { display: none; }
 .panel-docked .submodel-bulk { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .panel-docked .submodel-bulk button { flex-direction: row; padding: 2px; font-size: 11px; white-space: nowrap; }
 .panel-docked .submodel-bulk:not(:has(button:enabled)) { display: none; }

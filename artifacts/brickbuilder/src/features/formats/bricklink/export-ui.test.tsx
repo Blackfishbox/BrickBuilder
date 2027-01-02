@@ -101,9 +101,9 @@ it("places project creation before the preview and omits the geometry retry butt
   });
 
   const createButton = host.querySelector<HTMLButtonElement>('[data-testid="button-create-imported"]')!;
-  const previewLabel = [...host.querySelectorAll(".fmt-label")].find(label => label.textContent === "Vorschau")!;
+  const report = host.querySelector('[data-testid="format-report"]')!;
   expect(createButton).not.toBeNull();
-  expect(Boolean(createButton.compareDocumentPosition(previewLabel) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  expect(Boolean(createButton.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   expect(host.querySelector('[data-testid="button-retry-geometry"]')).toBeNull();
 });
 

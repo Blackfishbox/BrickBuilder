@@ -75,7 +75,13 @@ export default function GestureHelpDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open) close(); }}>
-      <DialogContent className="gesture-guide-dialog" scrollable={false} data-testid="dialog-gesture-help">
+      <DialogContent className="gesture-guide-dialog" scrollable={false} data-testid="dialog-gesture-help"
+        onOpenAutoFocus={event => {
+          // On a touch screen the search field would bring up the keyboard, which covers half of the help.
+          if (welcome || !window.matchMedia?.("(pointer: coarse)").matches) return;
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}>
         {welcome ? (
           <div className="getting-started-welcome">
             <DialogHeader className="gesture-guide-header">

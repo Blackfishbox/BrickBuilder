@@ -53,7 +53,7 @@ export default function EvidencedColorPicker({
   const firstAlternativeCode = groups.flatMap(group => group.colors).find(color => !selected(color.ldrawCode))?.ldrawCode;
   const familyLabel = (value: ColorFamily) => t(`color.family.${value}`);
   const sortChoice = <label className="color-picker-sort">
-    <span className={mobile ? "sr-only" : undefined}>{t("color.sortLabel")}</span>
+    <span>{t("color.sortLabel")}</span>
     <select value={sort} onChange={event => setSort(event.target.value as ColorSort)} data-testid="color-sort">
       <option value="common">{t("color.sort.common")}</option>
       <option value="name-asc">{t("color.sort.nameAsc")}</option>
@@ -106,15 +106,15 @@ export default function EvidencedColorPicker({
         <input type="search" value={query} onChange={event => setQuery(event.target.value)}
           placeholder={t("color.searchPlaceholder")} data-testid="color-search" />
       </label>
-      {mobile ? sortChoice : <button type="button" className={`color-filter-toggle${family !== "all" || sort !== "common" ? " is-active" : ""}`}
+      <button type="button" className={`color-filter-toggle${family !== "all" || sort !== "common" ? " is-active" : ""}`}
         aria-expanded={filterOpen} aria-controls={filterId} title={t("color.filterOpen")}
         aria-label={family === "all" ? t("color.filterOpen") : `${t("color.filterOpen")}: ${familyLabel(family)}`}
         data-testid="button-color-filter" onClick={() => setFilterOpen(value => !value)}>
         <SlidersHorizontal size={15} aria-hidden="true" />
         <span>{family === "all" ? t("color.filter") : familyLabel(family)}</span>
-      </button>}
+      </button>
     </div>
-    {mobile ? familyChoice : <div id={filterId} className="color-filter-options" hidden={!filterOpen}>{sortChoice}{familyChoice}</div>}
+    <div id={filterId} className="color-filter-options" hidden={!filterOpen}>{sortChoice}{familyChoice}</div>
     <div className={mobile ? "mobile-color-grid" : "color-grid"} role="group" aria-label={t("color.swatches")}
       style={mobile ? { maxHeight: "45vh", overflowY: "auto" } : undefined}>
       {groups.map(group => <Fragment key={group.name ?? "all"}>

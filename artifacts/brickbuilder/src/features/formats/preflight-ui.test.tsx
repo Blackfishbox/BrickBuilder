@@ -272,7 +272,7 @@ describe("FormatDialog import preflight step", () => {
         version: 1, format: "ldr", sourceName: "ship.ldr", originalBytes: [], sourceText: "", root: "main.ldr", sections: {},
         instances: [{ id: "one", reference: "3001.dat", colorCode: "4", matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
           sourcePath: [], part: { ldrawId: "3001", status } }],
-        issues: codes.map(code => ({ code, reference: "3001.dat", message: code })), resources: {}, legalDocuments: [],
+        issues: codes.map(code => ({ code, reference: "3001.dat", message: "Something in the model could not be read." })), resources: {}, legalDocuments: [],
       };
       return document;
     };
@@ -307,8 +307,13 @@ describe("FormatDialog import preflight step", () => {
         expect(onImport).not.toHaveBeenCalled();
         expect(host.querySelector('[data-testid="status-import-review"]')).not.toBeNull();
         expect(openAnyway()).not.toBeNull();
-        // The reason is readable without another tap.
-        expect(host.querySelector<HTMLDetailsElement>('[data-testid="import-warnings"]')?.open).toBe(true);
+        // The reason is readable without another tap, in words instead of its internal code.
+        const warnings = host.querySelector<HTMLDetailsElement>('[data-testid="import-warnings"]')!;
+        expect(warnings.open).toBe(false);
+        expect(warnings.querySelector("summary small")!.textContent!.length).toBeGreaterThan(20);
+        expect(warnings.textContent).not.toContain(code);
+        // The file is named once.
+        expect(host.querySelector(".fmt-drop")?.textContent).not.toContain("ship.ldr");
       });
 
     it.each([

@@ -12,6 +12,7 @@ import { partImageStorage } from "./part-images";
 import type { ProjectHistoryRecord } from "./project-history";
 import type { BuilderDocument } from "../features/editor/model";
 import { translate, translatePlural, type Locale } from "../i18n/messages";
+import { isGeneratedProjectName } from "../i18n/project-name";
 import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache, withPdfResumeLease,
 } from "../platform/pdf-resume-cache";
@@ -236,6 +237,25 @@ export async function removeStoredProject(id: string, currentProjectId: string):
   } catch (error) {
     throw new ProjectDeletedCacheCleanupError(id, error);
   }
+}
+
+function isUntouchedProject(project: BuilderDocument): boolean {
+  return isGeneratedProjectName(project.name) && !project.bricks.length && !project.imported
+    && !project.inventory && !project.instructions && !project.groups?.length && !project.joints?.length
+    && !Object.keys(project.metadata ?? {}).length;
+}
+
+/**
+ * Leaves no empty "New model" behind when another project opens. Only a project that was
+ * never named, built on or given a parts list goes; what counts is the stored state.
+ */
+export async function removeUntouchedProject(id: string, currentProjectId: string): Promise<boolean> {
+  const project = await builderDatabase.projects.get(id);
+  if (!project || !isUntouchedProject(project) || "importedData" in project && project.importedData) return false;
+  const history = await builderDatabase.projectHistory.get(id);
+  if (history && (history.past.length || history.future.length)) return false;
+  await removeStoredProject(id, currentProjectId);
+  return true;
 }
 
 /** Retry cleanup after the project record has already been deleted. */

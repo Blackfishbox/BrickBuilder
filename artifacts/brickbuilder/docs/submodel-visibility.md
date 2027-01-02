@@ -35,11 +35,13 @@ submodels to reach parts inside the model.
   (rendered lazily for visible rows only through the shared bounded thumbnail queue,
   cancelled on close/unmount; explicit "Rendering" and retryable failure states),
   the submodel name, "Placement n of m" for repeated submodels, the parent submodel
-  for nested placements, part count and a Visible/Hidden state.
-- Below it, buttons with a symbol and a word hide, isolate, lock and edit the placement.
+  for nested placements, the part count and, if it applies, that it is hidden. The
+  eye button always stays visible.
+- A tap on the text opens the buttons **Only this**, **Lock** and **Edit** for that
+  placement and closes those of the other rows. A single group shows them right away.
 - **Hide** and **Show** toggle one placement in every supported mode. **Show all** restores
   everything. A badge on the toggle counts hidden placements.
-- **Only this** on each row shows only that exact placement and its descendants.
+- **Only this** shows only that exact placement and its descendants.
   All other parts, including root-level parts and locally added bricks, are hidden.
   It replaces previous visibility choices; **Show all** clears both isolation and
   ordinary hidden states. Geometry, camera and saved project data stay unchanged.

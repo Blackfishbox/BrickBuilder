@@ -2516,6 +2516,7 @@ it.each([390, 1200])("isolates exact submodel placements from the part controls 
   const rows = panel.querySelectorAll<HTMLElement>(".submodel-row");
   expect(rows).toHaveLength(3);
   // Isolate a nested placement: its parent must not hide it; root parts must disappear too.
+  await act(async () => rows[1].querySelector<HTMLButtonElement>('[data-testid^="button-submodel-actions-"]')!.click());
   await act(async () => rows[1].querySelector<HTMLButtonElement>('[data-testid^="button-submodel-isolate-"]')!.click());
   const visibleId = imported.instances[0].id;
   expect(canvasProps.current.hiddenIds.has(visibleId)).toBe(false);

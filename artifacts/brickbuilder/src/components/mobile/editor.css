@@ -197,6 +197,27 @@
   background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 6px 18px hsl(0 0% 0% / .16);
   font-size: 12px; font-weight: 650; line-height: 1.45; pointer-events: none;
 }
+.canvas-notice {
+  position: absolute; z-index: 26; top: 8px; left: 8px; box-sizing: border-box; width: max-content; max-width: min(460px, calc(100% - 16px));
+  margin: 0; padding: 10px 14px; border: 1px solid hsl(var(--border)); border-radius: 12px;
+  background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 6px 18px hsl(0 0% 0% / .16);
+  font-size: 13px; line-height: 1.4;
+}
+.canvas-notice-error { display: flex; gap: 10px; border: 2px solid hsl(var(--destructive)); }
+.canvas-notice-error > svg { flex: none; color: hsl(var(--destructive)); }
+.canvas-notice-error > div { min-width: 0; }
+.canvas-notice p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.canvas-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.canvas-notice-actions button {
+  display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 12px;
+  border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--background)); color: hsl(var(--foreground));
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.canvas-notice-actions button:first-child { border-color: hsl(var(--primary)); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.canvas-notice-actions button:disabled { opacity: .55; cursor: progress; }
+.canvas-notice-actions button:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+/* Work that is not saved comes before every other notice. */
+.canvas-notice-error ~ :is(.import-part-notification-floating, .catalog-warning-banner) { display: none; }
 .canvas-part-error {
   position: absolute; top: 100px; left: 12px; right: 12px; z-index: 4;
   max-height: 90px; margin: 0; padding: 10px 12px; border-radius: 8px;
@@ -812,9 +833,11 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
 .selection-empty { display: flex; align-items: center; gap: 9px; padding: 4px 0 1px; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.5; }
 .empty-symbol { display: grid; place-items: center; width: 30px; height: 30px; border: 1px dashed hsl(var(--border)); border-radius: 9px; color: hsl(var(--muted-foreground)); }
 .rail-bottom { margin-top: auto; padding-top: 17px; border-top: 1px solid hsl(var(--border)); }
-.save-status { display: flex; align-items: center; gap: 8px; min-height: 25px; color: hsl(var(--muted-foreground)); font: 12px var(--app-font-mono); }
+.save-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 25px; color: hsl(var(--muted-foreground)); font: 12px var(--app-font-mono); }
 .save-retry-button { flex: none; padding: 3px 6px; border: 1px solid currentColor; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .save-retry-button:disabled { opacity: .55; cursor: progress; }
+.save-status > .save-dot + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.save-status:has(.save-retry-button) > .save-dot + span { flex-basis: calc(100% - 14px); }
 .save-dot { width: 6px; height: 6px; border-radius: 50%; background: #83a089; flex: none; }
 .save-dot.busy { background: #d78a47; animation: breathe 1s ease-in-out infinite alternate; }
 @keyframes breathe { to { opacity: .3; transform: scale(.7); } }
@@ -828,6 +851,8 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
 .dock-color-dot { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch-color); color: #fff; box-shadow: 0 1px 3px rgba(28,38,31,.22), inset 0 0 0 1px rgba(31,47,38,.14); }
 .color-scrim { z-index: 72; }
 .color-drawer { display: flex; flex-direction: column; width: min(100%, 520px); max-height: 82dvh; overflow: hidden; padding: 9px 22px max(22px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+.color-drawer > .drawer-handle { margin-bottom: 10px; }
+.color-drawer > .drawer-heading { margin-bottom: 4px; }
 .mobile-color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mobile-color-option { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); color: hsl(var(--foreground)); cursor: pointer; text-align: left; font-size: 12px; font-weight: 700; }
 .mobile-color-option.selected { border-color: hsl(var(--primary)); background: hsl(var(--accent)); }
@@ -1787,6 +1812,26 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
     box-shadow: 0 2px hsl(var(--primary) / .4);
   }
   .editor-shell.pwa-editor .parts-drawer { padding-left: 19px; padding-right: 19px; }
+}
+
+/* Phones held sideways: a low heading leaves the height to the content, and the main button stays in view. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .parts-drawer, .parts-drawer.fmt-drawer, .parts-drawer.drawer-dialog, .color-drawer { max-height: calc(100dvh - 8px); padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  :is(.parts-drawer, .color-drawer) > .drawer-handle { display: none; }
+  :is(.parts-drawer, .color-drawer) > .drawer-heading { min-height: 40px; margin-bottom: 6px; }
+  .drawer-heading h2 { font-size: 18px; letter-spacing: -.4px; }
+  :is(.drawer-heading, .sm-head-actions) > .dialog-close-button, .gesture-guide-dialog > .dialog-close-button { width: 40px; height: 40px; min-width: 40px; }
+  .gesture-guide-dialog > .dialog-close-button { top: 8px; right: 8px; }
+  .app-dialog-surface.gesture-guide-dialog { max-height: calc(100dvh - 12px); padding: 10px 16px; }
+  .gesture-guide-scroll-area > .app-dialog-header { padding-block: 2px 6px; }
+  .gesture-guide-scroll-area > .gesture-guide-intro { margin: 0; }
+  .gesture-guide-sections { margin-top: 8px; }
+}
+
+/* Tablets held upright: the drawers use the width for more parts and colors. */
+@media (orientation: portrait) and (min-width: 761px) {
+  .parts-drawer, .parts-drawer.drawer-dialog, .color-drawer { width: min(100% - 48px, 860px); max-height: min(86dvh, 1000px); }
+  .color-drawer .mobile-color-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 60dvh !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

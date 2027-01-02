@@ -80,6 +80,13 @@ it("hides checked groups together, toggles individually, and distinguishes place
     expect(onSetHidden).toHaveBeenLastCalledWith(["b"], false);
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodels-show-all"]')!.click());
     expect(onShowAll).toHaveBeenCalled();
+    // Further actions belong to the row that was tapped; only one row shows them.
+    const actions = () => container.querySelectorAll(".submodel-row-actions");
+    expect(actions()).toHaveLength(0);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodel-actions-a"]')!.click());
+    await act(async () => container.querySelector<HTMLElement>('[data-testid="img-submodel-preview-b"]')!.click());
+    expect(actions()).toHaveLength(1);
+    expect(container.querySelector('[data-testid="button-submodel-actions-b"]')?.getAttribute("aria-expanded")).toBe("true");
     await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-submodel-isolate-b"]')!.click());
     expect(onIsolate).toHaveBeenLastCalledWith("b");
     const heading = container.querySelector(".submodel-heading")!;

@@ -40,14 +40,12 @@ interface ReportProps {
   bricks: readonly Brick[];
   /** How much space the saved project takes up. */
   storage?: string;
-  /** Opens the warnings at once, when they are the reason for showing the report. */
-  showWarnings?: boolean;
   /** Further details, shown below the mapped parts and colors. */
   children?: ReactNode;
 }
 
 /** What is known about an imported model: parts, warnings, mapped parts and colors, licenses. */
-export function Report({ model, bricks, storage, showWarnings = false, children }: ReportProps) {
+export function Report({ model, bricks, storage, children }: ReportProps) {
   const { t } = useI18n();
   if (!model) return <p className="fmt-muted">{t('format.projectNoImport')}</p>;
   const parts = new Set([
@@ -81,16 +79,14 @@ export function Report({ model, bricks, storage, showWarnings = false, children 
       </p>
       <ImportPartNotification model={model} dismissible={false} />
       {warnings.length > 0 && (
-        <div className="fmt-warn" role="status">
-          <AlertTriangle size={15} />
-          <span>{warnings.length === 1 ? t('format.warningCount.one') : t('format.warningCount', { count: warnings.length })}{'. '}{t('format.detailsPreserved')}</span>
-        </div>
-      )}
-      {warnings.length > 0 && (
-        <details className="fmt-details" open={showWarnings} data-testid="import-warnings">
-          <summary>{t('format.warningsTitle', { count: warnings.length })} <ChevronDown size={14} /></summary>
+        <details className="fmt-details fmt-warnings" data-testid="import-warnings">
+          <summary><AlertTriangle size={15} aria-hidden="true" />
+            <span>{warnings.length === 1 ? t('format.warningCount.one') : t('format.warningCount', { count: warnings.length })}
+              {/* A single reason is readable without another tap. */}
+              {warnings.length === 1 && <small>{localizedImportIssue(warnings[0], t, warnings[0].message)}</small>}</span>
+            <ChevronDown size={14} /></summary>
           <ul>{warnings.map((issue, n) => (
-            <li key={n}><code>{issue.code}</code><span>{localizedImportIssue(issue, t, issue.message)}</span>
+            <li key={n}>{warnings.length > 1 && <span>{localizedImportIssue(issue, t, issue.message)}</span>}
               {affectedPartLabels(issue, model).length > 0 && <small className="fmt-issue-parts">
                 {t('format.affectedParts', { references: affectedPartLabels(issue, model).join(', ') })}
               </small>}

@@ -13,6 +13,9 @@ without Premium or without the opt-in for online geometry, parts that are
 neither in the file nor on the device. The model can be opened anyway, and the
 full report stays available in the project info.
 
+The report names the file once and starts with the number of parts. Warnings are
+collapsed into one box that shows their number, or the text of a single warning.
+
 ## Embedded assemblies and geometry
 
 BrickBuilder keeps `model.ldr` as the source of root transforms and colors.

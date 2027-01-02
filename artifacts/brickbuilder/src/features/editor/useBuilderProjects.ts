@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BuilderDocument } from "./model";
-import { createEmptyDocument } from "./model";
+import { createEmptyDocument, documentPartCount } from "./model";
 import type { BuilderCore } from "./useBuilderCore";
 import type { HistoryState } from "./history";
 import {
@@ -63,6 +63,18 @@ export function useBuilderProjects(core: BuilderCore) {
     });
     persistQueueRef.current = saveOperation.catch(() => undefined);
     return saveOperation;
+  }, []);
+
+  /** Nothing to keep of a project that was left without being named or built on. */
+  const dropUntouched = useCallback(async (left: HistoryState, openedId: string) => {
+    if (left.document.id === openedId || documentPartCount(left.document) || left.past.length || left.future.length) return;
+    // Queued, so that a save still under way cannot bring it back.
+    const removal = persistQueueRef.current.then(async () => {
+      const { removeUntouchedProject } = await import("@/storage/management");
+      await removeUntouchedProject(left.document.id, openedId);
+    });
+    persistQueueRef.current = removal.catch(() => undefined);
+    await persistQueueRef.current;
   }, []);
 
   const restoreLastProject = useCallback(async (): Promise<boolean> => {
@@ -161,6 +173,7 @@ export function useBuilderProjects(core: BuilderCore) {
     const refreshed = aligned.imported ? { ...aligned, imported: refreshedCatalogModel(aligned.imported) } : aligned;
     await enqueueSave({ document: refreshed, ...projectHistory });
     if (requestId !== latestLoadedProjectOpenRef.current) return false;
+    const left = historyRef.current;
     const replaced = replaceDocument(refreshed, true, projectHistory);
     markSaved(replaced.opened, replaced.past);
     setSavedAt(project.updatedAt);
@@ -168,9 +181,10 @@ export function useBuilderProjects(core: BuilderCore) {
     setSaveRetryAvailable(false);
     setSelectedId(null);
     setToolMode("view");
+    await dropUntouched(left, refreshed.id);
     await refreshProjects();
     return true;
-  }, [enqueueSave, historyRef, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
+  }, [dropUntouched, enqueueSave, historyRef, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
 
   const startNewProject = useCallback(async () => {
     const document = createEmptyDocument();
@@ -192,6 +206,7 @@ export function useBuilderProjects(core: BuilderCore) {
       activePersistCountRef.current -= 1;
       if (activePersistCountRef.current === 0) setIsSaving(false);
     }
+    const left = historyRef.current;
     const replaced = replaceDocument(document);
     markSaved(document, replaced.past);
     setSelectedId(null);
@@ -199,8 +214,9 @@ export function useBuilderProjects(core: BuilderCore) {
     setSavedAt(document.updatedAt);
     setSaveError(null);
     setSaveRetryAvailable(false);
+    await dropUntouched(left, document.id);
     await refreshProjects().catch(() => undefined);
-  }, [historyRef, isReady, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode, t]);
+  }, [dropUntouched, historyRef, isReady, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode, t]);
 
   const importProject = useCallback(async (source: BuilderDocument) => {
     const [imported] = await withStudioFrames(source);
@@ -211,6 +227,7 @@ export function useBuilderProjects(core: BuilderCore) {
     });
     persistQueueRef.current = importOperation.catch(() => undefined);
     await importOperation;
+    const left = historyRef.current;
     const replaced = replaceDocument(imported, true);
     markSaved(replaced.opened, replaced.past);
     setSelectedId(null);
@@ -218,8 +235,9 @@ export function useBuilderProjects(core: BuilderCore) {
     setSavedAt(imported.updatedAt);
     setSaveError(null);
     setSaveRetryAvailable(false);
+    await dropUntouched(left, imported.id);
     await refreshProjects().catch(() => undefined);
-  }, [historyRef, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
+  }, [dropUntouched, historyRef, markSaved, refreshProjects, replaceDocument, setSelectedId, setToolMode]);
 
   return {
     hasSavedProjectsAtStartup, isSaving, savedAt, saveError, saveRetryAvailable, newProjectError, setSaveError, projects,

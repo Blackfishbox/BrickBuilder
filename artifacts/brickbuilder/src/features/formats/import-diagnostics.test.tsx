@@ -41,13 +41,13 @@ describe("catalog information versus real import warnings", () => {
     ];
     const html = renderToStaticMarkup(<Report model={model} bricks={[]} />);
     expect(html).toContain("Good to know (3)");
-    expect(html).not.toContain('class="fmt-warn"');
+    expect(html).not.toContain('data-testid="import-warnings"');
     expect(html).not.toContain("12×");
     expect(html).toContain("base.dat");
     expect(html).toContain("printed.dat is shown without its print, using the shape of base.dat");
     model.issues.push({ code: "missing-part", reference: "unavailable.dat", message: "Geometrie fehlt" });
     const warned = renderToStaticMarkup(<Report model={model} bricks={[]} />);
-    expect(warned).toContain('class="fmt-warn"');
+    expect(warned).toContain('data-testid="import-warnings"');
     expect(warned).toContain("1 import warning");
     expect(warned).toContain("There is no shape for unavailable.dat");
   });

@@ -268,9 +268,11 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               <p>{t('format.offlineImportWarning')}</p>
             </div>
           </div>}
-          <label className="fmt-drop">
+          <label className={`fmt-drop${preflight || preview ? ' is-compact' : ''}`}>
             <FileUp size={20} />
-            <span><b>{fileName || t('format.chooseFile')}</b><small>{t('format.fileSupport')}</small></span>
+            {preflight || preview
+              ? <span><b>{t('format.chooseOther')}</b></span>
+              : <span><b>{fileName || t('format.chooseFile')}</b><small>{t('format.fileSupport')}</small></span>}
             <input type="file" accept={importFileAccept('model')} disabled={creating} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} data-testid="input-import-file" />
           </label>
           {preflightBusy && <div className="fmt-loading" role="status" data-testid="status-preflight-loading">
@@ -290,7 +292,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
           {error && <div className="fmt-error" role="alert" data-testid="status-import-error">{error}</div>}
           {preflight && !busy && !preview && (
             <div className="fmt-preflight" role="region" aria-label={t('format.preflightTitle')} data-testid="import-preflight">
-              <p className="fmt-label" style={{ margin: 0 }}>{t('format.preflightTitle')}</p>
               <div className="fmt-source">
                 <strong>{preflight.fileName}</strong>
                 <span>{preflight.format.toUpperCase()}</span>
@@ -305,22 +306,17 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
                   </>}
               </p>
               {preflight.issues.length > 0 && (
-                <>
-                  <div className="fmt-warn" role="status" data-testid="import-preflight-warnings">
-                    <AlertTriangle size={15} />
-                    <span>{preflight.issues.length === 1 ? t('format.preflightRisks.one') : t('format.preflightRisks', { count: preflight.issues.length })}</span>
-                  </div>
-                  <details className="fmt-details">
-                    <summary>{t('format.warningsTitle', { count: preflight.issues.length })} <ChevronDown size={14} /></summary>
+                  <details className="fmt-details fmt-warnings" data-testid="import-preflight-warnings">
+                    <summary><AlertTriangle size={15} aria-hidden="true" />
+                      <span>{preflight.issues.length === 1 ? t('format.preflightRisks.one') : t('format.preflightRisks', { count: preflight.issues.length })}</span>
+                      <ChevronDown size={14} /></summary>
                     <ul>{preflight.issues.map((issue, index) => (
                       <li key={index}>
-                        <code>{issue.code}</code>
                         <span>{localizedImportIssue(issue, t, issue.message)}</span>
                         {issue.reference && <small>{issue.reference}</small>}
                       </li>
                     ))}</ul>
                   </details>
-                </>
               )}
               <div className="fmt-preflight-actions">
                 <button type="button" className="cancel-button fmt-preflight-cancel" onClick={cancelPreflight} data-testid="button-cancel-preflight">
@@ -341,8 +337,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
           )}
           {preview && (
             <>
-              <p className="fmt-label">{t('format.preview')}</p>
-              <Report showWarnings model={preview.imported} bricks={preview.bricks} />
+              <Report model={preview.imported} bricks={preview.bricks} />
               {!preview.imported && <p className="fmt-muted">{t('format.checkedJson', { count: preview.bricks.length })}</p>}
             </>
           )}
@@ -374,6 +369,11 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
                 <small>{t(format === 'photo' && photoLocked ? 'render.photoLocked' : `render.${format}Note`)}</small></span>
             </button>)}
           </div>
+          <details className="fmt-details fmt-formats" data-testid="export-image-details">
+            <summary>{t('render.detailsTitle')} <ChevronDown size={14} /></summary>
+            <ul>{(['detailsSize', 'detailsPhoto', 'detailsSvg'] as const).map(line =>
+              <li key={line}>{t(`render.${line}`)}</li>)}</ul>
+          </details>
           {viewProgress && <div className="fmt-loading" role="status" style={{ flexWrap: 'wrap' }} data-testid="status-svg-progress">
             <LoaderCircle className="spin" size={15} />
             <span>{t(`render.progress.${viewProgress.phase}`, { count: viewProgress.completed })}

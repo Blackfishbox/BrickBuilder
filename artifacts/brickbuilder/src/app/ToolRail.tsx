@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { errorText } from "@/i18n/error-text";
 import { Box, ChevronDown, Command, Download, Settings2 } from 'lucide-react';
+import { isFullStorage } from './CanvasNotice';
 import ColorPicker from './ColorPicker';
 import JointMenu from './JointMenu';
 import type { Editor } from './editor-types';
@@ -193,7 +194,7 @@ export default function ToolRail({
       <div className="rail-bottom">
         <div className="save-status" role="status" data-testid="status-save">
           <span className={`save-dot ${editor.isSaving ? 'busy' : ''}`} />
-          <span>{errorText(editor.newProjectError || editor.saveError || "", locale) || (editor.isSaving ? t("save.inProgress") : editor.savedAt
+          <span>{(!editor.newProjectError && isFullStorage(editor.saveError ?? "") ? t("save.storageFull") : errorText(editor.newProjectError || editor.saveError || "", locale)) || (editor.isSaving ? t("save.inProgress") : editor.savedAt
             ? t("save.savedAt", { time: new Date(editor.savedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })
             : t("save.localNotice"))}</span>
           {editor.saveRetryAvailable && !editor.newProjectError && (

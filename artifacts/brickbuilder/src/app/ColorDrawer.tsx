@@ -31,7 +31,7 @@ export default function ColorDrawer({ editor, drawers, tour, selection, colors }
       }} role="dialog" aria-modal="true" aria-labelledby="colors-title" data-testid="drawer-colors">
         <div className="drawer-handle" />
         <div className="drawer-heading">
-          <div><p className="popover-eyebrow">{t("editor.sectionColor")}</p><h2 id="colors-title">{t("color.title")}</h2></div>
+          <h2 id="colors-title">{t("color.title")}</h2>
           <DialogCloseButton onClick={closeColorDrawer} label={t("color.close")} data-testid="button-close-colors" />
         </div>
         <div className="dialog-scroll-content" data-testid="color-scroll-content">

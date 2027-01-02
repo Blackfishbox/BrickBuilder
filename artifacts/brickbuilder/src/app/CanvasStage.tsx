@@ -1,5 +1,6 @@
 import { errorText } from "@/i18n/error-text";
 import { type MutableRefObject, Suspense, lazy, useState } from 'react';
+import CanvasNotice from './CanvasNotice';
 import ColorToolStatus from './ColorToolStatus';
 import FlexToggle from './FlexToggle';
 import MobileSelectionActions from './MobileSelectionActions';
@@ -229,6 +230,7 @@ export default function CanvasStage({
             aria-hidden="true"
           />}
         </Suspense>
+        <CanvasNotice editor={editor} projects={projects} />
         {!formatsOpen && <ImportPartNotification key={editor.document.id} model={editor.imported} floating />}
         {catalog.status === "error" && <div role="alert" className="catalog-warning-banner" data-testid="catalog-warning-banner">
           <p>{t("catalog.error")}</p>

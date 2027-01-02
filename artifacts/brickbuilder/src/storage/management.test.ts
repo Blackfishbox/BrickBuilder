@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmptyDocument } from "@/features/editor/model";
+import { parseInventory } from "@/features/inventory/import";
 import { parseLDraw } from "@/features/formats/ldraw/parser";
 import { resolveGeometry } from "@/features/formats/geometry-resolver";
 import { compilePart } from "@/features/engine/ldraw-geometry";
@@ -14,7 +15,8 @@ import {
 } from "../platform/pdf-resume-cache";
 import {
   clearProjectPdfResumeData, clearRemovableStorage, estimateRecordBytes, getStorageOverview, projectStorageBytes,
-  removeGeometrySnapshot, removeInstalledPackage, removeStoredProject, retryProjectPdfCacheCleanup,
+  removeGeometrySnapshot, removeInstalledPackage, removeStoredProject, removeUntouchedProject,
+  retryProjectPdfCacheCleanup,
 } from "./management";
 
 vi.mock("../platform/pdf-resume-cache", () => ({
@@ -216,6 +218,27 @@ describe("user-controlled offline storage", () => {
     expect((await loadCurrentProject())!.id).toBe(active.id);
     expect(await builderDatabase.geometrySnapshots.count()).toBe(1);
     expect(await builderDatabase.partPackages.count()).toBe(1);
+  });
+
+  it("removes only projects that were never named, built on or given a parts list", async () => {
+    const open = createEmptyDocument("Open");
+    const untouched = createEmptyDocument(), english = createEmptyDocument("New model");
+    const kept = [
+      createEmptyDocument("Castle"),
+      { ...createEmptyDocument(), bricks: [{ id: "one", type: "brick-2x2" as const, color: "#B40000", x: 0, y: 0, z: 0, rotation: 0 as const }] },
+      { ...createEmptyDocument(), inventory: parseInventory("part_id,color_id,quantity\n3022,5,1", "parts.csv") },
+      { ...createEmptyDocument(), metadata: { note: "mine" } },
+    ];
+    // Everything was deleted again, but undo could still bring it back.
+    const emptied = createEmptyDocument();
+    for (const project of [untouched, english, ...kept]) await saveProject(project);
+    await saveProject(emptied, { past: [{ ...emptied, bricks: kept[1].bricks }], future: [] });
+    await saveProject(open);
+    const removed = [];
+    for (const { id } of [untouched, english, ...kept, emptied]) if (await removeUntouchedProject(id, open.id)) removed.push(id);
+    expect(removed).toEqual([untouched.id, english.id]);
+    expect(await loadProject(untouched.id)).toBeNull();
+    expect(await removeUntouchedProject("gone", open.id)).toBe(false);
   });
 
   it("keeps project deletion committed and allows retry when PDF cache cleanup fails", async () => {

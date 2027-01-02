@@ -985,7 +985,7 @@ it.each(["open", "import"] as const)(
     const projects = await projectStorage.listProjects();
     const intermediateNewProject = projects.find(project =>
       project.id !== earlier.id && project.id !== requested.id && project.name === "Neues Modell");
-    expect(intermediateNewProject?.bricks).toEqual([]);
+    expect(intermediateNewProject).toBeUndefined();
     expect((await loadCurrentProject())?.id).toBe(requested.id);
 
     await act(async () => { root!.unmount(); });
@@ -1293,7 +1293,8 @@ it("keeps the newest blank project active after overlapping new-project actions"
   expect(firstBlankId).not.toBe(newestBlankId);
   expect(editor.document).toMatchObject({ id: newestBlankId, bricks: [] });
   expect((await loadProject(current.id))?.bricks.map(brick => brick.id)).toEqual(["current-brick"]);
-  expect((await loadProject(firstBlankId))?.bricks).toEqual([]);
+  // The first one was left untouched and does not stay in the project list.
+  expect(await loadProject(firstBlankId)).toBeNull();
   expect((await loadProject(newestBlankId))?.bricks).toEqual([]);
   expect((await loadCurrentProject())?.id).toBe(newestBlankId);
 
@@ -1987,7 +1988,7 @@ it("does not restore delayed catalog or inventory previews after cancellation", 
   ] as const;
 
   for (const { lookup, change } of scenarios) {
-    await act(async () => editor.importProject(createEmptyDocument()));
+    await act(async () => editor.importProject(createEmptyDocument("Previous project")));
     await act(async () => editor.setToolMode("view"));
     if (lookup === "inventory") {
       await act(async () => editor.replacePartsInventory(inventory, editor.document.id));
