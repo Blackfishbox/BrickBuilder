@@ -18,18 +18,11 @@ import type { ThemePreference } from './use-theme-preference';
 import { displayColorName } from '@/features/catalog/color-evidence';
 import FinePositionControls from '@/features/editor/FinePositionControls';
 import TiltControls from '@/features/editor/TiltControls';
-import { BRICK_DEFINITIONS, type BrickType, type ToolMode } from '@/features/editor/model';
+import { type ToolMode } from '@/features/editor/model';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
 import { resolveColor } from '@/features/formats/colors';
 import PreparedPartThumbnail from '@/features/parts/PreparedPartThumbnail';
 import { useI18n } from '@/i18n/I18nProvider';
-
-const BRICKS = Object.entries(BRICK_DEFINITIONS).map(([type, definition]) => ({
-  type: type as BrickType,
-  label: definition.label,
-  dimensions: `${definition.studsX} × ${definition.studsZ}`,
-  studs: definition.studsX * definition.studsZ,
-}));
 
 interface ToolRailProps {
   editor: Editor;
@@ -61,7 +54,7 @@ export default function ToolRail({
   } = projects;
   const { mobileTourLayout, tourStep, tourSelectionModeChosen } = tour;
   const { rotationTargetIds } = selection;
-  const { selectedPartPreviewModel } = selectedPart;
+  const { selectedPartNumber, selectedPartName, selectedPartPreviewModel } = selectedPart;
   const {
     rotationPivot, setRotationPivot, availableRotationAnchors, rotationControlValue, tiltXControlValue,
     tiltZControlValue, beginRotationMenuEdit, finishRotationMenuEdit, applyRotationControl, applyTiltControl,
@@ -71,7 +64,6 @@ export default function ToolRail({
   const { locale, t } = useI18n();
   const deleteSelection = () => editor.deleteSelected(rotationTargetIds);
   const changeSelectionHeight = (delta: number) => editor.changeHeight(delta, rotationTargetIds);
-  const selectedBrick = BRICKS.find((brick) => brick.type === editor.selectedType) ?? BRICKS[0];
   const rail = useRef<HTMLElement>(null);
   // The colors follow the actions for the selected part, so on low screens the tour has to scroll to its target.
   useEffect(() => {
@@ -87,7 +79,7 @@ export default function ToolRail({
         <>
           <div className="selection-detail" role="status" data-testid="status-selected-brick">
             {selectedPartPreviewModel && editor.selectedInstance
-              ? <span className="selection-thumbnail-landscape" data-testid="selected-part-preview">
+              ? <span className="selection-thumbnail" data-testid="selected-part-preview">
                   <PreparedPartThumbnail
                     model={selectedPartPreviewModel}
                     partId={editor.selectedInstance.part.ldrawId}
@@ -98,8 +90,8 @@ export default function ToolRail({
               : <span className="selection-mark selection-part-placeholder" aria-hidden="true">
                   <i /><i /><i /><i />
                 </span>}
-            <span><strong>{editor.selectedInstance ? editor.selectedInstance.part.ldrawId : `${selectedBrick.dimensions} ${t("editor.stone")}`}</strong>
-              <small>{selectedDisplayColorName}</small></span>
+            <span><strong title={selectedPartName} data-testid="selected-part-name">{selectedPartName}</strong>
+              <small data-testid="selected-part-number">{selectedPartNumber} · {selectedDisplayColorName}</small></span>
           </div>
           <div className="selection-control-row">
             <div className="selection-actions">
@@ -177,11 +169,11 @@ export default function ToolRail({
             : !editor.selectedPart && <span className="active-piece-visual" aria-hidden="true"><Box size={28} /></span>}
           <span className="piece-copy">
             {editor.selectedPart ? <>
-              <strong className="piece-number">
+              <strong className="piece-name">{editor.selectedPart.name}</strong>
+              <small>
                 <span className="piece-number-default">LDraw {editor.selectedPart.ldrawId}</span>
                 <span className="piece-number-landscape">{editor.selectedPart.ldrawId}</span>
-              </strong>
-              <small>{editor.selectedPart.name}</small>
+              </small>
             </> : <>
               <strong className="piece-empty-default">{t("editor.choosePart")}</strong>
               <strong className="piece-empty-landscape">{t("editor.chooseBrick")}</strong>

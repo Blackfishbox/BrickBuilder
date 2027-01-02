@@ -22,6 +22,13 @@ vi.mock("@/platform/pdf-resume-cache", () => ({
 let host: HTMLDivElement;
 let root: Root;
 
+/** Lets the dialog work until the condition holds, however busy the machine is. */
+async function until(condition: () => boolean) {
+  for (const end = Date.now() + 10_000; !condition() && Date.now() < end;) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  }
+}
+
 beforeEach(async () => {
   await builderDatabase.open();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -55,9 +62,7 @@ it("keeps a PDF cleanup retry available after reopening storage", async () => {
         <StorageManager currentProjectId={activeProject.id} onClose={() => {}} onProjectsChanged={onProjectsChanged} />
       </I18nProvider>,
   ));
-  await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 50));
-  });
+  await until(() => !!document.querySelector(`[data-testid="button-delete-project-${project.id}"]`));
   expect(document.querySelector(`[data-testid="button-delete-project-${project.id}"]`)).not.toBeNull();
   expect(document.querySelector('[data-testid="status-pdf-resume-storage"]')?.textContent)
     .toContain("nur in der Android-App");
@@ -69,8 +74,8 @@ it("keeps a PDF cleanup retry available after reopening storage", async () => {
   });
   await act(async () => {
     document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-storage-action"]')!.click();
-    await new Promise(resolve => setTimeout(resolve, 50));
   });
+  await until(() => !document.querySelector(`[data-testid="row-storage-${project.id}"]`) && !!document.querySelector('[data-testid="status-storage-notice"]'));
   const notice = document.querySelector<HTMLElement>('[data-testid="status-storage-notice"]');
   expect(notice?.textContent).toContain("Saved sample");
   expect(notice?.textContent).toContain("wurde gelöscht");
@@ -129,9 +134,7 @@ it("keeps each deleted project's PDF cleanup retry separate", async () => {
       <StorageManager currentProjectId={activeProject.id} onClose={() => {}} onProjectsChanged={async () => undefined} />
     </I18nProvider>,
   ));
-  await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 50));
-  });
+  await until(() => !!document.querySelector(`[data-testid="button-retry-pdf-cleanup-${second.id}"]`));
 
   const firstRetry = document.querySelector<HTMLButtonElement>(
     `[data-testid="button-retry-pdf-cleanup-${first.id}"]`,
@@ -170,9 +173,7 @@ it("shows the PDF resume estimate separately from project storage", async () => 
       <StorageManager currentProjectId={project.id} onClose={() => {}} onProjectsChanged={async () => undefined} />
     </I18nProvider>,
   ));
-  await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 50));
-  });
+  await until(() => !!document.querySelector('[data-testid="text-pdf-resume-storage-total"]')?.textContent?.includes("2 KiB"));
 
   expect(document.querySelector('[data-testid="text-pdf-resume-storage-total"]')?.textContent)
     .toContain("2 KiB");
@@ -194,9 +195,7 @@ it("clears one project's PDF progress after confirmation without deleting either
       <StorageManager currentProjectId={other.id} onClose={() => {}} onProjectsChanged={async () => undefined} />
     </I18nProvider>,
   ));
-  await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 50));
-  });
+  await until(() => !!document.querySelector(`[data-testid="button-clear-pdf-progress-${selected.id}"]`));
 
   const clearButton = document.querySelector<HTMLButtonElement>(
     `[data-testid="button-clear-pdf-progress-${selected.id}"]`,
@@ -210,8 +209,8 @@ it("clears one project's PDF progress after confirmation without deleting either
 
   await act(async () => {
     document.querySelector<HTMLButtonElement>('[data-testid="button-confirm-storage-action"]')!.click();
-    await new Promise(resolve => setTimeout(resolve, 50));
   });
+  await until(() => !!document.querySelector('[data-testid="status-storage-notice"]'));
 
   expect(clearPdfResumeCache).toHaveBeenCalledExactlyOnceWith(selected.id);
   expect(await builderDatabase.projects.get(selected.id)).toEqual(selected);

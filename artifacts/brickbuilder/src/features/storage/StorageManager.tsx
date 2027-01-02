@@ -2,7 +2,7 @@ import { errorText } from "@/i18n/error-text";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertTriangle, Archive, Database, Download, HardDrive, LoaderCircle, Lock, Package, Shapes, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, Database, Download, HardDrive, Image, LoaderCircle, Lock, Package, Shapes, Trash2 } from 'lucide-react';
 import { DialogCloseButton } from '@/components/ui/dialog';
 import {
   getStorageOverview,
@@ -17,6 +17,7 @@ import {
   type StorageOverview,
 } from '@/storage/management';
 import { loadProject } from '@/storage/database';
+import { clearPartImages, MAX_PART_IMAGE_BYTES } from '@/storage/part-images';
 import { exportModel } from '@/features/formats/adapters';
 import './storage-manager.css';
 import { exportFile } from '@/platform/export-file';
@@ -327,9 +328,21 @@ export default function StorageManager({ currentProjectId, onClose, onProjectsCh
             <Group index="04" icon={<Archive size={15} />} title={t('storage.catalogSnapshots')} entries={overview.catalogSnapshots} empty={t('storage.noCatalogSnapshots')} note={t('storage.catalogCacheInfo')} locale={locale}>
               {() => <span className="sm-cached-note">{t('storage.clearAllOnly')}</span>}
             </Group>
-            <section className="sm-group" aria-labelledby="sm-group-05" data-testid="status-pdf-resume-storage">
+            <section className="sm-group" aria-labelledby="sm-group-05" data-testid="status-part-image-storage">
               <h3 id="sm-group-05">
-                <span>05</span><Database size={15} />{t('storage.pdfResumeDataTitle')}
+                <span>05</span><Image size={15} />{t('storage.partImagesTitle')}
+                <em>{t('storage.approx', { size: formatBytes(overview.partImages.bytes, locale) })}</em>
+              </h3>
+              <p className="sm-note">{t('storage.partImagesInfo', { size: formatBytes(MAX_PART_IMAGE_BYTES, locale) })}</p>
+              {overview.partImages.count > 0 && <button type="button" className="sm-btn sm-ghost" disabled={busy}
+                onClick={() => void run('part-images', clearPartImages, t('storage.partImagesRemoved'), false)}
+                data-testid="button-remove-part-images">
+                {busyId === 'part-images' ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} {t('storage.remove')}
+              </button>}
+            </section>
+            <section className="sm-group" aria-labelledby="sm-group-06" data-testid="status-pdf-resume-storage">
+              <h3 id="sm-group-06">
+                <span>06</span><Database size={15} />{t('storage.pdfResumeDataTitle')}
                 <em data-testid="text-pdf-resume-storage-total">
                   {overview.pdfResumeData.bytes !== undefined
                     ? t('storage.approx', { size: formatBytes(overview.pdfResumeData.bytes, locale) })

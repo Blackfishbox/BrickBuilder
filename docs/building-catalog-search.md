@@ -41,6 +41,12 @@ building. Colors are rendered locally, so changing color does not download anoth
 geometry. Failures show an explicit retry control; records without a usable
 LDraw mapping cannot have a trustworthy generated preview.
 
+Finished previews are kept in IndexedDB so that they appear at once the next
+time. At most 600 pictures or 6 MiB are stored; the ones not shown for the
+longest time are replaced, and those of an earlier app build are removed. The
+pictures are made on the device, never uploaded, and can be removed in the
+storage manager.
+
 Inventory-list previews remain local-only. Search does not install the entire
 library or silently expand project inventory quantities. Building from this general catalog is unrestricted, as
 with the existing free LDraw tab; inventory-list quantities apply only to parts

@@ -261,6 +261,91 @@ describe("FormatDialog import preflight step", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  describe("after loading", () => {
+    const checked = (missing: number): ModelImportPreflight => ({
+      format: "ldr", fileName: "ship.ldr", fileSizeBytes: 10, instanceCount: 1, uniquePartCount: 1,
+      locallyAvailablePartCount: 1 - missing, requiresOnlineLookupPartCount: missing, submodelCount: 1, issues: [],
+    });
+    const model = (status: "resolved" | "missing", codes: string[] = []) => {
+      const document = createEmptyDocument("ship");
+      document.imported = {
+        version: 1, format: "ldr", sourceName: "ship.ldr", originalBytes: [], sourceText: "", root: "main.ldr", sections: {},
+        instances: [{ id: "one", reference: "3001.dat", colorCode: "4", matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+          sourcePath: [], part: { ldrawId: "3001", status } }],
+        issues: codes.map(code => ({ code, reference: "3001.dat", message: code })), resources: {}, legalDocuments: [],
+      };
+      return document;
+    };
+    async function load(missing: number, document: ReturnType<typeof model>, onImport = vi.fn().mockResolvedValue(undefined)) {
+      preflighter.mockResolvedValue(checked(missing));
+      importer.mockResolvedValue(document);
+      const callbacks = renderDialog({ onImport });
+      await selectFile(new File(["model"], "ship.ldr"));
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>('[data-testid="button-continue-import"]')!.click();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+      return callbacks;
+    }
+    const openAnyway = () => host.querySelector<HTMLButtonElement>('[data-testid="button-create-imported"]');
+
+    it.each([
+      ["a complete model", []],
+      ["a model with mere notes", ["missing-bl-part", "io-scope", "geometry-fallback"]],
+      ["a model with open BrickLink numbers", ["ambiguous-bl-part", "ambiguous-bl-color"]],
+    ])("opens %s without asking again", async (_name, codes) => {
+      const document = model("resolved", codes);
+      const { onImport, onClose } = await load(0, document);
+      expect(onImport).toHaveBeenCalledExactlyOnceWith(document);
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(openAnyway()).toBeNull();
+    });
+
+    it.each(["missing-color", "geometry-color", "io-submodel-unresolved", "geometry-cancelled"])(
+      "stops for the warning %s", async code => {
+        const { onImport } = await load(0, model("resolved", [code]));
+        expect(onImport).not.toHaveBeenCalled();
+        expect(host.querySelector('[data-testid="status-import-review"]')).not.toBeNull();
+        expect(openAnyway()).not.toBeNull();
+        // The reason is readable without another tap.
+        expect(host.querySelector<HTMLDetailsElement>('[data-testid="import-warnings"]')?.open).toBe(true);
+      });
+
+    it.each([
+      ["without Premium", false, true, true],
+      ["without consent", true, false, true],
+      ["with Premium and consent", true, true, false],
+    ])("on Android %s, a model whose parts have to be loaded online", async (_name, premiumActive, consent, stops) => {
+      vi.stubEnv("VITE_NATIVE_ANDROID", "true");
+      premium.active = premiumActive;
+      if (consent) setRemoteGeometryEnabled(true);
+      const document = model("resolved");
+      const { onImport, onClose } = await load(1, document);
+      expect(onImport).toHaveBeenCalledTimes(stops ? 0 : 1);
+      // The reason stays visible beside the report.
+      expect(host.querySelector('[data-testid="warning-offline-import-incomplete"]') !== null).toBe(stops);
+      if (!stops) return;
+      await act(async () => { openAnyway()!.click(); await Promise.resolve(); });
+      expect(onImport).toHaveBeenCalledExactlyOnceWith(document);
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("does not stop on the web, where missing parts are loaded", async () => {
+      vi.stubEnv("VITE_NATIVE_ANDROID", "false");
+      expect((await load(1, model("resolved"))).onImport).toHaveBeenCalledOnce();
+    });
+
+    it("offers to try again if the project could not be created", async () => {
+      const onImport = vi.fn().mockRejectedValueOnce(new Error("Speicher voll")).mockResolvedValue(undefined);
+      const { onClose } = await load(0, model("resolved"), onImport);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="status-import-error"]')).not.toBeNull();
+      await act(async () => { openAnyway()!.click(); await Promise.resolve(); });
+      expect(onImport).toHaveBeenCalledTimes(2);
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+  });
+
   it("aborts an obsolete preflight when the user picks another file", async () => {
     let resolveFirst!: (value: ModelImportPreflight) => void;
     let firstSignal: AbortSignal | undefined;

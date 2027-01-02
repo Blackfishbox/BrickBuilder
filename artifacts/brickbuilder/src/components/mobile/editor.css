@@ -638,7 +638,7 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
 .active-piece:hover { border-color: hsl(var(--border)); }
 .piece-copy,.drawer-piece-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .piece-number-landscape,.piece-empty-landscape { display: none; }
-.piece-copy strong { font: 500 12px var(--app-font-mono); }
+.piece-copy strong { font-size: 12px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .piece-copy small { font-size: 12px; color: hsl(var(--muted-foreground)); }
 .piece-chevron { margin-left: auto; color: hsl(var(--muted-foreground)); }
 .active-piece-visual,.prepared-part-thumbnail { display: grid; place-items: center; width: 44px; height: 38px; flex: none; overflow: hidden; border-radius: 8px; }
@@ -682,9 +682,13 @@ button.brick-count:focus-visible { outline: 3px solid hsl(var(--ring) / .4); }
   box-shadow: inset 0 -3px rgba(0,0,0,.12), 0 2px 0 #a94430;
 }
 .selection-part-placeholder i { border-radius: 2px; background: rgba(255,239,220,.8); box-shadow: 0 1px 1px rgba(0,0,0,.14); }
-.selection-thumbnail-landscape { display: none; }
-.selection-detail > span:last-child { display: flex; flex-direction: column; gap: 3px; }
-.selection-detail strong { font-size: 12px; color: hsl(var(--foreground)); }
+.selection-thumbnail { display: block; flex: none; }
+.selection-thumbnail .prepared-part-thumbnail { width: 56px; height: 44px; }
+.selection-detail > span:last-child { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
+.selection-detail strong {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  color: hsl(var(--foreground)); font-size: 13px; line-height: 1.25; overflow-wrap: anywhere;
+}
 .selection-detail small { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .selection-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .selection-control-row { display: contents; }
@@ -901,10 +905,10 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   .mobile-selection-actions .mobile-selection-label:hover { background: hsl(var(--accent) / .1); }
   .mobile-selection-thumbnail { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; overflow: hidden; }
   .mobile-selection-thumbnail .prepared-part-thumbnail { width: 100%; height: 100%; border-radius: 5px; }
-  .mobile-selection-number {
-    flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 700;
-    text-overflow: ellipsis;
-  }
+  .mobile-selection-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; font-size: 12px; line-height: 1.25; }
+  .mobile-selection-text > * { overflow: hidden; text-overflow: ellipsis; }
+  .mobile-selection-text strong { color: hsl(var(--foreground)); }
+  .mobile-selection-text small { font-size: 12px; font-weight: 500; }
   .mobile-selected-brick-preview {
     --brick-color: #d75b3f;
     display: grid; grid-template-columns: repeat(4, 4px); grid-auto-rows: 4px; place-content: center; gap: 2px;
@@ -934,13 +938,16 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   .rotation-selection-mobile .rotation-selection-panel.is-positioned {
     left: auto; right: auto; bottom: auto; z-index: 120; overflow: hidden;
   }
-  .mobile-selection-label { flex: 0 1 auto; }
-  @media (max-width: 360px) {
-    .mobile-selection-actions { gap: 2px; }
-    .mobile-selection-actions button { width: 32px; }
-    .mobile-selection-label { max-width: 38px; font-size: 11px; }
-    .mobile-selection-actions .fine-position-toggle { padding: 8px; }
-    .mobile-selection-actions .tilt-controls-toggle { min-width: 40px; }
+  /* Beside the buttons there is no room for a name: it gets a flat line of its own above them. */
+  @media (max-width: 560px) {
+    .mobile-selection-actions { flex-wrap: wrap; row-gap: 2px; }
+    .mobile-selection-actions .mobile-selection-label { flex: 1 0 100%; gap: 7px; height: 28px; min-height: 28px; }
+    .mobile-selection-thumbnail { width: 34px; height: 26px; flex-basis: 34px; }
+    .mobile-selection-text { flex-direction: row; align-items: baseline; gap: 8px; }
+    .mobile-selection-text strong { flex: 0 1 auto; }
+    .mobile-selection-text small { flex: 0 0 auto; max-width: 45%; }
+    .mobile-selection-actions > :not(.mobile-selection-label) { flex: 1 1 0; min-width: 0; }
+    .mobile-selection-actions > :not(.mobile-selection-label) > button { width: 100%; }
   }
   .canvas-stage.has-selection { grid-template-rows: 38px minmax(0,1fr) auto; }
   .context-label { font-size: 11px; }
@@ -1406,7 +1413,7 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
     display: grid;
     min-width: 0;
     overflow: hidden;
-    grid-template-columns: minmax(0, 1fr) minmax(190px, min(292px, 31vw));
+    grid-template-columns: minmax(0, 1fr) minmax(min(232px, 41vw), min(292px, 33vw));
   }
   .tool-rail {
     box-sizing: border-box;
@@ -1441,14 +1448,6 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
     width: 40px;
     min-width: 40px;
     min-height: 36px;
-  }
-  .selection-thumbnail-landscape {
-    display: block;
-    flex: none;
-  }
-  .selection-thumbnail-landscape .prepared-part-thumbnail {
-    width: 52px;
-    height: 42px;
   }
   .canvas-stage {
     min-width: 0;
@@ -1512,7 +1511,8 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   .piece-copy { overflow: hidden; }
   .piece-copy small { line-height: 1.25; }
   .mobile-dock { display: none; }
-  .tool-option { min-height: 48px; }
+  .tool-segment { gap: 2px; padding: 3px; }
+  .tool-option { min-width: 0; min-height: 48px; padding: 0 1px; letter-spacing: -.03em; }
   .tool-rail { overflow-y: auto; }
   .rail-bottom .more-controls { display: none; }
   .gesture-guide-buttons { grid-template-columns: minmax(0, 1fr); }
@@ -1575,8 +1575,6 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   .editor-shell.pwa-editor .selection-control-row .tilt-controls-toggle {
     width: 40px; min-width: 40px; min-height: 36px;
   }
-  .editor-shell.pwa-editor .selection-thumbnail-landscape { display: block; flex: none; }
-  .editor-shell.pwa-editor .selection-thumbnail-landscape .prepared-part-thumbnail { width: 52px; height: 42px; }
   .editor-shell.pwa-editor .canvas-stage {
     min-width: 0; padding: 0 12px; grid-template-rows: 44px minmax(0, 1fr);
   }
@@ -1666,9 +1664,11 @@ button:focus-visible { outline: 3px solid hsl(var(--ring) / .38); outline-offset
   .editor-shell.pwa-editor .mobile-selection-thumbnail .prepared-part-thumbnail {
     width: 100%; height: 100%; border-radius: 5px;
   }
-  .editor-shell.pwa-editor .mobile-selection-number {
-    min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  .editor-shell.pwa-editor .mobile-selection-text {
+    display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.25;
   }
+  .editor-shell.pwa-editor .mobile-selection-text > * { overflow: hidden; text-overflow: ellipsis; }
+  .editor-shell.pwa-editor .mobile-selection-text small { font-size: 12px; font-weight: 500; }
   .editor-shell.pwa-editor .mobile-selected-brick-preview {
     --brick-color: #d75b3f;
     display: grid; grid-template-columns: repeat(4, 4px); grid-auto-rows: 4px; place-content: center; gap: 2px;

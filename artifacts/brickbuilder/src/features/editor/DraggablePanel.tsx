@@ -2,15 +2,14 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { createPortal } from "react-dom";
 import { Grip, X } from "lucide-react";
 import { useDraggablePanel } from "./useDraggablePanel";
+import { isCompactLandscape, useCompactLandscape } from "./use-compact-landscape";
 import { useI18n } from "@/i18n/I18nProvider";
 
 const usesMobileLayout = () => {
   if (typeof window === "undefined") return false;
   const isPwa = document.querySelector(".editor-shell.pwa-editor") !== null;
   const pwaPortrait = isPwa && window.innerWidth > 760 && window.innerHeight > window.innerWidth;
-  const compactPwaLandscape = isPwa &&
-    window.innerWidth > window.innerHeight && window.innerHeight <= 560;
-  return window.innerWidth <= 760 || pwaPortrait || compactPwaLandscape;
+  return window.innerWidth <= 760 || pwaPortrait || isPwa && isCompactLandscape();
 };
 
 export default function DraggablePanel({
@@ -44,6 +43,7 @@ export default function DraggablePanel({
 }) {
   const { t } = useI18n();
   const [mobileViewport, setMobileViewport] = useState(usesMobileLayout);
+  const compactLandscape = useCompactLandscape();
   useEffect(() => {
     const updateViewport = () => setMobileViewport(usesMobileLayout());
     updateViewport();
@@ -75,10 +75,16 @@ export default function DraggablePanel({
     stopAdjusting.current = stop;
   };
   const usePortal = portalToBody || portalOnMobile && mobileViewport;
+  // In the tool rail the panel opens below the buttons, on low screens outside the visible part.
+  useEffect(() => {
+    if (!hidden && !usePortal && panelRef.current?.closest(".tool-rail")) {
+      panelRef.current.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [hidden, usePortal]);
   const panel = <div ref={panelRef} id={panelId} data-testid={testId}
     onPointerDownCapture={startAdjusting}
     onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()}
-    className={`${className}${position ? " is-positioned" : ""}${usePortal ? " draggable-panel-portal" : ""}${usePortal && mobileViewport ? " panel-docked" : ""}`}
+    className={`${className}${position ? " is-positioned" : ""}${usePortal ? " draggable-panel-portal" : ""}${usePortal && mobileViewport ? " panel-docked" : ""}${(usePortal ? mobileViewport : compactLandscape) ? " panel-flat" : ""}`}
     style={position ? { left: position.left, top: position.top } : undefined}
     hidden={hidden} role="group" aria-label={title}>
     <div className={`draggable-panel-heading ${headingClassName}`}>

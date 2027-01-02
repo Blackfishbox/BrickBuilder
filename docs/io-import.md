@@ -4,6 +4,15 @@ An IO file is a ZIP container. Its number of entries is not its physical part
 count: colliders, connectivity data, thumbnails, primitives and subparts can
 produce hundreds of entries even for a small compressed upload.
 
+## After loading
+
+A loaded model opens as a project directly. The import stops before that, with
+its report and the reason, if the user should know something first: parts that
+became placeholders, warnings that change the appearance, or, on Android
+without Premium or without the opt-in for online geometry, parts that are
+neither in the file nor on the device. The model can be opened anyway, and the
+full report stays available in the project info.
+
 ## Embedded assemblies and geometry
 
 BrickBuilder keeps `model.ldr` as the source of root transforms and colors.

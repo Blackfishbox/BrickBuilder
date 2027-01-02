@@ -8,6 +8,7 @@ import {
   type PendingPdfCacheCleanup,
 } from "./database";
 import { completeProject } from "./project-data";
+import { partImageStorage } from "./part-images";
 import type { ProjectHistoryRecord } from "./project-history";
 import type { BuilderDocument } from "../features/editor/model";
 import { translate, translatePlural, type Locale } from "../i18n/messages";
@@ -32,6 +33,7 @@ export interface StorageOverview {
   packages: StorageEntry[];
   snapshots: StorageEntry[];
   catalogSnapshots: StorageEntry[];
+  partImages: { count: number; bytes: number };
   pdfResumeData: { bytes?: number; error?: string };
   pendingPdfCacheCleanups: PendingPdfCacheCleanup[];
   browser: { usage?: number; quota?: number; error?: string };
@@ -114,8 +116,8 @@ async function pdfResumeDataEstimate(locale: Locale): Promise<StorageOverview["p
 }
 
 export async function getStorageOverview(locale: Locale = "en"): Promise<StorageOverview> {
-  const [browser, pdfResumeData] = await Promise.all([
-    browserEstimate(locale), pdfResumeDataEstimate(locale),
+  const [browser, pdfResumeData, partImages] = await Promise.all([
+    browserEstimate(locale), pdfResumeDataEstimate(locale), partImageStorage(),
   ]);
   const { derivedBytes, projectRecords, packageEntries, snapshots, catalogSnapshots, pendingPdfCacheCleanups } =
     await builderDatabase.transaction("r", [
@@ -175,6 +177,7 @@ export async function getStorageOverview(locale: Locale = "en"): Promise<Storage
   }));
   return {
     browser,
+    partImages,
     pdfResumeData,
     pendingPdfCacheCleanups,
     projects: projectEntries,
@@ -264,7 +267,7 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     builderDatabase.projects, builderDatabase.metadata, builderDatabase.partPackages,
     builderDatabase.libraryParts, builderDatabase.libraryFiles, builderDatabase.geometrySnapshots,
     builderDatabase.catalogSnapshots, builderDatabase.projectHistory, builderDatabase.collisionResults,
-    builderDatabase.projectData,
+    builderDatabase.projectData, builderDatabase.partImages,
   ], async () => {
     const active = await builderDatabase.metadata.get("activeProjectId");
     const protectedIds = new Set([currentProjectId, active?.value].filter((id): id is string => Boolean(id)));
@@ -288,6 +291,7 @@ export async function clearRemovableStorage(currentProjectId: string): Promise<{
     await builderDatabase.partPackages.clear();
     await builderDatabase.geometrySnapshots.clear();
     await builderDatabase.catalogSnapshots.clear();
+    await builderDatabase.partImages.clear();
 
     return {
       removedProjectIds: projectIds,

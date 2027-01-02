@@ -17,13 +17,17 @@ export class ThumbnailQueue<T> {
 
   get stats() { return { entries: this.cache.size, bytes: this.bytes, pending: this.pending.size }; }
 
+  /** An image that needs no work. */
+  peek(key: string): string | undefined {
+    const cached = this.cache.get(key);
+    if (cached) { this.cache.delete(key); this.cache.set(key, cached); }
+    return cached;
+  }
+
   request(key: string, input: T, signal: AbortSignal): Promise<string> {
     if (signal.aborted) return Promise.reject(signal.reason);
-    const cached = this.cache.get(key);
-    if (cached) {
-      this.cache.delete(key); this.cache.set(key, cached);
-      return Promise.resolve(cached);
-    }
+    const cached = this.peek(key);
+    if (cached) return Promise.resolve(cached);
     let job = this.pending.get(key);
     if (!job) {
       job = { key, input, controller: new AbortController(), listeners: new Set() };

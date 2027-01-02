@@ -40,12 +40,14 @@ interface ReportProps {
   bricks: readonly Brick[];
   /** How much space the saved project takes up. */
   storage?: string;
+  /** Opens the warnings at once, when they are the reason for showing the report. */
+  showWarnings?: boolean;
   /** Further details, shown below the mapped parts and colors. */
   children?: ReactNode;
 }
 
 /** What is known about an imported model: parts, warnings, mapped parts and colors, licenses. */
-export function Report({ model, bricks, storage, children }: ReportProps) {
+export function Report({ model, bricks, storage, showWarnings = false, children }: ReportProps) {
   const { t } = useI18n();
   if (!model) return <p className="fmt-muted">{t('format.projectNoImport')}</p>;
   const parts = new Set([
@@ -85,7 +87,7 @@ export function Report({ model, bricks, storage, children }: ReportProps) {
         </div>
       )}
       {warnings.length > 0 && (
-        <details className="fmt-details">
+        <details className="fmt-details" open={showWarnings} data-testid="import-warnings">
           <summary>{t('format.warningsTitle', { count: warnings.length })} <ChevronDown size={14} /></summary>
           <ul>{warnings.map((issue, n) => (
             <li key={n}><code>{issue.code}</code><span>{localizedImportIssue(issue, t, issue.message)}</span>

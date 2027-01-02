@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { cameraGesture, type GestureStart, type PointerPoint } from "./camera-gesture";
-import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS } from "./gesture-guide";
+import { CAMERA_GESTURE_GUIDE, GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "./gesture-guide";
 import { CONTROL_SYMBOLS } from "./control-symbols";
 import { applyInstructionCameraRotation, setInstructionCameraMirrorX } from "./instruction-camera";
 import { catalogs, type Locale } from "@/i18n/messages";
@@ -58,7 +58,7 @@ describe("camera fitting help", () => {
       "help.button.partCount", "canvas.thickEdges", "submodels.title", "flex.panelTitle", "history.undo", "history.redo",
       "canvas.display", "canvas.showConnections", "canvas.showCollisionWarning", "canvas.showFloatingWarning",
       "canvas.showRotationHandles",
-      "canvas.fitModel", "editor.colorMode", "editor.partsTool",
+      "canvas.fitModel", "editor.colorMode", "editor.partsTool", "help.button.partsLibrary",
     ]);
   });
 });
@@ -241,5 +241,24 @@ describe("independent two-finger camera gestures", () => {
     const start = baseline(); start.points = [{ x: 1, y: 1 }, { x: 1, y: 1 }];
     const next = cameraGesture(start, [{ x: 1, y: 1 }, { x: 1, y: 1 }], { width: 0, height: 0, fov: 42 });
     expect(next).toEqual(start.camera);
+  });
+});
+
+describe("help texts", () => {
+  const entries = [
+    ...HELP_MODE_OVERVIEW,
+    ...HELP_BUTTON_SECTIONS.flatMap(section => section.buttons),
+    ...GESTURE_GUIDE_SECTIONS.flatMap(section => section.gestures),
+  ];
+
+  it.each(["de", "en"] as const)("answer one question briefly in %s", locale => {
+    const tooLong = entries.filter(entry => catalogs[locale][entry.description].length > 270).map(entry => entry.description);
+    expect(tooLong).toEqual([]);
+  });
+
+  it.each(["submodels.title", "joint.title"] as const)("mention Premium last in the section %s", title => {
+    const { buttons } = HELP_BUTTON_SECTIONS.find(section => section.title === title)!;
+    expect(buttons.filter(item => /Premium/.test(catalogs.de[item.description]))).toEqual([buttons.at(-1)]);
+    expect(buttons.at(-1)!.androidOnly).toBe(true);
   });
 });

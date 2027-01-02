@@ -13,7 +13,7 @@ let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
 afterEach(() => {
   if (root) act(() => root!.unmount());
-  root = undefined; host?.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
+  root = undefined; host?.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers();
 });
 function open(
   initialMode: 'import' | 'export' = 'import',
@@ -124,4 +124,45 @@ it("automatically creates a project when Android opens a Studio IO file", async 
   expect(importer).toHaveBeenCalledWith(file, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(onImport).toHaveBeenCalledWith(imported);
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("opens a project backup at once", async () => {
+  const backup = createEmptyDocument("Backup");
+  importer.mockResolvedValue(backup);
+  preflighter.mockResolvedValue(null);
+  const onImport = vi.fn().mockResolvedValue(undefined);
+  open("import", createEmptyDocument(), onImport);
+  const input = host.querySelector<HTMLInputElement>('[data-testid="input-import-file"]')!;
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["{}"], "backup.json")] });
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(onImport).toHaveBeenCalledExactlyOnceWith(backup);
+});
+
+it("stops with the notes when a file opened on Android needs parts that may not be loaded", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubEnv("VITE_NATIVE_ANDROID", "true");
+  host = window.document.createElement("div"); window.document.body.appendChild(host);
+  root = createRoot(host);
+  const imported = createEmptyDocument("Imported from Android");
+  const onImport = vi.fn().mockResolvedValue(undefined);
+  preflighter.mockResolvedValue({
+    format: "io", fileName: "opened.io", fileSizeBytes: 5, instanceCount: 2, uniquePartCount: 2,
+    locallyAvailablePartCount: 1, requiresOnlineLookupPartCount: 1, submodelCount: 1, issues: [],
+  });
+  importer.mockResolvedValue(imported);
+  await act(async () => {
+    root!.render(<FormatDialog document={createEmptyDocument()} initialFile={new File(["archive"], "opened.io")}
+      autoImportInitialFile onClose={vi.fn()} onImport={onImport} />);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(onImport).not.toHaveBeenCalled();
+  expect(host.querySelector('[data-testid="warning-offline-import-incomplete"]')).not.toBeNull();
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="button-create-imported"]')!.click();
+    await Promise.resolve();
+  });
+  expect(onImport).toHaveBeenCalledWith(imported);
 });

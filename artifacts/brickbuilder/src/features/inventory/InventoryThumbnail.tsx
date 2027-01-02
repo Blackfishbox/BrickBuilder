@@ -17,13 +17,26 @@ export default function InventoryThumbnail({ ldrawId, color, colorCode, acquireM
 }) {
   const { locale, t } = useI18n();
   const [local, setLocal] = useState<LocalPart>();
+  const [saved, setSaved] = useState<{ key: string; image?: string }>();
   const host = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [retry, setRetry] = useState(0);
   const [download, setDownload] = useState<{ id: string; error?: string }>();
   useEffect(() => acquireMissing && host.current ? observeThumbnail(host.current, setVisible) : undefined, [acquireMissing]);
+  const waiting = acquireMissing && !visible && typeof IntersectionObserver !== "undefined";
+  const key = JSON.stringify([ldrawId, color, colorCode]);
+  // A saved picture needs neither the geometry of the part nor the renderer.
   useEffect(() => {
-    if (acquireMissing && !visible && typeof IntersectionObserver !== "undefined") return;
+    if (waiting) return;
+    let active = true;
+    void import("../parts/thumbnails/service").then(service => service.savedThumbnail(ldrawId, color, colorCode))
+      .catch(() => undefined).then(image => { if (active) setSaved({ key, image }); });
+    return () => { active = false; };
+  }, [key, waiting]);
+  const picture = saved?.key === key ? saved.image : undefined;
+  const geometryNeeded = !waiting && !picture && (saved?.key === key || local?.ldrawId === ldrawId);
+  useEffect(() => {
+    if (!geometryNeeded) return;
     const subscription = liveQuery(async (): Promise<LocalPart> => {
       const parts = await builderDatabase.libraryParts.where("ldrawId").equals(ldrawId).toArray();
       for (const part of parts) {
@@ -38,10 +51,10 @@ export default function InventoryThumbnail({ ldrawId, color, colorCode, acquireM
       error: () => setLocal({ ldrawId, error: t("thumbnail.readError") }),
     });
     return () => subscription.unsubscribe();
-  }, [ldrawId, acquireMissing, visible]);
+  }, [ldrawId, geometryNeeded]);
   const current = local?.ldrawId === ldrawId ? local : undefined;
   useEffect(() => {
-    if (!acquireMissing || !visible || !current?.error) return;
+    if (!acquireMissing || !geometryNeeded || !current?.error) return;
     const controller = new AbortController();
     setDownload({ id: ldrawId });
     void import("../parts/thumbnails/acquire").then(module => {
@@ -53,9 +66,17 @@ export default function InventoryThumbnail({ ldrawId, color, colorCode, acquireM
       });
     });
     return () => controller.abort();
-  }, [acquireMissing, visible, ldrawId, current?.error, retry]);
+  }, [acquireMissing, geometryNeeded, ldrawId, current?.error, retry]);
   const downloadError = download?.id === ldrawId ? download.error : undefined;
   const acquiring = acquireMissing && visible && Boolean(current?.error) && !downloadError;
+  if (picture) {
+    const label = t("thumbnail.partPreview", { id: ldrawId });
+    return <span ref={host} className="plib-thumbnail-host">
+      <span className="plib-thumbnail is-ready" role="img" aria-label={label} title={label} data-testid={`thumbnail-${ldrawId}`}>
+        <img src={picture} width={80} height={60} alt="" draggable={false} />
+      </span>
+    </span>;
+  }
   if (current?.part && current.revision) {
     return <span ref={host} className="plib-thumbnail-host">
       <PartThumbnail part={current.part} revision={current.revision} color={color} colorCode={colorCode} />

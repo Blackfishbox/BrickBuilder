@@ -1,14 +1,13 @@
+import { codeBuild } from "@/platform/code-build";
 import { builderDatabase, type CollisionResultsRecord } from "./database";
 
 export type StoredCollisionResults = Omit<CollisionResultsRecord, "projectId" | "build">;
 
-/** Identity of the checking code including its connection data. The bundled
- * worker's file name contains a hash of both, so an app update that changes
- * either never reuses old results. Undefined where that hash is missing. */
+/** Identity of the checking code including its connection data, which its worker contains. */
 export function collisionBuild(
   url = typeof self === "undefined" ? undefined : self.location?.href,
 ): string | undefined {
-  return url && /\/([^/?#]+-[\w-]{8}\.js)(?:[?#]|$)/.exec(url)?.[1];
+  return codeBuild(url);
 }
 
 export async function loadCollisionResults(projectId: string, build: string): Promise<StoredCollisionResults | undefined> {

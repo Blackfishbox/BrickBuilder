@@ -5,8 +5,11 @@ import {
   GETTING_STARTED_STEPS, hasConnectedTutorialBricks, readGettingStartedState, writeGettingStartedState,
 } from '@/features/engine/getting-started';
 import { isAndroidBuild } from '@/features/privacy/geometry-consent';
+import { isCompactLandscape } from '@/features/editor/use-compact-landscape';
 
+/** Whether the bar at the bottom is shown instead of the tool rail. */
 function readMobileTourLayout(): boolean {
+  if (isCompactLandscape()) return false;
   return window.innerWidth <= 760 ||
     (!isAndroidBuild() && window.innerWidth >= 761 && window.innerHeight > window.innerWidth);
 }

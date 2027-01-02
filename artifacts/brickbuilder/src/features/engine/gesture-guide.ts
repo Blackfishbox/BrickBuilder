@@ -77,6 +77,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
       { icon: CONTROL_SYMBOLS.fitModel, title: "canvas.fitModel", description: "help.button.fitModel.description" },
       { icon: CONTROL_SYMBOLS.colorMode, title: "editor.colorMode", description: "help.button.color.description" },
       { icon: CONTROL_SYMBOLS.partsTool, title: "editor.partsTool", description: "help.button.parts.description" },
+      { icon: CONTROL_SYMBOLS.favoritePart, title: "help.button.partsLibrary", description: "help.button.partsLibrary.description" },
     ],
   },
   {
@@ -85,6 +86,7 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
       { icon: CONTROL_SYMBOLS.height, title: "help.button.height", description: "help.button.height.description" },
       { icon: CONTROL_SYMBOLS.finePosition, title: "fine.title", description: "help.button.fine.description" },
       { icon: CONTROL_SYMBOLS.group, title: "group.title", description: "help.button.group.description" },
+      { title: "help.button.groupActions", description: "help.button.groupActions.description" },
       { icon: CONTROL_SYMBOLS.selectionRegion, title: "help.selection.region", description: "help.selection.region.description" },
       { icon: CONTROL_SYMBOLS.selectionOperation, title: "help.selection.operation", description: "help.selection.operation.description" },
       { icon: CONTROL_SYMBOLS.tilt, title: "tilt.title", description: "help.button.rotation.description" },
@@ -96,17 +98,44 @@ export const HELP_BUTTON_SECTIONS: readonly HelpButtonSection[] = [
     ],
   },
   {
+    title: "submodels.title",
+    buttons: [
+      { icon: CONTROL_SYMBOLS.hideSubmodel, title: "help.submodels.hide.title", description: "help.submodels.hide.description" },
+      { icon: CONTROL_SYMBOLS.focusSubmodel, title: "help.submodels.focus.title", description: "help.submodels.focus.description" },
+      { title: "help.submodels.select.title", description: "help.submodels.select.description" },
+      { title: "help.submodels.hidden.title", description: "help.submodels.hidden.description" },
+      { title: "help.submodels.create.title", description: "help.submodels.create.description" },
+      { icon: CONTROL_SYMBOLS.editGroup, title: "help.submodels.edit.title", description: "help.submodels.edit.description" },
+      { icon: CONTROL_SYMBOLS.lockGroup, title: "help.submodels.lock.title", description: "help.submodels.lock.description" },
+      { title: "help.submodels.save.title", description: "help.submodels.save.description" },
+      { icon: CONTROL_SYMBOLS.premium, title: "help.premiumNeeded", description: "help.submodels.premium.description", androidOnly: true },
+    ],
+  },
+  {
+    title: "joint.title",
+    buttons: [
+      { title: "help.joint.kinds.title", description: "help.joint.kinds.description" },
+      { title: "help.joint.move.title", description: "help.joint.move.description" },
+      { title: "help.joint.several.title", description: "help.joint.several.description" },
+      { title: "help.joint.stop.title", description: "help.joint.stop.description" },
+      { title: "help.joint.assembled.title", description: "help.joint.assembled.description" },
+      { icon: CONTROL_SYMBOLS.premium, title: "help.premiumNeeded", description: "help.joint.premium.description", androidOnly: true },
+    ],
+  },
+  {
     title: "help.section.projectMenu",
     buttons: [
       { icon: CONTROL_SYMBOLS.newProject, title: "project.newAction", description: "help.menu.new.description" },
       { icon: CONTROL_SYMBOLS.importProject, title: "project.import", description: "help.menu.import.description" },
       { icon: CONTROL_SYMBOLS.exportProject, title: "project.export", description: "help.menu.export.description" },
+      { title: "help.menu.viewImage.title", description: "help.menu.viewImage.description" },
       {
         icon: CONTROL_SYMBOLS.instructions,
         title: "project.instructions",
         description: "help.menu.instructions.description",
         additionalDescription: "instruction.background.note",
       },
+      { title: "help.menu.pdfLimit.title", description: "help.menu.pdfLimit.description", androidOnly: true },
       {
         icon: CONTROL_SYMBOLS.premium,
         title: "premium.menu",
@@ -180,8 +209,10 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
     gestures: [
       { title: "gesture.select.tap.title", description: "gesture.select.tap.description" },
       { title: "gesture.select.longPress.title", description: "gesture.select.longPress.description" },
+      { title: "gesture.select.merge.title", description: "gesture.select.merge.description" },
       { title: "gesture.select.drag.title", description: "gesture.select.drag.description" },
       { title: "gesture.select.camera.title", description: "gesture.select.camera.description" },
+      { title: "gesture.select.region.title", description: "gesture.select.region.description" },
       { title: "gesture.select.zoom.title", description: "gesture.select.zoom.description" },
       { title: "gesture.select.rotate.title", description: "gesture.select.rotate.description" },
     ],

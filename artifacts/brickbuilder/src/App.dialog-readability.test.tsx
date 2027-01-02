@@ -6,6 +6,7 @@ import { Euler, Matrix4 } from "three";
 import { readFileSync } from "node:fs";
 import App from "./App";
 import { I18nProvider, LANGUAGE_STORAGE_KEY } from "@/i18n/I18nProvider";
+import { translate } from "@/i18n/messages";
 import { getAppLogoUrl } from "@/platform/seasonal-branding";
 import { createEmptyDocument } from "@/features/editor/model";
 import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "@/features/engine/gesture-guide";
@@ -132,9 +133,8 @@ vi.mock("@/features/catalog/EvidencedColorPicker", () => ({
 }));
 vi.mock("@/features/inventory/InventoryThumbnail", () => ({ default: () => <div aria-hidden="true" /> }));
 vi.mock("@/features/parts/PreparedPartThumbnail", () => ({
-  default: (props: { model: { instances: unknown[] }; partId: string; renderAlways?: boolean }) =>
-    <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} data-instance-count={props.model.instances.length}
-      data-render-always={String(Boolean(props.renderAlways))} />,
+  default: (props: { model: { instances: unknown[] }; partId: string }) =>
+    <span data-testid="prepared-part-thumbnail" data-part-id={props.partId} data-instance-count={props.model.instances.length} />,
 }));
 vi.mock("@/storage/management", () => ({
   getStorageOverview,
@@ -301,6 +301,7 @@ async function mount(
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
     pendingPdfCacheCleanups: [],
+    partImages: { count: 2, bytes: 4096 },
     pdfResumeData: { bytes: 256 },
     projects: [
       { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Teil" },
@@ -1160,10 +1161,10 @@ it("opens the English gesture guide from the header after theme and language", a
   const helpScrollArea = dialog.querySelector<HTMLElement>(".gesture-guide-scroll-area")!;
   expect(helpHeader.contains(helpIntro)).toBe(false);
   expect(helpScrollArea.contains(helpIntro)).toBe(true);
-  expect(dialog.textContent).toContain("This guide covers the app's modes, buttons, and gestures.");
+  expect(dialog.textContent).toContain("Open a section or search for a word.");
   expect(dialog.textContent).toContain("Build mode");
   expect(dialog.textContent).toContain("Long-press or right-click a selected part");
-  expect(dialog.textContent).toContain("Duplicate to copy all selected parts");
+  expect(dialog.textContent).toContain("Duplicate copies all selected parts");
   expect(dialog.textContent).toContain("Double-tap empty space");
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
   expect(dialog.textContent).not.toContain("Move connected upper parts");
@@ -1696,6 +1697,16 @@ it("keeps the current tour highlight on the visible control after resizing", asy
   expect(mobilePartsButton.getAttribute("data-tour-target")).toBe("true");
   expect(highlightedTargets()).toEqual([mobilePartsButton]);
 
+  // A phone held sideways shows the tool rail, not the bar at the bottom.
+  const portraitHeight = window.innerHeight;
+  await act(async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 740 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 360 });
+    window.dispatchEvent(new Event("resize"));
+  });
+  expect(highlightedTargets()).toEqual([desktopPartButton]);
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: portraitHeight });
+
   await act(async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
     window.dispatchEvent(new Event("resize"));
@@ -1904,6 +1915,7 @@ it("keeps format and storage dismiss controls visible on short screens with enla
   getStorageOverview.mockResolvedValue({
     browser: { usage: 4096, quota: 8192 },
     pendingPdfCacheCleanups: [],
+    partImages: { count: 2, bytes: 4096 },
     pdfResumeData: { bytes: 256 },
     projects: [
       { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Teil" },
@@ -2113,7 +2125,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(entry.querySelector("p")?.textContent?.toLocaleLowerCase()).toContain(actionPhrase.toLocaleLowerCase());
   }
 
-  const spatialSelectionHelp = readHelpEntry(language === "en" ? "Drag empty space" : "Freie Fläche ziehen");
+  const spatialSelectionHelp = readHelpEntry(language === "en" ? "Draw a rectangle or lasso" : "Rechteck oder Lasso ziehen");
   const spatialSelectionDescription = spatialSelectionHelp.querySelector("p")?.textContent?.toLocaleLowerCase() ?? "";
   for (const phrase of language === "en"
     ? ["rectangle", "lasso", "replace", "add", "remove"]
@@ -2121,7 +2133,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(spatialSelectionDescription).toContain(phrase);
   }
   const helpItems = [...HELP_MODE_OVERVIEW, ...HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly)];
-  const groupSelectionIndex = helpItems.findIndex(item => item.description === "help.button.group.description");
+  const groupSelectionIndex = helpItems.findIndex(item => item.description === "help.button.groupActions.description");
   expect(groupSelectionIndex).toBeGreaterThanOrEqual(0);
   const groupSelectionHelp = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")][groupSelectionIndex];
   const groupSelectionDescription = groupSelectionHelp.querySelector("p")?.textContent?.toLocaleLowerCase() ?? "";
@@ -2142,7 +2154,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(entry.querySelector(".gesture-guide-button-visual")?.children).toHaveLength(1);
     expect(entry.querySelector("p")?.textContent?.trim()).not.toBe("");
   }
-  const regionGestureHelp = readHelpEntry(language === "en" ? "Drag empty space" : "Freie Fläche ziehen")
+  const regionGestureHelp = readHelpEntry(language === "en" ? "Draw a rectangle or lasso" : "Rechteck oder Lasso ziehen")
     .querySelector("p")?.textContent ?? "";
   if (language === "de") {
     expect(regionGestureHelp).toContain("Strg");
@@ -2174,13 +2186,12 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     expect(entry.querySelector("p")?.textContent?.toLocaleLowerCase()).toContain(actionPhrase.toLocaleLowerCase());
   }
 
+  // Only entries about something without a button of its own have no icon.
   const textOnlyItems = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.icon);
-  expect(textOnlyItems).toHaveLength(2);
+  expect(textOnlyItems.map(item => item.title)).toEqual(expect.arrayContaining(["project.device", "help.autosave.title"]));
   for (const item of textOnlyItems) {
     const entry = readButtonHelpEntry(item.title);
-    expect(entry.querySelector("strong")?.textContent).toBe(item.title === "project.device"
-      ? language === "en" ? "On this device" : "Auf diesem Gerät"
-      : language === "en" ? "Automatic local saving" : "Automatisches Speichern");
+    expect(entry.querySelector("strong")?.textContent).toBe(translate(language, item.title));
     expect(entry.querySelector(".gesture-guide-button-visual, svg")).toBeNull();
     expect(item.icon).toBeUndefined();
   }
@@ -2234,7 +2245,7 @@ it("shows every mode's gesture help in German", async () => {
   await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
   const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
 
-  expect(dialog.textContent).toContain("Diese Hilfe erklärt Modi, Schaltflächen und Gesten.");
+  expect(dialog.textContent).toContain("Öffne einen Abschnitt oder suche nach einem Wort.");
   expect(dialog.textContent).toContain("Ansichtsmodus");
   expect(dialog.textContent).toContain("Auswahlmodus");
   expect(dialog.textContent).toContain("Baumodus");
@@ -2311,7 +2322,6 @@ it("cleans the selected color name and fits color controls in short landscape vi
   expect(landscape).toContain(".piece-number-landscape,.piece-empty-landscape { display: block; }");
   expect(landscape).toContain("grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(min-content, 1fr)");
   expect(landscape).toContain(".selection-control-row > .selection-actions { display: contents; }");
-  expect(landscape).toContain(".selection-thumbnail-landscape {");
   expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
 });
 
@@ -2353,8 +2363,16 @@ it("uses the landscape workspace on wide PWA screens without changing Android la
   const compactPwa = await mount("light", true, "de", {
     viewport: { width: 874, height: 402 }, platform: "pwa",
   });
-  await act(async () => compactPwa.querySelector<HTMLButtonElement>('[data-testid="button-fine-adjustment"]')!.click());
-  expect(documentRef.querySelector(".fine-position-panel.draggable-panel-portal")).not.toBeNull();
+  // The tool rail stands beside the model: its panels open there and do not cover the model.
+  expect(compactPwa.querySelector(".mobile-selection-actions")).toBeNull();
+  for (const [toggle, panel] of [["button-fine-adjustment", ".fine-position-panel"], ["button-tilt-controls", ".tilt-panel"]]) {
+    await act(async () => compactPwa.querySelector<HTMLButtonElement>(`[data-testid="${toggle}"]`)!.click());
+    const opened = [...documentRef.querySelectorAll<HTMLElement>(`${panel}:not(.submodel-panel)`)].filter(element => !element.hidden);
+    expect(opened).toHaveLength(1);
+    expect(opened[0].closest(".tool-rail")).not.toBeNull();
+    expect(opened[0].classList.contains("panel-flat")).toBe(true);
+    expect(opened[0].classList.contains("draggable-panel-portal")).toBe(false);
+  }
 
   await act(async () => root!.unmount());
   root = undefined;
@@ -2412,7 +2430,7 @@ it("shows the landscape part label, number, and prepared preview", async () => {
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
   expect(container.querySelector(".piece-number-default")?.textContent).toBe("LDraw 3001");
   expect(container.querySelector(".piece-number-landscape")?.textContent).toBe("3001");
-  expect(container.querySelector(".piece-copy small")?.textContent).toBe("Stein 2 × 4");
+  expect(container.querySelector(".piece-copy .piece-name")?.textContent).toBe("Stein 2 × 4");
   expect(container.querySelector('[data-testid="prepared-part-thumbnail"]')?.getAttribute("data-part-id")).toBe("3001");
 });
 
@@ -2639,6 +2657,13 @@ it("shows a single-part preview for the selected imported part", async () => {
   const preview = container.querySelector('[data-testid="selected-part-preview"] [data-testid="prepared-part-thumbnail"]');
   expect(preview?.getAttribute("data-part-id")).toBe("3001");
   expect(preview?.getAttribute("data-instance-count")).toBe("1");
+  const name = () => container.querySelector('[data-testid="selected-part-name"]')?.textContent;
+  // Without a name in the file there is still no bare number in its place.
+  expect(name()).toBe("Teil");
+  expect(container.querySelector('[data-testid="selected-part-number"]')?.textContent).toContain("3001 · ");
+  editor.selectedInstance = { ...selectedInstance, part: { ...selectedInstance.part, name: "Brick  2 x  4" } };
+  act(() => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(name()).toBe("Brick 2 x 4");
 });
 
 it("opens colors from the selected-part preview and number", async () => {
@@ -2664,7 +2689,6 @@ it("opens colors from the selected-part preview and number", async () => {
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
   const preview = container.querySelector('[data-testid="mobile-selected-part-preview"] [data-testid="prepared-part-thumbnail"]');
   expect(preview?.getAttribute("data-part-id")).toBe("3001");
-  expect(preview?.getAttribute("data-render-always")).toBe("true");
 });
 
 it("uses dark surfaces for part search results and loading placeholders", () => {
@@ -3048,6 +3072,7 @@ it("lets users start multi-selection from the menu before selecting a part", asy
 it("shows the selected part number and its color in the mobile action row", async () => {
   const container = await mount("light", true);
   const label = container.querySelector<HTMLElement>('[data-testid="mobile-selection-number"]');
+  expect(container.querySelector('[data-testid="mobile-selection-name"]')?.textContent).toBe("Quadratischer Stein");
   const selectionButton = container.querySelector<HTMLButtonElement>('[data-testid="mobile-selected-part-color"]')!;
 
   expect(label?.textContent).toContain("3003");
@@ -3196,7 +3221,8 @@ async function selectImportFileFromMenu(container: HTMLElement) {
   expect(container.querySelector('[data-testid="canvas-suspended-for-import"]')).not.toBeNull();
   Object.defineProperty(picker, "files", {
     configurable: true,
-    value: [new File([JSON.stringify(createEmptyDocument("Picker test"))], "picker.json", { type: "application/json" })],
+    // A backup would open at once, a model is checked first.
+    value: [new File(["0 Picker test"], "picker.ldr", { type: "text/plain" })],
   });
   await act(async () => {
     picker.dispatchEvent(new Event("change", { bubbles: true }));
@@ -3358,7 +3384,7 @@ it.each(["light", "dark"] as const)(
     expect(dialog.querySelector<HTMLInputElement>('[data-testid="input-import-file"]')).not.toBeNull();
     expect(dialog.querySelector('[data-testid^="tab-format-"]')).toBeNull();
     expect([...dialog.querySelectorAll(".fmt-section h3")].some(heading => /^(Importieren|Exportieren)$/.test(heading.textContent?.trim() ?? ""))).toBe(false);
-    // A project backup brings all its parts along.
+    // Nothing in this file has to be loaded.
     expect(dialog.querySelector('[data-testid="warning-offline-import-incomplete"]')).toBeNull();
     act(() => dialog.querySelector<HTMLButtonElement>('[data-testid="button-close-formats"]')!.click());
 

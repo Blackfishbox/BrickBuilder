@@ -7,6 +7,7 @@ import { validateInventory } from "@/features/inventory/accounting";
 import type { CollisionIndexState } from "@/features/engine/collision-pairs";
 import type { Nudge } from "@/features/engine/collision-slack";
 import { completeProject, putProject, type ProjectDataRecord, type ProjectRecord } from "./project-data";
+import type { PartImageRecord } from "./part-images";
 import { decodeHistory, encodeHistory, type ProjectHistory, type ProjectHistoryRecord } from "./project-history";
 
 /** Derived data only: a project can always be checked again without it. */
@@ -79,6 +80,7 @@ class BuilderDatabase extends Dexie {
   catalogSnapshots!: Table<{ id: string; bytes: Uint8Array }, string>;
   projectHistory!: Table<ProjectHistoryRecord, string>;
   collisionResults!: Table<CollisionResultsRecord, string>;
+  partImages!: Table<PartImageRecord, string>;
 
   constructor() {
     super("brickbuilder-mobile");
@@ -99,6 +101,7 @@ class BuilderDatabase extends Dexie {
     this.version(6).stores({ collisionResults: "projectId" });
     // Projects of older versions stay complete until they are saved again.
     this.version(7).stores({ projectData: "id, projectId" });
+    this.version(8).stores({ partImages: "key, build, [usedAt+bytes]" });
   }
 }
 

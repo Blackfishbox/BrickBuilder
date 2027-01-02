@@ -6,6 +6,7 @@ import InventoryThumbnail from "./InventoryThumbnail";
 
 const mocks = vi.hoisted(() => ({
   acquire: vi.fn(),
+  saved: vi.fn(async (): Promise<string | undefined> => undefined),
   visible: undefined as undefined | ((visible: boolean) => void),
   update: undefined as undefined | ((value: unknown) => void),
 }));
@@ -21,6 +22,7 @@ vi.mock("../parts/thumbnails/visibility", () => ({
     return vi.fn();
   },
 }));
+vi.mock("../parts/thumbnails/service", () => ({ savedThumbnail: mocks.saved }));
 vi.mock("../parts/thumbnails/acquire", () => ({ acquireThumbnailGeometry: mocks.acquire }));
 vi.mock("../parts/PartThumbnail", () => ({
   default: ({ color, colorCode }: { color: string; colorCode: string }) =>
@@ -30,7 +32,8 @@ let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  mocks.acquire.mockReset(); mocks.visible = undefined; mocks.update = undefined;
+  vi.stubGlobal("IntersectionObserver", class {});
+  mocks.acquire.mockReset(); mocks.saved.mockClear(); mocks.visible = undefined; mocks.update = undefined;
   host = document.createElement("div"); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); vi.unstubAllGlobals(); });
@@ -45,6 +48,7 @@ async function waitFor(check: () => void) {
 
 it("keeps ordinary inventory previews local-only", async () => {
   await render();
+  await waitFor(() => expect(mocks.update).toBeDefined());
   await act(async () => mocks.update!(missing));
   expect(mocks.visible).toBeUndefined();
   expect(mocks.acquire).not.toHaveBeenCalled();
@@ -53,9 +57,11 @@ it("keeps ordinary inventory previews local-only", async () => {
 it("acquires visible catalog rows only, cancels hidden work, retries failures and renders cached colors", async () => {
   mocks.acquire.mockImplementation(() => new Promise(() => {}));
   await render(true);
-  await act(async () => mocks.update!(missing));
-  expect(mocks.acquire).not.toHaveBeenCalled();
+  expect(mocks.saved).not.toHaveBeenCalled();
+  expect(mocks.update).toBeUndefined();
   await act(async () => mocks.visible!(true));
+  await waitFor(() => expect(mocks.update).toBeDefined());
+  await act(async () => mocks.update!(missing));
   await waitFor(() => expect(mocks.acquire).toHaveBeenCalledTimes(1));
   const signal = mocks.acquire.mock.calls[0][1] as AbortSignal;
   await act(async () => mocks.visible!(false));
@@ -75,4 +81,18 @@ it("acquires visible catalog rows only, cancels hidden work, retries failures an
   await render(true, "#1E5AA8", "1");
   expect(host.querySelector("img")?.dataset.code).toBe("1");
   expect(mocks.acquire).toHaveBeenCalledTimes(3);
+});
+
+it("shows a saved picture without looking for the geometry or loading it", async () => {
+  mocks.saved.mockResolvedValueOnce("data:image/png;base64,saved");
+  await render(true);
+  await act(async () => mocks.visible!(true));
+  await waitFor(() => expect(host.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,saved"));
+  expect(mocks.saved).toHaveBeenCalledWith("99999", "#B40000", "4");
+  expect(mocks.update).toBeUndefined();
+  expect(mocks.acquire).not.toHaveBeenCalled();
+  // Nothing is saved for this color yet.
+  await render(true, "#1E5AA8", "1");
+  await waitFor(() => expect(mocks.update).toBeDefined());
+  expect(host.querySelector("img")).toBeNull();
 });

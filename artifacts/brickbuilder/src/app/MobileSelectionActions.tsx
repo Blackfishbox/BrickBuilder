@@ -14,6 +14,7 @@ import type { SubmodelVisibility } from './use-submodel-visibility';
 import type { ThemePreference } from './use-theme-preference';
 import FinePositionControls from '@/features/editor/FinePositionControls';
 import TiltControls from '@/features/editor/TiltControls';
+import { useCompactLandscape } from '@/features/editor/use-compact-landscape';
 import { BRICK_DEFINITIONS } from '@/features/editor/model';
 import { CONTROL_SYMBOLS } from '@/features/engine/control-symbols';
 import { resolveColor } from '@/features/formats/colors';
@@ -44,7 +45,7 @@ export default function MobileSelectionActions({
   const { openColorDrawer } = drawers;
   const { mobileTourLayout, tourStep } = tour;
   const { rotationTargetIds } = selection;
-  const { selectedLegacy, selectedPartNumber, selectedPartPreviewModel } = selectedPart;
+  const { selectedLegacy, selectedPartNumber, selectedPartName, selectedPartPreviewModel } = selectedPart;
   const {
     rotationPivot, setRotationPivot, availableRotationAnchors, rotationControlValue, tiltXControlValue,
     tiltZControlValue, beginRotationMenuEdit, finishRotationMenuEdit, applyRotationControl, applyTiltControl,
@@ -54,10 +55,12 @@ export default function MobileSelectionActions({
   const { t } = useI18n();
   const deleteSelection = () => editor.deleteSelected(rotationTargetIds);
   const changeSelectionHeight = (delta: number) => editor.changeHeight(delta, rotationTargetIds);
+  // The same actions are in the tool rail then. Its panels must not open twice.
+  if (useCompactLandscape()) return null;
   return (
     <div className="mobile-selection-actions" data-testid="mobile-selection-actions">
       <button type="button" className="mobile-selection-label" onClick={event => openColorDrawer(event.currentTarget)}
-        aria-label={`${t("editor.partColor")}: ${selectedPartNumber ?? t("editor.stone")} · ${selectedDisplayColorName}`}
+        aria-label={`${t("editor.partColor")}: ${selectedPartName}, ${selectedPartNumber ?? t("editor.stone")} · ${selectedDisplayColorName}`}
         data-testid="mobile-selected-part-color"
         data-tour-target={tourStep === 6 && mobileTourLayout ? "true" : undefined}>
         {selectedPartPreviewModel && editor.selectedInstance
@@ -67,7 +70,6 @@ export default function MobileSelectionActions({
                 partId={editor.selectedInstance.part.ldrawId}
                 color={editor.selectedInstance.color?.hex ?? resolveColor(editor.selectedInstance.colorCode)?.hex ?? "#888888"}
                 colorCode={editor.selectedInstance.colorCode}
-                renderAlways
               />
             </span>
           : selectedLegacy
@@ -77,8 +79,9 @@ export default function MobileSelectionActions({
                   (_, index) => <i key={index} />)}
               </span>
             : <Box size={14} aria-hidden="true" />}
-        <span className="mobile-selection-number" data-testid="mobile-selection-number">
-          {selectedPartNumber ?? t("editor.stone")} · {selectedDisplayColorName}
+        <span className="mobile-selection-text">
+          <strong data-testid="mobile-selection-name">{selectedPartName}</strong>
+          <small data-testid="mobile-selection-number">{selectedPartNumber ?? t("editor.stone")} · {selectedDisplayColorName}</small>
         </span>
       </button>
       <button type="button" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")} title={t("editor.placeHigher")}><CONTROL_SYMBOLS.heightUp /></button>

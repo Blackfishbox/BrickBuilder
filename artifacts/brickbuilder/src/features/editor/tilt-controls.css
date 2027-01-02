@@ -176,15 +176,22 @@
   }
   .tool-rail .selection-control-row > :is(.tilt-controls, .fine-position) > button { justify-self: center; }
   .tool-rail .selection-control-row :is(.tilt-panel, .fine-position-panel):not([hidden]):not(.is-positioned) {
-    grid-column: 1 / -1; order: 1; box-sizing: border-box; width: 100%; min-width: 0;
+    /* Takes the width of the row instead of widening its columns. */
+    grid-column: 1 / -1; order: 1; box-sizing: border-box; width: 0; min-width: 100%;
   }
   .tool-rail .tilt-panel:not(.is-positioned) .tilt-tilt-detents { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tool-rail .tilt-panel:not(.is-positioned) .tilt-rotation-detents { grid-column: 1 / -1; gap: 4px; }
   .tool-rail .tilt-panel:not(.is-positioned) .tilt-rotation-detents button { flex: 1; min-width: 0; padding: 0; }
+  .tool-rail .tilt-panel:not(.is-positioned) .tilt-axis-control:not([data-axis]) { grid-template-columns: max-content minmax(0, 1fr) 42px; }
+  .tool-rail .tilt-panel:not(.is-positioned) .tilt-axis-control:not([data-axis]) > label { min-width: 0; }
 }
-/* Here the same panel is already shown above the model. */
+/* Narrow rail of a phone held sideways. */
 @media (orientation: landscape) and (max-height: 560px) {
-  .editor-shell.pwa-editor .tool-rail .selection-control-row :is(.tilt-panel, .fine-position-panel) { display: none; }
+  .tool-rail .draggable-panel-heading { gap: 4px; }
+  .tool-rail .draggable-panel-heading :is(.panel-drag-handle, .panel-close-button) { width: 36px; }
+  .tool-rail .selection-control-row .selection-action { gap: 2px; }
+  .tool-rail .fine-position-panel:not(.is-positioned) .fine-position-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tool-rail .fine-position-panel:not(.is-positioned) .fine-position-grid button { min-width: 0; }
 }
 
 /* Phones: flat panels at the bottom edge, so that the model above them stays visible. They keep their
@@ -200,17 +207,17 @@
 .panel-docked .fine-position-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .panel-docked .fine-position-grid button { min-width: 0; }
 .panel-docked .rotation-selection-quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.panel-docked :is(.tilt-range, .tilt-anchor-source) { display: none; }
-.panel-docked .tilt-anchor-control { grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
-.panel-docked .tilt-axis-tabs { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.panel-flat :is(.tilt-range, .tilt-anchor-source) { display: none; }
+.panel-flat .tilt-anchor-control { grid-template-columns: max-content minmax(0, 1fr); align-items: center; }
+.panel-flat .tilt-axis-tabs { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .tilt-axis-tabs button {
   min-width: 0; min-height: 36px; padding: 0 2px; border: 1px solid var(--floating-panel-border); border-radius: 8px;
   background: var(--floating-action-bg); color: var(--floating-panel-color); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
 }
 .tilt-axis-tabs button[aria-pressed="true"] { border-color: var(--floating-open-border); color: var(--floating-open-color); }
 .tilt-axis-tabs button:focus-visible { outline: 2px solid var(--floating-open-border); outline-offset: 2px; }
-.panel-docked .tilt-axis-control[data-axis]:not([data-shown]) { display: none; }
-.panel-docked .tilt-axis-control[data-axis] { grid-template-columns: minmax(0, 1fr) 42px; gap: 4px 8px; }
-.panel-docked .tilt-axis-control[data-axis] > label { display: none; }
-.panel-docked .tilt-axis-control[data-axis] .tilt-rotation-detents { grid-column: 1 / -1; }
-.panel-docked .tilt-axis-control[data-axis] .tilt-rotation-detents button { flex: 1; }
+.panel-flat .tilt-axis-control[data-axis]:not([data-shown]) { display: none; }
+.panel-flat .tilt-axis-control[data-axis] { grid-template-columns: minmax(0, 1fr) 42px; gap: 4px 8px; }
+.panel-flat .tilt-axis-control[data-axis] > label { display: none; }
+.panel-flat .tilt-axis-control[data-axis] .tilt-rotation-detents { grid-column: 1 / -1; }
+.panel-flat .tilt-axis-control[data-axis] .tilt-rotation-detents button { flex: 1; }

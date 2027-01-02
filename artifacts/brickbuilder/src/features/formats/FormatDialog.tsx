@@ -8,6 +8,7 @@ import type { BuilderDocument } from '@/features/editor/model';
 import type { ImportedModel } from './types';
 import { exportModel, importModelFile, preflightModelFile, validateImportFile } from './adapters';
 import { ImportFileDetails, partsSummary, Report } from './ImportReport';
+import { importNeedsReview } from './import-diagnostics';
 import type { GeometryProgress } from './online-geometry';
 import type { ModelImportPreflight } from './preflight';
 import { BrickLinkExportError, type PartsListIssue } from './bricklink/export';
@@ -69,9 +70,15 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<GeometryProgress | null>(null);
   const mode = initialMode;
-  // Only worth a warning if this file really needs parts that are not on the device.
-  const showOfflineImportWarning = !!preflight?.requiresOnlineLookupPartCount &&
-    isAndroidBuild() && !(premium.active && storedGeometryConsent());
+  /** Parts of the chosen file that are not on this device. */
+  const [onlinePartCount, setOnlinePartCount] = useState(0);
+  // The purchase may be confirmed only while a file is already loading.
+  const premiumActive = useRef(premium.active);
+  premiumActive.current = premium.active;
+  // Only worth a warning if this file really needs such parts.
+  const loadsIncompletely = (partCount: number) => partCount > 0 &&
+    isAndroidBuild() && !(premiumActive.current && storedGeometryConsent());
+  const showOfflineImportWarning = loadsIncompletely(onlinePartCount);
   useEffect(() => () => {
     controller.current?.abort(); viewController.current?.abort(); viewController.current = null; token.current++;
   }, []);
@@ -85,28 +92,34 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     return () => window.removeEventListener('keydown', onKey);
   }, [creating, onClose]);
 
-  const runImport = async (file: File, id: number, operation: AbortController) => {
+  const create = async (imported: BuilderDocument) => {
+    setCreating(true); setError('');
+    try { await onImport(imported); onClose(); }
+    catch (e) { setPreview(imported); setError(errorText(e, locale, t('format.projectFailure'))); }
+    finally { setCreating(false); }
+  };
+
+  const runImport = async (file: File, id: number, operation: AbortController, partsToLoad: number) => {
     setPreflight(null);
     setPendingFile(null);
     setProgress(null);
     setPreview(null);
     setError('');
     setBusy(true);
+    let imported: BuilderDocument | undefined;
     try {
       const doc = await importModelFile(file, { signal: operation.signal, retry: true, online: true,
         onProgress: value => { if (id === token.current) setProgress(value); } });
       if (id === token.current) {
-        setPreview(doc);
-        if (autoImportInitialFile && file === initialFile) {
-          setCreating(true);
-          try { await onImport(doc); onClose(); }
-          catch (e) { setError(errorText(e, locale, t('format.projectFailure'))); }
-          finally { setCreating(false); }
-        }
+        // A backup opens as it was saved. A model stops here only if something is wrong with it.
+        const isBackup = file.name.toLowerCase().endsWith('.json');
+        if (!isBackup && (loadsIncompletely(partsToLoad) || importNeedsReview(doc.imported))) setPreview(doc);
+        else imported = doc;
       }
     } catch (e) {
       if (id === token.current) setError(errorText(localizedImportError(e, t), locale));
     } finally { if (id === token.current) setBusy(false); }
+    if (imported) await create(imported);
   };
 
   const pick = async (file: File | undefined) => {
@@ -117,22 +130,22 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     setPreflight(null);
     setPendingFile(null);
     setPreflightBusy(false);
+    setOnlinePartCount(0);
     setPreview(null); setError(''); setBusy(false);
     if (!file) return;
     setFileName(file.name);
     try { validateImportFile(file); }
     catch (e) { setError(errorText(localizedImportError(e, t), locale)); return; }
-    if (autoImportInitialFile && file === initialFile) {
-      await runImport(file, id, operation);
-      return;
-    }
     setPreflightBusy(true);
     try {
       const checked = await preflightModelFile(file, { signal: operation.signal });
       if (id !== token.current) return;
       setPreflightBusy(false);
-      if (!checked) {
-        await runImport(file, id, operation);
+      const partsToLoad = checked?.requiresOnlineLookupPartCount ?? 0;
+      setOnlinePartCount(partsToLoad);
+      // Opening the file in another app was already the decision to load it.
+      if (!checked || autoImportInitialFile && file === initialFile) {
+        await runImport(file, id, operation, partsToLoad);
         return;
       }
       setPreflight(checked);
@@ -151,7 +164,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     const id = ++token.current;
     controller.current?.abort();
     const operation = new AbortController(); controller.current = operation;
-    await runImport(file, id, operation);
+    await runImport(file, id, operation, onlinePartCount);
   };
 
   const cancelPreflight = () => {
@@ -160,6 +173,7 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     setPreflight(null);
     setPendingFile(null);
     setPreflightBusy(false);
+    setOnlinePartCount(0);
     setFileName('');
     setError('');
     setProgress(null);
@@ -170,14 +184,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
     handledInitialFile.current = initialFile;
     void pick(initialFile);
   }, [initialFile]);
-
-  const create = async () => {
-    if (!preview) return;
-    setCreating(true); setError('');
-    try { await onImport(preview); onClose(); }
-    catch (e) { setError(errorText(e, locale, t('format.projectFailure'))); }
-    finally { setCreating(false); }
-  };
 
   const doExport = async (format: ExportFormat) => {
     setRendered(false);
@@ -277,6 +283,10 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               {progress?.reference && <small style={{ display: 'block', overflowWrap: 'anywhere' }}>LDraw {progress.reference}</small>}</span>
             <button type="button" onClick={() => controller.current?.abort()} data-testid="button-cancel-geometry">{t('format.cancelDownload')}</button>
           </div>}
+          {creating && !preview && <div className="fmt-loading" role="status" data-testid="status-creating-project">
+            <LoaderCircle className="spin" size={15} />
+            <span>{t('format.creating')}</span>
+          </div>}
           {error && <div className="fmt-error" role="alert" data-testid="status-import-error">{error}</div>}
           {preflight && !busy && !preview && (
             <div className="fmt-preflight" role="region" aria-label={t('format.preflightTitle')} data-testid="import-preflight">
@@ -323,15 +333,16 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
               <ImportFileDetails fileSizeBytes={preflight.fileSizeBytes} submodelCount={preflight.submodelCount} archive={preflight.archive} />
             </div>
           )}
+          {preview && !error && <p className="fmt-muted" role="status" data-testid="status-import-review">{t('format.reviewNeeded')}</p>}
           {preview && (
-            <button type="button" className="confirm-button fmt-create" onClick={() => void create()} disabled={creating || busy} data-testid="button-create-imported">
+            <button type="button" className="confirm-button fmt-create" onClick={() => void create(preview)} disabled={creating || busy} data-testid="button-create-imported">
               {creating ? <><LoaderCircle className="spin" size={15} /> {t('format.creating')}</> : t('format.createProject')}
             </button>
           )}
           {preview && (
             <>
               <p className="fmt-label">{t('format.preview')}</p>
-              <Report model={preview.imported} bricks={preview.bricks} />
+              <Report showWarnings model={preview.imported} bricks={preview.bricks} />
               {!preview.imported && <p className="fmt-muted">{t('format.checkedJson', { count: preview.bricks.length })}</p>}
             </>
           )}
