@@ -11,22 +11,11 @@ interface BrickRootOptions extends Pick<CanvasLiveProps, "bricks" | "hiddenIds" 
   refreshInstructionFocus(): void;
 }
 
-/** Rebuilds the instanced draws of the three basic brick types. */
-export function rebuildBrickRoot({ refs, bricks, hiddenIds, projectId, refreshInstructionFocus }: BrickRootOptions) {
-  const {
-    sceneRef, brickRootRef, sceneProjectRef, refreshConstructionAreaRef, rendererProfileRef, invalidatorRef,
-  } = refs;
-  const scene = sceneRef.current;
-  const previousRoot = brickRootRef.current;
-  if (!scene || !previousRoot) return;
-  scene.remove(previousRoot);
-  disposeSceneObjects(previousRoot);
-
-  const nextRoot = new Group();
-  nextRoot.visible = sceneProjectRef.current === projectId;
+/** Instanced draws of the three basic brick types. */
+export function createBrickGroup(bricks: readonly Brick[], edges: "standard" | "legacy" | "none"): Group {
+  const root = new Group();
   const groups = new Map<string, Brick[]>();
   for (const brick of bricks) {
-    if (hiddenIds?.has(brick.id)) continue;
     const key = `${brick.type}|${brick.color.toLowerCase()}`;
     const group = groups.get(key) ?? [];
     group.push(brick);
@@ -51,14 +40,31 @@ export function rebuildBrickRoot({ refs, bricks, hiddenIds, projectId, refreshIn
       instances.setMatrixAt(index, brickTransformMatrix(brick));
     });
     instances.instanceMatrix.needsUpdate = true;
-    nextRoot.add(instances);
+    root.add(instances);
   }
+
+  if (edges !== "none") {
+    for (const edgeBatch of createLocalBrickEdgeBatches(bricks, edges === "legacy")) root.add(edgeBatch);
+  }
+  return root;
+}
+
+/** Shows the basic bricks of the open project again after a change. */
+export function rebuildBrickRoot({ refs, bricks, hiddenIds, projectId, refreshInstructionFocus }: BrickRootOptions) {
+  const {
+    sceneRef, brickRootRef, sceneProjectRef, refreshConstructionAreaRef, rendererProfileRef, invalidatorRef,
+  } = refs;
+  const scene = sceneRef.current;
+  const previousRoot = brickRootRef.current;
+  if (!scene || !previousRoot) return;
+  scene.remove(previousRoot);
+  disposeSceneObjects(previousRoot);
 
   const profile = rendererProfileRef.current;
-  if (profile === "standard" || profile === "legacy") {
-    for (const edgeBatch of createLocalBrickEdgeBatches(bricks.filter(brick => !hiddenIds?.has(brick.id)), profile === "legacy")) nextRoot.add(edgeBatch);
-  }
-
+  const nextRoot = createBrickGroup(
+    bricks.filter(brick => !hiddenIds?.has(brick.id)), profile === "standard" || profile === "legacy" ? profile : "none",
+  );
+  nextRoot.visible = sceneProjectRef.current === projectId;
   scene.add(nextRoot);
   brickRootRef.current = nextRoot;
   refreshConstructionAreaRef.current?.();

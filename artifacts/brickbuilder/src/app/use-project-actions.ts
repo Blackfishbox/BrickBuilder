@@ -1,22 +1,17 @@
-import { type MutableRefObject, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Editor } from './editor-types';
-import type { BuilderDocument } from '@/features/editor/model';
-import type { ModelPreviewer } from '@/features/engine/model-preview';
 import { exportModel } from '@/features/formats/adapters';
 import { useI18n } from '@/i18n/I18nProvider';
 import { isGeneratedProjectName } from '@/i18n/project-name';
 import { exportFile } from '@/platform/export-file';
-import { loadProjectPreviews, type ProjectSummary, saveProjectPreview } from '@/storage/database';
-
-const NO_PREVIEWS: ReadonlyMap<string, string> = new Map();
+import type { ProjectSummary } from '@/storage/database';
 
 interface UseProjectActionsOptions {
   editor: Editor;
-  modelPreviewerRef: MutableRefObject<ModelPreviewer | null>;
 }
 
 /** Project menu, new and saved projects, and the backup after a failed save. */
-export function useProjectActions({ editor, modelPreviewerRef }: UseProjectActionsOptions) {
+export function useProjectActions({ editor }: UseProjectActionsOptions) {
   const { t } = useI18n();
   const displayedProjectName = isGeneratedProjectName(editor.projectName) ? t("project.new") : editor.projectName;
   const [projectNameDraft, setProjectNameDraft] = useState(editor.projectName);
@@ -25,8 +20,6 @@ export function useProjectActions({ editor, modelPreviewerRef }: UseProjectActio
   const [projectMenu, setProjectMenu] = useState(false);
   const projectMenuOpenerRef = useRef<HTMLButtonElement | null>(null);
   const projectMenuRef = useRef<HTMLDivElement | null>(null);
-  const [projectPreviews, setProjectPreviews] = useState(NO_PREVIEWS);
-  const previewedDocumentRef = useRef<BuilderDocument | null>(null);
   const [deletingProject, setDeletingProject] = useState<ProjectSummary | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState('');
@@ -52,35 +45,6 @@ export function useProjectActions({ editor, modelPreviewerRef }: UseProjectActio
   useEffect(() => {
     if (projectMenu) void editor.refreshProjects().catch(() => undefined);
   }, [editor.refreshProjects, projectMenu]);
-  // Previews are only in memory while the menu is open. The picture of the open
-  // project is renewed here as well, so that building never has to wait for it.
-  const currentDocumentRef = useRef(editor.document);
-  currentDocumentRef.current = editor.document;
-  useEffect(() => {
-    if (!projectMenu) { setProjectPreviews(NO_PREVIEWS); return; }
-    let active = true;
-    const refresh = async () => {
-      const previews = await loadProjectPreviews(editor.projects.map(project => project.id));
-      if (active) setProjectPreviews(previews);
-    };
-    void refresh().catch(() => undefined);
-    let timer = 0;
-    const renew = (attempts: number) => {
-      const document = currentDocumentRef.current;
-      if (previewedDocumentRef.current === document) return;
-      const image = modelPreviewerRef.current?.();
-      if (image === undefined) {
-        // The model may still be loading.
-        if (attempts > 1) timer = window.setTimeout(renew, 600, attempts - 1);
-        return;
-      }
-      previewedDocumentRef.current = document;
-      void saveProjectPreview(document.id, image).then(refresh).catch(() => undefined);
-    };
-    // Let the menu appear first.
-    timer = window.setTimeout(renew, 120, 20);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [editor.projects, modelPreviewerRef, projectMenu]);
   useEffect(() => {
     if (!projectMenu) return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
@@ -119,7 +83,7 @@ export function useProjectActions({ editor, modelPreviewerRef }: UseProjectActio
   return {
     displayedProjectName, projectNameDraft, setProjectNameDraft, projectNameEditing, setProjectNameEditing,
     warningRefreshRevision, projectMenu, setProjectMenu, projectMenuOpenerRef, projectMenuRef,
-    closeProjectMenu, projectPreviews, deletingProject, setDeletingProject, confirmNew, setConfirmNew, restoreMessage, setRestoreMessage, backupExporting,
+    closeProjectMenu, deletingProject, setDeletingProject, confirmNew, setConfirmNew, restoreMessage, setRestoreMessage, backupExporting,
     backupExportMessage, backupExportFailed, exportStorageFailureBackup, startProject, openProject,
   };
 }

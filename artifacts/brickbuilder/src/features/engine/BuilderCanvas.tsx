@@ -267,16 +267,32 @@ export function BuilderCanvas({
   }, [viewExporterRef]);
   useEffect(() => {
     if (!modelPreviewerRef) return;
-    const previewer: ModelPreviewer = () => {
-      const renderer = rendererRef.current, scene = sceneRef.current;
-      const { imported, projectId: shownProject, bricks: shownBricks } = propsRef.current;
-      if (!shownBricks.length && !imported?.instances.length) return null;
-      if (!(renderer instanceof WebGLRenderer) || renderer.getContext().isContextLost() || !scene ||
+    const usableRenderer = () => {
+      const renderer = rendererRef.current;
+      const { imported, projectId: shownProject } = propsRef.current;
+      return renderer instanceof WebGLRenderer && !renderer.getContext().isContextLost() &&
         // Not while parts are still being loaded or flying into place.
-        assemblyAnimationRef.current ||
-        (imported && (sceneModelRef.current !== imported || sceneProjectRef.current !== shownProject))) return undefined;
-      const roots = [brickRootRef.current, importedRootRef.current].filter((root): root is Group => root !== null);
-      try { return renderModelPreview(renderer, scene, roots); } catch { return undefined; }
+        !assemblyAnimationRef.current &&
+        (!imported || (sceneModelRef.current === imported && sceneProjectRef.current === shownProject)) ? renderer : undefined;
+    };
+    const previewer: ModelPreviewer = {
+      available: () => usableRenderer() !== undefined,
+      drawOpen: onlyWhole => {
+        const { imported, bricks: shownBricks, hiddenIds: hidden } = propsRef.current;
+        if (!shownBricks.length && !imported?.instances.length) return null;
+        if (onlyWhole && hidden?.size) return undefined;
+        const renderer = usableRenderer(), scene = sceneRef.current;
+        if (!renderer || !scene) return undefined;
+        const roots = [brickRootRef.current, importedRootRef.current].filter((root): root is Group => root !== null);
+        try { return renderModelPreview(renderer, scene, roots); } catch { return undefined; }
+      },
+      draw: root => {
+        const renderer = usableRenderer(), scene = sceneRef.current;
+        if (!renderer || !scene) throw new Error("No 3D view available.");
+        // For one drawing it takes the place of the open model, in the same light.
+        scene.add(root);
+        try { return renderModelPreview(renderer, scene, [root]); } finally { scene.remove(root); }
+      },
     };
     modelPreviewerRef.current = previewer;
     return () => { if (modelPreviewerRef.current === previewer) modelPreviewerRef.current = null; };

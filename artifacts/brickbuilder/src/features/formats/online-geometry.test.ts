@@ -16,7 +16,7 @@ import { getImportPartFailures } from "./import-failures";
 import manifest from "./geometry-manifest.json";
 import catalogManifest from "../catalog/manifest.json";
 import { prepareLibraryPart } from "../editor/ldraw-editing";
-import { acquireThumbnailGeometry } from "../parts/thumbnails/acquire";
+import { acquireBundledGeometry, acquireThumbnailGeometry } from "../parts/thumbnails/acquire";
 import { cachedThumbnailSource } from "../parts/thumbnails/snapshot-source";
 import { thumbnailModel } from "../parts/thumbnails/model";
 import { importDiagnostics } from "./import-diagnostics";
@@ -75,6 +75,14 @@ describe("approved recursive acquisition", () => {
     expect(compilePart(model, cached!.part.file, "4").length).toBeGreaterThan(0);
     await acquireThumbnailGeometry("catalog-preview", new AbortController().signal);
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it("restores bundled parts in the background without asking a server for the others", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", serve({ "parts/catalog-preview.dat": licensed() }, calls));
+    await acquireBundledGeometry(["3004", "catalog-preview", "../invalid"], new AbortController().signal);
+    expect(calls).toEqual([]);
+    expect(await cachedThumbnailSource("3004")).toBeDefined();
+    expect(await cachedThumbnailSource("catalog-preview")).toBeUndefined();
   });
   const inventoryPart = (ldrawId: string) => ({
     id: `inventory:${ldrawId}`, packageId: "catalog", ldrawId, name: ldrawId,

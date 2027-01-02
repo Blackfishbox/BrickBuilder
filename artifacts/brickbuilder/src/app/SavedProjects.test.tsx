@@ -48,10 +48,11 @@ it('names today and yesterday and otherwise shows the date', () => {
 });
 
 it('marks the open project, shows previews and offers deletion for the others only', async () => {
-  const actions = { openProject: vi.fn(), setDeletingProject: vi.fn(), projectPreviews: new Map([['b', 'data:image/webp;base64,AA']]) };
+  const actions = { openProject: vi.fn(), setDeletingProject: vi.fn() };
+  const previews = new Map([['b', 'data:image/webp;base64,AA']]);
   const projects = [summary('a', 'Auto', 1), summary('b', 'Burg')];
   await render(<SavedProjects editor={{ document: { id: 'a' }, projects } as unknown as Editor}
-    projects={actions as unknown as ProjectActions} />);
+    projects={actions as unknown as ProjectActions} previews={previews} />);
   const open = find<HTMLButtonElement>('button-open-project-a')!, other = find<HTMLButtonElement>('button-open-project-b')!;
   expect(open.getAttribute('aria-current')).toBe('true');
   expect(open.textContent).toBe('Auto1 Stein · Jetzt geöffnet');

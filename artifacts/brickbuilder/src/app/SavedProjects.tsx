@@ -17,8 +17,10 @@ export function projectDate(value: string, locale: Locale, now = new Date()): st
 }
 
 /** The projects on this device with preview, size and date; the open one is marked. */
-export default function SavedProjects({ editor, projects }: { editor: Editor; projects: ProjectActions }) {
-  const { openProject, projectPreviews, setDeletingProject } = projects;
+export default function SavedProjects({ editor, projects, previews }: {
+  editor: Editor; projects: ProjectActions; previews: ReadonlyMap<string, string>;
+}) {
+  const { openProject, setDeletingProject } = projects;
   const { locale, t } = useI18n();
   return (
     <div className="saved-projects" aria-label={t("editor.savedProjects")}>
@@ -26,7 +28,7 @@ export default function SavedProjects({ editor, projects }: { editor: Editor; pr
       {editor.projects.length ? editor.projects.map(project => {
         const active = project.id === editor.document.id;
         const name = isGeneratedProjectName(project.name) ? t("project.new") : project.name;
-        const preview = projectPreviews.get(project.id);
+        const preview = previews.get(project.id);
         return (
           <div key={project.id} className={`saved-project-row${active ? ' is-active' : ''}`}>
             <button

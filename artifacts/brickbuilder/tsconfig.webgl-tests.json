@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/**/*.webgl.test.ts"],
+  "include": ["src/**/*.webgl.test.ts", "src/vite-env.d.ts"],
   "exclude": ["node_modules", "build", "dist"]
 }

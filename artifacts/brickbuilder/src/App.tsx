@@ -22,6 +22,7 @@ import { useModelImport } from '@/app/use-model-import';
 import { usePartSelection } from '@/app/use-part-selection';
 import { usePremiumAccess } from '@/app/use-premium-access';
 import { useProjectActions } from '@/app/use-project-actions';
+import { useProjectPreviews } from '@/app/use-project-previews';
 import { useRotationControls } from '@/app/use-rotation-controls';
 import { useSelectedPart } from '@/app/use-selected-part';
 import { useSubmodelVisibility } from '@/app/use-submodel-visibility';
@@ -69,7 +70,7 @@ function App() {
   const appearance = useThemePreference();
   const language = useLanguageMenu();
   const drawers = useEditorDrawers({ editor });
-  const projects = useProjectActions({ editor, modelPreviewerRef });
+  const projects = useProjectActions({ editor });
   const formats = useModelImport({ projects, editorReady: editor.isReady });
   const tour = useGettingStartedTour({ editor });
   const premiumAccess = usePremiumAccess();
@@ -141,6 +142,9 @@ function App() {
   };
   const overlayOpen = gestureHelpOpen || projectMenu || languageMenuOpen || partsOpen || colorsOpen ||
     formatsOpen || instructionsOpen || storageOpen || privacyOpen || changelogOpen || projectInfoOpen || premiumOpen || confirmNew || !!deletingProject;
+  const projectPreviews = useProjectPreviews({
+    editor, modelPreviewerRef, projectMenu, partsOpen, paused: overlayOpen && !projectMenu && !partsOpen,
+  });
   useKeyboardShortcuts({ editor, selection, disabled: overlayOpen || !!selectionContextMenu, 
     onNudge: delta => editor.nudgeSelected(gridAlignedNudge(delta, finePositionBasisRef.current), rotationTargetIds) });
   const handlePremiumClose = () => {
@@ -174,7 +178,7 @@ function App() {
       />
       <header className="topbar">
         <ProjectMenu
-          editor={editor} projects={projects} formats={formats} tour={tour} premiumAccess={premiumAccess}
+          editor={editor} projects={projects} projectPreviews={projectPreviews} formats={formats} tour={tour} premiumAccess={premiumAccess}
           instructionsOpen={instructionsOpen} onOpenInstructions={() => setInstructionsOpen(true)}
           onOpenStorage={() => setStorageOpen(true)} onOpenPrivacy={() => setPrivacyOpen(true)}
           onOpenChangelog={() => setChangelogOpen(true)} />

@@ -231,6 +231,11 @@ export async function loadProjectPreviews(ids: readonly string[]): Promise<Map<s
     record?.value.startsWith("data:image/") ? [[ids[index], record.value] as const] : []));
 }
 
+export async function listProjectPreviewIds(): Promise<string[]> {
+  const keys = await builderDatabase.metadata.where("key").startsWith(PREVIEW_PREFIX).primaryKeys();
+  return keys.map(key => key.slice(PREVIEW_PREFIX.length));
+}
+
 export async function saveProjectPreview(id: string, image: string | null): Promise<void> {
   const { projects, metadata } = builderDatabase;
   await builderDatabase.transaction("rw", projects, metadata, async () => {

@@ -39,6 +39,10 @@ with offline worker processing, directional evidence and explicit unknowns.
 - Local IndexedDB projects, autosave, recovery and project switching.
 - Project menu with a preview, size and date of every saved project, the open
   one marked; other projects can be backed up and deleted there.
+  Missing pictures, and missing previews of recently used and favorite parts,
+  are made one at a time while the app is not being used, without downloading
+  anything: part previews only from bundled geometry. Projects that would
+  need too much memory next to the open one get theirs when they are opened.
 - Keyboard shortcuts for undo/redo, moving, duplicating, deleting and clearing
   the selection; they are listed in the in-app help.
 - Changelog of all published versions in the project menu.

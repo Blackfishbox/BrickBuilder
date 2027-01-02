@@ -12,6 +12,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 interface ProjectMenuProps {
   editor: Editor;
   projects: ProjectActions;
+  projectPreviews: ReadonlyMap<string, string>;
   formats: ModelImport;
   tour: GettingStartedTourState;
   premiumAccess: PremiumAccess;
@@ -24,7 +25,7 @@ interface ProjectMenuProps {
 
 /** Project title with the menu for projects, import, export and dialogs. */
 export default function ProjectMenu({
-  editor, projects, formats, tour, premiumAccess, instructionsOpen, onOpenInstructions, onOpenStorage,
+  editor, projects, projectPreviews, formats, tour, premiumAccess, instructionsOpen, onOpenInstructions, onOpenStorage,
   onOpenPrivacy, onOpenChangelog,
 }: ProjectMenuProps) {
   const {
@@ -146,7 +147,7 @@ export default function ProjectMenu({
               <Star size={20} aria-hidden="true" /> {t("premium.previewOpen")}
             </button>
           )}
-          <SavedProjects editor={editor} projects={projects} />
+          <SavedProjects editor={editor} projects={projects} previews={projectPreviews} />
           <button type="button" className="popover-action" onClick={() => { onOpenChangelog(); setProjectMenu(false); }} data-testid="button-open-changelog">
             <CONTROL_SYMBOLS.changelog size={20} aria-hidden="true" /> {t("project.changelog")}
           </button>

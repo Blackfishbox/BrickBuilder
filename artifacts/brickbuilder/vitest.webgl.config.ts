@@ -14,6 +14,8 @@ export default defineConfig({
       "@": path.resolve(path.dirname(fileURLToPath(import.meta.url)), "src"),
     },
   },
+  // Found only while a test is running, they would reload the page in the middle of it.
+  optimizeDeps: { include: ["@capacitor/core", "three/addons/utils/BufferGeometryUtils.js"] },
   test: {
     include: ["src/**/*.webgl.test.ts"],
     browser: {

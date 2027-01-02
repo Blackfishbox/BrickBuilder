@@ -7,7 +7,7 @@ import { exportInternal, importInternal } from "@/features/formats/internal/adap
 import type { RetrievalSnapshot } from "@/features/formats/types";
 import type { LibraryFile } from "@/features/parts/types";
 import {
-  builderDatabase, loadCurrentProject, loadProject, loadProjectPreviews, saveProject, saveProjectPreview,
+  builderDatabase, loadCurrentProject, listProjectPreviewIds, loadProject, loadProjectPreviews, saveProject, saveProjectPreview,
 } from "./database";
 import {
   clearPdfResumeCache, estimatePdfResumeCacheBytes, hasPdfResumeCache,
@@ -208,6 +208,7 @@ describe("user-controlled offline storage", () => {
     // A picture that was still being drawn must not come back after the deletion.
     await saveProjectPreview(retained.id, "data:image/webp;base64,BB");
     expect([...(await loadProjectPreviews([retained.id, active.id])).keys()]).toEqual([active.id]);
+    expect(await listProjectPreviewIds()).toEqual([active.id]);
     await saveProjectPreview(active.id, null);
     expect((await loadProjectPreviews([active.id])).size).toBe(0);
     expect(clearPdfResumeCache).toHaveBeenCalledExactlyOnceWith(retained.id);

@@ -1,12 +1,19 @@
 import {
-  Box3, InstancedMesh, Light, type Object3D, PerspectiveCamera, type Scene, SRGBColorSpace, WebGLRenderer, WebGLRenderTarget,
+  Box3, type Group, InstancedMesh, Light, LineSegments, type Object3D, PerspectiveCamera, type Scene, SRGBColorSpace, WebGLRenderer, WebGLRenderTarget,
 } from "three";
 import { fitBoundsToView } from "./builder-canvas-utils";
 import { EDITOR_DEFAULT_THETA } from "./camera-views";
 import { DEFAULT_INSTRUCTION_PHI } from "./instruction-camera";
 
-/** Small image of the whole model as a data URL; null for an empty model, undefined while none can be drawn. */
-export type ModelPreviewer = () => string | null | undefined;
+/** Draws small images of whole models as data URLs, with the renderer of the workspace. */
+export interface ModelPreviewer {
+  /** False while the open model is still being loaded or the device has no usable 3D renderer. */
+  available(): boolean;
+  /** The open model; null if it is empty, undefined while it cannot be drawn or, on request, while parts are hidden. */
+  drawOpen(onlyWhole?: boolean): string | null | undefined;
+  /** A model of another project that is not in the workspace. */
+  draw(root: Group): string | null;
+}
 
 const WIDTH = 192;
 const HEIGHT = 144;
@@ -17,9 +24,14 @@ const HEIGHT = 144;
  */
 export function renderModelPreview(renderer: WebGLRenderer, scene: Scene, roots: readonly Object3D[]): string | null {
   const bounds = new Box3();
+  const hidden: Object3D[] = [];
   for (const root of roots) {
     // Moved parts leave the remembered box of their mesh behind.
-    root.traverse(object => { if (object instanceof InstancedMesh) object.boundingBox = null; });
+    root.traverse(object => {
+      if (object instanceof InstancedMesh) object.boundingBox = null;
+      // Edges of large models are always a whole pixel wide and would cover the small picture.
+      if (object instanceof LineSegments && object.visible) hidden.push(object);
+    });
     bounds.union(new Box3().setFromObject(root));
   }
   if (bounds.isEmpty()) return null;
@@ -29,8 +41,8 @@ export function renderModelPreview(renderer: WebGLRenderer, scene: Scene, roots:
   });
   camera.updateMatrixWorld(true);
 
-  const hidden = scene.children.filter(child => child.visible && !roots.includes(child) && !(child instanceof Light) &&
-    !child.getObjectByProperty("isLight", true));
+  hidden.push(...scene.children.filter(child => child.visible && !roots.includes(child) && !(child instanceof Light) &&
+    !child.getObjectByProperty("isLight", true)));
   const { background } = scene;
   const previousTarget = renderer.getRenderTarget();
   const previousAlpha = renderer.getClearAlpha();
