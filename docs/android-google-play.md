@@ -306,7 +306,8 @@ commit trailers and writes them, together with the release being built, to
 `changelog.generated.json` next to it. That file is not committed, so no
 workflow needs write access to the repository. `deploy.sh` does the same for the
 web app, without an entry for unpublished changes; if GitHub cannot be reached,
-it keeps the entries it already has.
+it keeps the entries it already has. The app shows one entry per day: the
+highest version of that day with the changes of all its versions.
 
 If an earlier release is still waiting for approval while the next one is built,
 the next one lists the changes of both. Notes and version names entered for a

@@ -1882,10 +1882,15 @@ it("opens the changelog from the further entries and closes it on Android back",
   const dialog = container.querySelector<HTMLElement>('[data-testid="dialog-changelog"]')!;
   expect(container.querySelector("#project-menu")).toBeNull();
   const versions = [...dialog.querySelectorAll("h3")].map(heading => heading.textContent);
-  expect(versions.length).toBeGreaterThanOrEqual(34);
+  expect(dialog.querySelectorAll(".changelog section").length).toBeGreaterThanOrEqual(10);
+  expect(dialog.querySelectorAll(".changelog :is(li, p)").length).toBeGreaterThanOrEqual(34);
   expect(versions.at(-1)).toBe("Version 1.0.0");
   expect(dialog.querySelector('[data-testid="changelog-569"]')?.textContent).toContain("1. Januar 2027");
   expect(dialog.querySelector('[data-testid="changelog-569"]')?.textContent).toContain("Teile zusammenführen und aufteilen");
+  // Earlier versions of the same day are part of that entry.
+  expect(dialog.querySelectorAll('[data-testid="changelog-569"] li').length).toBeGreaterThan(1);
+  const dates = [...dialog.querySelectorAll(".changelog time")].map(date => date.textContent);
+  expect(new Set(dates).size).toBe(dates.length);
   await act(async () => { dismissAndroidBackLayer(); });
   expect(container.querySelector('[data-testid="dialog-changelog"]')).toBeNull();
 });

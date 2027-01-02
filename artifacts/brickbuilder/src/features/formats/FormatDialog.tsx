@@ -401,6 +401,17 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
         </div>}
 
         {mode === 'export' && <div className="fmt-section">
+          <h3>{t('format.programsTitle')}</h3>
+          <div className="fmt-exports">{PROGRAM_EXPORTS.map(exportButton)}</div>
+          <h3>{t('format.backupTitle')}</h3>
+          <div className="fmt-exports">{BACKUP_EXPORTS.map(exportButton)}</div>
+          <details className="fmt-details fmt-formats" data-testid="export-format-details">
+            <summary>{t('format.formatsTitle')} <ChevronDown size={14} /></summary>
+            <ul>{(['formatsJson', 'formatsIo', 'formatsMpd', 'formatsLdr', 'formatsLimits'] as const).map(line =>
+              <li key={line}>{t(`format.${line}`)}</li>)}</ul>
+          </details>
+          <p className="fmt-muted">{t('format.bricklinkCoverage')}</p>
+          <p className="fmt-muted" data-testid="text-inventory-backup-notice">{t('format.inventoryBackup')}</p>
           <h3>{t('render.title')}</h3>
           <p className="fmt-muted">{t('render.note')}</p>
           <div className="fmt-exports">
@@ -418,17 +429,6 @@ export default function FormatDialog({ document, viewExporterRef, initialMode = 
             <ul>{(['detailsSize', 'detailsPhoto', 'detailsSvg'] as const).map(line =>
               <li key={line}>{t(`render.${line}`)}</li>)}</ul>
           </details>
-          <h3>{t('format.backupTitle')}</h3>
-          <div className="fmt-exports">{BACKUP_EXPORTS.map(exportButton)}</div>
-          <h3>{t('format.programsTitle')}</h3>
-          <div className="fmt-exports">{PROGRAM_EXPORTS.map(exportButton)}</div>
-          <details className="fmt-details fmt-formats" data-testid="export-format-details">
-            <summary>{t('format.formatsTitle')} <ChevronDown size={14} /></summary>
-            <ul>{(['formatsJson', 'formatsIo', 'formatsMpd', 'formatsLdr', 'formatsLimits'] as const).map(line =>
-              <li key={line}>{t(`format.${line}`)}</li>)}</ul>
-          </details>
-          <p className="fmt-muted">{t('format.bricklinkCoverage')}</p>
-          <p className="fmt-muted" data-testid="text-inventory-backup-notice">{t('format.inventoryBackup')}</p>
         </div>}
         </div>
       </section>

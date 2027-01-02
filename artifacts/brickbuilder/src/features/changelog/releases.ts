@@ -18,4 +18,16 @@ export function mergeReleases(...lists: Release[][]): Release[] {
     .sort((left, right) => right.versionCode - left.versionCode);
 }
 
+/** One entry per day with its highest version and the changes of all versions of that day, newest first. */
+export function releasesByDay(releases: Release[], dayOf: (date: Date) => string): Release[] {
+  const days = new Map<string, Release>();
+  for (const release of mergeReleases(releases)) {
+    const day = dayOf(new Date(release.date)), newest = days.get(day);
+    days.set(day, newest ? {
+      ...newest, de: [...new Set([...newest.de, ...release.de])], en: [...new Set([...newest.en, ...release.en])],
+    } : release);
+  }
+  return [...days.values()];
+}
+
 export const RELEASES = mergeReleases(committed, ...Object.values(generated));
