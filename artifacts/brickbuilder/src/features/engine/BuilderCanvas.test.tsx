@@ -2722,12 +2722,12 @@ describe("frame-coalesced drag transactions", () => {
     expect(toggle).not.toBeNull();
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(toggle.querySelector("svg")).not.toBeNull();
-    expect(toggle.classList.contains("border-stone-200")).toBe(true);
-    expect(toggle.classList.contains("bg-white/95")).toBe(true);
+    expect(toggle.classList.contains("border-border")).toBe(true);
+    expect(toggle.classList.contains("bg-card/95")).toBe(true);
 
     act(() => toggle.click());
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(toggle.classList.contains("border-cyan-600")).toBe(true);
+    expect(toggle.classList.contains("border-primary")).toBe(true);
     expect(element.querySelector("[data-testid='construction-toggle-toast']")?.textContent)
       .toBe("Direkte Mehrfachauswahl aktiv: Teile antippen zum Hinzufügen oder Entfernen");
 

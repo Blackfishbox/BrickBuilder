@@ -104,8 +104,8 @@ export function CanvasInteractionControls({
         ]} />}
         {toolMode === "build" && <button type="button" data-testid="button-auto-select-after-placement"
           className={`canvas-control-toggle view-tap-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectAfterPlacement
-            ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"
-            : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"}`}
+            ? "border-primary bg-card/95 text-primary"
+            : "border-border bg-card/95 text-foreground"}`}
           aria-label={t(autoSelectAfterPlacement ? "canvas.autoSelectAfterPlacementOn" : "canvas.autoSelectAfterPlacementOff")}
           aria-pressed={autoSelectAfterPlacement}
           title={t(autoSelectAfterPlacement ? "canvas.autoSelectAfterPlacementOn" : "canvas.autoSelectAfterPlacementOff")}
@@ -120,8 +120,8 @@ export function CanvasInteractionControls({
           <button type="button" data-testid="button-selection-region-mode"
             className={`canvas-control-toggle selection-region-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
               selectionGestureMode !== "off"
-                ? darkMode ? "border-cyan-400 bg-stone-800 text-cyan-200" : "border-cyan-600 bg-white/95 text-cyan-800"
-                : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+                ? "border-primary bg-card/95 text-primary"
+                : "border-border bg-card/95 text-foreground"
             }`}
             aria-label={t("selection.region.toggle", { mode: selectionRegionLabel })}
             aria-pressed={selectionGestureMode !== "off"}
@@ -132,7 +132,7 @@ export function CanvasInteractionControls({
           </button>
           {selectionGestureMode !== "off" && <button type="button" data-testid="button-selection-operation"
             className={`canvas-control-toggle selection-operation-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
-              darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+              "border-border bg-card/95 text-foreground"
             }`}
             aria-label={t("selection.operation.current", { mode: selectionOperationLabel })}
             title={t("selection.operation.current", { mode: selectionOperationLabel })}
@@ -145,8 +145,8 @@ export function CanvasInteractionControls({
       {toolMode === "select" && <button type="button" data-testid="button-group-selection"
         className={`canvas-control-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
           groupSelectionOpen
-            ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"
-            : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+            ? "border-primary bg-card/95 text-primary"
+            : "border-border bg-card/95 text-foreground"
         }`}
         aria-label={t("group.open")} aria-expanded={groupSelectionOpen}
         aria-controls="rotation-selection-panel-mobile"
@@ -158,8 +158,8 @@ export function CanvasInteractionControls({
       {showConstructionControls && toolMode === "select" && <button type="button" data-testid="button-multiselect-on-tap"
         className={`canvas-control-toggle multi-select-toggle pointer-events-auto min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
           multiSelectOnTap
-            ? darkMode ? "border-cyan-400 bg-stone-800 text-cyan-200" : "border-cyan-600 bg-white/95 text-cyan-800"
-            : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+            ? "border-primary bg-card/95 text-primary"
+            : "border-border bg-card/95 text-foreground"
         }`}
         aria-label={t(multiSelectOnTap ? "canvas.multiSelectOnTapOn" : "canvas.multiSelectOnTapOff")}
         aria-pressed={multiSelectOnTap}
@@ -180,8 +180,8 @@ export function CanvasInteractionControls({
     {toolMode === "view" && viewPartSelectionEnabled && <div className="absolute bottom-2 left-2 z-10 flex items-center gap-2">
       <button type="button" data-testid="button-view-tap-select-toggle"
         className={`canvas-control-toggle view-tap-select-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${autoSelectOnTap
-          ? darkMode ? "border-orange-400 bg-stone-800 text-orange-300" : "border-orange-600 bg-white/95 text-orange-700"
-          : darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"}`}
+          ? "border-primary bg-card/95 text-primary"
+          : "border-border bg-card/95 text-foreground"}`}
         aria-label={t(autoSelectOnTap ? "canvas.autoSelectOn" : "canvas.autoSelectOff")}
         aria-pressed={autoSelectOnTap}
         title={t(autoSelectOnTap ? "canvas.autoSelectOnTitle" : "canvas.autoSelectOffTitle")}

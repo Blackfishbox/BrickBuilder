@@ -46,6 +46,7 @@ export function useEditorPanels({ editor, premiumAccess, submodels, selection, i
     onBegin: editor.beginSelectedRotationEdit,
     onApply: editor.applyJointEdit,
     onEnd: editor.endSelectedRotationEdit,
+    onCorrect: editor.correctJointEdit,
   });
   useEffect(() => { if (!joints.view) setJointOpen(false); }, [joints.view]);
   useEffect(() => {

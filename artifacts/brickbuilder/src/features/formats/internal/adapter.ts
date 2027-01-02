@@ -138,7 +138,7 @@ export function importInternal(bytes: Uint8Array): BuilderDocument {
       throw new Error("Doppelte Schritte oder Teilezuordnungen in der Bauanleitung.");
     }
   }
-  if (new Set(parsed.bricks.map(b => b.id)).size !== parsed.bricks.length) throw new Error("Doppelte Stein-IDs.");
+  if (new Set(parsed.bricks.map(b => b.id)).size !== parsed.bricks.length) throw new Error("Doppelte Teile-IDs.");
   if (parsed.imported) {
     if (Object.keys(parsed.imported.resources).length > 4096) throw new Error("Zu viele Geometriedateien.");
     if (Object.values(parsed.imported.resources).reduce((n, f) => n + f.content.length, 0) > IO_GEOMETRY_LIMITS.totalBytes) throw new Error("Geometriedaten zu groß.");

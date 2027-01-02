@@ -107,13 +107,15 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
     if (result !== false) remember(part);
     return result;
   } : undefined;
+  const showSearches = () => {
+    if (!mountedRef.current) return;
+    setRecentSearches(readRecentSearchEntries());
+    setPinnedSearches(readPinnedSearchEntries());
+  };
   const commitSearch = (searchQuery = query, searchCategory = category) => {
     if (!searchQuery.trim()) return;
     rememberRecentSearch(searchQuery, searchCategory);
-    if (mountedRef.current) {
-      setRecentSearches(readRecentSearchEntries());
-      setPinnedSearches(readPinnedSearchEntries());
-    }
+    showSearches();
   };
 
   useEffect(() => {
@@ -350,7 +352,17 @@ export default function PartsLibrary({ online, highlightSearch = false, selected
             onBlur={event => {
               const next = event.relatedTarget;
               if (next instanceof Node && event.currentTarget.parentElement?.contains(next)) return;
-              commitSearch();
+              if (!query.trim()) return;
+              rememberRecentSearch(query, category);
+              // The list of searches pushes the parts down. Waiting for the press that left the field
+              // keeps the part under the finger until the click has arrived.
+              const show = () => {
+                clearTimeout(timer);
+                window.removeEventListener("click", show);
+                showSearches();
+              };
+              const timer = setTimeout(show, 800);
+              window.addEventListener("click", show);
             }}
             onKeyDown={event => {
               if (event.key === "Enter") {

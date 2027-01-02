@@ -213,6 +213,7 @@ function App() {
         onUnlockPremium={() => { requestPremium("export"); setFormatsOpen(false); }}
         onClose={closeFormats} onImport={editor.importProject} />}
       {(gestureHelpOpen || welcomeOpen && !editor.hasSavedProjectsAtStartup && editor.brickCount === 0) && <GestureHelpDialog
+        toolMode={editor.toolMode}
         onClose={() => setGestureHelpOpen(false)}
         welcome={welcomeOpen}
         onStartTour={startTour}

@@ -5,9 +5,9 @@
   max-height: calc(100dvh - 16px);
   overflow-y: auto;
   padding: 5px;
-  border: 1px solid #d7ddd5;
+  border: 1px solid hsl(var(--border));
   border-radius: 12px;
-  background: #fffef9;
+  background: hsl(var(--card));
   box-shadow: 0 8px 28px rgba(29, 44, 36, .24);
 }
 .selection-context-menu button {
@@ -20,7 +20,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #30463d;
+  color: hsl(var(--foreground));
   font: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -35,27 +35,27 @@
   font-weight: 500;
 }
 .selection-context-menu button[aria-disabled="true"] {
-  color: #5f6f66;
+  color: hsl(var(--muted-foreground));
   cursor: default;
 }
 .selection-context-menu p {
   margin: 0;
   padding: 6px 10px;
-  color: #5f6f66;
+  color: hsl(var(--muted-foreground));
   font-size: 12px;
 }
 .selection-context-menu button:hover,
 .selection-context-menu button:focus-visible {
   outline: none;
-  background: #e8ecdf;
+  background: hsl(var(--accent));
 }
 .dark .selection-context-menu {
-  border-color: #46564b;
-  background: #1b2822;
+  border-color: hsl(var(--border));
+  background: hsl(var(--card));
   box-shadow: 0 8px 28px rgba(0, 0, 0, .46);
 }
-.dark .selection-context-menu button { color: #d5e4da; }
+.dark .selection-context-menu button { color: hsl(var(--foreground)); }
 .dark .selection-context-menu button:hover,
-.dark .selection-context-menu button:focus-visible { background: #30443a; }
+.dark .selection-context-menu button:focus-visible { background: hsl(var(--accent)); }
 .dark .selection-context-menu button[aria-disabled="true"],
-.dark .selection-context-menu p { color: #a3b3a8; }
+.dark .selection-context-menu p { color: hsl(var(--muted-foreground)); }

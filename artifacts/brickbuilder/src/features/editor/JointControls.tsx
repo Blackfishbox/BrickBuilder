@@ -12,6 +12,8 @@ import { clampAngle, jointScopeIds, setJointAngle, type JointScope } from "./joi
 import DraggablePanel from "./DraggablePanel";
 import { runStepsInSlices } from "@/lib/time-slices";
 
+/** As far as the scale reaches while the stops are still unknown. */
+const FULL_TURN = { min: -180, max: 180 };
 const JOINT_ANGLE_PRESETS = [-90, -45, 0, 45, 90] as const;
 
 export interface JointAxisMarker {
@@ -29,6 +31,25 @@ interface FoundJoints extends Pick<BuilderDocument, "id" | "bricks" | "imported"
   turnedKey?: string;
 }
 
+interface Gesture {
+  view: JointView;
+  ids: string[];
+  scale: { min: number; max: number };
+  turned?: { document: BuilderDocument; angle: number };
+}
+
+/** A running search for the stops of a joint, with the model it stands for after own turns. */
+interface LimitCheck extends Pick<BuilderDocument, "bricks" | "imported"> {
+  key: string;
+  view: JointView;
+  ids: string[];
+  selectedId: string;
+  controller: AbortController;
+  finished: Promise<void>;
+  /** Set during the search, so it still has to be confirmed. */
+  angle?: number;
+}
+
 interface JointOptions {
   document: BuilderDocument;
   selectedId: string | null;
@@ -39,17 +60,19 @@ interface JointOptions {
   onBegin(): void;
   onApply(edit: (start: BuilderDocument) => BuilderDocument): void;
   onEnd(): void;
+  /** Change the last edit without an undo step of its own. */
+  onCorrect(edit: (current: BuilderDocument) => BuilderDocument): void;
 }
 
 /** State of the joint panel; shared by its mobile and desktop buttons. */
-export function useJoints({ document, selectedId, enabled, open, onBegin, onApply, onEnd }: JointOptions) {
+export function useJoints({ document, selectedId, enabled, open, onBegin, onApply, onEnd, onCorrect }: JointOptions) {
   const [chosenKey, setChosenKey] = useState<string | null>(null);
   const [scope, setScope] = useState<JointScope>("side");
   const [draft, setDraft] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
-  const gesture = useRef<{
-    view: JointView; ids: string[]; turned?: { document: BuilderDocument; angle: number };
-  } | null>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const check = useRef<LimitCheck | null>(null);
+  const [corrected, setCorrected] = useState<{ from: number; to: number } | null>(null);
   const shown = useRef<JointView[]>(NO_VIEWS);
   const found = useRef<FoundJoints | null>(null);
   const [searches, setSearches] = useState(0);
@@ -62,7 +85,7 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
   } | null>(null);
   const [progress, setProgress] = useState(0);
   /** Geometry produced by turning the shown joint; turning it does not move its stops. */
-  const turned = useRef<Pick<BuilderDocument, "bricks" | "imported"> | null>(null);
+  const turned = useRef<Pick<BuilderDocument, "bricks" | "imported"> & { angle: number } | null>(null);
 
   const searched = enabled ? selectedId : null;
   const fitsModel = (value: FoundJoints | null): value is FoundJoints => !!value &&
@@ -116,31 +139,96 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     turned.current.imported === document.imported;
   const range = limits?.key === limitKey && (ownTurn ||
     limits.bricks === document.bricks && limits.imported === document.imported) ? limits : null;
+  const latest = useRef({ document, searched, onApply, onCorrect });
+  latest.current = { document, searched, onApply, onCorrect };
+
+  /** Go on with a joint that was just turned while the search for all joints runs in the background. */
+  const continueWith = (id: string, next: BuilderDocument, turnedView: JointView, angle: number) => {
+    // Turning moves neither the pivot nor the axis of this joint.
+    const { bricks, imported, joints } = next;
+    found.current = {
+      id: next.id, bricks, imported, joints, selectedId: id, revision, turnedKey: turnedView.key,
+      views: shown.current.map(entry => entry.key !== turnedView.key ? entry
+        : { ...turnedView, saved: true, angle, split: undefined }),
+    };
+    setRevision(value => value + 1);
+  };
+  /** The joint can be turned before its stops are known; it goes back to the last free angle if it went too far. */
+  const correct = (done: LimitCheck, min: number, max: number) => {
+    const { document: current, searched: shownId } = latest.current;
+    if (done.angle === undefined || done.bricks !== current.bricks || done.imported !== current.imported) return;
+    const free = clampAngle(done.angle, min, max);
+    if (Math.abs(free - done.angle) < 0.05) return;
+    setCorrected({ from: done.angle, to: free });
+    const active = gesture.current;
+    if (active) {
+      if (active.view.key === done.view.key) apply(active, free);
+      return;
+    }
+    const turnedView = { ...done.view, angle: done.angle, split: undefined };
+    latest.current.onCorrect(document => {
+      const next = setJointAngle(document, turnedView, done.ids, free);
+      if (shownId === done.selectedId) {
+        turned.current = { bricks: next.bricks, imported: next.imported, angle: free };
+        continueWith(shownId, next, turnedView, free);
+      }
+      return next;
+    });
+  };
+  const correctRef = useRef(correct);
+  correctRef.current = correct;
   useEffect(() => {
+    const own = ownTurn ? turned.current : null;
     turned.current = null;
-    if (!limitKey || !view) return;
-    if (ownTurn && range) {
+    const pending = check.current;
+    if (pending && own && pending.key === limitKey) {
+      Object.assign(pending, { bricks: document.bricks, imported: document.imported, angle: own.angle });
+    }
+    const unconfirmed = !!pending && pending.angle !== undefined &&
+      pending.bricks === document.bricks && pending.imported === document.imported;
+    // An angle set during the check is still confirmed after the panel was closed.
+    if (pending && (unconfirmed && !limitKey || pending.key === limitKey &&
+      pending.bricks === document.bricks && pending.imported === document.imported)) return;
+    if (!unconfirmed) pending?.controller.abort();
+    if (!limitKey || !view || !selectedId) return;
+    if (own && range) {
       setLimits({ ...range, bricks: document.bricks, imported: document.imported });
       return;
     }
-    const controller = new AbortController();
+    if (limits?.key === limitKey && limits.bricks === document.bricks && limits.imported === document.imported) return;
+    const { bricks, imported } = document;
+    const mine: LimitCheck = {
+      key: limitKey, bricks, imported, view, ids, selectedId, controller: new AbortController(), finished: Promise.resolve(),
+    };
+    const { signal } = mine.controller;
+    check.current = mine;
     const source = view.split ? splitAssembly(document, view.split)?.document ?? document : document;
     const done = (min: number, max: number) => {
-      if (!controller.signal.aborted) {
-        setLimits({ key: limitKey, bricks: document.bricks, imported: document.imported, min, max });
+      if (signal.aborted) return;
+      if (check.current === mine) {
+        check.current = null;
+        setLimits({ key: limitKey, bricks: mine.bricks, imported: mine.imported, min, max });
       }
+      correctRef.current(mine, min, max);
     };
     setLimits(null);
     setProgress(0);
-    // Let the waiting notice appear before the first heavy check.
-    const timer = setTimeout(() => {
-      detectJointLimits(source, view, ids, controller.signal, fraction => {
-        if (!controller.signal.aborted) setProgress(Math.round(fraction * 100));
+    const earlier = unconfirmed ? pending.finished : Promise.resolve();
+    // Let the notice appear before the first heavy check.
+    mine.finished = earlier.then(() => new Promise(resolve => setTimeout(resolve, 30))).then(() => {
+      if (signal.aborted) return;
+      return detectJointLimits(source, view, ids, signal, fraction => {
+        if (!signal.aborted) setProgress(Math.round(fraction * 100));
       }).then(found => done(found.min, found.max), () => done(-180, 180));
-    }, 30);
-    return () => { clearTimeout(timer); controller.abort(); };
+    });
   }, [limitKey, document.imported, document.bricks]);
+  useEffect(() => () => { check.current?.controller.abort(); check.current = null; }, []);
   useEffect(() => { setScope("side"); setChosenKey(null); }, [selectedId]);
+  useEffect(() => {
+    if (!corrected) return;
+    const timer = setTimeout(() => setCorrected(null), 7000);
+    return () => clearTimeout(timer);
+  }, [corrected]);
 
   const finish = () => {
     const done = gesture.current;
@@ -148,35 +236,31 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
     gesture.current = null;
     onEnd();
     setDraft(null);
-    if (!done.turned || !searched) return;
-    // Turning moves neither the pivot nor the axis of this joint. The panel can
-    // go on with it while the search for all joints runs in the background.
-    const { bricks, imported, joints } = done.turned.document;
-    found.current = {
-      id: document.id, bricks, imported, joints, selectedId: searched, revision,
-      turnedKey: done.view.key,
-      views: shown.current.map(entry => entry.key !== done.view.key ? entry
-        : { ...done.view, saved: true, angle: done.turned!.angle, split: undefined }),
-    };
-    setRevision(value => value + 1);
+    if (done.turned && searched) continueWith(searched, done.turned.document, done.view, done.turned.angle);
   };
   useEffect(() => { if (!open) finish(); }, [open]);
 
   const begin = () => {
-    if (gesture.current || !view || !range) return;
+    if (gesture.current || !view || !limitKey) return;
+    setCorrected(null);
     onBegin();
-    gesture.current = { view, ids };
+    // The slider keeps its scale under the finger, even if the stops are found meanwhile.
+    gesture.current = { view, ids, scale: range ?? FULL_TURN };
+  };
+  const apply = (current: Gesture, next: number) => {
+    setDraft(next);
+    latest.current.onApply(start => {
+      const document = setJointAngle(start, current.view, current.ids, next);
+      current.turned = { document, angle: next };
+      turned.current = { bricks: document.bricks, imported: document.imported, angle: next };
+      return document;
+    });
   };
   const turn = (angle: number) => {
     const current = gesture.current;
-    if (!current || !range || !Number.isFinite(angle)) return;
-    const next = clampAngle(angle, range.min, range.max);
-    setDraft(next);
-    onApply(start => {
-      const document = setJointAngle(start, current.view, current.ids, next);
-      current.turned = { document, angle: next };
-      return turned.current = document;
-    });
+    if (!current || !Number.isFinite(angle)) return;
+    const { min, max } = range ?? FULL_TURN;
+    apply(current, clampAngle(angle, min, max));
   };
 
   const point = view?.point.toArray(), axis = view?.axis.toArray();
@@ -186,6 +270,11 @@ export function useJoints({ document, selectedId, enabled, open, onBegin, onAppl
 
   return {
     views, view, marker, ids, partAvailable, range, progress,
+    // After an undo or another turn the notice would name the wrong angle.
+    corrected: corrected && Math.abs((draft ?? view?.angle ?? 0) - corrected.to) < 0.5 ? corrected : null,
+    /** The angle can be set, also while the stops are still being searched. */
+    adjustable: !!limitKey,
+    scale: gesture.current?.scale ?? range ?? FULL_TURN,
     scope: activeScope,
     angle: draft ?? view?.angle ?? 0,
     choose: (key: string) => { finish(); setChosenKey(key); },
@@ -248,6 +337,7 @@ export default function JointControls({
 
   const degrees = Math.round(joints.angle * 10) / 10;
   // Parts in the way on both sides: there is nothing to adjust.
+  const reach = range ?? FULL_TURN;
   const blocked = !!range && range.max - range.min < 1;
   return <div className="tilt-controls joint-controls" data-open={open}>
     <button type="button" className={`tilt-controls-toggle joint-controls-toggle${open ? " is-open" : ""}`}
@@ -283,17 +373,12 @@ export default function JointControls({
             {joints.partAvailable && <option value="part">{t("joint.scope.part")}</option>}
           </select>
         </label>
-        {!range && <div className="joint-checking" role="status" data-testid="joint-checking">
-          <strong>{t("joint.checking", { percent: joints.progress })}</strong>
-          <progress max={100} value={joints.progress} aria-label={t("joint.checking", { percent: joints.progress })} />
-          <span>{t("joint.checking.wait")}</span>
-        </div>}
         {blocked ? <div className="joint-checking" role="status" data-testid="joint-blocked">
           <strong>{t("joint.blocked")}</strong>
-        </div> : <div className="tilt-axis-control" aria-busy={!range}>
+        </div> : <div className="tilt-axis-control">
           <label htmlFor={`${id}-angle`}>{t("joint.angle")}</label>
-          <input id={`${id}-angle`} type="range" step="1" disabled={!range}
-            min={range?.min ?? -180} max={range?.max ?? 180}
+          <input id={`${id}-angle`} type="range" step="1" disabled={!joints.adjustable}
+            min={joints.scale.min} max={joints.scale.max}
             value={degrees} data-testid="slider-joint-angle" aria-valuetext={t("tilt.degrees", { degrees })}
             onPointerDown={joints.begin} onPointerUp={joints.finish} onPointerCancel={joints.finish}
             onKeyUp={joints.finish} onBlur={joints.finish}
@@ -307,7 +392,7 @@ export default function JointControls({
                 .map(angle => <button key={angle} type="button" data-testid={`button-joint-preset-${angle}`}
                   aria-label={t("joint.preset", { degrees: angle })}
                   aria-pressed={Math.abs(joints.angle - angle) < 0.05}
-                  disabled={!range || Math.abs(joints.angle - angle) < 0.05}
+                  disabled={!joints.adjustable || Math.abs(joints.angle - angle) < 0.05}
                   onClick={() => joints.set(angle)}>{angle}°</button>)}
             </div>
           </div>
@@ -317,9 +402,17 @@ export default function JointControls({
               .filter(step => !range || Math.abs(step) <= Math.max(-range.min, range.max))
               .map(step => <button key={step} type="button" data-testid={`button-joint-step-${step}`}
               aria-label={t("joint.step", { degrees: step })}
-              disabled={!range || (step > 0 ? joints.angle >= range.max : joints.angle <= range.min)}
+              disabled={!joints.adjustable || (step > 0 ? joints.angle >= reach.max : joints.angle <= reach.min)}
               onClick={() => joints.set(joints.angle + step)}>{step > 0 ? `+${step}` : step}°</button>)}
           </div>
+          {/* Always the same height, so that the controls stay under the finger. */}
+          {range
+            ? <p className="joint-status" data-testid="joint-range">{range.min <= -180 && range.max >= 180
+              ? t("joint.range.free") : t("joint.range", { min: Math.round(range.min), max: Math.round(range.max) })}</p>
+            : <p className="joint-status" role="status" data-testid="joint-checking">
+              {t("joint.checking", { percent: joints.progress })}
+              <progress max={100} value={joints.progress} aria-hidden="true" />
+            </p>}
         </div>}
       </>}
     </DraggablePanel>

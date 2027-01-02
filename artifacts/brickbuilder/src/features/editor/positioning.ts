@@ -13,7 +13,7 @@ export function modelGround(model: ImportedModel): number {
 export function groundedTransform(model: ImportedModel, id: string, position: Position3, floor: number, transform?: Affine): Affine {
   if (![position.x, position.y, position.z, floor].every(Number.isFinite)) throw new Error("Ungültige Position.");
   const instance = model.instances.find(value => value.id === id);
-  if (!instance) throw new Error("Stein nicht gefunden.");
+  if (!instance) throw new Error("Teil nicht gefunden.");
   const matrix = [...(transform ?? instance.matrix)] as Affine;
   if (matrix.length !== 12 || !matrix.every(Number.isFinite)) throw new Error("Ungültige Transformation.");
   if (!transform) {

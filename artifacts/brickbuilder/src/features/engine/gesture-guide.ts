@@ -21,6 +21,8 @@ export interface CameraGestureGuideLine extends GestureGuideLine {
 
 export interface GestureGuideSection {
   title: MessageId;
+  /** The help opens the section of the mode in use first. */
+  mode?: ToolMode;
   gestures: readonly GestureGuideLine[];
 }
 
@@ -164,6 +166,7 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
   },
   {
     title: "gesture.section.view",
+    mode: "view",
     gestures: [
       { title: "gesture.view.tap.title", description: "gesture.view.tap.description" },
       { title: "gesture.view.orbit.title", description: "gesture.view.orbit.description" },
@@ -173,6 +176,7 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
   },
   {
     title: "gesture.section.select",
+    mode: "select",
     gestures: [
       { title: "gesture.select.tap.title", description: "gesture.select.tap.description" },
       { title: "gesture.select.longPress.title", description: "gesture.select.longPress.description" },
@@ -184,6 +188,7 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
   },
   {
     title: "gesture.section.build",
+    mode: "build",
     gestures: [
       { title: "gesture.build.tap.title", description: "gesture.build.tap.description" },
       { title: "gesture.build.drag.title", description: "gesture.build.drag.description" },
@@ -194,6 +199,7 @@ export const GESTURE_GUIDE_SECTIONS: readonly GestureGuideSection[] = [
   },
   {
     title: "gesture.section.delete",
+    mode: "delete",
     gestures: [
       { title: "gesture.delete.tap.title", description: "gesture.delete.tap.description" },
       { title: "gesture.delete.doubleTap.title", description: "gesture.delete.doubleTap.description" },

@@ -71,7 +71,7 @@ describe('failed-part notifications', () => {
     doc.issues = [{ code: 'geometry-invalid', reference: '99999.dat', message: 'Ungültige Geometrie.' }];
     await act(async () => root.render(<ImportPartNotification model={doc} floating />));
     expect(container.querySelector('[role="status"]')).not.toBeNull();
-    expect(text()).toBe('3 Steine sind Platzhalter');
+    expect(text()).toBe('3 Teile sind Platzhalter');
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await act(async () => toggle().click());
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
@@ -86,7 +86,7 @@ describe('failed-part notifications', () => {
     await act(async () => root.render(<ImportPartNotification model={doc} floating />));
     expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification model={model([instance('54321.dat')])} floating />));
-    expect(text()).toContain('1 Stein ist ein Platzhalter');
+    expect(text()).toContain('1 Teil ist ein Platzhalter');
   });
 
   it('says a reason once if it is the same for all parts', async () => {
@@ -126,7 +126,7 @@ describe('failed-part notifications', () => {
     await act(async () => dismiss()!.click());
     expect(text()).toBe('');
     await act(async () => root.render(<ImportPartNotification key="second" model={doc} />));
-    expect(text()).toContain('1 Stein ist ein Platzhalter');
+    expect(text()).toContain('1 Teil ist ein Platzhalter');
   });
 
   it('renders imported references as text, never as markup', async () => {

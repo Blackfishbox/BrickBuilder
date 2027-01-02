@@ -1,3 +1,5 @@
+import { useMemo, useState } from "react";
+import { ChevronDown, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -7,23 +9,64 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n/I18nProvider";
 import { isAndroidBuild } from "@/features/privacy/geometry-consent";
-import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW } from "./gesture-guide";
+import type { ToolMode } from "@/features/editor/model";
+import type { MessageId } from "@/i18n/messages";
+import { GESTURE_GUIDE_SECTIONS, HELP_BUTTON_SECTIONS, HELP_MODE_OVERVIEW, type HelpButtonItem } from "./gesture-guide";
 import TourLanguageChoice from "./TourLanguageChoice";
+
+interface HelpSection {
+  title: MessageId;
+  icons: boolean;
+  items: readonly HelpButtonItem[];
+}
+
+/** All sections; the gestures of the mode in use come first. */
+function helpSections(toolMode: ToolMode): HelpSection[] {
+  const android = isAndroidBuild();
+  const gestures = GESTURE_GUIDE_SECTIONS.map(({ title, mode, gestures: items }) => ({ title, mode, icons: false, items }));
+  return [
+    ...gestures.filter(section => section.mode === toolMode),
+    { title: "help.section.modes", icons: true, items: HELP_MODE_OVERVIEW },
+    ...HELP_BUTTON_SECTIONS.map(({ title, buttons }) => ({
+      title, icons: true, items: buttons.filter(item => (!item.pwaOnly || !android) && (!item.androidOnly || android)),
+    })),
+    ...gestures.filter(section => section.mode !== toolMode),
+  ];
+}
 
 export default function GestureHelpDialog({
   onClose,
+  toolMode = "view",
   welcome = false,
   onStartTour = () => {},
   onDismissWelcome = () => {},
   canResumeTour = false,
 }: {
   onClose(): void;
+  toolMode?: ToolMode;
   welcome?: boolean;
   onStartTour?(): void;
   onDismissWelcome?(): void;
   canResumeTour?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [query, setQuery] = useState("");
+  const sections = useMemo(() => helpSections(toolMode), [toolMode]);
+  const [opened, setOpened] = useState<ReadonlySet<MessageId>>(() => new Set([sections[0].title]));
+  const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const matches = (...ids: (MessageId | undefined)[]) => {
+    const text = ids.map(id => id ? t(id) : "").join(" ").toLocaleLowerCase(locale);
+    return words.every(word => text.includes(word));
+  };
+  const shown = !searching ? sections : sections.map(section => matches(section.title) ? section : {
+    ...section, items: section.items.filter(item => matches(item.title, item.description, item.additionalDescription)),
+  }).filter(section => section.items.length);
+  const toggle = (title: MessageId) => setOpened(current => {
+    const next = new Set(current);
+    if (!next.delete(title)) next.add(title);
+    return next;
+  });
 
   const close = () => {
     if (welcome) onDismissWelcome();
@@ -58,7 +101,13 @@ export default function GestureHelpDialog({
           </DialogHeader>
           <DialogDescription className="gesture-guide-intro">{t("gesture.intro")}</DialogDescription>
           <div className="gesture-guide-sections">
-            <div className="getting-started-guide-card" data-testid="getting-started-guide-entry">
+            <label className="search-field gesture-guide-search">
+              <Search size={16} aria-hidden="true" />
+              <span className="sr-only">{t("help.search")}</span>
+              <input type="search" value={query} placeholder={t("help.search")} data-testid="input-help-search"
+                onChange={event => setQuery(event.currentTarget.value)} />
+            </label>
+            {!searching && <div className="getting-started-guide-card" data-testid="getting-started-guide-entry">
               <div>
                 <strong>{t("gettingStarted.title")}</strong>
                 <p>{t(canResumeTour ? "gettingStarted.resumeDescription" : "gettingStarted.guideDescription")}</p>
@@ -66,50 +115,35 @@ export default function GestureHelpDialog({
               <button type="button" className="getting-started-primary" onClick={onStartTour} data-testid="button-tour-start">
                 {t(canResumeTour ? "gettingStarted.resume" : "gettingStarted.start")}
               </button>
-            </div>
-            <section aria-labelledby="help-mode-overview">
-              <h3 id="help-mode-overview">{t("help.section.modes")}</h3>
-              <div className="gesture-guide-modes">
-                {HELP_MODE_OVERVIEW.map(({ icon: Icon, title, description }) => (
-                  <article className="gesture-guide-mode" key={title}>
-                    <span className="gesture-guide-button-visual" aria-hidden="true">{Icon && <Icon size={18} />}</span>
-                    <div><strong>{t(title)}</strong><p>{t(description)}</p></div>
-                  </article>
-                ))}
-              </div>
-            </section>
-            {HELP_BUTTON_SECTIONS.map(section => (
-              <section key={section.title} aria-labelledby={`help-section-${section.title}`}>
-                <h3 id={`help-section-${section.title}`}>{t(section.title)}</h3>
-                <ul className="gesture-guide-buttons">
-                {section.buttons.filter(item =>
-                  (!item.pwaOnly || !isAndroidBuild()) && (!item.androidOnly || isAndroidBuild()))
-                  .map(({ icon: Icon, title, description, additionalDescription }, index) => (
-                    <li key={`${title}-${index}`} className={Icon ? undefined : "gesture-guide-text-only"}>
-                      {Icon && <span className="gesture-guide-button-visual" aria-hidden="true"><Icon size={17} /></span>}
-                      <div>
-                        <strong>{t(title)}</strong>
-                        <p>{t(description)}</p>
-                        {additionalDescription && <p>{t(additionalDescription)}</p>}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-            {GESTURE_GUIDE_SECTIONS.map(section => (
-              <section key={section.title} aria-labelledby={`gesture-section-${section.title}`}>
-                <h3 id={`gesture-section-${section.title}`}>{t(section.title)}</h3>
-                <ul>
-                  {section.gestures.map(gesture => (
-                    <li key={gesture.title}>
-                      <strong>{t(gesture.title)}</strong>
-                      <p>{t(gesture.description)}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            </div>}
+            {searching && !shown.length && <p className="gesture-guide-empty" role="status" data-testid="help-no-results">
+              {t("help.noResults")}</p>}
+            {shown.map(section => {
+              const open = searching || opened.has(section.title);
+              return <section key={section.title} aria-labelledby={`help-section-${section.title}`}>
+                <details open={open}>
+                  <summary onClick={event => {
+                    event.preventDefault();
+                    if (!searching) toggle(section.title);
+                  }}>
+                    <h3 id={`help-section-${section.title}`}>{t(section.title)}</h3>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </summary>
+                  <ul className={section.icons ? "gesture-guide-buttons" : undefined}>
+                    {section.items.map(({ icon: Icon, title, description, additionalDescription }, index) => (
+                      <li key={`${title}-${index}`} className={section.icons && !Icon ? "gesture-guide-text-only" : undefined}>
+                        {Icon && <span className="gesture-guide-button-visual" aria-hidden="true"><Icon size={17} /></span>}
+                        <div>
+                          <strong>{t(title)}</strong>
+                          <p>{t(description)}</p>
+                          {additionalDescription && <p>{t(additionalDescription)}</p>}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </section>;
+            })}
           </div>
         </div>}
       </DialogContent>

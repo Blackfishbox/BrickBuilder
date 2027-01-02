@@ -32,7 +32,7 @@ const texts: readonly (readonly [de: string, en: string])[] = [
   ["Ungültige Platzierungsposition.", "Invalid placement position."],
   ["Ungültige Position.", "Invalid position."],
   ["Ungültige Transformation.", "Invalid transform."],
-  ["Stein nicht gefunden.", "Brick not found."],
+  ["Teil nicht gefunden.", "Part not found."],
   ["Die Unterkante dieses Teils kann ohne Geometrie nicht bestimmt werden.", "The bottom edge of this part cannot be determined without geometry."],
   ["Die vorhandene Modellgeometrie ist nicht vollständig verfügbar. Bitte lade die fehlenden Teile, bevor du die Liste verteilst.", "The geometry of the current model is incomplete. Load the missing parts before you spread the list."],
   // Geometry of parts
@@ -219,7 +219,7 @@ const texts: readonly (readonly [de: string, en: string])[] = [
   ["Die Datei überschreitet 32 MiB.", "The file exceeds 32 MiB."],
   ["Das aktuelle Modell enthält keine Teile zum Exportieren.", "The current model contains no parts to export."],
   ["Doppelte Schritte oder Teilezuordnungen in der Bauanleitung.", "Duplicate steps or part assignments in the instructions."],
-  ["Doppelte Stein-IDs.", "Duplicate brick IDs."],
+  ["Doppelte Teile-IDs.", "Duplicate part IDs."],
   ["Zu viele Geometriedateien.", "Too many geometry files."],
   ["Geometriedaten zu groß.", "The geometry data is too large."],
   ["Geometriepfad und Quelldatei widersprechen sich.", "Geometry path and source file contradict each other."],

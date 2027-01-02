@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { errorText } from "@/i18n/error-text";
 import { Box, ChevronDown, Command, Download, Settings2 } from 'lucide-react';
 import ColorPicker from './ColorPicker';
@@ -71,8 +72,68 @@ export default function ToolRail({
   const deleteSelection = () => editor.deleteSelected(rotationTargetIds);
   const changeSelectionHeight = (delta: number) => editor.changeHeight(delta, rotationTargetIds);
   const selectedBrick = BRICKS.find((brick) => brick.type === editor.selectedType) ?? BRICKS[0];
+  const rail = useRef<HTMLElement>(null);
+  // The colors follow the actions for the selected part, so on low screens the tour has to scroll to its target.
+  useEffect(() => {
+    if (tourStep !== null && !mobileTourLayout) {
+      rail.current?.querySelector('[data-tour-target="true"]')?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [tourStep, mobileTourLayout]);
+  const hasSelection = !!editor.selectedId && editor.toolMode !== 'view';
+  const selectionSection = (
+    <div className="rail-section selection-section">
+      <div className="section-heading"><span>{hasSelection ? "02" : "03"}</span><h2>{t("editor.selected")}</h2></div>
+      {hasSelection ? (
+        <>
+          <div className="selection-detail" role="status" data-testid="status-selected-brick">
+            {selectedPartPreviewModel && editor.selectedInstance
+              ? <span className="selection-thumbnail-landscape" data-testid="selected-part-preview">
+                  <PreparedPartThumbnail
+                    model={selectedPartPreviewModel}
+                    partId={editor.selectedInstance.part.ldrawId}
+                    color={editor.selectedInstance.color?.hex ?? resolveColor(editor.selectedInstance.colorCode)?.hex ?? "#888888"}
+                    colorCode={editor.selectedInstance.colorCode}
+                  />
+                </span>
+              : <span className="selection-mark selection-part-placeholder" aria-hidden="true">
+                  <i /><i /><i /><i />
+                </span>}
+            <span><strong>{editor.selectedInstance ? editor.selectedInstance.part.ldrawId : `${selectedBrick.dimensions} ${t("editor.stone")}`}</strong>
+              <small>{selectedDisplayColorName}</small></span>
+          </div>
+          <div className="selection-control-row">
+            <div className="selection-actions">
+              <button type="button" className="selection-action" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
+              <button type="button" className="selection-action" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
+              <button type="button" className="selection-action danger-action" onClick={deleteSelection} data-testid="button-delete-selected">
+                <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
+              </button>
+            </div>
+            <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
+              tiltZ={tiltZControlValue}
+              rotationY={rotationControlValue}
+              darkMode={theme === 'dark'}
+              onRotate={applyRotationControl} onTilt={applyTiltControl}
+              onRotateStart={beginRotationMenuEdit} onRotateEnd={finishRotationMenuEdit}
+              open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
+              anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
+            <JointMenu
+              appearance={appearance} premiumAccess={premiumAccess} submodels={submodels}
+              selection={selection} panels={panels} portalOnMobile={false} />
+            <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={onNudge}
+              onOpenChange={setFinePositionOpen} open={finePositionOpen} />
+          </div>
+        </>
+      ) : (
+        <div className="selection-empty" data-testid="status-no-selection">
+          <span className="empty-symbol"><Command size={16} /></span>
+          <span>{t("editor.emptySelection")}</span>
+        </div>
+      )}
+    </div>
+  );
   return (
-    <aside className="tool-rail" aria-label={t("editor.workspace")}>
+    <aside ref={rail} className="tool-rail" aria-label={t("editor.workspace")}>
       <div className="rail-section">
         <div className="section-heading"><span>01</span><h2>
           <span className="section-heading-portrait">{t("editor.tool")}</span>
@@ -103,8 +164,10 @@ export default function ToolRail({
         </div>
       </div>
 
+      {/* Without a selection the hint comes last; with one, its actions are in reach without scrolling. */}
+      {hasSelection && selectionSection}
       <div className="rail-section parts-section">
-        <div className="section-heading"><span>02</span><h2>{t("editor.part")}</h2></div>
+        <div className="section-heading"><span>{hasSelection ? "03" : "02"}</span><h2>{t("editor.part")}</h2></div>
         <button type="button" className="active-piece" onClick={(event) => openPartsDrawer(event.currentTarget)}
           data-testid="button-selected-piece"
           data-tour-target={tourStep === 0 && !partsOpen && !mobileTourLayout ? "true" : undefined}>
@@ -133,56 +196,7 @@ export default function ToolRail({
           onClick={event => openColorDrawer(event.currentTarget)}>{t("editor.moreColors")}</button>}
       </div>
 
-      <div className="rail-section selection-section">
-        <div className="section-heading"><span>03</span><h2>{t("editor.selected")}</h2></div>
-        {editor.selectedId && editor.toolMode !== 'view' ? (
-          <>
-            <div className="selection-detail" role="status" data-testid="status-selected-brick">
-              {selectedPartPreviewModel && editor.selectedInstance
-                ? <span className="selection-thumbnail-landscape" data-testid="selected-part-preview">
-                    <PreparedPartThumbnail
-                      model={selectedPartPreviewModel}
-                      partId={editor.selectedInstance.part.ldrawId}
-                      color={editor.selectedInstance.color?.hex ?? resolveColor(editor.selectedInstance.colorCode)?.hex ?? "#888888"}
-                      colorCode={editor.selectedInstance.colorCode}
-                    />
-                  </span>
-                : <span className="selection-mark selection-part-placeholder" aria-hidden="true">
-                    <i /><i /><i /><i />
-                  </span>}
-              <span><strong>{editor.selectedInstance ? editor.selectedInstance.part.ldrawId : `${selectedBrick.dimensions} ${t("editor.stone")}`}</strong>
-                <small>{selectedDisplayColorName}</small></span>
-            </div>
-            <div className="selection-control-row">
-              <div className="selection-actions">
-                <button type="button" className="selection-action" onClick={() => changeSelectionHeight(0.4)} aria-label={t("editor.higherOnePlate")}><CONTROL_SYMBOLS.heightUp /> {t("editor.higher")}</button>
-                <button type="button" className="selection-action" onClick={() => changeSelectionHeight(-0.4)} aria-label={t("editor.lowerOnePlate")}><CONTROL_SYMBOLS.heightDown /> {t("editor.lower")}</button>
-                <button type="button" className="selection-action danger-action" onClick={deleteSelection} data-testid="button-delete-selected">
-                  <CONTROL_SYMBOLS.removePart size={16} /><span>{t("editor.remove")}</span>
-                </button>
-              </div>
-              <TiltControls key={`desktop-tilt-${editor.selectedId}-${editor.toolMode}`} tiltX={tiltXControlValue}
-                tiltZ={tiltZControlValue}
-                rotationY={rotationControlValue}
-                darkMode={theme === 'dark'}
-                onRotate={applyRotationControl} onTilt={applyTiltControl}
-                onRotateStart={beginRotationMenuEdit} onRotateEnd={finishRotationMenuEdit}
-                open={tiltControlsOpen} onOpenChange={setTiltControlsOpen}
-                anchors={availableRotationAnchors} rotationPivot={rotationPivot} onPivotChange={setRotationPivot} />
-              <JointMenu
-                appearance={appearance} premiumAccess={premiumAccess} submodels={submodels}
-                selection={selection} panels={panels} portalOnMobile={false} />
-              <FinePositionControls key={`desktop-fine-${editor.selectedId}-${editor.toolMode}`} onNudge={onNudge}
-                onOpenChange={setFinePositionOpen} open={finePositionOpen} />
-            </div>
-          </>
-        ) : (
-          <div className="selection-empty" data-testid="status-no-selection">
-            <span className="empty-symbol"><Command size={16} /></span>
-            <span>{t("editor.emptySelection")}</span>
-          </div>
-        )}
-      </div>
+      {!hasSelection && selectionSection}
 
       <div className="rail-bottom">
         <div className="save-status" role="status" data-testid="status-save">

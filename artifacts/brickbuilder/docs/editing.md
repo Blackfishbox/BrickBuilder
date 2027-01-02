@@ -40,7 +40,7 @@ once before working offline.
 4. Undo and redo apply to imported instances as well as legacy saved bricks.
    Changes are saved automatically to IndexedDB shortly after edits. Use the
    project export action when you need a separate backup file.
-5. Open **Parts** (**Steine**), choose a library part, and tap the construction
+5. Open **Parts** (**Teile**), choose a library part, and tap the construction
    surface to place the resolved LDraw geometry in the active color.
 
 Use **Fine positioning** (**Feinjustierung**) in the selection controls for six

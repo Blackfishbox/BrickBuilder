@@ -243,6 +243,8 @@ export default function CanvasStage({
           <button type="button" className="catalog-retry-button" data-testid="button-retry-mapping-catalog"
             onClick={() => void ensureCatalog().catch(() => undefined)}>{t("catalog.retry")}</button>
         </div>}
+        {joints.corrected && <p role="status" className="canvas-joint-notice" data-testid="status-joint-corrected">
+          {t("joint.corrected", { from: Math.round(joints.corrected.from), to: Math.round(joints.corrected.to) })}</p>}
         {editor.partError && !partsOpen && <p role="alert" className="canvas-part-error" data-testid="status-part-error">{errorText(editor.partError, locale)}</p>}
         {activeInventoryRow && (
           <div className="inventory-mode-banner" role="status" data-testid="status-inventory-mode">

@@ -303,8 +303,8 @@ async function mount(
     pendingPdfCacheCleanups: [],
     pdfResumeData: { bytes: 256 },
     projects: [
-      { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
-      { id: "older-project", name: "Früheres Modell", bytes: 2048, detail: "2 Steine" },
+      { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Teil" },
+      { id: "older-project", name: "Früheres Modell", bytes: 2048, detail: "2 Teile" },
     ],
     packages: [{ id: "parts-package", name: "Teilepaket", bytes: 512, detail: "1 Teil · 1 Datei" }],
     snapshots: [{ id: "snapshot", name: "3001.dat", bytes: 128, detail: "1 Datei" }],
@@ -457,9 +457,9 @@ function cssRule(css: string, selector: string) {
 }
 
 it("shares the fine-adjustment palette across floating menus", () => {
-  expect(floatingMenuCss).toMatch(/--floating-toggle-bg:\s*#f0eee4/);
-  expect(floatingMenuCss).toMatch(/--floating-panel-bg:\s*#faf8f0/);
-  expect(floatingMenuCss).toMatch(/--floating-action-bg:\s*#e8ecdf/);
+  expect(floatingMenuCss).toContain("--floating-toggle-bg: hsl(var(--muted));");
+  expect(floatingMenuCss).toContain("--floating-panel-bg: hsl(var(--card));");
+  expect(floatingMenuCss).toContain("--floating-action-bg: hsl(var(--muted));");
   expect(floatingMenuCss).toContain(
     ":is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle)",
   );
@@ -1740,7 +1740,7 @@ it.each([
     .length;
   const shortLandscapeRule = [...editorCss.matchAll(
     /@media \(orientation: landscape\) and \(max-height: 560px\) \{([\s\S]*?)\n\}/g,
-  )].map(match => match[1]).find(rule => rule.includes(".gesture-guide-modes")) ?? "";
+  )].map(match => match[1]).find(rule => rule.includes(".gesture-guide-buttons")) ?? "";
 
   expect(textScaleStyle.textContent).toContain("text-size-adjust: 200%");
   expect(dialogSizing["max-height"]).toBe("calc(100dvh - 24px)");
@@ -1751,14 +1751,58 @@ it.each([
   expect(descriptionSizing["font-size"]).toBe(".75rem");
   expect(descriptionSizing["overflow-wrap"]).toBe("anywhere");
   expect(shortLandscapeRule).toContain(
-    ".gesture-guide-modes,\n  .gesture-guide-buttons { grid-template-columns: minmax(0, 1fr); }",
+    ".gesture-guide-buttons { grid-template-columns: minmax(0, 1fr); }",
   );
   expect(dialog.querySelectorAll(".gesture-guide-sections section")).toHaveLength(expectedSectionCount);
   expect(dialog.querySelectorAll(".gesture-guide-sections li")).toHaveLength(
-    visibleHelpButtonCount + expectedGestureCount,
+    HELP_MODE_OVERVIEW.length + visibleHelpButtonCount + expectedGestureCount,
   );
   expect(dialog.textContent).toContain("Double-tap a rotation or tilt slider");
   expect(dialog.textContent).toContain("Android: the export can continue in the background or with the screen off for up to two hours.");
+});
+
+it("opens the help at the gestures of the current mode and finds entries by words", async () => {
+  editor.toolMode = "select";
+  const container = await mount("light", false, "de");
+  editor.toolMode = "select";
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="button-gesture-help"]')!.click());
+  const dialog = documentRef.body.querySelector<HTMLElement>('[data-testid="dialog-gesture-help"]')!;
+  const sections = () => [...dialog.querySelectorAll<HTMLDetailsElement>(".gesture-guide-sections details")];
+  const title = (section: Element) => section.querySelector("h3")!.textContent;
+  expect(title(sections()[0])).toBe("Auswahlmodus");
+  expect(sections().map(section => section.open)).toEqual(sections().map((_, index) => index === 0));
+  await act(async () => sections()[1].querySelector("summary")!.click());
+  expect(sections()[1].open).toBe(true);
+  await act(async () => sections()[0].querySelector("summary")!.click());
+  expect(sections()[0].open).toBe(false);
+
+  const search = async (value: string) => act(async () => {
+    const input = dialog.querySelector<HTMLInputElement>('[data-testid="input-help-search"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await search("drehgriffe ANZEIGEN");
+  expect(sections().every(section => section.open)).toBe(true);
+  expect([...dialog.querySelectorAll(".gesture-guide-sections li strong")].map(entry => entry.textContent))
+    .toContain("Drehgriffe anzeigen");
+  expect(dialog.querySelectorAll(".gesture-guide-sections li").length).toBeLessThan(5);
+  await search("xyzzy");
+  expect(sections()).toHaveLength(0);
+  expect(dialog.querySelector('[data-testid="help-no-results"]')).not.toBeNull();
+  await search("");
+  expect(sections()[1].open).toBe(true);
+});
+
+it("puts the actions for selected parts above the part and color choice", async () => {
+  const container = await mount("light", false, "de");
+  const order = () => [...container.querySelectorAll(".tool-rail .rail-section")].map(section => section.className.split(" ")[1]);
+  expect(order()).toEqual([undefined, "parts-section", "selection-section"]);
+  editor.toolMode = "select";
+  editor.selectedId = "some-part";
+  await act(async () => root!.render(<I18nProvider><App /></I18nProvider>));
+  expect(order()).toEqual([undefined, "selection-section", "parts-section"]);
+  expect([...container.querySelectorAll(".tool-rail .section-heading > span")].map(number => number.textContent)).toEqual(["01", "02", "03"]);
 });
 
 it("folds rarely used entries away above the saved projects, with the version at the very end", async () => {
@@ -1862,8 +1906,8 @@ it("keeps format and storage dismiss controls visible on short screens with enla
     pendingPdfCacheCleanups: [],
     pdfResumeData: { bytes: 256 },
     projects: [
-      { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Stein" },
-      { id: "older-project", name: longProjectName, bytes: 2048, detail: "2 Steine" },
+      { id: editor.document.id, name: "Geöffnetes Modell", bytes: 1024, detail: "1 Teil" },
+      { id: "older-project", name: longProjectName, bytes: 2048, detail: "2 Teile" },
     ],
     packages: [{ id: "parts-package", name: "Teilepaket", bytes: 512, detail: "1 Teil · 1 Datei" }],
     snapshots: [{ id: "snapshot", name: "3001.dat", bytes: 128, detail: "1 Datei" }],
@@ -1978,13 +2022,13 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   expect(headerSection.buttons.map(item => item.title)).toContain("help.button.sound");
   expect(projectSection.buttons.map(item => item.title)).not.toContain("language");
   const readHelpEntry = (title: string) => {
-    const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-sections li, .gesture-guide-modes article")];
+    const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-sections li")];
     const entry = entries.find(candidate => candidate.querySelector("strong")?.textContent?.trim() === title);
     expect(entry, `Expected a help entry named "${title}"`).toBeDefined();
     return entry!;
   };
   const readButtonHelpEntry = (titleKey: string) => {
-    const items = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly);
+    const items = [...HELP_MODE_OVERVIEW, ...HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly)];
     const index = items.findIndex(item => item.title === titleKey);
     expect(index, `Expected a help item keyed "${titleKey}"`).toBeGreaterThanOrEqual(0);
     const entries = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")];
@@ -2076,7 +2120,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
     : ["rechteck", "lasso", "ersetzen", "hinzufügen", "entfernen"]) {
     expect(spatialSelectionDescription).toContain(phrase);
   }
-  const helpItems = HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly);
+  const helpItems = [...HELP_MODE_OVERVIEW, ...HELP_BUTTON_SECTIONS.flatMap(section => section.buttons).filter(item => !item.pwaOnly)];
   const groupSelectionIndex = helpItems.findIndex(item => item.description === "help.button.group.description");
   expect(groupSelectionIndex).toBeGreaterThanOrEqual(0);
   const groupSelectionHelp = [...dialog.querySelectorAll<HTMLElement>(".gesture-guide-buttons li")][groupSelectionIndex];
@@ -2112,7 +2156,7 @@ it.each(["de", "en"] as const)("keeps help labels and action descriptions aligne
   )].slice(0, 2);
   expect(heightButtons.map(button => button.getAttribute("aria-label"))).toEqual(language === "en"
     ? ["Move part up by one plate", "Move part down by one plate"]
-    : ["Stein eine Plattenhöhe höher", "Stein eine Plattenhöhe tiefer"]);
+    : ["Teil eine Plattenhöhe höher", "Teil eine Plattenhöhe tiefer"]);
   const heightHelp = readButtonHelpEntry("help.button.height");
   expect(heightHelp.querySelector("strong")?.textContent).toBe(language === "en" ? "Raise / lower" : "Höher / tiefer");
   expect(heightHelp.querySelector("p")?.textContent?.toLocaleLowerCase())
@@ -2265,7 +2309,7 @@ it("cleans the selected color name and fits color controls in short landscape vi
   expect(landscape).toContain(".rail-bottom .more-controls { display: none; }");
   expect(landscape).toContain(".piece-number-default,.piece-empty-default { display: none; }");
   expect(landscape).toContain(".piece-number-landscape,.piece-empty-landscape { display: block; }");
-  expect(landscape).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+  expect(landscape).toContain("grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(min-content, 1fr)");
   expect(landscape).toContain(".selection-control-row > .selection-actions { display: contents; }");
   expect(landscape).toContain(".selection-thumbnail-landscape {");
   expect(editorCss).toMatch(/\.dark \.color-grid \.swatch::before\s*\{[^}]*border:\s*1px solid rgba\(255,\s*255,\s*255,\s*\.82\)/s);
@@ -2284,7 +2328,7 @@ it("uses the landscape workspace on wide PWA screens without changing Android la
   expect(selectedPartDetail?.querySelector("small")?.textContent).not.toBe("Kann bearbeitet werden");
   const landscape = editorCss.slice(editorCss.indexOf("@media (orientation: landscape) and (min-width: 761px)"));
   expect(landscape).toContain(".editor-shell.pwa-editor .selection-control-row");
-  expect(landscape).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+  expect(landscape).toContain("grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(min-content, 1fr)");
   expect(landscape).toContain(".editor-shell.pwa-editor .color-grid .swatch-label");
   expect(landscape).toContain("display: block;");
   expect(landscape).toContain(".editor-shell.pwa-editor .rail-bottom .more-controls { display: none; }");
@@ -2362,7 +2406,7 @@ it("uses the phone portrait workspace on wide PWA screens without changing Andro
 
 it("shows the landscape part label, number, and prepared preview", async () => {
   const container = await mount("light", false, "de", { viewport: { width: 1000, height: 380 } });
-  expect(container.querySelector(".piece-empty-landscape")?.textContent).toBe("Stein auswählen");
+  expect(container.querySelector(".piece-empty-landscape")?.textContent).toBe("Teil auswählen");
   editor.selectedPart = { ldrawId: "3001", name: "Stein 2 × 4" };
   editor.placementPreview = { model: { instances: [] } };
   act(() => root!.render(<I18nProvider><App /></I18nProvider>));
@@ -2501,10 +2545,10 @@ it("locks the hinge tool behind Android Premium and keeps it free in the PWA", a
   expect(button().hasAttribute("data-premium-locked")).toBe(false);
   await act(async () => button().click());
   expect(documentRef.body.querySelector('[data-testid="joint-panel"]')).not.toBeNull();
-  // The collision search enables the slider once it has found the stops.
+  // The joint can be turned while the search for its stops is still running.
   const slider = () => documentRef.body.querySelector<HTMLInputElement>('[data-testid="slider-joint-angle"]')!;
   // One act per poll, so state updates from the search are rendered in between.
-  for (let poll = 0; poll < 80 && slider().disabled; poll++) {
+  for (let poll = 0; poll < 80 && documentRef.body.querySelector('[data-testid="joint-checking"]'); poll++) {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
   }
   expect(slider().disabled).toBe(false);
@@ -3360,7 +3404,7 @@ it("keeps dark inventory errors and storage details on readable theme tokens", (
   expect(darkThemeCss).toMatch(/\.dark \.inv-panel :is\(\.inv-error, \.inv-issue, \.inv-problems\)[\s\S]*?color:\s*hsl\(8 80% 82%\)/);
   expect(darkThemeCss).toMatch(/\.dark \.inv-panel :is\(\.inv-note, \.inv-template code\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
   expect(darkThemeCss).toMatch(/\.dark \.sm-drawer :is\(\.sm-gauge p, \.sm-note, \.sm-row-copy small/);
-  expect(darkThemeCss).toMatch(/\.dark \.sm-drawer \.sm-notice[\s\S]*?color:\s*hsl\(150 32% 82%\)/);
+  expect(darkThemeCss).toMatch(/\.dark \.sm-drawer \.sm-notice[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
   expect(darkThemeCss).toMatch(/\.dark \.fmt-drawer :is\(input, select, textarea\)[\s\S]*?color:\s*hsl\(var\(--foreground\)\)/);
 });
 
@@ -3382,7 +3426,7 @@ it("uses shared dialog surfaces, close controls, and fixed headers in light and 
   expect(cssRule(editorCss, ".dialog-close-button").height).toBe("48px");
   expect(cssRule(editorCss, ".dialog-content-scroll > .app-dialog-header").position).toBe("sticky");
   expect(cssRule(editorCss, ".gesture-guide-scroll-area > .app-dialog-header").position).toBe("sticky");
-  expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").background).toBe("#faf8f0");
+  expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").background).toBe("hsl(var(--card))");
   expect(cssRule(storageManagerCss, ".dark .sm-confirm .confirm-actions").background).toBe("hsl(var(--card))");
   expect(cssRule(storageManagerCss, ".sm-confirm .confirm-actions").position).toBe("sticky");
 });

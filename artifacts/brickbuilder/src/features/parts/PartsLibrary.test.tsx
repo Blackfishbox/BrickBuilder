@@ -277,6 +277,11 @@ it("reruns, removes, and clears saved searches from the parts library", async ()
     expect(readRecentSearches()).toEqual([]);
     await act(async () => { searchInput.focus(); searchInput.blur(); });
     expect(readRecentSearches()).toEqual(["baseplate"]);
+    // The new entry must not move the parts while the press that left the field is still going on.
+    const shownSearches = () => [...host.querySelectorAll('[data-testid="button-repeat-search"]')].map(button => button.textContent);
+    expect(shownSearches()).toEqual([]);
+    await act(async () => { document.body.click(); });
+    expect(shownSearches()).toEqual(["baseplate"]);
   } finally {
     await act(async () => root.unmount());
     host.remove();

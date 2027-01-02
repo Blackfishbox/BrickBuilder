@@ -105,16 +105,16 @@ describe("camera gesture help contract", () => {
       ["Drag empty space", "Orbit the camera without deleting a part."],
     ]],
     ["de", [
-      ["Mit einem Finger ziehen", "Ziehe auf der Arbeitsfläche, um die Kamera zu drehen. Langes Drücken wählt keinen Stein aus."],
+      ["Mit einem Finger ziehen", "Ziehe auf der Arbeitsfläche, um die Kamera zu drehen. Langes Drücken wählt kein Teil aus."],
       ["Doppeltipp auf freie Fläche", "Zoomt um den Faktor 2 hinein. Funktioniert nur, wenn kein Menü geöffnet ist."],
-      ["Doppeltipp auf einen Stein", "Wie ein kurzer Tipp: Bei aktiver Tipp-Auswahl wird der Stein ausgewählt und zur Auswahl gewechselt; bei deaktivierter Tipp-Auswahl passiert nichts. Das Drehmenü öffnet sich nicht."],
+      ["Doppeltipp auf ein Teil", "Wie ein kurzer Tipp: Bei aktiver Tipp-Auswahl wird das Teil ausgewählt und zur Auswahl gewechselt; bei deaktivierter Tipp-Auswahl passiert nichts. Das Drehmenü öffnet sich nicht."],
       ["Freie Fläche ziehen", catalogs.de["gesture.select.camera.description"]],
       ["Doppeltipp auf freie Fläche", "Zoomt um den Faktor 2 hinein, wenn kein Menü geöffnet ist."],
-      ["Doppeltipp auf einen Stein", "Öffnet die Dreh- und Neigungssteuerung für diesen Stein."],
-      ["Doppeltipp auf freie Fläche", "Platziert einen Stein; danach gilt dieselbe automatische Moduswahl."],
-      ["Doppeltipp auf einen vorhandenen Stein", "Wird wie ein normaler Tipp im Baumodus behandelt und platziert einen Stein; das Drehmenü öffnet sich nicht."],
-      ["Doppeltipp auf einen Stein", "Wird wie ein normaler Lösch-Tipp behandelt; das Drehmenü öffnet sich nicht."],
-      ["Freie Fläche ziehen", "Dreht die Kamera, ohne einen Stein zu löschen."],
+      ["Doppeltipp auf ein Teil", "Öffnet die Dreh- und Neigungssteuerung für dieses Teil."],
+      ["Doppeltipp auf freie Fläche", "Platziert ein Teil; danach gilt dieselbe automatische Moduswahl."],
+      ["Doppeltipp auf ein vorhandenes Teil", "Wird wie ein normaler Tipp im Baumodus behandelt und platziert ein Teil; das Drehmenü öffnet sich nicht."],
+      ["Doppeltipp auf ein Teil", "Wird wie ein normaler Lösch-Tipp behandelt; das Drehmenü öffnet sich nicht."],
+      ["Freie Fläche ziehen", "Dreht die Kamera, ohne ein Teil zu löschen."],
     ]],
   ] as const)("keeps %s one-finger orbit and double-tap help aligned with touch handling", (locale: Locale, expectedCopy) => {
     const guidedTouchActions = [

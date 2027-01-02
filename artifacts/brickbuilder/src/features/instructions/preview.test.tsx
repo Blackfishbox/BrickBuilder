@@ -1676,11 +1676,11 @@ it("keeps the instruction header actions available at narrow mobile widths with 
   expect(css).toMatch(/\.ins-highlight\s*\{[^}]*min-width:\s*0/);
   expect(css).toMatch(/\.ins-body\s*\{[^}]*grid-template-rows:\s*minmax\(170px,\s*\.8fr\) minmax\(0,\s*1fr\)/);
   expect(css).not.toMatch(/\.ins-side\s*\{[^}]*display:\s*none/);
-  expect(css).toMatch(/\.ins-auto-progress\s*\{[^}]*border:\s*1px solid #d5d8ca[^}]*background:\s*#f0efe6[^}]*color:\s*#394c43/);
+  expect(css).toMatch(/\.ins-auto-progress\s*\{[^}]*border:\s*1px solid hsl\(var\(--border\)\)[^}]*background:\s*hsl\(var\(--background\)\)[^}]*color:\s*hsl\(var\(--foreground\)\)/);
   const darkCss = readFileSync("src/dark-theme.css", "utf8");
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-auto-progress\s*\{[^}]*background:\s*hsl\(var\(--muted\)\)[^}]*border-color:\s*hsl\(var\(--border\)\)[^}]*color:\s*hsl\(var\(--foreground\)\)/);
   expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-all-confirm \.ins-danger\s*\{[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)/);
-  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*color:\s*#fff\s*!important/);
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)\s*!important/);
 });
 
 it.each([
@@ -1901,7 +1901,7 @@ it("keeps the step-delete confirmation readable in dark mode", () => {
   expect(host.querySelector('[data-testid="button-instructions-delete-confirm"]')?.textContent).toBe("Löschen");
   expect(host.textContent).toContain("folgenden Schritt");
   const darkCss = readFileSync("src/dark-theme.css", "utf8");
-  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*background:\s*hsl\(var\(--destructive\)\)[^}]*color:\s*#fff\s*!important/);
+  expect(darkCss).toMatch(/\.dark \.ins-shell \.ins-delete-step-confirm\s*\{[^}]*background:\s*hsl\(var\(--destructive\)\)[^}]*color:\s*hsl\(var\(--destructive-foreground\)\)\s*!important/);
 });
 
 it("exports the saved step unchanged without angle or note fields", async () => {

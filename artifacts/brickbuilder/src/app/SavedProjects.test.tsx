@@ -55,7 +55,7 @@ it('marks the open project, shows previews and offers deletion for the others on
     projects={actions as unknown as ProjectActions} previews={previews} />);
   const open = find<HTMLButtonElement>('button-open-project-a')!, other = find<HTMLButtonElement>('button-open-project-b')!;
   expect(open.getAttribute('aria-current')).toBe('true');
-  expect(open.textContent).toBe('Auto1 Stein · Jetzt geöffnet');
+  expect(open.textContent).toBe('Auto1 Teil · Jetzt geöffnet');
   expect(open.querySelector('img')).toBeNull();
   expect(other.hasAttribute('aria-current')).toBe(false);
   expect(other.querySelector('img')?.getAttribute('src')).toBe('data:image/webp;base64,AA');

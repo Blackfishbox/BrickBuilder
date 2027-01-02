@@ -191,8 +191,18 @@ export function useBuilderRotation(core: BuilderCore) {
     if (nextDocument !== document) updateDocument(() => nextDocument);
   }, [updateDocument, rotationEditRef, historyRef, documentRef, setHistory, rejectLocked]);
 
+  /** Changes the result of the last edit; undo then goes back to the state before that edit. */
+  const correctJointEdit = useCallback((edit: (current: BuilderDocument) => BuilderDocument) => {
+    const current = historyRef.current, nextDocument = edit(current.document);
+    if (nextDocument === current.document || rejectLocked(current.document, nextDocument)) return;
+    const next = { ...current, document: nextDocument };
+    historyRef.current = next;
+    documentRef.current = nextDocument;
+    setHistory(next);
+  }, [historyRef, documentRef, setHistory, rejectLocked]);
+
   return {
-    applyJointEdit,
+    applyJointEdit, correctJointEdit,
     rotateSelected, setSelectedTilt, beginSelectedRotationEdit, endSelectedRotationEdit,
     setSelectedRotation, setSelectedImportedControlAngle, rotateSelectedAroundAxis,
   };

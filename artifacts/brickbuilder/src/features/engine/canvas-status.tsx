@@ -22,7 +22,7 @@ export function CanvasStatus({
   if (!sceneStatus && !renderWarning && !compatibilityHint) return null;
   return <div
     role="status"
-    className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-white/95 p-3 text-xs text-stone-700 shadow"
+    className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-card/95 p-3 text-xs text-foreground shadow"
     style={{ pointerEvents: "none" }}
   >
     <p>{sceneStatus ?? renderWarning ?? compatibilityHint}</p>

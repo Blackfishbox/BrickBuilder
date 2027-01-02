@@ -1,12 +1,12 @@
 .dark .editor-shell {
-  background: radial-gradient(ellipse at 48% 46%, rgba(42, 67, 59, .24), transparent 58%), hsl(var(--background));
+  background: radial-gradient(ellipse at 48% 46%, hsl(var(--muted) / .24), transparent 58%), hsl(var(--background));
 }
 .dark .topbar,
 .dark .mobile-dock {
-  background: rgba(20, 31, 28, .94);
+  background: hsl(var(--card) / .94);
   border-color: hsl(var(--border));
 }
-.dark .tool-rail { background: rgba(22, 34, 30, .94); border-color: hsl(var(--border)); }
+.dark .tool-rail { background: hsl(var(--card) / .94); border-color: hsl(var(--border)); }
 .dark :is(.project-title-button, .saved-project, .boot-screen, .canvas-loading,
   .rename-label, .popover-action, .context-label, .brick-count, .icon-button,
   .section-heading h2, .tool-option, .active-piece, .color-name, .selection-detail strong,
@@ -147,8 +147,8 @@
   border-color: hsl(var(--border));
 }
 .dark .builder-canvas .absolute.bottom-2 .view-tap-select-toggle[aria-pressed="true"] {
-  background-color: #26362e;
-  color: #ffab94;
+  background-color: hsl(var(--muted));
+  color: hsl(var(--primary));
 }
 .dark .builder-canvas .canvas-control-toggle[aria-pressed="true"] {
   border-color: hsl(var(--primary));
@@ -181,7 +181,7 @@
   height: 40px;
   border: 1px solid hsl(var(--border));
   border-radius: 10px;
-  background: rgba(249, 247, 239, .8);
+  background: hsl(var(--card) / .8);
   color: hsl(var(--foreground));
   cursor: pointer;
 }
@@ -199,6 +199,8 @@
   background-color: hsl(var(--input));
   color: hsl(var(--foreground));
 }
+/* The field around it already has the input color. */
+.dark .search-field input { background-color: transparent; }
 .dark .project-name-input::placeholder,
 .dark .search-field input::placeholder,
 .dark .ins-shell input::placeholder,
@@ -278,7 +280,7 @@
   border-color: hsl(var(--border));
 }
 .dark .ins-shell .ins-preview {
-  background: radial-gradient(ellipse at 50% 45%, rgba(43, 67, 59, .42), transparent 62%), hsl(var(--background));
+  background: radial-gradient(ellipse at 50% 45%, hsl(var(--muted) / .42), transparent 62%), hsl(var(--background));
   border-color: hsl(var(--border));
 }
 .dark .ins-shell .ins-auto-progress {
@@ -328,7 +330,7 @@
 }
 .dark .ins-shell .ins-list li { border-bottom-color: hsl(var(--border)); }
 .dark .ins-shell .ins-part-count { background: hsl(var(--muted)); color: hsl(var(--foreground)); }
-.dark .ins-shell .ins-stepper { background: rgba(23, 35, 31, .96); }
+.dark .ins-shell .ins-stepper { background: hsl(var(--card) / .96); }
 .dark .ins-shell .ins-empty { color: hsl(var(--muted-foreground)); }
 .dark .sle-root :is(.sle-item, .sle-pagejump select, .sle-meta div, .sle-inputrow input) {
   background-color: hsl(var(--card));
@@ -388,8 +390,6 @@
 }
 .dark .plib .drawer-tabs button[aria-selected="true"],
 .dark .plib .plib-filter button.active { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
-.dark .plib .plib-id { background: hsl(164 35% 23%); color: hsl(40 28% 91%); }
-.dark .plib .plib-id b { color: hsl(40 28% 95%); }
 .dark .inv-panel { color: hsl(var(--foreground)); }
 .dark .inv-panel :is(.inv-import, .inv-search, .inv-row, .inv-preview,
   .inv-preview-rows li, .inv-pick select, .inv-tabs button[aria-selected="true"]) {
@@ -429,7 +429,7 @@
 .dark .inv-tabs :focus-visible {
   outline-color: hsl(var(--ring));
 }
-.dark .inv-row.blocked { background: repeating-linear-gradient(135deg, hsl(166 16% 19%) 0 8px, hsl(166 14% 23%) 8px 16px); }
+.dark .inv-row.blocked { background: repeating-linear-gradient(135deg, hsl(var(--card)) 0 8px, hsl(var(--muted)) 8px 16px); }
 .dark .inv-row.active { box-shadow: inset 0 0 0 1px hsl(var(--primary)); }
 .dark .sm-drawer :is(.sm-gauge, .sm-row, .sm-ghost, .sm-empty, .sm-skel) {
   background: hsl(var(--card));
@@ -441,9 +441,9 @@
 .dark .sm-drawer :is(.sm-gauge p, .sm-note, .sm-row-copy small, .sm-group h3 > span,
   .sm-group h3 em, .sm-active) { color: hsl(var(--muted-foreground)); }
 .dark .sm-drawer .sm-notice {
-  background: hsl(164 24% 22%);
-  color: hsl(150 32% 82%);
-  border: 1px solid hsl(164 18% 34%);
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(var(--border));
 }
 .dark .sm-drawer .sm-state { color: hsl(var(--foreground)); }
 .dark .sm-drawer .sm-bar { background: hsl(var(--muted)); }
@@ -459,7 +459,7 @@
 }
 .dark .catalog-retry-button { border-color: #e7a38a; background: #a9442f; color: #fff8ed; }
 .dark .catalog-retry-button:hover { background: #8f3928; }
-.dark .inventory-mode-banner { background: hsl(164 35% 23%); color: hsl(40 28% 91%); }
+.dark .inventory-mode-banner { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
 .dark .ins-shell .ins-step-menu { background: hsl(var(--card)); border-color: hsl(var(--border)); }
 .dark .ins-shell .ins-selbar { border-color: hsl(var(--border)); }
 .dark .ins-shell .ins-selbar small { color: hsl(var(--muted-foreground)); }
@@ -481,7 +481,7 @@
 }
 .dark .ins-shell .ins-delete-step-confirm {
   background: hsl(var(--destructive));
-  color: #fff !important;
+  color: hsl(var(--destructive-foreground)) !important;
   border: 1px solid hsl(var(--destructive));
 }
 .dark .ins-shell .ins-banner.is-error,

@@ -78,6 +78,7 @@ export function useBuilder() {
     nudgeSelected: placement.nudgeSelected,
     rotateSelected: rotation.rotateSelected,
     applyJointEdit: rotation.applyJointEdit,
+    correctJointEdit: rotation.correctJointEdit,
     setSelectedRotation: rotation.setSelectedRotation,
     setSelectedImportedControlAngle: rotation.setSelectedImportedControlAngle,
     rotateSelectedAroundAxis: rotation.rotateSelectedAroundAxis,

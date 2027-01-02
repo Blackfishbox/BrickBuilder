@@ -25,6 +25,9 @@ vi.mock("../connections/joints", async importOriginal => {
   return { ...actual, jointViews: vi.fn(actual.jointViews) };
 });
 
+/** What a hand-made joint state needs to be adjustable. */
+const READY = { adjustable: true, scale: { min: -90, max: 90 } };
+
 /** One act per poll, so state updates from the background search are rendered in between. */
 async function pollUntil(done: () => boolean) {
   for (let poll = 0; poll < 200 && !done(); poll++) {
@@ -53,7 +56,7 @@ it.each([
   ];
   const choose = vi.fn();
   const render = (index: number) => root.render(<I18nProvider>
-    <JointControls joints={{ views, view: views[index], choose, scope: "side", angle: 0, progress: 0 } as unknown as Joints}
+    <JointControls joints={{ views, view: views[index], choose, scope: "side", angle: 0, progress: 0, ...READY } as unknown as Joints}
       open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
   </I18nProvider>);
   try {
@@ -116,7 +119,7 @@ it("labels ball-joint choices from the rotated reference part's world-space axes
     await act(async () => root.render(
       <I18nProvider>
         <JointControls joints={{
-          view: views[0], views, scope: "side", angle: views[0].angle, progress: 0,
+          view: views[0], views, scope: "side", angle: views[0].angle, progress: 0, ...READY,
         } as unknown as Joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
       </I18nProvider>,
     ));
@@ -187,7 +190,7 @@ it("keeps both resolved hinge names visible when selecting the joint after its f
   const render = (view: typeof after | typeof alternate, single = false) => root.render(
     <I18nProvider>
       <JointControls joints={{ view, views: single ? [view] : [alternate, after], choose, scope: "side",
-        angle: view.angle, progress: 0 } as unknown as Joints}
+        angle: view.angle, progress: 0, ...READY } as unknown as Joints}
         open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
     </I18nProvider>,
   );
@@ -226,7 +229,7 @@ it("uses the shared X close control and closes the joint panel", async () => {
   const onOpenChange = vi.fn();
   const view = { key: "a", kind: "hinge", point: { toArray: () => [0, 0, 0] }, side: ["a"], other: ["b"] };
   const set = vi.fn();
-  const joints = { view, views: [view], scope: "side", angle: 90, range: { key: "a", min: 0, max: 90 }, set } as unknown as Joints;
+  const joints = { view, views: [view], scope: "side", angle: 90, range: { key: "a", min: 0, max: 90 }, set, adjustable: true, scale: { min: 0, max: 90 } } as unknown as Joints;
   try {
     await act(async () => root.render(
       <I18nProvider>
@@ -322,7 +325,7 @@ it("shows positive and negative presets as absolute angles for the opposite side
   const render = (angle: number) => {
     const joints = {
       view, views: [view], scope: "side", ids: ["opposite-side"], angle,
-      range: { key: view.key, min: -90, max: 90 }, set,
+      range: { key: view.key, min: -90, max: 90 }, set, ...READY,
     } as unknown as Joints;
     return root.render(
       <I18nProvider>
@@ -384,7 +387,7 @@ it("offers only reachable presets for either side of an asymmetric joint", async
   const render = (side: typeof sides[number]) => root.render(
     <I18nProvider>
       <JointControls joints={{
-        view: side.view, views: [side.view], scope: "side", angle: 0, range: side.range, set,
+        view: side.view, views: [side.view], scope: "side", angle: 0, range: side.range, set, ...READY,
       } as unknown as Joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
     </I18nProvider>,
   );
@@ -429,6 +432,7 @@ it.each(["hinge", "clip", "pin", "axle", "ball"] as const)(
       angle: 0,
       range: { key: view.key, min: -90, max: 90 },
       set,
+      ...READY,
     } as unknown as Joints;
     try {
       await act(async () => root.render(
@@ -485,7 +489,7 @@ it("invalidates quick angles until collision stops are recalculated for changed 
   function Harness({ current }: { current: BuilderDocument }) {
     const joints = useJoints({
       document: current, selectedId: imported.instances[0].id, enabled: true, open: true,
-      onBegin, onApply, onEnd,
+      onBegin, onApply, onEnd, onCorrect: vi.fn(),
     });
     return <I18nProvider>
       <JointControls joints={joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
@@ -554,7 +558,7 @@ it("shows each pivot's angle and applies a quick angle only to the chosen joint"
         <JointControls joints={{
           view, views: displayViews, choose: key => { selectedKey = key; },
           scope: "side", angle: view.angle, range: { key: view.key, min: -90, max: 90 },
-          set: (angle: number) => { set(selectedKey, angle); },
+          set: (angle: number) => { set(selectedKey, angle); }, ...READY,
         } as unknown as Joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
       </I18nProvider>,
     );
@@ -572,7 +576,7 @@ it("shows each pivot's angle and applies a quick angle only to the chosen joint"
       document: initialDocument, selectedId, enabled: true, open: true,
       onBegin: vi.fn(),
       onApply: edit => { appliedDocument = edit(initialDocument); },
-      onEnd: vi.fn(),
+      onEnd: vi.fn(), onCorrect: vi.fn(),
     });
     return <I18nProvider>
       <JointControls joints={joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
@@ -645,7 +649,7 @@ it("keeps the slider usable without a new collision search while it is dragged",
       document, selectedId, enabled: true, open: true,
       onBegin: () => { start.current = document; },
       onApply: edit => setDocument(edit(start.current)),
-      onEnd: vi.fn(),
+      onEnd: vi.fn(), onCorrect: vi.fn(),
     });
     return <I18nProvider>
       <JointControls joints={joints} open onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
@@ -698,7 +702,7 @@ it("goes on with a turned joint at once and searches for all joints in the backg
       document, selectedId, enabled: true, open: true,
       onBegin: () => { start.current = document; },
       onApply: edit => setDocument(edit(start.current)),
-      onEnd: vi.fn(),
+      onEnd: vi.fn(), onCorrect: vi.fn(),
     });
     return null;
   }
@@ -783,5 +787,87 @@ it("searches for joints after the selection has been shown and keeps the button 
   } finally {
     await act(async () => root.unmount());
     vi.useRealTimers();
+  }
+});
+
+it("turns a joint before its stops are known and returns it to the last free angle", async () => {
+  const imported = connectionFixture([partLine("3937"), partLine("3938")].join("\n"));
+  const initial: BuilderDocument = { ...createEmptyDocument(), imported };
+  const [selectedId, otherId] = [imported.instances[1].id, imported.instances[0].id];
+  let found!: (limits: { min: number; max: number; uncertain: boolean }) => void;
+  vi.mocked(detectJointLimits).mockReset();
+  vi.mocked(detectJointLimits).mockImplementation(() => new Promise(resolve => { found = resolve; }));
+  let joints!: Joints, current = initial, setOpen!: (open: boolean) => void, select!: (id: string) => void;
+  const edits: string[] = [];
+  function Harness() {
+    const [document, setDocument] = useState(initial);
+    const [open, changeOpen] = useState(true), [id, changeId] = useState(selectedId);
+    const start = useRef(document);
+    current = document; setOpen = changeOpen; select = changeId;
+    joints = useJoints({
+      document, selectedId: id, enabled: true, open,
+      onBegin: () => { start.current = document; },
+      onApply: edit => setDocument(edit(start.current)),
+      onEnd: () => edits.push("step"),
+      onCorrect: edit => { edits.push("correction"); setDocument(edit(current)); },
+    });
+    return <I18nProvider>
+      <JointControls joints={joints} open={open} onOpenChange={vi.fn()} locked={false} onLocked={vi.fn()} />
+    </I18nProvider>;
+  }
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const savedAngle = () => jointViews(current, selectedId)[0].angle;
+  const stop = async () => act(async () => { found({ min: -30, max: 40, uncertain: false }); });
+  try {
+    await act(async () => root.render(<Harness />));
+    await pollUntil(() => vi.mocked(detectJointLimits).mock.calls.length === 1);
+    const slider = () => container.querySelector<HTMLInputElement>('[data-testid="slider-joint-angle"]')!;
+    expect(joints.range).toBeNull();
+    expect(slider().disabled).toBe(false);
+    expect(container.querySelector('[data-testid="joint-checking"]')).not.toBeNull();
+
+    // Within the stops nothing changes, and the running search is not repeated.
+    await act(async () => joints.set(20));
+    await act(async () => joints.set(90));
+    expect(joints.angle).toBe(90);
+    await pollUntil(() => Math.abs(savedAngle() - 90) < 0.1);
+    expect(detectJointLimits).toHaveBeenCalledTimes(1);
+
+    await stop();
+    expect(joints.angle).toBe(40);
+    expect(savedAngle()).toBeCloseTo(40);
+    expect(joints.corrected).toEqual({ from: 90, to: 40 });
+    expect(joints.range).toMatchObject({ min: -30, max: 40 });
+    expect(container.querySelector('[data-testid="joint-range"]')).not.toBeNull();
+    // The correction belongs to the last step instead of adding one.
+    expect(edits).toEqual(["step", "step", "correction"]);
+
+    // While dragging, the scale stays and the angle stops at once.
+    await act(async () => select(otherId));
+    await pollUntil(() => vi.mocked(detectJointLimits).mock.calls.length === 2);
+    await act(async () => { joints.begin(); joints.turn(-120); });
+    await stop();
+    expect(joints.angle).toBe(-30);
+    expect(slider().min).toBe("-180");
+    await act(async () => joints.turn(-170));
+    expect(joints.angle).toBe(-30);
+    await act(async () => joints.finish());
+    expect(slider().min).toBe("-30");
+
+    // Closing the panel does not skip the check.
+    await act(async () => select(selectedId));
+    await pollUntil(() => vi.mocked(detectJointLimits).mock.calls.length === 3);
+    await act(async () => joints.set(100));
+    await act(async () => setOpen(false));
+    await stop();
+    expect(joints.corrected).toEqual({ from: 100, to: 40 });
+    expect(savedAngle()).toBeCloseTo(40);
+    expect(vi.mocked(detectJointLimits).mock.calls[2][3].aborted).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.mocked(detectJointLimits).mockReset();
   }
 });

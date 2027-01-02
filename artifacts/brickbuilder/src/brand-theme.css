@@ -77,7 +77,7 @@
   border-color: hsl(var(--primary));
   color: hsl(var(--accent-foreground));
 }
-.gesture-guide-sections section, .gesture-guide-mode {
+.gesture-guide-sections section {
   background: hsl(var(--background));
   border-color: hsl(var(--border));
 }
@@ -86,16 +86,16 @@
   border-color: hsl(var(--border));
   color: hsl(var(--primary));
 }
-.gesture-guide-sections li p, .gesture-guide-mode p { color: hsl(var(--muted-foreground)); }
+.gesture-guide-sections li p { color: hsl(var(--muted-foreground)); }
 
 /* Match the specificity of existing dark-mode surfaces. */
 .dark .editor-shell { background: radial-gradient(ellipse at 48% 46%, hsl(var(--brand-glow) / .08), transparent 58%), hsl(var(--background)); }
 .dark .topbar, .dark .mobile-dock, .dark .tool-rail { background: hsl(var(--card) / .94); }
 .dark .gesture-guide-dialog { background: hsl(var(--card)); color: hsl(var(--foreground)); border-color: hsl(var(--border)); }
-.dark .gesture-guide-sections section, .dark .gesture-guide-mode { background: hsl(var(--background)); border-color: hsl(var(--border)); }
+.dark .gesture-guide-sections section { background: hsl(var(--background)); border-color: hsl(var(--border)); }
 .dark .gesture-guide-sections h3 { color: hsl(var(--brand-highlight)); }
 .dark .gesture-guide-button-visual { background: hsl(var(--card)); border-color: hsl(var(--border)); color: hsl(var(--primary)); }
-.dark .gesture-guide-sections li p, .dark .gesture-guide-mode p { color: hsl(var(--muted-foreground)); }
+.dark .gesture-guide-sections li p { color: hsl(var(--muted-foreground)); }
 .dark .dock-parts { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 .dark .tool-option.active, .dark .dock-tool.active, .dark .dock-color.active { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
 

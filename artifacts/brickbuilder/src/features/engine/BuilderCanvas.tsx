@@ -586,7 +586,7 @@ export function BuilderCanvas({
     <div className="absolute bottom-2 right-2 z-10">
       <button type="button" data-testid="button-fit-model"
         className={`canvas-control-toggle min-h-[46px] min-w-[46px] rounded-xl border px-3 py-3 shadow-sm ${
-          darkMode ? "border-stone-600 bg-stone-800 text-stone-100" : "border-stone-200 bg-white/95 text-stone-800"
+          "border-border bg-card/95 text-foreground"
         }`}
         aria-label={t("canvas.fitModel")}
         title={t("canvas.fitModel")}

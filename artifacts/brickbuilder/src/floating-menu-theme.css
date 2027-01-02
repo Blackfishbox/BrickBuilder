@@ -1,14 +1,14 @@
 :root {
-  --floating-toggle-bg: #f0eee4;
-  --floating-toggle-color: #5a7263;
+  --floating-toggle-bg: hsl(var(--muted));
+  --floating-toggle-color: hsl(var(--muted-foreground));
   --floating-toggle-border: transparent;
-  --floating-panel-bg: #faf8f0;
-  --floating-panel-color: #365346;
-  --floating-panel-border: #e1ddd0;
-  --floating-action-bg: #e8ecdf;
-  --floating-action-hover: #dce5d8;
-  --floating-open-border: #d75b3f;
-  --floating-open-color: #b84e37;
+  --floating-panel-bg: hsl(var(--card));
+  --floating-panel-color: hsl(var(--foreground));
+  --floating-panel-border: hsl(var(--border));
+  --floating-action-bg: hsl(var(--muted));
+  --floating-action-hover: hsl(var(--muted));
+  --floating-open-border: hsl(var(--primary));
+  --floating-open-color: hsl(var(--primary));
 }
 
 /* Use the fine-position colors for every related trigger and panel state. */
@@ -57,7 +57,7 @@
 .rotation-selection-search input,
 .tilt-anchor-control select {
   border-color: var(--floating-panel-border) !important;
-  background: #fffef9 !important;
+  background: hsl(var(--card)) !important;
   color: var(--floating-panel-color) !important;
 }
 
@@ -68,7 +68,7 @@
 }
 
 :is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
-  outline: 2px solid #214a42 !important;
+  outline: 2px solid hsl(var(--primary)) !important;
   outline-offset: 2px;
 }
 
@@ -87,30 +87,30 @@
 .camera-view-controls.is-dark .camera-view-toggle,
 .camera-view-panel.is-dark,
 .camera-view-panel.is-dark .camera-view-button {
-  border-color: #3a4d43 !important;
-  background: #26362e !important;
-  color: #d5e4da !important;
+  border-color: hsl(var(--border)) !important;
+  background: hsl(var(--muted)) !important;
+  color: hsl(var(--foreground)) !important;
 }
 
 .camera-view-panel.is-dark {
-  background: #1b2822 !important;
+  background: hsl(var(--card)) !important;
 }
 
 .camera-view-controls.is-dark .camera-view-toggle.is-open {
-  border-color: #f08a70 !important;
-  background: #26362e !important;
-  color: #ffab94 !important;
+  border-color: hsl(var(--primary)) !important;
+  background: hsl(var(--muted)) !important;
+  color: hsl(var(--primary)) !important;
   box-shadow: 0 0 0 2px rgba(240, 138, 112, .2) !important;
 }
 
 .camera-view-panel.is-dark .camera-view-button:hover {
-  background: #35483e !important;
+  background: hsl(var(--accent)) !important;
 }
 
 .tilt-panel.is-dark,
 .flex-panel.is-dark {
-  --floating-open-border: #f08a70;
-  --floating-open-color: #ffab94;
+  --floating-open-border: hsl(var(--primary));
+  --floating-open-color: hsl(var(--primary));
   --floating-toggle-bg: hsl(var(--muted));
   --floating-toggle-color: hsl(var(--foreground));
   --floating-toggle-border: hsl(var(--border));
@@ -138,8 +138,8 @@
 }
 
 .dark {
-  --floating-open-border: #f08a70;
-  --floating-open-color: #ffab94;
+  --floating-open-border: hsl(var(--primary));
+  --floating-open-color: hsl(var(--primary));
   --floating-toggle-bg: hsl(var(--muted));
   --floating-toggle-color: hsl(var(--foreground));
   --floating-toggle-border: hsl(var(--border));
@@ -155,9 +155,9 @@
 }
 
 .dark :is(.fine-position-toggle, .tilt-controls-toggle, .camera-view-toggle).is-open {
-  border: 2px solid #f08a70 !important;
+  border: 2px solid hsl(var(--primary)) !important;
   background: var(--floating-toggle-bg) !important;
-  color: #ffab94 !important;
+  color: hsl(var(--primary)) !important;
   box-shadow: 0 0 0 2px rgba(240, 138, 112, .2) !important;
 }
 
@@ -196,8 +196,8 @@
 }
 
 .dark .camera-view-controls.is-dark .camera-view-toggle.is-open {
-  border-color: #f08a70 !important;
-  color: #ffab94 !important;
+  border-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary)) !important;
 }
 
 .dark .camera-view-controls.is-dark .camera-view-panel {
@@ -243,7 +243,7 @@
 }
 
 .dark :is(.tilt-controls-toggle, .camera-view-toggle, .multi-select-toggle):focus-visible {
-  outline-color: #a8d8b2;
+  outline-color: hsl(var(--ring));
 }
 
 .dark .mobile-selection-actions .tilt-controls-toggle {
@@ -253,8 +253,8 @@
 }
 
 .dark .mobile-selection-actions .tilt-controls-toggle.is-open {
-  border-color: #f08a70;
-  color: #ffab94;
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary));
 }
 
 .dark .rotation-selection-mobile .rotation-selection-panel {
@@ -267,4 +267,11 @@
 .dark .rotation-selection-copy small,
 .dark .tilt-panel small {
   color: hsl(var(--muted-foreground));
+}
+
+/* On the canvas these buttons stand beside white round ones and look the same. */
+.camera-view-controls, .submodel-toggle {
+  --floating-toggle-bg: hsl(var(--card) / .95);
+  --floating-toggle-color: hsl(var(--foreground));
+  --floating-toggle-border: hsl(var(--border));
 }
